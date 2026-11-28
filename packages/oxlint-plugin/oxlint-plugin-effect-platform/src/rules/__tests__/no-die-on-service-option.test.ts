@@ -186,6 +186,36 @@ ruleTester.run('no-die-on-service-option', noDieOnServiceOption, {
   ],
   invalid: [
     {
+      name: 'Should_Report_When_ATapStepPrecedesTheConsumingStep',
+      code: `
+        import { Effect, Option } from 'effect'
+        export const program = Effect.serviceOption(T).pipe(
+          Effect.tap(Effect.log),
+          Effect.flatMap((o) => Effect.succeed(Option.getOrThrow(o))),
+        )
+      `,
+      errors: [reported('T', 'Effect.serviceOption(T)', 'Option.getOrThrow', 'T')],
+    },
+    {
+      name: 'Should_Report_When_AHandlerIgnoresItsParameterAndDies',
+      code: `
+        import { Effect } from 'effect'
+        export const program = Effect.flatMap(Effect.serviceOption(T), (_) => Effect.die('m'))
+      `,
+      errors: [reported('T', 'Effect.serviceOption(T)', 'Effect.die', 'T')],
+    },
+    {
+      name: 'Should_Report_When_ATracedEffectFnHandlerDiesOnNone',
+      code: `
+        import { Effect, Option } from 'effect'
+        export const program = Effect.flatMap(Effect.serviceOption(T), Effect.fn('read')(function*(o) {
+          if (Option.isNone(o)) return yield* Effect.die('m')
+          return o.value
+        }))
+      `,
+      errors: [reported('T', 'Effect.serviceOption(T)', 'Effect.die', 'T')],
+    },
+    {
       name: 'Should_Report_When_APipeFunctionEndsInOrDie',
       code: `
         import { Effect, pipe } from 'effect'

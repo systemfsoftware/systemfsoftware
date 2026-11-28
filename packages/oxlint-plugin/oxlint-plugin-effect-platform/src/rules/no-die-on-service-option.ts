@@ -182,6 +182,10 @@ const variableOfReference = (identifier: ESTree.Node, getScope: GetScope): Varia
 const referencesOfBinding = (variable: VariableLike, excluded: ESTree.Node): readonly ESTree.Node[] =>
   variable.references.flatMap((reference) => (reference.identifier === excluded ? [] : [reference.identifier]))
 
+/** The callee to resolve, seeing through the traced form `Effect.fn('name')(generator)`. */
+const fnCalleeOf = (call: ESTree.CallExpression): ESTree.Node =>
+  call.callee.type === 'CallExpression' ? call.callee.callee : call.callee
+
 /** The `Effect.gen`/`Effect.fn` generator runs as part of the branch that contains it, not behind a boundary. */
 const isTransparentGenerator = (
   node: FunctionNode,
@@ -192,7 +196,7 @@ const isTransparentGenerator = (
   const call = node.parent ?? null
   if (call === null || call.type !== 'CallExpression') return false
   if (!call.arguments.some((argument) => argument === node)) return false
-  const origin = moduleOfCallee(call.callee)
+  const origin = moduleOfCallee(fnCalleeOf(call))
   if (origin === GEN_MODULE) return true
   if (origin !== FN_MODULE) return false
   if (call === root) return true
@@ -548,9 +552,14 @@ export const noDieOnServiceOption = defineRule({
         return
       }
       const identifier = parameter.type === 'AssignmentPattern' ? parameter.left : parameter
-      if (identifier.type !== 'Identifier') return
-      const variable = variableOfBinding(identifier, getScope)
-      if (variable === null) return
+      const variable = identifier.type === 'Identifier' ? variableOfBinding(identifier, getScope) : null
+      // A handler that never reads its Option as a whole runs the same on None as on Some.
+      if (
+        identifier.type !== 'Identifier' || variable === null || referencesOfBinding(variable, identifier).length === 0
+      ) {
+        recordWithin(fn.body, search)
+        return
+      }
       const key: OptionKey = { kind: 'binding', variable }
       for (const reference of referencesOfBinding(variable, identifier)) {
         if (search.visited.has(reference)) continue
@@ -583,7 +592,7 @@ export const noDieOnServiceOption = defineRule({
           checkOrDie(value, search)
           return
         }
-        if (origin === FN_MODULE) {
+        if (origin === FN_MODULE || moduleOf(fnCalleeOf(value)) === FN_MODULE) {
           const generator = value.arguments[0]
           if (generator !== undefined && isFunctionNode(generator)) analyzeFunctionParameter(generator, search)
         }
