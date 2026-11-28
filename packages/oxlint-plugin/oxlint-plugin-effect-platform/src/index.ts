@@ -9,6 +9,7 @@ import { noNativeMapInEffect } from './rules/no-native-map-in-effect.js'
 import { noNativeSetInEffect } from './rules/no-native-set-in-effect.js'
 import { noNewWorkerWithWasmImport } from './rules/no-new-worker-with-wasm-import.js'
 import { noUnportedTimeSource } from './rules/no-unported-time-source.js'
+import { nodeRuntimeNeedsEngines } from './rules/node-runtime-needs-engines.js'
 import { runtimeConstructionPlacement } from './rules/runtime-construction-placement.js'
 
 const PLUGIN_NAME = '@systemfsoftware/oxlint-plugin-effect-platform'
@@ -90,6 +91,7 @@ export default {
     'no-native-map-in-effect': noNativeMapInEffect,
     'no-native-set-in-effect': noNativeSetInEffect,
     'no-new-worker-with-wasm-import': noNewWorkerWithWasmImport,
+    'node-runtime-needs-engines': nodeRuntimeNeedsEngines,
     'no-unported-time-source': noUnportedTimeSource,
   },
   configs: {

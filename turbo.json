@@ -4,7 +4,9 @@
     "affectedUsingTaskInputs": true
   },
   "agentGuidance": false,
-  "globalEnv": ["NODE_RUNTIME_VERSION"],
+  "globalEnv": [
+    "NODE_RUNTIME_VERSION"
+  ],
   "globalPassThroughEnv": [
     "XDG_CACHE_HOME",
     "PLAYWRIGHT_BROWSERS_PATH",
@@ -213,6 +215,20 @@
         "^build",
         "build"
       ]
+    },
+    "//#lint:engines": {
+      "dependsOn": [
+        "@systemfsoftware/oxlint-plugin-effect-platform#build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".oxlintrc.engines.json",
+        "packages/**/package.json",
+        "packages/**/*.{ts,tsx,js,mjs,cjs,mts,cts}",
+        "!**/node_modules/**",
+        "!**/dist/**"
+      ],
+      "outputs": []
     }
   }
 }

@@ -10,6 +10,9 @@
     "customConditions": [
       "@systemfsoftware/source"
     ],
+    "types": [
+      "node"
+    ],
     "emitDeclarationOnly": true,
     "outDir": "node_modules/.cache/tsc/test"
   },

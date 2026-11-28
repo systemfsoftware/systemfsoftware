@@ -938,6 +938,9 @@ importers:
       '@systemfsoftware/oxlint-plugin-cell-architecture':
         specifier: workspace:^
         version: link:../../oxlint-plugin/oxlint-plugin-cell-architecture
+      '@systemfsoftware/oxlint-plugin-effect-platform':
+        specifier: workspace:^
+        version: link:../../oxlint-plugin/oxlint-plugin-effect-platform
       oxlint:
         specifier: catalog:oxlint
         version: 1.93.0(oxlint-tsgolint@7.0.2007)
@@ -951,6 +954,9 @@ importers:
       '@systemfsoftware/tsdown-config':
         specifier: workspace:^
         version: link:../../toolchain/tsdown-config
+      '@systemfsoftware/vitest-config':
+        specifier: workspace:^
+        version: link:../../toolchain/vitest-config
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6
@@ -966,6 +972,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-istanbul@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
 
   packages/oxlint-presets/oxlint-config-dmmf:
     dependencies:
@@ -975,6 +984,9 @@ importers:
       '@systemfsoftware/oxlint-plugin-dmmf-workflow':
         specifier: workspace:^
         version: link:../../oxlint-plugin/oxlint-plugin-dmmf-workflow
+      '@systemfsoftware/oxlint-plugin-effect-platform':
+        specifier: workspace:^
+        version: link:../../oxlint-plugin/oxlint-plugin-effect-platform
       '@systemfsoftware/oxlint-plugin-effect-schema':
         specifier: workspace:^
         version: link:../../oxlint-plugin/oxlint-plugin-effect-schema
@@ -994,6 +1006,9 @@ importers:
       '@systemfsoftware/tsdown-config':
         specifier: workspace:^
         version: link:../../toolchain/tsdown-config
+      '@systemfsoftware/vitest-config':
+        specifier: workspace:^
+        version: link:../../toolchain/vitest-config
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6
@@ -1009,6 +1024,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-istanbul@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
 
   packages/oxlint-presets/oxlint-config-recommended:
     dependencies:
@@ -1597,9 +1615,15 @@ importers:
       '@systemfsoftware/tsconfig':
         specifier: workspace:^
         version: link:../tsconfig
+      '@systemfsoftware/vitest-config':
+        specifier: workspace:^
+        version: link:../vitest-config
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-istanbul@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
 
   packages/toolchain/tsconfig:
     devDependencies:

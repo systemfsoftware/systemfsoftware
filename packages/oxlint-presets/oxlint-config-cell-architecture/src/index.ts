@@ -4,6 +4,7 @@ import type { OxlintConfig } from 'oxlint'
 
 export const jsPlugins: readonly string[] = [
   import.meta.resolve('@systemfsoftware/oxlint-plugin-cell-architecture'),
+  import.meta.resolve('@systemfsoftware/oxlint-plugin-effect-platform'),
 ]
 
 export const plugins: NonNullable<OxlintConfig['plugins']> = [
@@ -20,6 +21,7 @@ export const options: NonNullable<OxlintConfig['options']> = {
 
 export const rules: NonNullable<OxlintConfig['rules']> = {
   ...cellArchitecture.configs.recommended.rules,
+  '@systemfsoftware/oxlint-plugin-effect-platform/node-runtime-needs-engines': 'error',
 }
 
 const cellArchitectureConfig: OxlintConfig = {

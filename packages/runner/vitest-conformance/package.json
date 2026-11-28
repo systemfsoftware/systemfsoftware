@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "license": "Apache-2.0",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
   "description": "Private conformance suite for @systemfsoftware/vitest: nested Vitest runs over probe fixtures, asserted through the JSON report they produce.",
   "type": "module",
   "scripts": {
