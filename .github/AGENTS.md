@@ -117,6 +117,15 @@ Secret `sfs-fetch-token` (see [private flake inputs](#calling-the-reusable-workf
 | `docs-globs`             | empty                                                                                                                | Newline- or comma-separated globs that replace the default docs set; a pull request inside the set builds nothing                                                                                                                                               |
 | `runs-on`                | `["ubuntu-latest"]`                                                                                                  | JSON label list for the classify and compare jobs                                                                                                                                                                                                               |
 
+### Node line jobs (`node-lines`)
+
+`reusable-ci.yml` and `reusable-checks.yml` take a `node-lines` input: a test command such as `pnpm exec turbo run test`. On queue drafts and the default branch, one job per non-EOL Node line runs it with `--filter` arguments for the packages whose `engines.node` admits that line. The line the suite already ran on is skipped. `.github/actions/node-lines` holds the only copy of the line list. Empty means no line jobs. The gate keeps its name (`check` in `reusable-ci.yml`, `gate-name` in `reusable-checks.yml`) and fails when a line job fails.
+
+- A caller lists `NODE_RUNTIME_VERSION` in `turbo.json`'s `globalEnv`, so each line has its own task hashes.
+- `engines.node` is `^M.m.p` or `>=M.m.p` clauses joined by `||`. Anything else fails the line jobs and the `node-runtime-needs-engines` lint rule.
+- A line job fails when a package's floor is above the runner's Node release, or when a selected package has no `test` script.
+- Changeset class: a package's first `engines.node` takes `patch` when it drops no non-EOL line. Dropping a non-EOL line later takes `minor` below 1.0 and `major` at 1.0 and above.
+
 ### `conflict-check.yml`
 
 | Input      | Default  | Meaning                                            |
@@ -126,8 +135,9 @@ Secret `sfs-fetch-token` (see [private flake inputs](#calling-the-reusable-workf
 
 ## Failure runbook
 
-| Failure                     | Root cause                                                      | Remedy                                                                                                |
-| --------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `api:check` fails           | Public API surface changed in a package with a committed golden | `pnpm --filter <pkg> api:update` and commit `etc/*.api.md`                                            |
-| Git step exits 128          | Dirty workspace cascading from a prior step                     | Inspect the first failing step, not the git step                                                      |
-| Log download gives HTTP 403 | The GitHub API refuses log download without push access         | Open `https://github.com/systemfsoftware/systemfsoftware/actions/runs/<run_id>` and read the step log |
+| Failure                     | Root cause                                                                                                         | Remedy                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `api:check` fails           | Public API surface changed in a package with a committed golden                                                    | `pnpm --filter <pkg> api:update` and commit `etc/*.api.md`                                                                       |
+| Git step exits 128          | Dirty workspace cascading from a prior step                                                                        | Inspect the first failing step, not the git step                                                                                 |
+| Log download gives HTTP 403 | The GitHub API refuses log download without push access                                                            | Open `https://github.com/systemfsoftware/systemfsoftware/actions/runs/<run_id>` and read the step log                            |
+| `node <N>` job fails        | A test fails on that Node line only, a package floor is above the runner's release, or `engines.node` is malformed | Read the job's first `::error::` line; it names the package. Reproduce with that Node major, e.g. `nix shell nixpkgs#nodejs_<N>` |
