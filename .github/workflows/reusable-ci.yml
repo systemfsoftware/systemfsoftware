@@ -129,6 +129,9 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           nix develop "$SHELL_REF" --command bash -euo pipefail -c '
+            # Turbo task hashes carry the dev shell Node release when a caller lists it in globalEnv, so a Node move
+            # cannot replay cached results from the old release.
+            export NODE_RUNTIME_VERSION="$(node --version)"
             eval "$INSTALL"
             if [ "$LINT_COMMITS" = true ]; then
               pnpm exec commitlint --from "$BASE" --to "$HEAD" --verbose
