@@ -149,6 +149,14 @@ on:
         required: false
         type: boolean
         default: false
+      node-lines:
+        description: >-
+          Command that tests the packages whose engines.node admits a non-EOL Node line other than the suite's, once per
+          line, with turbo `--filter` arguments for those packages appended (e.g. `corepack pnpm exec turbo run test`).
+          Empty runs no line jobs; a caller sets it only where it wants them (queue drafts and the default branch).
+        required: false
+        type: string
+        default: ""
     secrets:
       turbo-api:
         description: Remote Turbo cache API URL
@@ -622,9 +630,92 @@ jobs:
           reproduce: ${{ format('{0} merge --previous test-timings.json --parts parts/ --out test-timings.json', inputs.timings) }}
           working-directory: ${{ inputs.working-directory }}
 
+  # The non-EOL line list from the node-lines action, and the line the suite runs on: setup-node-runtime's default,
+  # read from the Node it installs, so that default stays written in one place.
+  lines:
+    name: lines · the Node lines and the suite's
+    needs: [classify]
+    if: ${{ !cancelled() && inputs.node-lines != '' && needs.classify.result == 'success' && needs.classify.outputs.scope != 'docs-only' }}
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: ${{ inputs.plan-timeout-minutes }}
+    outputs:
+      lines: ${{ steps.list.outputs.lines }}
+      suite-line: ${{ steps.suite.outputs.line }}
+    steps:
+      - id: list
+        uses: $/.github/actions/node-lines
+        with:
+          mode: list
+      - uses: $/.github/actions/setup-node-runtime
+      - id: suite
+        name: The suite's Node line
+        run: |
+          version="$(node --version)"
+          version="${version#v}"
+          echo "line=${version%%.*}" >> "$GITHUB_OUTPUT"
+
+  line:
+    name: node ${{ matrix.line }}
+    needs: [classify, lines]
+    if: ${{ !cancelled() && needs.lines.result == 'success' }}
+    runs-on: ${{ fromJSON(inputs.test-runs-on || inputs.runs-on) }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    defaults: *defaults
+    env:
+      NODE_OPTIONS: ${{ inputs.node-options }}
+    strategy:
+      fail-fast: false
+      matrix:
+        line: ${{ fromJSON(needs.lines.outputs.lines) }}
+    steps:
+      - *checkout
+      - *turbo
+      # The selector runs on the line's own Node, before anything is installed, so a skipped line costs only this.
+      - uses: $/.github/actions/setup-node-runtime
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          node-version: ${{ matrix.line }}
+      - id: select
+        uses: $/.github/actions/node-lines
+        with:
+          mode: select
+          line: ${{ matrix.line }}
+          suite-line: ${{ needs.lines.outputs.suite-line }}
+          working-directory: ${{ inputs.working-directory }}
+      - if: steps.select.outputs.skip != 'true'
+        uses: $/.github/actions/install-deps
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          node-version: ${{ matrix.line }}
+      # Node ignores engines at run time, so a floor above the runner's release is caught here or nowhere.
+      - if: steps.select.outputs.skip != 'true'
+        name: Test the line's packages on its Node
+        env:
+          LINE: ${{ matrix.line }}
+          COMMAND: ${{ inputs.node-lines }}
+          FILTERS: ${{ steps.select.outputs.filters }}
+          FLOORS: ${{ steps.select.outputs.floors }}
+        run: |
+          version="$(node --version)"
+          case "$version" in
+            "v$LINE".*) ;;
+            *) echo "::error::node $LINE job runs $version, not Node $LINE"; exit 1 ;;
+          esac
+          version="${version#v}"
+          low=0
+          while read -r pkg floor; do
+            [ -n "$pkg" ] || continue
+            if [ "$(printf '%s\n%s\n' "$floor" "$version" | sort -V | head -1)" != "$floor" ]; then
+              echo "::error::$pkg needs Node $floor or later on line $LINE; this runner has $version"
+              low=1
+            fi
+          done <<< "$FLOORS"
+          [ "$low" = 0 ]
+          eval "$COMMAND $FILTERS"
+
   check:
     name: ${{ inputs.gate-name }}
-    needs: [classify, plan, lanes, test]
+    needs: [classify, plan, lanes, test, lines, line]
     if: ${{ always() }}
     # single-job: this job is the lane's box (its `runs-on`, else the test jobs' labels) and gets its timeout.
     runs-on: ${{ inputs.single-job && (fromJSON(inputs.lanes)[0].runs-on || fromJSON(inputs.test-runs-on || inputs.runs-on)) || fromJSON(inputs.runs-on) }}
@@ -868,10 +959,15 @@ jobs:
           PLAN: ${{ needs.plan.result }}
           LANES: ${{ needs.lanes.result }}
           TEST: ${{ needs.test.result }}
+          NODE_LINES: ${{ needs.lines.result }}
+          NODE_LINE: ${{ needs.line.result }}
           NO_LANES: ${{ needs.classify.outputs.lanes == '[]' }}
           NO_JOBS: ${{ needs.plan.outputs.jobs == '[]' }}
         run: |
-          echo "classify=$CLASSIFY scope=$SCOPE plan=$PLAN lanes=$LANES test=$TEST"
+          echo "classify=$CLASSIFY scope=$SCOPE plan=$PLAN lanes=$LANES test=$TEST node-lines=$NODE_LINES node-line=$NODE_LINE"
+          for result in "$NODE_LINES" "$NODE_LINE"; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
+          done
           docs=false
           [ "$SCOPE" = docs-only ] && docs=true
           [ "$CLASSIFY" = success ] &&
