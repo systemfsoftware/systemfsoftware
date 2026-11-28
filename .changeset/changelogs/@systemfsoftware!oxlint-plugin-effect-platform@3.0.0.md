@@ -1,0 +1,7 @@
+# @systemfsoftware/oxlint-plugin-effect-platform@3.0.0
+
+`no-die-on-service-option` reports an `Effect.serviceOption` read whose own `None` branch reaches a defect — `Effect.die`, `Effect.failCause(Cause.die(...))`, `throw`, `Option.getOrThrow`/`Option.getOrThrowWith`, or `Effect.orDie` over an `Effect.fromOption` of the read — and is enabled at `error` in the recommended preset. Optional reads that fall back, skip the work, or fail with a typed error keep passing. A consumer of the recommended preset must fix such reads in the change that takes this release: put the dependency back in the requirement type with `yield* Tag`, or handle absence with a fallback, a skip, or `Effect.fail`.
+
+New rule `node-runtime-needs-engines` reports code that reaches the Node runtime directly (a Node builtin import, a Node global such as `process` or `Buffer`, a static `globalThis` or `Reflect.get` key naming one, or `import.meta.dirname`/`filename`/`resolve`) in a package whose nearest `package.json` declares no `engines.node`, and reports an `engines.node` that is not `^M.m.p` or `>=M.m.p` clauses joined by `||`. Test files are exempt except in a private package. The plugin's own recommended preset does not enable it.
+
+Declares the Node.js lines it supports in `engines.node`: 22, 24 and 26 and later, each from the lowest release its runtime dependencies accept. A package manager with engine checks enabled now warns or refuses on an unsupported Node.
