@@ -24,10 +24,6 @@ runs:
     - name: Lane environment
       shell: bash
       run: printf 'CI=true\nTURBO_LOG_ORDER=stream\n' >> "$GITHUB_ENV"
-    - name: Corepack for the planner's pnpm
-      if: inputs.lane == 'plan' && inputs.install != 'true'
-      shell: bash
-      run: corepack enable
     - id: install
       if: (inputs.lane == 'plan' && inputs.install == 'true') || (inputs.lane != 'plan' && inputs.lane != 'test-after' && inputs.lane != 'timings' && inputs.lane != 'gate')
       uses: $/.github/actions/install-deps

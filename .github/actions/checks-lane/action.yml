@@ -17,9 +17,6 @@ runs:
   steps:
     - uses: denoland/setup-deno@v2
       if: inputs.lane == 'plan' || inputs.lane == 'timings'
-    - if: inputs.lane == 'plan'
-      shell: bash -e {0}
-      run: corepack enable
     - uses: cachix/install-nix-action@v31
       with:
         extra_nix_config: |

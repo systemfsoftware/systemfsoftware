@@ -1,5 +1,7 @@
 name: Setup Node runtime
-description: Install Node.js, enable its Corepack, then cache the pnpm store
+description: >-
+  Install Node.js and the pinned Corepack, then cache the pnpm store. Node 25 and later ship without Corepack, and a
+  runner image's copy can predate pnpm 12's `bin` layout, so no package manager comes from the image.
 
 inputs:
   node-version:
@@ -14,18 +16,37 @@ inputs:
 runs:
   using: composite
   steps:
-    # Node goes first, so `corepack enable` places the pnpm shims beside the
-    # Corepack this Node bundles, the same one `corepack pnpm` resolves later.
-    # `check-latest` gives every runner the newest release in the spec: a
-    # runner image's cached Node can bundle a Corepack that predates pnpm 12's
-    # `bin` layout and fails with "Cannot find module .../bin/pnpm.cjs".
     - uses: actions/setup-node@v7
       with:
         node-version: ${{ inputs.node-version || '26' }}
         check-latest: true
-    - name: Enable Corepack
+    - name: Pinned Corepack, with its pnpm shims
       shell: bash
-      run: corepack enable
+      run: |
+        mkdir -p "$RUNNER_TEMP/corepack/bin"
+        npm install --prefix "$RUNNER_TEMP/corepack" --no-save corepack@0.36.0
+        "$RUNNER_TEMP/corepack/node_modules/.bin/corepack" enable --install-directory "$RUNNER_TEMP/corepack/bin"
+        ln -sf "$RUNNER_TEMP/corepack/node_modules/.bin/corepack" "$RUNNER_TEMP/corepack/bin/corepack"
+        echo "$RUNNER_TEMP/corepack/bin" >> "$GITHUB_PATH"
+    - name: The toolchain resolves inside the runner's own directories
+      shell: bash
+      run: |
+        if [ -z "$RUNNER_TOOL_CACHE" ] || [ -z "$RUNNER_TEMP" ]; then
+          echo "::error::RUNNER_TOOL_CACHE and RUNNER_TEMP must both be set"
+          exit 1
+        fi
+        foreign=
+        for tool in node npm corepack pnpm; do
+          path=$(command -v "$tool" || true)
+          case "$path" in
+            "$RUNNER_TOOL_CACHE"/* | "$RUNNER_TEMP"/*) ;;
+            *) foreign="$foreign $tool=${path:-unresolved}" ;;
+          esac
+        done
+        if [ -n "$foreign" ]; then
+          echo "::error::not inside \$RUNNER_TOOL_CACHE or \$RUNNER_TEMP:$foreign"
+          exit 1
+        fi
     # turbo.json lists NODE_RUNTIME_VERSION in globalEnv, so every task hash carries the Node release that ran
     # it. Without it a Node upgrade leaves every hash unchanged and turbo replays results the old Node produced.
     - name: Record the Node release for Turbo's task hashes
