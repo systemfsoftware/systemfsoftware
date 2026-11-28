@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "license": "Apache-2.0",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
   "description": "Private behaviour suite for @systemfsoftware/effect-sim-kernel. It lives outside the kernel because the Gherkin runner it is written in runs on the kernel.",
   "type": "module",
   "scripts": {

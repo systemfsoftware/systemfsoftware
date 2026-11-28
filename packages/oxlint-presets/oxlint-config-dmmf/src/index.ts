@@ -6,6 +6,7 @@ import type { OxlintConfig } from 'oxlint'
 export const jsPlugins: readonly string[] = [
   import.meta.resolve('@systemfsoftware/oxlint-plugin-effect-schema'),
   import.meta.resolve('@systemfsoftware/oxlint-plugin-dmmf-workflow'),
+  import.meta.resolve('@systemfsoftware/oxlint-plugin-effect-platform'),
 ]
 
 export const plugins: NonNullable<OxlintConfig['plugins']> = [
@@ -67,6 +68,11 @@ export const rules: NonNullable<OxlintConfig['rules']> = {
   ...dmmfWorkflow.configs.recommended.rules,
 }
 
+/** Every file of the package, `lib/` and `bin/` included, not only the `src/` and test files the overrides reach. */
+export const packageRules: NonNullable<OxlintConfig['rules']> = {
+  '@systemfsoftware/oxlint-plugin-effect-platform/node-runtime-needs-engines': 'error',
+}
+
 const testFilePatterns = [
   '**/*.test.ts',
   '**/*.spec.ts',
@@ -105,6 +111,7 @@ const dmmf: OxlintConfig = {
   jsPlugins: [...jsPlugins],
   options: { ...options },
   categories: { correctness: 'error' },
+  rules: { ...packageRules },
   overrides: [...overrides],
   ignorePatterns: [...ignorePatterns],
 }

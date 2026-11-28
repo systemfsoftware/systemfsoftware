@@ -1,0 +1,60 @@
+name: Node lines
+description: >-
+  The non-EOL Node.js lines a workspace's packages are tested on, and for one line the packages whose
+  `engines.node` admits it. The line list below is the only copy; every workflow reads it from here.
+
+inputs:
+  mode:
+    description: "`list` prints the line list; `select` picks the packages for `line`"
+    required: true
+  line:
+    description: The Node major to select packages for (select mode)
+    required: false
+    default: ""
+  suite-line:
+    description: The Node major the suite job already ran on; a line equal to it is skipped (select mode)
+    required: false
+    default: ""
+  node:
+    description: The `node` binary that runs the selector (select mode); the line's own Node is the natural choice
+    required: false
+    default: node
+  working-directory:
+    description: The pnpm workspace root, relative to the repository root
+    required: false
+    default: .
+
+outputs:
+  lines:
+    description: JSON array of the non-EOL Node majors (list mode)
+    value: ${{ steps.run.outputs.lines }}
+  skip:
+    description: "`true` when the line equals the suite line or selects nothing (select mode)"
+    value: ${{ steps.run.outputs.skip }}
+  filters:
+    description: Space-separated turbo `--filter=<package>` arguments for the selected packages (select mode)
+    value: ${{ steps.run.outputs.filters }}
+  floors:
+    description: "One `<package> <M.m.p>` line per selected package: the floor of the clause that admits the line (select mode)"
+    value: ${{ steps.run.outputs.floors }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        MODE: ${{ inputs.mode }}
+        LINE: ${{ inputs.line }}
+        SUITE_LINE: ${{ inputs.suite-line }}
+        NODE_BIN: ${{ inputs.node }}
+      run: |
+        set -euo pipefail
+        # The non-EOL lines. Node 22 reaches end of life in April 2027; drop it here then.
+        LINES='["22","24","26"]'
+        case "$MODE" in
+          list) echo "lines=$LINES" >> "$GITHUB_OUTPUT" ;;
+          select) "$NODE_BIN" "$GITHUB_ACTION_PATH/select.mjs" ;;
+          *) echo "::error::node-lines: mode must be list or select, got '$MODE'"; exit 1 ;;
+        esac

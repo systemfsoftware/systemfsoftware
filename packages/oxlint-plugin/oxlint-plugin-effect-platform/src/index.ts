@@ -3,11 +3,13 @@ import { entrypointInterpretsOnce } from './rules/entrypoint-interprets-once.js'
 import { entrypointNoExports } from './rules/entrypoint-no-exports.js'
 import { entrypointNoPromiseWrapper } from './rules/entrypoint-no-promise-wrapper.js'
 import { entrypointNotImported } from './rules/entrypoint-not-imported.js'
+import { noDieOnServiceOption } from './rules/no-die-on-service-option.js'
 import { noLoggingInCatch } from './rules/no-logging-in-catch.js'
 import { noNativeMapInEffect } from './rules/no-native-map-in-effect.js'
 import { noNativeSetInEffect } from './rules/no-native-set-in-effect.js'
 import { noNewWorkerWithWasmImport } from './rules/no-new-worker-with-wasm-import.js'
 import { noUnportedTimeSource } from './rules/no-unported-time-source.js'
+import { nodeRuntimeNeedsEngines } from './rules/node-runtime-needs-engines.js'
 import { runtimeConstructionPlacement } from './rules/runtime-construction-placement.js'
 
 const PLUGIN_NAME = '@systemfsoftware/oxlint-plugin-effect-platform'
@@ -29,6 +31,7 @@ const recommendedRules: NonNullable<OxlintConfig['rules']> = {
   [rule('entrypoint-not-imported')]: 'error',
   [rule('entrypoint-no-promise-wrapper')]: 'error',
   [rule('runtime-construction-placement')]: 'error',
+  [rule('no-die-on-service-option')]: 'error',
   [rule('no-logging-in-catch')]: 'error',
   [rule('no-native-map-in-effect')]: 'error',
   [rule('no-native-set-in-effect')]: 'error',
@@ -83,10 +86,12 @@ export default {
     'entrypoint-not-imported': entrypointNotImported,
     'entrypoint-no-promise-wrapper': entrypointNoPromiseWrapper,
     'runtime-construction-placement': runtimeConstructionPlacement,
+    'no-die-on-service-option': noDieOnServiceOption,
     'no-logging-in-catch': noLoggingInCatch,
     'no-native-map-in-effect': noNativeMapInEffect,
     'no-native-set-in-effect': noNativeSetInEffect,
     'no-new-worker-with-wasm-import': noNewWorkerWithWasmImport,
+    'node-runtime-needs-engines': nodeRuntimeNeedsEngines,
     'no-unported-time-source': noUnportedTimeSource,
   },
   configs: {
