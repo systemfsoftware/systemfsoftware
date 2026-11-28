@@ -38,13 +38,21 @@ on:
         required: false
         type: number
         default: 30
+      node-lines:
+        description: >-
+          Command that tests the packages whose engines.node admits a non-EOL Node line, run once per line on queue drafts
+          and the default branch with turbo `--filter` arguments for those packages appended, e.g.
+          `pnpm exec turbo run test`. Empty runs no line jobs.
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
-  check:
-    name: check
+  suite:
+    name: suite
     # The repository's own visibility picks the runner and no caller can choose: a public repository always runs on a
     # GitHub-hosted runner, because a fork pull request would run its code on a self-hosted one; a private repository
     # runs on the self-hosted CI runners, which already carry Nix.
@@ -150,3 +158,137 @@ jobs:
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
+
+  # The non-EOL line list, read from the node-lines action, its only copy. Line jobs run only on queue drafts and the
+  # default branch: a pull request never pays for them.
+  lines:
+    name: lines
+    if: inputs.node-lines != '' && (startsWith(github.head_ref, 'mergify/merge-queue/') || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      lines: ${{ steps.list.outputs.lines }}
+    steps:
+      - id: list
+        uses: $/.github/actions/node-lines
+        with:
+          mode: list
+
+  line:
+    name: node ${{ matrix.line }}
+    needs: lines
+    strategy:
+      fail-fast: false
+      matrix:
+        line: ${{ fromJSON(needs.lines.outputs.lines) }}
+    runs-on: ${{ github.event.repository.private && ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'mergify/merge-queue/')) && fromJSON('["self-hosted", "merge-queue", "large"]') || (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && fromJSON('["self-hosted", "main-ci", "large"]')) || fromJSON('["self-hosted", "systemfsoftware-runner", "medium"]')) || 'ubuntu-latest' }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: ${{ !github.event.repository.private && 'blob:none' || '' }}
+          persist-credentials: false
+      - name: Allow user namespaces for the sandboxed Nix tools
+        if: runner.os == 'Linux'
+        run: |
+          f=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -f "$f" ] && [ "$(cat "$f")" = 1 ] && sudo -n true 2>/dev/null; then
+            sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - if: "!github.event.repository.private"
+        uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            extra-substituters = https://nix.systemfsoftware.com
+            extra-trusted-public-keys = nix-cache-1:wXA8I4DayNW9q6enUyQA/P/nT38pGSTLt374t3gsn7M=
+      # The line's Node from the caller's own locked nixpkgs, and the dev shell's major the suite job ran on. Neither
+      # installs anything, so a skipped line costs only this.
+      - id: node
+        name: Resolve the line's Node and the suite's line
+        env:
+          LINE: ${{ matrix.line }}
+          SHELL_REF: ${{ inputs.shell }}
+        run: |
+          bin="$(nix build --no-link --print-out-paths --inputs-from . "nixpkgs#nodejs_$LINE")/bin"
+          suite="$(nix develop "$SHELL_REF" --command node --version)"
+          suite="${suite#v}"
+          echo "bin=$bin" >> "$GITHUB_OUTPUT"
+          echo "suite=${suite%%.*}" >> "$GITHUB_OUTPUT"
+      - id: select
+        uses: $/.github/actions/node-lines
+        with:
+          mode: select
+          line: ${{ matrix.line }}
+          suite-line: ${{ steps.node.outputs.suite }}
+          node: ${{ steps.node.outputs.bin }}/node
+      - if: steps.select.outputs.skip != 'true'
+        name: Restore the line's Turbo cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-node${{ matrix.line }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-node${{ matrix.line }}-
+      # `nix develop` puts the dev shell's bin first on PATH, so the line's Node goes first inside it, after the install
+      # has run on the dev shell's Node. Only then is NODE_RUNTIME_VERSION read, so every task hash and cache entry this
+      # job writes names the line's release.
+      - if: steps.select.outputs.skip != 'true'
+        name: Test the line's packages on its Node
+        env:
+          LINE: ${{ matrix.line }}
+          LINE_NODE_BIN: ${{ steps.node.outputs.bin }}
+          SHELL_REF: ${{ inputs.shell }}
+          INSTALL: ${{ inputs.install }}
+          COMMAND: ${{ inputs.node-lines }}
+          FILTERS: ${{ steps.select.outputs.filters }}
+          FLOORS: ${{ steps.select.outputs.floors }}
+        run: |
+          nix develop "$SHELL_REF" --command bash -euo pipefail -c '
+            eval "$INSTALL"
+            export PATH="$LINE_NODE_BIN:$PATH"
+            export NODE_RUNTIME_VERSION="$(node --version)"
+            case "$NODE_RUNTIME_VERSION" in
+              "v$LINE".*) ;;
+              *) echo "::error::node $LINE job runs $NODE_RUNTIME_VERSION, not Node $LINE"; exit 1 ;;
+            esac
+            # Node ignores engines at run time, so a floor above the locked release is caught here or nowhere.
+            version="${NODE_RUNTIME_VERSION#v}"
+            low=0
+            while read -r pkg floor; do
+              [ -n "$pkg" ] || continue
+              if [ "$(printf "%s\n%s\n" "$floor" "$version" | sort -V | head -1)" != "$floor" ]; then
+                echo "::error::$pkg needs Node $floor or later on line $LINE; this runner has $version"
+                low=1
+              fi
+            done <<< "$FLOORS"
+            [ "$low" = 0 ]
+            eval "$COMMAND $FILTERS"
+          '
+      - if: "!cancelled() && steps.select.outputs.skip != 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+        name: Save the line's Turbo cache
+        uses: actions/cache/save@v6
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-node${{ matrix.line }}-${{ github.sha }}
+
+  # The name callers' merge rules wait on (`checks / check`). It passes only when the suite passed and every line job
+  # passed or was skipped, so a red line holds the queue.
+  check:
+    name: check
+    if: always()
+    needs: [suite, lines, line]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          SUITE: ${{ needs.suite.result }}
+          LINES: ${{ needs.lines.result }}
+          LINE: ${{ needs.line.result }}
+        run: |
+          echo "suite=$SUITE lines=$LINES line=$LINE"
+          [ "$SUITE" = success ] || exit 1
+          for result in "$LINES" "$LINE"; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
+          done
