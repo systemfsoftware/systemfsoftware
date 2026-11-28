@@ -642,11 +642,11 @@ jobs:
       lines: ${{ steps.list.outputs.lines }}
       suite-line: ${{ steps.suite.outputs.line }}
     steps:
+      - *checkout
       - id: list
         uses: $/.github/actions/node-lines
         with:
           mode: list
-      - *checkout
       - uses: $/.github/actions/setup-node-runtime
         with:
           working-directory: ${{ inputs.working-directory }}
