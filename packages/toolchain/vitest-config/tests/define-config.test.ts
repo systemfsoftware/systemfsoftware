@@ -1,8 +1,19 @@
 import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { expect, it } from 'vitest'
 
-const workspace = fileURLToPath(new URL('__fixtures__/workspace/', import.meta.url))
+// The workspace is written to a temporary directory, so its manifests never sit in this workspace as packages.
+const workspace = `${realpathSync(mkdtempSync(join(tmpdir(), 'define-config-')))}/`
+writeFileSync(`${workspace}pnpm-workspace.yaml`, 'packages: []\n')
+for (
+  const [dir, name] of [['exempt', '@systemfsoftware/oxlint-plugin-effect-platform'], ['guarded', 'guarded-fixture']]
+) {
+  mkdirSync(`${workspace}${dir}`)
+  writeFileSync(`${workspace}${dir}/package.json`, JSON.stringify({ name, private: true }))
+}
 const entry = pathToFileURL(fileURLToPath(new URL('../lib/base.js', import.meta.url))).href
 
 // The config is evaluated in the package directory, as turbo and pnpm run it, in a Node process of its own.

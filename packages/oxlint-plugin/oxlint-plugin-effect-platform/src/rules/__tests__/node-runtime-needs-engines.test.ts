@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
 import { RuleTester } from 'oxlint/plugins-dev'
 import * as vitest from 'vitest'
 
@@ -15,7 +19,24 @@ const ruleTester = new RuleTester({
   },
 })
 
-const FIXTURES = `${import.meta.dirname}/../__fixtures__`
+// Each fixture package is written to a fresh temporary directory, so no fixture manifest sits in the workspace
+// where workspace tooling would take it for a package.
+const FIXTURES = realpathSync(mkdtempSync(join(tmpdir(), 'node-runtime-needs-engines-')))
+const MANIFESTS: ReadonlyArray<readonly [string, object]> = [
+  ['undeclared', { 'name': 'fixture-undeclared', 'private': false }],
+  ['declared', {
+    'name': 'fixture-declared',
+    'private': false,
+    'engines': { 'node': '^22.22.2 || ^24.15.0 || >=26.0.0' },
+  }],
+  ['malformed', { 'name': 'fixture-malformed', 'private': false, 'engines': { 'node': '22 || 24' } }],
+  ['private', { 'name': 'fixture-private', 'private': true }],
+  ['empty-engines', { 'name': 'fixture-empty-engines', 'private': false, 'engines': { 'node': '' } }],
+]
+for (const [name, manifest] of MANIFESTS) {
+  for (const dir of ['src', 'lib', 'tests']) mkdirSync(join(FIXTURES, name, dir), { recursive: true })
+  writeFileSync(join(FIXTURES, name, 'package.json'), JSON.stringify(manifest))
+}
 const UNDECLARED = `${FIXTURES}/undeclared/src/feature.ts`
 const UNDECLARED_LIB = `${FIXTURES}/undeclared/lib/base.js`
 const UNDECLARED_TEST = `${FIXTURES}/undeclared/src/feature.test.ts`

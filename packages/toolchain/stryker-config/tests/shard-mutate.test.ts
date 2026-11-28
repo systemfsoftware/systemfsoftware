@@ -1,9 +1,14 @@
 import { execFileSync } from 'node:child_process'
-import { readdirSync } from 'node:fs'
+import { cpSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { expect, it } from 'vitest'
 
-const fixture = fileURLToPath(new URL('__fixtures__/sharded/', import.meta.url))
+// The package is assembled in a temporary directory, so its manifest never sits in the workspace as a package.
+const fixture = `${realpathSync(mkdtempSync(join(tmpdir(), 'shard-mutate-')))}/`
+cpSync(fileURLToPath(new URL('__fixtures__/sharded/src', import.meta.url)), `${fixture}src`, { recursive: true })
+writeFileSync(`${fixture}package.json`, JSON.stringify({ name: 'sharded-fixture', private: true }))
 const entry = pathToFileURL(fileURLToPath(new URL('../lib/base.js', import.meta.url))).href
 
 // Each shard loads the shipped entry in its own Node process, as Stryker does, so the module-level
