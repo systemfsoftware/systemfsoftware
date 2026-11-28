@@ -67,6 +67,7 @@ All six rules are in the recommended set, so the spread enables them at `error`.
 | `entrypoint-no-promise-wrapper`  | `runMain(Effect.tryPromise(...))` or `runMain(Effect.promise(...))`: the outer edge awaits a promise while the real fibers run in a runtime it cannot interrupt                                                                                                                                                                                                       |
 | `runtime-construction-placement` | `ManagedRuntime.make` inside a function body — a runtime built per call that nothing finalizes — and `ManagedRuntime.make` at module scope, where importing the module starts fibers nothing can interrupt. It judges runtime code: a file under a `src/` directory segment, or a `*.test.ts` file; a package-root hook, config, or setup file is outside its subject |
 | `no-unported-time-source`        | A direct `Date.now`, `performance.now`, `process.hrtime`, `Math.random`, `crypto.getRandomValues`, `crypto.randomUUID`, `setTimeout`, `setInterval`, or `setImmediate` call, an argument-less `new Date()`, or a static or dynamic import of `node:timers` in production source outside a file listed in the rule's `ports` option                                    |
+| `no-die-on-service-option`       | An `Effect.serviceOption` read whose own None branch reaches a defect: `Effect.die`, `Effect.failCause(Cause.die(…))`, `throw`, `Option.getOrThrow*`, or `Effect.orDie` over `Effect.fromOption` of the read. The read removes the service from the requirement type, so a defect on absence passes typecheck and fails only at runtime                               |
 
 What the placement rule leaves alone, each a shape the rule's own fixtures pin:
 
@@ -87,6 +88,15 @@ What the time-source rule leaves alone, each a shape the rule's own fixtures pin
 - A source injected as a parameter, shadowed by a local declaration, or imported from another module: the call crosses the boundary instead of reading the process, so the port — not the call site — owns the verdict.
 - A file listed in the rule's `ports` option, matched by repo-relative path or path suffix: the recommended config registers `packages/atom/effect-atom/src/internal/HostTimer.ts` and `packages/schema/effect-schema-law/src/recursion-laws.ts`.
 - Test and fixture files (`.test.ts`, `.spec.ts`, `__tests__/`, `__fixtures__/`, `tests/`, `testResources/`): the regime binds production code.
+
+What the service-option rule leaves alone, and what it cannot see:
+
+- A None branch that returns a fallback, skips the work, or fails with a typed error (`Effect.fail`, `Effect.fromOption(() => new E())` not wrapped in `Effect.orDie`).
+- A defect reachable only when the read is Some, or elsewhere in the function and not on the read's None path.
+- A fallback object whose methods die: the walk stops at a nested function, except a generator passed to `Effect.gen`, or an `Effect.fn` that is itself the handler.
+- Not seen: a module-level stub that dies indirectly, returned from the None branch of a read in another function; an `Option` returned from a helper and crashed by its caller; absence mapped to `undefined` and then crashed; `Effect.orDie` wrapped around the read rather than after it. These need typed entry points and a test at the invocation boundary.
+
+There is no option, allowlist or disable comment. A service that must be present goes back into the requirement type with `yield* Tag`; code implementing a framework interface that fixes its requirement type takes the value as a construction argument instead.
 
 ## FAQ
 

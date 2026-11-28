@@ -19,6 +19,7 @@ const _default: {
         'entrypoint-not-imported': Rule;
         'entrypoint-no-promise-wrapper': Rule;
         'runtime-construction-placement': Rule;
+        'no-die-on-service-option': Rule;
         'no-logging-in-catch': Rule;
         'no-native-map-in-effect': Rule;
         'no-native-set-in-effect': Rule;
