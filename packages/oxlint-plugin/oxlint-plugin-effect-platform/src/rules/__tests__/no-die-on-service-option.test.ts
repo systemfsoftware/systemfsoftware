@@ -23,6 +23,49 @@ const reported = (tag: string, read: string, sink: string, fix: string) => ({
 ruleTester.run('no-die-on-service-option', noDieOnServiceOption, {
   valid: [
     {
+      name: 'Should_Pass_When_OrDieRunsBeforeTheFromOptionStep',
+      code: `
+        import { Effect } from 'effect'
+        export const program = Effect.serviceOption(T).pipe(
+          Effect.orDie,
+          Effect.flatMap(Effect.fromOption(() => new Unavailable())),
+        )
+      `,
+    },
+    {
+      name: 'Should_Pass_When_AnEffectFnInTheNoneBranchIsOnlyPassedAsData',
+      code: `
+        import { Effect, Option } from 'effect'
+        export const program = Effect.gen(function*() {
+          const v = yield* Effect.serviceOption(T)
+          if (Option.isNone(v)) return register(Effect.fn(function*() { yield* Effect.die('later') }))
+          return v.value
+        })
+      `,
+    },
+    {
+      name: 'Should_Pass_When_ALaterMapperSeesTheFallbackRatherThanTheRead',
+      code: `
+        import { Effect, Option } from 'effect'
+        export const program = Effect.serviceOption(T).pipe(
+          Effect.map(Option.orElse(() => Option.some(fallback))),
+          Effect.flatMap((o) => Effect.succeed(Option.getOrThrow(o))),
+        )
+      `,
+    },
+    {
+      name: 'Should_Pass_When_ALaterIfDiesOnlyOnSome',
+      code: `
+        import { Effect, Option } from 'effect'
+        export const program = Effect.gen(function*() {
+          const v = yield* Effect.serviceOption(T)
+          if (Option.isSome(v) && fast) return v.value
+          if (Option.isSome(v)) { yield* Effect.die('x') }
+          return 0
+        })
+      `,
+    },
+    {
       name: 'Should_Pass_When_AE4_GetOrElseFallsBack',
       code: `
         import { Effect, Option } from 'effect'
@@ -142,6 +185,56 @@ ruleTester.run('no-die-on-service-option', noDieOnServiceOption, {
     },
   ],
   invalid: [
+    {
+      name: 'Should_Report_When_APipeFunctionEndsInOrDie',
+      code: `
+        import { Effect, pipe } from 'effect'
+        export const program = pipe(Effect.serviceOption(T), Effect.flatMap(Effect.fromOption), Effect.orDie)
+      `,
+      errors: [reported('T', 'Effect.serviceOption(T)', 'Effect.orDie', 'T')],
+    },
+    {
+      name: 'Should_Report_When_EffectPipeFeedsTheBoundOptionToGetOrThrow',
+      code: `
+        import { Effect, Option } from 'effect'
+        export const program = Effect.gen(function*() {
+          const v = yield* Effect.serviceOption(T)
+          return Effect.pipe(v, Option.getOrThrow)
+        })
+      `,
+      errors: [reported('T', 'Effect.serviceOption(T)', 'Option.getOrThrow', 'yield* T')],
+    },
+    {
+      name: 'Should_Report_When_AnAsAssertionSitsBetweenTheReadAndItsNarrowing',
+      code: `
+        import { Effect, Option } from 'effect'
+        export const program = Effect.gen(function*() {
+          const v = (yield* Effect.serviceOption(T)) as Option.Option<Svc>
+          if (Option.isNone(v)) return yield* Effect.die('m')
+          return v.value
+        })
+      `,
+      errors: [reported('T', 'Effect.serviceOption(T)', 'Effect.die', 'yield* T')],
+    },
+    {
+      name: 'Should_Report_When_AHandlerWithNoParameterDies',
+      code: `
+        import { Effect } from 'effect'
+        export const program = Effect.flatMap(Effect.serviceOption(T), () => Effect.die('m'))
+      `,
+      errors: [reported('T', 'Effect.serviceOption(T)', 'Effect.die', 'T')],
+    },
+    {
+      name: 'Should_Report_When_TheElseOfAnIsNoneConjunctionDies',
+      code: `
+        import { Effect, Option } from 'effect'
+        export const program = Effect.gen(function*() {
+          const v = yield* Effect.serviceOption(T)
+          if (Option.isNone(v) && ready) { return 0 } else { return yield* Effect.die('m') }
+        })
+      `,
+      errors: [reported('T', 'Effect.serviceOption(T)', 'Effect.die', 'yield* T')],
+    },
     {
       name: 'Should_Report_When_AE1_MatchNoneDies',
       code: `

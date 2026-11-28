@@ -20,6 +20,7 @@ export const PIPE_MEMBER = 'pipe' as const
 
 /** Option consumers that hand the Option to a generator the rule judges. */
 export const MATCH_MODULE = 'Option/match' as const
+export const OPTION_MAP_MODULE = 'Option/map' as const
 export const GET_OR_ELSE_MODULE = 'Option/getOrElse' as const
 
 /** Option consumers that are themselves a defect on absence. */

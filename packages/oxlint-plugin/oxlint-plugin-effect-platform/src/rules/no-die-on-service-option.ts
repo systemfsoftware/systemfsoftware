@@ -14,6 +14,7 @@ import {
   MATCH_MODULE,
   meta,
   NARROWER_MODULES,
+  OPTION_MAP_MODULE,
   OR_DIE_MODULE,
   PIPE_MEMBER,
   PIPE_MODULES,
@@ -84,6 +85,27 @@ const staticMemberNameOf = (member: ESTree.MemberExpression): string | null => {
     return property.type === 'Literal' && typeof property.value === 'string' ? property.value : null
   }
   return member.property.type === 'Identifier' ? member.property.name : null
+}
+
+/** The outermost TypeScript wrapper or parentheses around `node`, which is what its consumer sees. */
+const wrapperOf = (node: ESTree.Node): ESTree.Node => {
+  let current = node
+  for (;;) {
+    const parent: ESTree.Node | null = current.parent ?? null
+    if (
+      parent !== null &&
+      (parent.type === 'TSAsExpression' ||
+        parent.type === 'TSSatisfiesExpression' ||
+        parent.type === 'TSNonNullExpression' ||
+        parent.type === 'TSTypeAssertion' ||
+        parent.type === 'ParenthesizedExpression') &&
+      parent.expression === current
+    ) {
+      current = parent
+      continue
+    }
+    return current
+  }
 }
 
 const unwrapExpression = (node: ESTree.Node): ESTree.Node => {
@@ -175,8 +197,7 @@ const isTransparentGenerator = (
   if (origin !== FN_MODULE) return false
   if (call === root) return true
   const outer = call.parent ?? null
-  return outer !== null && outer.type === 'CallExpression' &&
-    (outer.callee === call || outer.arguments.some((argument) => argument === call))
+  return outer !== null && outer.type === 'CallExpression' && outer.callee === call
 }
 
 const isWithin = (
@@ -237,10 +258,16 @@ const causeDieArgument = (
   return value.type === 'CallExpression' && moduleOfCallee(value.callee) === CAUSE_DIE_MODULE
 }
 
+interface NarrowingContext {
+  readonly test: ESTree.Node
+  readonly noneOnTrue: boolean
+  readonly bothSidesNone: boolean
+}
+
 export const noDieOnServiceOption = defineRule({
   meta,
   create(context: Context) {
-    const getScope: GetScope = context.sourceCode.getScope
+    const getScope: GetScope = (node) => context.sourceCode.getScope(node)
     const sourceCode = context.sourceCode
 
     const reads: ESTree.CallExpression[] = []
@@ -292,6 +319,13 @@ export const noDieOnServiceOption = defineRule({
       return value.type === 'CallExpression' ? value.callee : value
     }
 
+    /** An `Effect.orDie` step that runs after `current` in a pipeline; one before it sees no typed failure yet. */
+    const orDieAfter = (steps: readonly ESTree.Node[], current: ESTree.Node): ESTree.Node | null => {
+      const index = steps.findIndex((step) => step === current)
+      const step = steps.slice(index + 1).find((argument) => isOrDie(argument))
+      return step === undefined ? null : orDieCalleeOf(step)
+    }
+
     /** `Effect.orDie` above any `Effect.fromOption` of the read turns its typed failure into a defect. */
     function orDieAbove(start: ESTree.Node): ESTree.Node | null {
       let current: ESTree.Node = start
@@ -325,13 +359,16 @@ export const noDieOnServiceOption = defineRule({
           if (!parent.arguments.some((argument) => argument === current)) return null
           const origin = moduleOf(parent.callee)
           if (origin === OR_DIE_MODULE) return parent.callee
-          if (parent.callee.type === 'MemberExpression' && staticMemberNameOf(parent.callee) === PIPE_MEMBER) {
-            const step = parent.arguments.find((argument) => isOrDie(argument))
-            if (step !== undefined) return orDieCalleeOf(step)
+          if (
+            (parent.callee.type === 'MemberExpression' && staticMemberNameOf(parent.callee) === PIPE_MEMBER) ||
+            (origin !== null && PIPE_MODULES.has(origin))
+          ) {
+            const orDie = orDieAfter(parent.arguments, current)
+            if (orDie !== null) return orDie
             current = parent
             continue
           }
-          if (origin !== null && (MAPPER_MODULES.has(origin) || PIPE_MODULES.has(origin))) {
+          if (origin !== null && MAPPER_MODULES.has(origin)) {
             current = parent
             continue
           }
@@ -356,7 +393,7 @@ export const noDieOnServiceOption = defineRule({
     /** The enclosing `if`/conditional test a narrower call sits in, with `!` and left-most `&&` chains climbed. */
     const narrowingContext = (
       call: ESTree.CallExpression,
-    ): { readonly test: ESTree.Node; readonly isNone: boolean; readonly inverted: boolean } | null => {
+    ): NarrowingContext | null => {
       const origin = moduleOf(call.callee)
       if (origin === null || !NARROWER_MODULES.has(origin)) return null
       let test: ESTree.Node = call
@@ -375,15 +412,16 @@ export const noDieOnServiceOption = defineRule({
         }
         break
       }
-      return { test, isNone: origin === 'Option/isNone', inverted }
+      const noneOnTrue = (origin === 'Option/isNone') !== inverted
+      // `isNone(v) && c` is false on None whenever `c` is, so neither side of it is None-free.
+      return { test, noneOnTrue, bothSidesNone: noneOnTrue && test !== call && !inverted }
     }
 
-    const noneSideOf = (
-      contextResult: { readonly test: ESTree.Node; readonly isNone: boolean; readonly inverted: boolean },
-    ): ESTree.Node | null => {
+    const noneSideOf = (contextResult: NarrowingContext): ESTree.Node | null => {
       const parent = contextResult.test.parent ?? null
       if (parent === null) return null
-      const noneOnTrue = contextResult.isNone !== contextResult.inverted
+      if (contextResult.bothSidesNone) return parent
+      const noneOnTrue = contextResult.noneOnTrue
       if (parent.type === 'IfStatement' && parent.test === contextResult.test) {
         return noneOnTrue ? parent.consequent : parent.alternate
       }
@@ -423,6 +461,13 @@ export const noDieOnServiceOption = defineRule({
       for (let position = index + 1; position < body.length; position += 1) {
         const statement = body[position]
         if (statement === undefined) return
+        const later = statement.type === 'IfStatement' ? narrowingOfIf(statement, key) : null
+        if (later !== null && statement.type === 'IfStatement') {
+          const laterNone = later.noneOnTrue ? statement.consequent : statement.alternate
+          if (recordWithin(laterNone, search)) return
+          if (laterNone !== null && definitelyExits(laterNone)) return
+          continue
+        }
         if (recordWithin(statement, search)) return
         if (subsequentNoneSideExits(statement, key)) return
         if (definitelyExits(statement)) return
@@ -440,7 +485,8 @@ export const noDieOnServiceOption = defineRule({
         if (narrowing === null) continue
         const parent = narrowing.test.parent ?? null
         if (parent === null || parent.type !== 'IfStatement' || parent !== ifStatement) continue
-        return { noneOnTrue: narrowing.isNone !== narrowing.inverted }
+        if (narrowing.bothSidesNone) return null
+        return { noneOnTrue: narrowing.noneOnTrue }
       }
       return null
     }
@@ -450,7 +496,11 @@ export const noDieOnServiceOption = defineRule({
       if (narrowing === null) return
       const parent = narrowing.test.parent ?? null
       if (parent === null) return
-      const noneOnTrue = narrowing.isNone !== narrowing.inverted
+      if (narrowing.bothSidesNone) {
+        recordWithin(parent, search)
+        return
+      }
+      const noneOnTrue = narrowing.noneOnTrue
       if (parent.type === 'IfStatement' && parent.test === narrowing.test) {
         if (noneOnTrue) recordWithin(narrowing.test, search)
         const noneSide = noneOnTrue ? parent.consequent : parent.alternate
@@ -493,7 +543,10 @@ export const noDieOnServiceOption = defineRule({
 
     function analyzeFunctionParameter(fn: FunctionNode, search: Search): void {
       const parameter = fn.params[0]
-      if (parameter === undefined) return
+      if (parameter === undefined) {
+        recordWithin(fn.body, search)
+        return
+      }
       const identifier = parameter.type === 'AssignmentPattern' ? parameter.left : parameter
       if (identifier.type !== 'Identifier') return
       const variable = variableOfBinding(identifier, getScope)
@@ -544,9 +597,10 @@ export const noDieOnServiceOption = defineRule({
       if (origin === FROM_OPTION_MODULE) checkOrDie(value, search)
     }
 
-    function visitOptionValue(node: ESTree.Node, key: OptionKey, search: Search): void {
-      if (search.visited.has(node)) return
-      search.visited.add(node)
+    function visitOptionValue(start: ESTree.Node, key: OptionKey, search: Search): void {
+      if (search.visited.has(start)) return
+      search.visited.add(start)
+      const node = wrapperOf(start)
       const parent = node.parent ?? null
       if (parent === null) return
       if (parent.type === 'VariableDeclarator' && parent.init === node && parent.id.type === 'Identifier') {
@@ -582,6 +636,9 @@ export const noDieOnServiceOption = defineRule({
       else if (origin === FROM_OPTION_MODULE) checkOrDie(parent, search)
       else if (origin !== null && THROWING_CONSUMER_MODULES.has(origin)) record(parent.callee, search)
       else if (origin !== null && NARROWER_MODULES.has(origin)) visitNarrower(parent, key, search)
+      else if (origin !== null && PIPE_MODULES.has(origin) && parent.arguments[0] === node) {
+        visitOptionPipeSteps(parent.arguments.slice(1), search)
+      }
     }
 
     function visitEffectPipeSteps(steps: readonly ESTree.Node[], search: Search): void {
@@ -589,13 +646,20 @@ export const noDieOnServiceOption = defineRule({
         const value = unwrapExpression(step)
         if (value.type !== 'CallExpression') continue
         const origin = moduleOf(value.callee)
-        if (origin !== null && MAPPER_MODULES.has(origin)) analyzeHandler(value.arguments[0] ?? null, search)
+        if (origin === null || !MAPPER_MODULES.has(origin)) continue
+        const handler = value.arguments[0] ?? null
+        analyzeHandler(handler, search)
+        // Only the first mapper sees the read's Option; a later one sees what that mapper made of it,
+        // which stays the same Option only through `Option.map`.
+        const made = handler === null ? null : unwrapExpression(handler)
+        if (made === null || made.type !== 'CallExpression' || moduleOf(made.callee) !== OPTION_MAP_MODULE) return
       }
     }
 
-    function visitEffectValue(node: ESTree.Node, search: Search): void {
-      if (search.visited.has(node)) return
-      search.visited.add(node)
+    function visitEffectValue(start: ESTree.Node, search: Search): void {
+      if (search.visited.has(start)) return
+      search.visited.add(start)
+      const node = wrapperOf(start)
       const parent = node.parent ?? null
       if (parent === null) return
       if (parent.type === 'YieldExpression' && parent.argument === node) {
