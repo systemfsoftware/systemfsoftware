@@ -30,6 +30,8 @@ const patterns = readFileSync('pnpm-workspace.yaml', 'utf8')
 const manifests = patterns.flatMap((pattern) =>
   globSync(join(pattern, 'package.json'), { exclude: ['**/node_modules/**'] })
 )
+if (patterns.length === 0) fail('pnpm-workspace.yaml lists no package globs as a block list')
+if (manifests.length === 0) fail(`no package.json matches the workspace globs ${patterns.join(', ')}`)
 
 const selected = []
 for (const manifest of [...new Set(manifests)].sort()) {
