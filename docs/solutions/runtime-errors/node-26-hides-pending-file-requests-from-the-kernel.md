@@ -58,7 +58,10 @@ The kernel peer-depends on `effect` only and the lint bans Node built-in imports
 
 Turbo's task hash did not include the Node release. Main moved from Node 24 to Node 26 without touching any hashed input, so CI restored the Node 24 test results from cache and reported every test task as cached. The setup action now exports `NODE_RUNTIME_VERSION=$(node --version)` and `turbo.json` lists it in `globalEnv`, so a Node release change invalidates every task.
 
+The fix first covered only this repository. Callers of `reusable-ci.yml` run their scripts inside `nix develop` and never call the setup action, and their `turbo.json` listed nothing in `globalEnv`, so a dev-shell move to Node 26 would have replayed Node 24 results the same way. `reusable-ci.yml` now exports the variable inside `nix develop` (#1119), and each caller lists it in `globalEnv`. Both are needed: the export alone is not hashed, and `globalEnv` alone hashes an empty value. A caller that runs turbo from its own workflow exports the variable itself.
+
 ## Prevention
 
 - After a runtime upgrade, check the test job ran its tasks (`Cached: 0 cached`) rather than replaying them.
+- Before a runtime upgrade, prove the hash moves: `NODE_RUNTIME_VERSION=v24.0.0` and `v26.0.0` give two different `tasks[0].hash` values from `turbo run <task> --dry=json`. Turbo hashes the root `engines` and `packageManager` as text, but never the Node binary on PATH or the dev shell.
 - Read host state from the narrowest source that stays correct across releases, and pin that with a test that runs a real host wait.
