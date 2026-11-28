@@ -15,7 +15,13 @@ execution: code
 
 **Product authority:** the maintainer's request to stop optional service reads from being used as an escape hatch while keeping them for legitimate optional services. A cross-model design review settled the rule's shape, recorded under Key Decisions.
 
+**Means:** one AST rule in `oxlint-plugin-effect-platform` that follows each `Effect.serviceOption` read to its own None branch and reports a defect sink there (KD3, KTD1).
+
 **Open blockers:** none.
+
+**Stop conditions:** stop and report if the vendored Effect (`repos/effect`, effect@4.1.7) no longer exports `Effect.serviceOption`, `Effect.fromOption`, `Option.match`, `Option.getOrElse`, `Option.getOrThrowWith` or `Cause.die` under those names, or if the rule reports any existing read in this repository (R7 says the tree is clean; a hit means the detector or the measurement is wrong).
+
+**Execution profile:** one pull request, four units in order U1 → U4. The implementer finishes it through local verification; the lead ships it.
 
 ## Product Contract
 
@@ -95,3 +101,78 @@ None. The engine-author case and guarded defects in the None branch are settled 
 - `packages/oxlint-plugin/AGENTS.md` (OP-D1, plugin boundaries).
 - `repos/constitution/GRADERS.md` (SF-GATE-1, SF-GATE-3, SF-GATE-4, SF-GATE-6).
 - `packages/oxlint-plugin/oxlint-plugin-effect-platform` (the home plugin) and `packages/oxlint-plugin/import-origin` (the shared resolver).
+
+## Planning Contract
+
+### Key Technical Decisions
+
+- KTD1. **Read, then branch, then sink.** The rule visits `CallExpression`s whose callee resolves through `resolveImportOrigin` plus `effectModulePath` (both from `@systemfsoftware/oxlint-import-origin`) to `Effect/serviceOption`. For each read it finds the read's None branch (R2) and walks that branch's subtree for a sink (R1). It reports once per read, at the read, naming the first sink found. The walk does not follow a call to a named function or a second binding (KD3).
+- KTD2. **Three ways a read reaches its Option.** (a) Mapped: the read is the subject of `Effect.map` or `Effect.flatMap`, data-first `Effect.flatMap(read, h)`, data-last `Effect.flatMap(h)(read)`, or as a `read.pipe(…, Effect.flatMap(h), …)` step where every earlier step is absent. The handler `h` is an Option consumer: an `Option.match({ onNone })`, `Option.getOrElse(f)`, `Option.getOrThrow*` or `Effect.fromOption` value, or a function whose first parameter becomes the Option binding handled as in (b). (b) Bound: `const v = yield* read` inside a generator; every reference to `v` in the same function is checked for the R2 forms. (c) Inline: `yield* read` written directly as the Option argument of a consumer. Anything else, including a read stored without `yield*`, is out of scope (Known misses).
+- KTD3. **Sinks resolve by origin, not spelling.** `Effect/die`; `Effect/failCause` whose argument is a call to `Cause/die`; a `ThrowStatement`; `Option/getOrThrow` and `Option/getOrThrowWith` (as the consumer itself, R2); `Effect/orDie` whose subject is `Effect.fromOption` applied to the read (`Effect.orDie(Effect.flatMap(read, Effect.fromOption))` and the `.pipe(Effect.flatMap(Effect.fromOption), Effect.orDie)` form). `Effect.fromOption(() => new E())` and `Effect.fromOption(o, () => new E())` are typed failures and never sinks (R4).
+- KTD4. **Narrowing forms for the bound case.** A conditional or `if` whose test is `Option.isNone(v)`, `!Option.isSome(v)`, `Option.isSome(v)`, `!Option.isNone(v)`, or a `&&` chain whose left-most operand is one of those. The None side is the consequent for the first two and the alternate for the last two. An `if (Option.isSome(v)) return …` with no alternate makes the rest of the enclosing block the None side. A `&&` chain led by `Option.isSome(v)` makes its consequent a Some-only path (AE7). `v._tag === 'None'` narrowing is out of scope.
+- KTD5. **Message per OP-D1.** One `messages` entry in the rule's `.config.ts`: `A defect on a missing service is forbidden. Expected: {{tag}} in the requirement type, or a fallback, a skip or Effect.fail on None. Actual: {{read}} reaches {{sink}} on None. Fix: {{fix}}.`, where `{{tag}}` is the read's argument source text, `{{read}}` the read's source text, `{{sink}}` the sink callee's source text (or `throw`), and `{{fix}}` is `yield* <tag>` inside a generator function and `<tag>` elsewhere. The registered key is `@systemfsoftware/oxlint-plugin-effect-platform/no-die-on-service-option`, through the plugin's existing `rule()` helper; R6's `effect-platform/` prefix is the display shorthand.
+- KTD6. **Follow the plugin's own layout.** One `src/rules/no-die-on-service-option.ts` (visitor, `defineRule` from `@oxlint/plugins`), one `src/rules/no-die-on-service-option.config.ts` (meta, messages, the origin-path sets for sources, consumers and sinks), one RuleTester suite under `src/rules/__tests__/`, as the ten existing rules do. `runtime-construction-placement.ts` is the reference for resolving receivers through `resolveImportOrigin`.
+
+### Assumptions
+
+- The three existing `serviceOption` reads (`packages/sim/conformance-spec/src/Conformance/released.ts`, `packages/runner/vitest/src/integration.ts`, `packages/runner/vitest/src/internal/property/engine.ts`) stay legal under the detector; U4 proves it by running lint over the tree.
+- The plugin's version is 2.2.0. The changeset bump is decided by `.changeset/README.md` and review when U4 runs `pnpm change` (adding an error-level rule to the recommended preset can fail a consumer's lint).
+
+## Implementation Units
+
+### U1. Rule contract and origin sets
+
+- **Goal:** the rule's meta, message and the origin-path vocabulary exist as data.
+- **Requirements:** R1, R3, R6.
+- **Files:** `packages/oxlint-plugin/oxlint-plugin-effect-platform/src/rules/no-die-on-service-option.config.ts` (new).
+- **Approach:** export `meta` (type `problem`, empty `schema`, one message per KTD5) and read-only sets of `effectModulePath` values: the source (`Effect/serviceOption`), the mappers (`Effect/map`, `Effect/flatMap`), the consumers (`Option/match`, `Option/getOrElse`, `Option/getOrThrow`, `Option/getOrThrowWith`, `Effect/fromOption`), the narrowers (`Option/isNone`, `Option/isSome`) and the sinks (`Effect/die`, `Effect/failCause` with `Cause/die`, `Effect/orDie`). Confirm each name against `repos/effect/packages/effect/src/{Effect,Option,Cause}.ts`.
+- **Test scenarios:** covered through U3.
+- **Verification:** `pnpm --filter @systemfsoftware/oxlint-plugin-effect-platform typecheck` passes.
+
+### U2. Detector
+
+- **Goal:** the visitor reports a read whose None branch reaches a sink, and nothing else.
+- **Requirements:** R1, R2, R3, R4, R5, R6; KD1–KD3.
+- **Dependencies:** U1.
+- **Files:** `packages/oxlint-plugin/oxlint-plugin-effect-platform/src/rules/no-die-on-service-option.ts` (new).
+- **Approach:** KTD1–KTD4. Resolve every callee through the shared resolver with `context.sourceCode.getScope`, so namespace, named, aliased and `effect/Effect`-style imports agree (R3) and a shadowed local named `Effect` never matches. Handlers may have expression or block bodies. No options, no allowlist, no exemption by path or file name (R5).
+- **Test scenarios:** covered through U3.
+- **Verification:** U3's suite passes.
+
+### U3. RuleTester suite
+
+- **Goal:** every acceptance example and import form is pinned.
+- **Requirements:** R1–R4, R6, R8; AE1–AE10.
+- **Dependencies:** U2.
+- **Files:** `packages/oxlint-plugin/oxlint-plugin-effect-platform/src/rules/__tests__/no-die-on-service-option.test.ts` (new).
+- **Approach:** the RuleTester setup `no-logging-in-catch.test.ts` uses, with `Should_<Report|Pass>_When_<Condition>` names.
+- **Test scenarios:**
+  - Invalid: AE1, AE2, AE3, AE8, AE9, AE10; a `throw` in an `onNone` block body; `Option.getOrThrowWith(yield* Effect.serviceOption(T), () => …)` inline; an `Option.getOrElse` fallback that dies via `Effect.flatMap(read, (o) => Option.getOrElse(o, () => Effect.die('m')))`; the `.pipe(Effect.flatMap(Effect.fromOption), Effect.orDie)` form; the same AE1 code under `import * as Effect from 'effect/Effect'` and under `import { Effect as E } from 'effect'`; the statements-after-`if (Option.isSome(v)) return` form. At least one invalid case asserts the full message text, including the `yield* <Tag>` fix inside a generator and the `<Tag>` fix outside one.
+  - Valid: AE4, AE5, AE7; a fallback via `Option.match({ onNone: () => Effect.succeed(d) })`; a skip via `Effect.void` on None; `Effect.die` reachable only in `onSome`; `Effect.die` elsewhere in the same function unrelated to the read; a local function named `serviceOption` or a shadowed `Effect` binding; `yield* Tag` with a `die` in unrelated code.
+  - AE6 holds by construction (no name or path input); one case renames AE1's enclosing function to prove the verdict does not move.
+- **Verification:** `pnpm --filter @systemfsoftware/oxlint-plugin-effect-platform test` passes with the new suite holding at least one valid and one invalid case (R8).
+
+### U4. Adoption, docs and release intent
+
+- **Goal:** the rule ships on in the recommended preset, documented, with this tree clean.
+- **Requirements:** R6, R7; Scope Boundaries.
+- **Dependencies:** U3.
+- **Files:** `packages/oxlint-plugin/oxlint-plugin-effect-platform/src/index.ts`, `packages/oxlint-plugin/oxlint-plugin-effect-platform/README.md`, one new `.changeset/*.md` via `pnpm change`.
+- **Approach:** register `'no-die-on-service-option'` in `rules` and `recommendedRules` at `'error'`. Add a README Rules row and a "What the service-option rule leaves alone" list in the README's existing style that states the module-level stub gap and the known misses from Scope Boundaries, and the fix for a framework-fixed requirement type (R5). Write the changeset body as consumer-observable facts (REPO-R2).
+- **Test scenarios:** none beyond U3; adoption is proved by the lint run below.
+- **Verification:** `pnpm check:local` exits 0, which lints the whole workspace with the rule on and so proves R7's clean-tree claim.
+
+## Verification Contract
+
+- `pnpm --filter @systemfsoftware/oxlint-plugin-effect-platform test` — the new suite and every existing suite in the plugin pass.
+- `pnpm --filter @systemfsoftware/oxlint-plugin-effect-platform typecheck` and `lint` pass.
+- `pnpm check:local` exits 0 after the last edit (REPO-D1). No local mutation run (REPO-D3); CI's advisory Mutation report covers it.
+- `.github/workflows/changeset-check.yml` accepts the changeset in CI.
+
+## Definition of Done
+
+- U1–U4 are each done by their own Verification line.
+- Every AE-ID appears as a named RuleTester case or, for AE6, a rename case.
+- The rule is `'error'` in `configs.recommended` and the README documents its rule row, its gap and its misses.
+- No allowlist, option, disable comment or path exemption exists for the rule.
+- No abandoned-attempt code, debug output or scratch fixtures remain in the diff.
