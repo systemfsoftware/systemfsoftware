@@ -1,0 +1,5 @@
+{
+  "name": "@fixture/empty-engines",
+  "version": "0.0.0",
+  "engines": { "node": "" }
+}

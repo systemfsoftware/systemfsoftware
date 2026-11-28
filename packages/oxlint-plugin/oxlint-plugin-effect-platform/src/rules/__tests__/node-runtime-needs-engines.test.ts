@@ -23,6 +23,7 @@ const UNDECLARED_TESTS_DIR = `${FIXTURES}/undeclared/tests/helper.ts`
 const DECLARED = `${FIXTURES}/declared/src/feature.ts`
 const DECLARED_LIB = `${FIXTURES}/declared/lib/base.js`
 const MALFORMED = `${FIXTURES}/malformed/src/feature.ts`
+const EMPTY_ENGINES = `${FIXTURES}/empty-engines/src/feature.ts`
 const PRIVATE_TEST = `${FIXTURES}/private/tests/feature.test.ts`
 
 const undeclared = { messageId: 'nodeRuntimeNeedsEngines' }
@@ -139,6 +140,18 @@ ruleTester.run('node-runtime-needs-engines', nodeRuntimeNeedsEngines, {
       name: 'Should_Report_When_TheProcessIsReadThroughTheGlobalObject',
       code: 'global.process.exit(1)',
       filename: UNDECLARED,
+      errors: [undeclared],
+    },
+    {
+      name: 'Should_Report_When_AComputedKeyIsReadOffTheGlobalObject',
+      code: 'const read = (name: string) => global[name]',
+      filename: UNDECLARED,
+      errors: [undeclared],
+    },
+    {
+      name: 'Should_ReportTheUndeclaredForm_When_EnginesNodeIsEmpty',
+      code: "import { readFileSync } from 'node:fs'",
+      filename: EMPTY_ENGINES,
       errors: [undeclared],
     },
     {

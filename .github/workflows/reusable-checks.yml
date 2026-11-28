@@ -646,7 +646,10 @@ jobs:
         uses: $/.github/actions/node-lines
         with:
           mode: list
+      - *checkout
       - uses: $/.github/actions/setup-node-runtime
+        with:
+          working-directory: ${{ inputs.working-directory }}
       - id: suite
         name: The suite's Node line
         run: |

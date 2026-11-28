@@ -121,7 +121,7 @@ const decodeManifest = (text: string): { readonly private: boolean; readonly eng
   const enginesNode = decoded.engines?.node
   return {
     private: decoded.private === true,
-    enginesNode: enginesNode === undefined ? null : enginesNode,
+    enginesNode: enginesNode === undefined || enginesNode.trim() === '' ? null : enginesNode,
   }
 }
 
@@ -222,7 +222,13 @@ export const nodeRuntimeNeedsEngines = defineRule({
 
       MemberExpression(node: ESTree.MemberExpression) {
         const key = memberKeyOf(node)
-        if (key === null) return
+        if (key === null) {
+          // A computed key on `global` still reads the Node global object.
+          if (isGlobalObjectName(node.object) === 'global' && isUnresolvedGlobal(node.object, getScope)) {
+            report(node, 'global[…]')
+          }
+          return
+        }
         if (isImportMeta(node.object)) {
           if (IMPORT_META_NODE_MEMBERS.has(key)) report(node, `import.meta.${key}`)
           return
