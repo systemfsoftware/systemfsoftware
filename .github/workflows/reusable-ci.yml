@@ -62,6 +62,16 @@ jobs:
           # A blobless clone only on a hosted runner: the filter persists on a self-hosted runner (actions/checkout#2601).
           filter: ${{ !github.event.repository.private && 'blob:none' || '' }}
           persist-credentials: false
+      # Ubuntu 23.10+ (ubuntu-latest) blocks unprivileged user namespaces for any bwrap AppArmor does not name, which
+      # is every Nix store bwrap, so the org's sandboxed tools (dprint, comment-checker, dependency-cruiser) fail at
+      # uid map setup. This lifts that restriction on the throwaway VM; the tools' own sandboxes stay as they are.
+      - name: Allow user namespaces for the sandboxed Nix tools
+        if: runner.os == 'Linux'
+        run: |
+          f=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -f "$f" ] && [ "$(cat "$f")" = 1 ] && sudo -n true 2>/dev/null; then
+            sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - id: scope
         name: Classify the change
         env:
