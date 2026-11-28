@@ -92,10 +92,9 @@ jobs:
       pnpm: corepack pnpm
       test-flags: --output-logs=new-only --log-order=stream --log-prefix=none
       gate-name: the gate (pnpm check:ci)
-      # Engines-declaring packages on every other non-EOL Node line, only where a merge is decided: queue drafts and main.
       # Off: the line jobs ran the whole vitest suite on each line, so test code had to run on the package's floor.
       # They return as a built-dist contract suite run with node --test.
-      node-lines: ''
+      node-lines: ""
       lanes: >-
         ${{ (github.ref == 'refs/heads/main' || startsWith(github.head_ref, 'mergify/merge-queue/'))
         && '[{"id": "static", "name": "static checks (pnpm check:static)", "timeout-minutes": 45, "fetch-depth": 2, "node-options": "--max-old-space-size=4096", "run": "corepack pnpm check:static", "docs-run": "./bin/dprint check"}, {"id": "gritlint", "name": "gritlint · sandboxed journey, pnpm lint:conventions", "timeout-minutes": 30}, {"id": "layers", "name": "package layers (pnpm gate:layers)", "timeout-minutes": 15, "run": "corepack pnpm gate:layers"}]'
