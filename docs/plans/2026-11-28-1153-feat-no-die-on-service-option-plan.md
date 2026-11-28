@@ -21,7 +21,7 @@ execution: code
 
 ### Summary
 
-Add one rule to `oxlint-plugin-effect-platform`. It flags `Effect.serviceOption` used in the same scope as a defect sink. Optional reads that fall back, skip, or fail with a typed error stay legal with no annotation.
+Add one rule to `oxlint-plugin-effect-platform`. It flags an `Effect.serviceOption` read whose own None path ends in a defect. Optional reads that fall back, skip, or fail with a typed error stay legal with no annotation.
 
 ### Problem Frame
 
@@ -35,9 +35,14 @@ A blanket ban on `serviceOption` would have caught it. It would also fail the ma
 
 **What fails**
 
-- R1. `Effect.serviceOption` fails lint when a defect sink appears in the same scope unit. The sinks are `Effect.die`, `Effect.dieMessage`, `Effect.dieSync`, `Option.getOrThrow` and `Option.getOrThrowWith`, as member calls or as named imports.
-- R2. The scope unit is the innermost enclosing function (declaration, expression or arrow), including its nested callbacks. When the read sits at module scope, the unit is its enclosing top-level statement.
-- R3. The rule judges what the code does, never names or paths. The tag, any helper's name and the file location play no part (SF-GATE-4).
+- R1. A read fails lint when a defect sits on the None path of that same read's `Option`. Defects are `Effect.die`, `Effect.dieMessage`, `Effect.dieSync`, `Option.getOrThrow`, `Option.getOrThrowWith`, `Effect.failCause(Cause.die(…))`, `throw`, and `Effect.fromOption` followed by `Effect.orDie` in the same pipe.
+- R2. The None path is recognised in these shapes:
+  - `Effect.flatMap` or `Effect.map(serviceOption(T), f)`, and the same through `.pipe`, where `f` is `Option.match({ onNone })`, `Option.getOrThrow*`, `Option.getOrElse(h)`, or `o => Option.isSome(o) ? … : <none>`
+  - `const v = yield* serviceOption(T)` followed by `Option.match(v, { onNone })`, `getOrThrow*(v)`, `getOrElse(v, h)`, `if (Option.isNone(v)) <defect>` (or `isSome` with the defect in `else`), or `v.pipe(…)` with one of those
+  - the inline `Option.match` or `getOrElse(yield* serviceOption(T), …)`
+
+  A defect elsewhere in the same function does not count.
+- R3. The rule judges what the code does, never names or paths. Namespace, aliased and named imports from `effect`, `effect/Effect` and `effect/Option` resolve to the same calls (SF-GATE-4).
 
 **What stays legal**
 
@@ -56,7 +61,7 @@ A blanket ban on `serviceOption` would have caught it. It would also fail the ma
 
 - KD1. Flag the defect on absence, not `serviceOption`. Erasing a requirement while still depending on it is the failure. An optional read is not.
 - KD2. No die-on-absence is legitimate. A required service belongs in the requirement type. An optional one gets a fallback, a skip, or a typed error.
-- KD3. AST-only co-occurrence within the scope unit (R2). The rule does no dataflow across bindings and uses no type checker. Following bindings would add brittleness and still miss imported stubs.
+- KD3. AST-only None-path detection on the read's own `Option` (R2). There is no dataflow across bindings and no type checker. A destructive review measured scope-wide co-occurrence: it flagged legitimate code in vendored Effect and Alchemy, such as a `die` on the present branch or on an unrelated options check, and missed every aliased or rewritten form. The None-path version had no false positive on the same corpora.
 - KD4. One rule. `Effect.ignore` letting defects through, and handlers that run without a service their context never held, are not syntactic `serviceOption` defects, so lint is not the instrument for them.
 
 ### Acceptance Examples
@@ -67,17 +72,22 @@ A blanket ban on `serviceOption` would have caught it. It would also fail the ma
 - AE4 (R4). Passes: `Option.getOrElse(yield* Effect.serviceOption(Stage), () => 'runtime')`.
 - AE5 (R4). Passes: `Effect.serviceOption(V).pipe(Effect.flatMap(Effect.fromOption(() => new Unavailable())))`.
 - AE6 (R3). Renaming AE1's function or moving it to another file does not change the verdict.
+- AE7 (R2). Passes: `const p = yield* Effect.serviceOption(I); if (Option.isSome(p) && selfAwait(p.value)) return yield* Effect.die('cannot await itself')`, where the defect is on the present branch.
+- AE8 (R2). Reported: `const v = yield* Effect.serviceOption(T); if (Option.isNone(v)) return yield* Effect.die('m')`.
 
 ### Scope Boundaries
 
 - **Known gap, documented in the rule's README:** a module-level stub that dies indirectly escapes the rule. Example: a `makeUnsafe` service object whose methods call a separate `die` helper, returned from the absent branch of a read in another function. Catching it would take transitive binding analysis (KD3).
-- **Known trade-off:** an unrelated defect sink in the same function as a legitimate optional read is reported. The fix is to split the function.
+- **Known misses (syntax cannot follow them):** an `Option` returned from a helper and crashed by its caller; absence mapped to `undefined` (or through `Option.map` or `getOrUndefined`) and then crashed; `Effect.orDie` wrapped around the read rather than after it. Consumers catch these with typed entry points and an invocation-boundary test, not with this rule.
+- **Open: framework interfaces with a fixed requirement type.** An engine implementing `WorkflowEngine.Encoded` cannot add its own per-run service to `R` or fail with a typed error. Vendored engines crash on absence (`CurrentRun`, `CurrentExecutionHandle`). Whether keying per-run state by `WorkflowInstance.executionId` removes the need is unproven, so no-escape-hatch may not hold for engine authors.
 - **Out:** a type-level replacement for `serviceOption`. Effect owns that signature.
 - **Deferred to consumers:** each consumer fixes its own violations before enabling the rule (R7).
 
 ### Outstanding Questions
 
-- Deferred to Planning: whether the shared `import-origin` resolver already resolves `effect/Effect` and `effect/Option` named imports for both sink and source, or needs extending.
+- Resolve Before Planning: does a typed alternative exist for engines implementing a fixed-`R` framework interface (see Scope Boundaries)? If not, the no-escape-hatch requirement (R5) needs a ruling.
+- Deferred to Planning: whether the shared `import-origin` resolver already covers the import forms in R3, or needs extending.
+- Deferred to Planning: whether a defect guarded by a further condition inside the None branch (for example, a config check) should be reported.
 
 ### Sources
 
