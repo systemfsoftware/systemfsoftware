@@ -1,6 +1,9 @@
 {
   "name": "@systemfsoftware/effect-schema-discovery",
   "license": "Apache-2.0",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
   "version": "2.1.1",
   "author": "Ryan Lee <drdgvhbh@gmail.com>",
   "repository": {

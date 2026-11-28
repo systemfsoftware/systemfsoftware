@@ -1,6 +1,9 @@
 {
   "name": "@systemfsoftware/oxlint-plugin-effect-platform",
   "license": "Apache-2.0",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
   "version": "2.2.0",
   "author": "Ryan Lee <drdgvhbh@gmail.com>",
   "repository": {
