@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": {},
+  "jsPlugins": ["./packages/oxlint-plugin/oxlint-plugin-effect-platform/dist/index.mjs"],
+  "ignorePatterns": ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/reports/**"],
+  "rules": {
+    "@systemfsoftware/oxlint-plugin-effect-platform/node-runtime-needs-engines": "error"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "fixture-malformed",
+  "private": false,
+  "engines": {
+    "node": "22 || 24"
+  }
+}

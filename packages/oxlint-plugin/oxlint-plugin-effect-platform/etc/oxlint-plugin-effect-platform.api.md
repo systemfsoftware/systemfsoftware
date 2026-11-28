@@ -23,6 +23,7 @@ const _default: {
         'no-native-map-in-effect': Rule;
         'no-native-set-in-effect': Rule;
         'no-new-worker-with-wasm-import': Rule;
+        'node-runtime-needs-engines': Rule;
         'no-unported-time-source': Rule;
     };
     configs: {
