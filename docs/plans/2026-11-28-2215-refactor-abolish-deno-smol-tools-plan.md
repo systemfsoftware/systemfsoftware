@@ -13,7 +13,7 @@ execution: code
 
 **Objective:** A repository that calls systemfsoftware's reusable workflows runs its CI without fetching systemfsoftware source, without installing Deno, and without any file appearing in its own workspace that it did not write. Every small tool the org's CI runs is a versioned, sandboxed binary from the org Nix cache.
 
-**Means:** the three caller-facing tools move into `systemfsoftware/smol-tools` as Effect TypeScript packages built to sandboxed flake binaries; systemfsoftware's reusable workflows realise those binaries from pinned store paths; every remaining Deno program in systemfsoftware, the vendored worktree hooks included, is ported to Node TypeScript and Deno is removed (KTD1–KTD7).
+**Means:** the three caller-facing tools move into `systemfsoftware/smol-tools` as Effect TypeScript packages built to sandboxed flake binaries; systemfsoftware's reusable workflows realise those binaries from pinned store paths; every remaining Deno program in systemfsoftware is ported to Node TypeScript and Deno is removed (KTD1–KTD6), except the worktree hooks, which stay on Deno (Scope Boundaries).
 
 **Authority:** the owner's rulings in Key Decisions come first, then the standing law in `AGENTS.md` and `repos/constitution/`, then this plan's KTDs.
 
@@ -24,12 +24,11 @@ execution: code
 - Stop if a ported tool's output differs from the Deno original on the same input (U3's differential cases) and the difference is not a recorded fix.
 - Stop if a smol-tools binary needs network and workspace write in the same invocation; that is the collapsed sandbox KTD3 exists to prevent, so split the command instead.
 
-**Execution profile:** four pull requests.
+**Execution profile:** three pull requests.
 
-1. PR W in `systemfsoftware/worktrunk-scripts` (U0) and PR A in `systemfsoftware/smol-tools` (U1–U3) run in parallel.
-2. PR W2 in systemfsoftware (U0b) is the subtree pull of PR W's merge commit plus `.config/wt.toml`. It is a subtree PR, so it lands with `queue/merge-commit`.
-3. PR B in systemfsoftware (U4–U7) waits on PR A merged with its cache push green, on PR W2 merged, and on the pinned-Corepack change (`.github/actions/setup-node-runtime`, branch `ci/pinned-corepack`, no PR yet) reaching `main`. KTD2's `toolchain` relies on where that action puts Node and Corepack.
-4. Caller pin bumps (U8) follow PR B.
+1. PR A in `systemfsoftware/smol-tools` (U1–U3).
+2. PR B in systemfsoftware (U4–U7) waits on PR A merged with its cache push green, and on the pinned-Corepack change (`.github/actions/setup-node-runtime`, branch `ci/pinned-corepack`, no PR yet) reaching `main`. KTD2's `toolchain` relies on where that action puts Node and Corepack.
+3. Caller pin bumps (U8) follow PR B.
 
 Evaluator changes (`.github/workflows`, `.github/actions`, `.claude/`) land in their own commits. Implementation lanes deliver commits; the lead opens, reviews and merges each PR.
 
@@ -39,7 +38,7 @@ PR B can delete `scripts/tools/*.ts`, `scripts/deno.jsonc` and `.github/actions/
 
 ### Summary
 
-Delete the `sfs-tools` composite action and the runtime checkout of `scripts/` it performs in every caller. Ship `classify-diff`, `test-timings` and `mutation` as binaries from `smol-tools`, pinned by store path. Mutation's GitHub API calls and the caller's own Stryker runs leave the binary. Port the rest of systemfsoftware's Deno programs, and the worktree hooks it vendors, to Node TypeScript. Then remove Deno, its config, its lockfile and its Nix builder.
+Delete the `sfs-tools` composite action and the runtime checkout of `scripts/` it performs in every caller. Ship `classify-diff`, `test-timings` and `mutation` as binaries from `smol-tools`, pinned by store path. Mutation's GitHub API calls and the caller's own Stryker runs leave the binary. Port the rest of systemfsoftware's Deno programs to Node TypeScript. Then remove Deno, its config, its lockfile and its Nix builder.
 
 ### Problem Frame
 
@@ -49,7 +48,7 @@ Delete the `sfs-tools` composite action and the runtime checkout of `scripts/` i
 - The checkout writes foreign files into the caller's workspace. agent-retro runs `oxlint --type-aware .` over its whole repository, so it lints them. Its `main` has failed on those 1547 errors since 2026-11-16, and every pull request fails the same way.
 - `nix/deno-tool.nix` fetches Deno modules on first run, so it needs network at run time. It wraps the tool with Deno permission flags only, not the org sandbox.
 
-Deno also runs systemfsoftware-internal tooling: `.github/ci/*.ts`, `scripts/tools/workspace-map.ts`, `scripts/tools/deno-locks.sh`, the `deno test` suites run by `checks-lane`, the `oxlint-guard` and `git-subtrees` agent-plugin hooks, `omp-typescript-discipline`'s checks, and the worktree hooks `.config/wt.toml` runs from `repos/worktrunk-scripts` (`.config/wt.toml:2-18`, six `deno run` hooks).
+Deno also runs systemfsoftware-internal tooling: `.github/ci/*.ts`, `scripts/tools/workspace-map.ts`, `scripts/tools/deno-locks.sh`, the `deno test` suites run by `checks-lane`, the `oxlint-guard` and `git-subtrees` agent-plugin hooks, `omp-typescript-discipline`'s checks.
 
 ### Requirements
 
@@ -58,14 +57,14 @@ Deno also runs systemfsoftware-internal tooling: `.github/ci/*.ts`, `scripts/too
 - R3. systemfsoftware's reusable workflows and actions take those tools from one pin file. The file names a `smol-tools` 40-character revision whose cache push succeeded, plus that revision's output store paths per system. The tools are realised from the cache and nothing is evaluated from source.
 - R4. A smol-tools binary writes nothing into the caller's workspace. It writes only under `$RUNNER_TEMP` (its `--out` paths, `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`). The caller's own tools that a workflow step runs directly (Stryker, turbo, pnpm) write what they always wrote.
 - R5. Ported tools keep their command-line contract: flags, `GITHUB_OUTPUT` keys (`scope`, `reason`, `jobs`), step-summary output and file formats. The exception is `mutation run`, which KTD3 splits. For the others, the reusable workflows change only how the binary is found and, where an `--out` path sat inside the workspace, where it points (R4).
-- R6. No Deno remains in systemfsoftware outside historical `docs/` and `CHANGELOG.md`: no `deno` invocation, `setup-deno`, `deno.jsonc`, `deno.json`, `deno.lock`, `nix/deno-tool.nix`, `Deno.*` API or `jsr:` specifier. That holds in vendored `repos/worktrunk-scripts` too, after U0b's subtree pull. Other `repos/` trees are third-party and out of scope.
+- R6. No Deno remains in systemfsoftware outside historical `docs/` and `CHANGELOG.md`, and outside the worktree hooks that stay on Deno (`repos/worktrunk-scripts`, `.config/wt.toml`): no `deno` invocation, `setup-deno`, `deno.jsonc`, `deno.json`, `deno.lock`, `nix/deno-tool.nix`, `Deno.*` API or `jsr:` specifier. Other `repos/` trees are third-party and out of scope.
 - R7. `smol-tools` follows the org standards that systemfsoftware's `AGENTS.md` names for production code: `@systemfsoftware/effect-cell-types` for workflow and cell contracts, `@systemfsoftware/effect-schema-vite` for Schema discovery and property tests, a per-package `oxlint.config.ts` on the `all` preset, changesets, conventional commits, and a local gate.
-- R8. Nothing private enters `smol-tools` or `worktrunk-scripts` (both public): no Linear issue ids, private repository names or internal process names in code, comments, commits or PR text.
+- R8. Nothing private enters `smol-tools` (public): no Linear issue ids, private repository names or internal process names in code, comments, commits or PR text.
 
 ### Key Decisions
 
 - KD1 (owner). Shared CI tools live in `smol-tools` (renamed from `pkg-layers`) as a monorepo, "instead of bespoke scripts".
-- KD2 (owner). "Deno should be abolished and then all these smol tools are shipped as binaries via flakes and sandboxed." Asked whether that covers all of systemfsoftware in this push: "indeed". This plan leaves no Deno carve-out.
+- KD2 (owner). "Deno should be abolished and then all these smol tools are shipped as binaries via flakes and sandboxed." Asked whether that covers all of systemfsoftware in this push: "indeed". This plan leaves no Deno carve-out except the worktree hooks (Scope Boundaries).
 - KD3 (owner). "The smol-tools repo will follow org standards tooling effect-cell-types et al."
 - KD4 (cross-model design ruling). Callers keep depending on systemfsoftware's SHA-pinned reusable workflows; the defect is executing its source checkout. Tools are fetched as pinned binaries from the cache, never from a tarball or sparse checkout.
 - Earlier owner objection that led here: fetching systemfsoftware source into every caller "forces all repos to depend on systemfsoftware".
@@ -73,7 +72,7 @@ Deno also runs systemfsoftware-internal tooling: `.github/ci/*.ts`, `scripts/too
 ### Scope Boundaries
 
 - **Out:** moving the reusable workflows out of systemfsoftware.
-- **In, separate repository:** the worktree hooks. The port happens in `systemfsoftware/worktrunk-scripts` (U0), then a subtree pull (U0b). `repos/` stays read-only to hand edits (REPO-S3).
+- **Out:** the worktree hooks in `systemfsoftware/worktrunk-scripts` stay on Deno; this plan does not touch that repository, its subtree in `repos/`, or `.config/wt.toml`.
 - **In, after PR B:** callers' own copies of `checks-lane` (seven repositories pin `sfs-tools` by SHA). U8 moves them to the binaries.
 
 ## Planning Contract
@@ -103,7 +102,6 @@ Deno also runs systemfsoftware-internal tooling: `.github/ci/*.ts`, `scripts/too
 - KTD4. **Pinning.** One evaluator action, `.github/actions/smol-tools/`, holds `pins.json`: `{ rev, paths: { <system>: { <output>: "/nix/store/…" } } }`. It covers every output and every system a systemfsoftware workflow runs on, `x86_64-linux` at least. The action runs `nix-store --realise` on the runner system's paths, substituting from the org cache with no flake evaluation and no source or tarball fetch. The org cache is not configured on the runner; each job sets it through `cachix/install-nix-action`'s `extra_nix_config` (`reusable-nix.yml:89-93`, `checks-lane/action.yml:24-27`). So the action holds that cache URL and key once. Where `nix` is absent it runs `cachix/install-nix-action@v31` with them. Where `nix` is present it passes them to `nix-store --realise` as `--option extra-substituters` and `--option extra-trusted-public-keys`. It then puts the realised paths' `bin/` on `PATH`. It fails with reason `tools-missing` when the system has no entry or the substitution fails. Every workflow and action, including `classify-diff`, `checks-lane` and the callers' `checks-lane` copies, uses this action, so the pin lives in one file.
 - KTD5. **Port APIs.** `@std/cli/parse-args` → `node:util` `parseArgs`; `@std/path` → `node:path`; `@std/fs/expand-glob` → `tinyglobby`; `@std/async/pool` → `Effect.forEach` with `concurrency`; `@std/yaml` → `yaml`; `@std/assert` and `Deno.test` → Vitest; `Deno.Command` → `@effect/platform` `Command`; `fetch` → `@effect/platform` `HttpClient`. File and env access go through Effect platform services.
 - KTD6. **Internal ports in place.** `.github/ci/pr-tests.ts`, `.github/ci/no-tests-before-merge.ts`, `scripts/tools/workspace-map.ts`, the `conflict-check` and `failure-summary` tests, and `mutation-probe.contract.test.ts` become Node TypeScript run by the repo's existing toolchain and Vitest. `scripts/tools/run.ts` and `stryker-reads.ts` have no importer and are deleted. `deno-locks.sh` is deleted with the lockfile, along with its `gate:repo` and `checks-lane` callers. The agent-plugin hooks (`oxlint-guard`, `git-subtrees`) and `omp-typescript-discipline`'s checks are ported under their own leaf governance.
-- KTD7. **Worktree hooks.** The hooks in `worktrunk-scripts` are in-tree developer hooks. They create worktrees, copy the code index and run `pnpm install`, which needs both network and worktree write. They do not run in callers' CI. They follow KTD6: Node TypeScript, run in place from the vendored tree with `node <path>.ts`, which relies on Node's built-in type stripping. That needs Node 22.18 or newer; verify `node --version` on the host where `wt` runs before U0b. `@std/fs` and `@std/path` become `node:fs` and `node:path`, and `deno.json` and `deno.lock` are deleted. KD2's "shipped as binaries via flakes and sandboxed" applies to the tools shipped to CI. Sandboxing these hooks would give each one network and worktree write, which is the collapse KTD3 avoids. This scoping is flagged for the lead's review round rather than assumed.
 
 ### Assumptions
 
@@ -112,25 +110,6 @@ Deno also runs systemfsoftware-internal tooling: `.github/ci/*.ts`, `scripts/too
 - Where a job installed Nix before the action ran, the runner user may pass `--option extra-substituters` (install-nix-action makes it a trusted user). U4 verifies this on systemfsoftware's own runners and U8 on each caller's runners; a refusal surfaces as `tools-missing`.
 
 ## Implementation Units
-
-### PR W — `systemfsoftware/worktrunk-scripts`
-
-#### U0. Worktree hooks off Deno
-
-- **Goal:** every script under `scripts/` runs with `node` and no Deno (KTD7).
-- **Requirements:** R6, R8.
-- **Files:** `scripts/**/*.ts`, `deno.json`, `deno.lock`, `package.json`, `.husky/*`, `.github/workflows/*` (its own Evaluator commit), `AGENTS.md`, `CONTRIBUTING.md`, README.
-- **Approach:** KTD5 and KTD7 under that repository's own governance. The commitlint and husky tasks move from `deno run npm:` to pnpm scripts.
-- **Test scenarios:** the existing `deno test` cases, ported.
-- **Verification:** the repo's tests pass. A fresh `wt switch --create` in a scratch clone that uses the hooks runs every hook green. `git grep -nE '\bdeno\b|Deno\.|jsr:'` prints nothing outside historical docs.
-
-### PR W2 — systemfsoftware (waits on PR W merged)
-
-#### U0b. Subtree pull and hook commands
-
-- **Goal:** `repos/worktrunk-scripts` matches PR W's merge commit, and `.config/wt.toml` calls `node`.
-- **Files:** `repos/worktrunk-scripts/**` through the documented subtree pull only (REPO-S3), plus `.config/wt.toml`.
-- **Verification:** `wt switch --create` in this repository runs every hook green. `git grep -nE '\bdeno\b|Deno\.|jsr:' -- repos/worktrunk-scripts .config` prints nothing outside historical docs.
 
 ### PR A — `systemfsoftware/smol-tools`
 
@@ -175,7 +154,7 @@ Deno also runs systemfsoftware-internal tooling: `.github/ci/*.ts`, `scripts/too
   - `nix-cache-push.yml` pushes all four outputs and prints each output's store path per system for U4's `pins.json`.
 - **Verification:** the differential cases pass. After merge, the cache push run succeeds, and `nix-store --realise <printed path>` substitutes from the cache on a clean runner.
 
-### PR B — systemfsoftware (waits on PR A merged with its cache push green, PR W2 merged, and `setup-node-runtime` on `main`)
+### PR B — systemfsoftware (waits on PR A merged with its cache push green and `setup-node-runtime` on `main`)
 
 #### U4. Reusable workflows take the binaries
 
@@ -210,7 +189,7 @@ Deno also runs systemfsoftware-internal tooling: `.github/ci/*.ts`, `scripts/too
 
 - **Goal:** R6.
 - **Files:** `scripts/deno.jsonc`, `scripts/deno.lock`, `nix/deno-tool.nix`, the flake's `test-timings` output and check, the `nix.yml` and `nix-cache-push.yml` entries, `deno` in the dev shell, `.vscode/settings.json`, `.gitignore`, `CONTRIBUTING.md`, `AGENTS.md` and `.github/AGENTS.md`.
-- **Verification:** both `git grep -nE '\bdeno\b|Deno\.|jsr:|setup-deno' -- . ':!repos' ':!docs' ':!CHANGELOG.md'` and `git grep -nE '\bdeno\b|Deno\.|jsr:|setup-deno' -- repos/worktrunk-scripts ':!repos/worktrunk-scripts/docs' ':!repos/worktrunk-scripts/repos'` print nothing, and `pnpm check:local` passes.
+- **Verification:** both `git grep -nE '\bdeno\b|Deno\.|jsr:|setup-deno' -- . ':!repos' ':!docs' ':!CHANGELOG.md' ':!.config/wt.toml'` prints nothing, and `pnpm check:local` passes.
 
 ### After PR B
 
@@ -223,22 +202,19 @@ Deno also runs systemfsoftware-internal tooling: `.github/ci/*.ts`, `scripts/too
 ## Verification Contract
 
 - smol-tools: `nix flake check -L`, each package's Vitest suite, the differential fixtures, and the cache-push run on main.
-- worktrunk-scripts: its tests and the `wt switch --create` hook run.
-- systemfsoftware: `pnpm check:local` after the last edit (REPO-D1), CI green on PR W2 and PR B, and no local mutation runs (REPO-D3).
+- systemfsoftware: `pnpm check:local` after the last edit (REPO-D1), CI green on PR B, and no local mutation runs (REPO-D3).
 - The R6 grep in U7.
 
 ## Definition of Done
 
-- U0–U8 meet their Verification lines.
-- No Deno remains anywhere in systemfsoftware, vendored `repos/worktrunk-scripts` included.
+- U1–U8 meet their Verification lines.
 - agent-retro's `main` is green.
 - No allowlist, baseline or path exemption was added anywhere to make a check pass.
 - No abandoned-attempt code remains.
 
 ## Sources
 
-- `.github/actions/sfs-tools/action.yml`, `.github/actions/classify-diff/action.yml`, `.github/workflows/reusable-mutation.yml`, `nix/deno-tool.nix`, `scripts/deno.jsonc`, `scripts/tools/{mutation,test-timings}.ts`, `flake.nix` and `.config/wt.toml` at systemfsoftware `origin/main`.
+- `.github/actions/sfs-tools/action.yml`, `.github/actions/classify-diff/action.yml`, `.github/workflows/reusable-mutation.yml`, `nix/deno-tool.nix`, `scripts/deno.jsonc`, `scripts/tools/{mutation,test-timings}.ts`, `flake.nix` at systemfsoftware `origin/main`.
 - The seven callers' `.github/actions/checks-lane/action.yml` (effect-memfs, effect-readiness, discern, rx-effect, hex-schema, npm-package, effect-daemon), read on 2026-11-28.
 - `smol-tools`: `flake.nix`, `nix/sandbox.nix`, `bin/pkg-layers.ts`.
-- `repos/worktrunk-scripts/deno.json`, `scripts/*.ts`.
 - `AGENTS.md` (Stack & Conventions), `repos/constitution/GRADERS.md`.
