@@ -119,7 +119,7 @@ Secret `sfs-fetch-token` (see [private flake inputs](#calling-the-reusable-workf
 
 ### Node line jobs (`node-lines`)
 
-`reusable-ci.yml` and `reusable-checks.yml` take a `node-lines` input: a test command such as `pnpm exec turbo run test`. On queue drafts and the default branch, one job per non-EOL Node line runs it with `--filter` arguments for the packages whose `engines.node` admits that line. The line the suite already ran on is skipped. `.github/actions/node-lines` holds the only copy of the line list. Empty means no line jobs. The gate keeps its name (`check` in `reusable-ci.yml`, `gate-name` in `reusable-checks.yml`) and fails when a line job fails.
+`reusable-ci.yml` and `reusable-checks.yml` take a `node-lines` input: a test command such as `pnpm exec turbo run test`. One job per non-EOL Node line runs it with `--filter` arguments for the packages whose `engines.node` admits that line. The line the suite already ran on is skipped. `.github/actions/node-lines` holds the only copy of the line list. Empty means no line jobs; a caller sets it only where line jobs should run, as `ci.yml` does for queue drafts and the default branch. The gate keeps its name (`check` in `reusable-ci.yml`, `gate-name` in `reusable-checks.yml`) and fails when a line job fails.
 
 - A caller lists `NODE_RUNTIME_VERSION` in `turbo.json`'s `globalEnv`, so each line has its own task hashes.
 - `engines.node` is `^M.m.p` or `>=M.m.p` clauses joined by `||`. Anything else fails the line jobs and the `node-runtime-needs-engines` lint rule.
