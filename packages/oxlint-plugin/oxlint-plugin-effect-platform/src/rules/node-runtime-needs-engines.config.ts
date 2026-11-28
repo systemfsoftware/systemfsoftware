@@ -58,10 +58,10 @@ export const parseEnginesRange = (value: string): readonly EnginesClause[] | nul
 export const SUGGESTED_RANGE = '^22.22.2 || ^24.15.0 || >=26.0.0' as const
 
 export const NODE_RUNTIME_MESSAGE =
-  '{{api}} reaches the Node runtime directly, and {{manifest}} declares no engines.node. Declare the Node lines this package supports in package.json, for example "engines": { "node": "{{range}}" }.' as const
+  '{{api}} in a package with no engines.node is forbidden. Expected: {{manifest}} declares the Node lines it supports. Actual: {{api}} reaches the Node runtime and {{manifest}} declares no engines.node. Fix: add "engines": { "node": "{{range}}" } to {{manifest}}.' as const
 
 export const MALFORMED_ENGINES_MESSAGE =
-  '{{manifest}} declares engines.node "{{value}}", which is outside the accepted form. Write ^M.m.p or >=M.m.p clauses joined by ||, for example "{{range}}".' as const
+  'A malformed engines.node is forbidden. Expected: ^M.m.p or >=M.m.p clauses joined by ||. Actual: {{manifest}} declares "{{value}}". Fix: write it in that form, for example "{{range}}".' as const
 
 export const meta = {
   type: 'problem',
