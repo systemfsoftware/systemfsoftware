@@ -11,7 +11,7 @@ execution: code
 
 ## Goal Capsule
 
-- **Objective:** A consumer who installs a published systemfsoftware package on a Node line its `engines.node` admits (today 22, 24 and 26) gets code that was tested on that line before it merged.
+- **Objective:** A consumer who installs a published systemfsoftware package on a Node line its `engines.node` admits (today 22, 24 and 26) gets code that was tested on that line before it merged (in a repository with a merge queue; elsewhere on the default branch right after, as R1 scopes it). A package with no `engines.node` makes no claim about any line beyond the dev shell's: it is host-neutral by the third Key Decision, and nothing here reports it as verified on other lines.
 - **Means:** a lint rule makes every package that uses the Node runtime directly declare `engines.node` (KTD1). The shared workflows read that field to choose which packages' tests run on the extra lines, in the merge queue and on the default branch (KTD3, KTD4).
 - **Authority:** the owner's requirements (R1–R8) come first, then the standing law in `AGENTS.md` and `repos/constitution/`, then this plan's KTDs. Where the code contradicts the brief, the code is the fact.
 - **Execution profile:** one PR in systemfsoftware (U1–U5), then one PR per caller repository (U6). The rule change and the workflow changes each land in their own commit, apart from the work they grade (AGENTS.md, Surface Classes).
@@ -37,6 +37,9 @@ The owner wants published packages to support every non-EOL line. Matrixing ever
 
 - The current Node ban covers imports only. It lives in `oxlint-plugin-effect-platform` (`src/index.ts:39-74`), applies only to `**/src/**` and test files, and only the `recommended` preset carries it (`oxlint-config-recommended/src/index.ts:5,275`). So it did not see the incident package reach `process` through `Reflect.get(globalThis, 'process')` (`packages/sim/effect-sim-kernel/src/internal/hostResources.ts:35-38`). It does not cover shipped code outside `src/`, such as `packages/toolchain/vitest-config/lib/base.js` and `packages/toolchain/stryker-config/lib/base.js`. Packages on the `dmmf` and `rule-authoring` presets import `fs`, `path` and `child_process` with no rule firing.
 - No package in this repository declares `engines` today.
+- The effect-platform plugin's recommended rules reach only the `recommended` preset, and only `**/src/**` there (`oxlint-config-recommended/src/index.ts:170,273`). `oxlint-config-dmmf`, `oxlint-config-cell-architecture` and `oxlint-config-rule-authoring` do not load the plugin. Eleven packages lint with `rule-authoring`, including `oxlint-plugin-effect-platform` itself, and `stryker-config`, `tsdown-config`, `vitest-config` and `tsconfig` have no oxlint config or `lint` script at all.
+- `oxlint-plugin-effect-platform` devDepends on `oxlint-config-rule-authoring`, `tsdown-config` and `vitest-config` (its `package.json`). Giving any of those a dependency on the plugin would form a workspace dependency cycle.
+- `oxlint-config-cell-architecture`, `oxlint-config-dmmf`, `vitest-config` and `stryker-config` have no `test` script, so `turbo run test --filter=<pkg>` runs nothing for them.
 
 ### Requirements
 
@@ -49,7 +52,7 @@ The owner wants published packages to support every non-EOL line. Matrixing ever
 **Selection**
 
 - R4. A package declares `engines.node` exactly when its shipped non-test code uses the Node runtime directly. That means a Node built-in import or a raw Node global (KTD1). A package that only depends on `@effect/platform-node`, or on another package that declares engines, is not selected for that reason. _(see Key Decisions)_
-- R5. `engines.node` never propagates. A package is tested on extra lines only when its own `package.json` declares the field. That includes private test packages such as `effect-sim-kernel-tests`, which holds the #1071 regression tests and declares engines explicitly. No package in this repository needs inheritance over runtime dependencies.
+- R5. `engines.node` never propagates. A package is tested on extra lines only when its own `package.json` declares the field. That includes private test packages such as `effect-sim-kernel-tests`, which holds the #1071 regression tests and declares engines explicitly. The U1 rule enforces that declaration, because a private package ships nothing and its test files are its code (KTD1). No package in this repository needs inheritance over runtime dependencies.
 
 **Cost and adoption**
 
@@ -77,7 +80,8 @@ The owner wants published packages to support every non-EOL line. Matrixing ever
   - Why not: there is no range-subset solver in the standard semver tooling, and routine patch-floor bumps in dependencies would turn pull requests red with no consumer-visible change.
   - Evidence that would change the call: a consumer install failing on a line the package claims.
 - Considered and not built: a separate Deno source scanner or flake tool. The lint rule already parses every file, and a second classifier would be a duplicate check (pack: check-hygiene, ci-never-grades-the-repository-itself.md).
-- Considered and not built: propagating engines over any edge, including runtime dependencies. Every package devDepends on `vitest-config` and `tsdown-config`, which will declare engines, so that rule would select the whole workspace.
+- Considered and not built: propagating engines over any edge, including runtime dependencies. Every package devDepends on `vitest-config` and `tsdown-config`, which will declare engines, so propagation over all edges would select the whole workspace.
+  - Runtime dependencies only was also weighed and not built. The owner's first Key Decision and R4 select a package only for its own direct Node use; one that only depends on an engines-declaring package is "not selected for that reason". A facade's Node-touching code lives in that dependency, which runs its tests on every line it admits, and the dependency's `engines.node` reaches the consumer's package manager at install.
 
 #### Deferred to Follow-Up Work
 
@@ -90,29 +94,38 @@ The owner wants published packages to support every non-EOL line. Matrixing ever
 ### Key Technical Decisions
 
 - KTD1. **One rule, `node-runtime-needs-engines`, in `oxlint-plugin-effect-platform`, decides the field.**
-  - It reports a Node built-in import (prefixed or bare), or a raw Node global, in a package whose nearest `package.json` declares no `engines.node`.
-  - The raw globals are: `process`, `Buffer`, `__dirname`, `__filename`, `require`, `setImmediate` and `global`; `globalThis.<node global>` and `Reflect.get(globalThis, '<node global>')`; and `import.meta.dirname`, `import.meta.filename` and `import.meta.resolve`.
-  - It applies to every non-test file of the package, including `lib/` and `bin/`. It excludes test files with the presets' existing test-file patterns.
-  - It goes in the plugin's recommended config, which all four presets extend.
-  - The rule resolves the package's nearest `package.json` and fails closed: a missing or empty `engines.node` counts as undeclared.
+  - It reports a Node built-in module reference (prefixed or bare), or a raw Node global, in a package whose nearest `package.json` declares no `engines.node`.
+  - Module references: `import` declarations, `import()` with a static specifier, and `export … from`.
+  - Raw globals: unbound references to `process`, `Buffer`, `__dirname`, `__filename`, `require`, `module`, `exports`, `setImmediate`, `clearImmediate` and `global`. Also a Node global named through `globalThis` or `global` by a static key: dot access, a string or expression-free template key in brackets, destructuring (`const { process } = globalThis`), or a call that passes `globalThis`/`global` and a static Node-global name (`Reflect.get`, `Reflect.getOwnPropertyDescriptor`, `Object.getOwnPropertyDescriptor`). And `import.meta.dirname`, `import.meta.filename` and `import.meta.resolve`.
+  - It applies to every non-test file of the package, including `lib/` and `bin/`. The rule itself skips test files, using the presets' existing test-file patterns, except in a package whose `package.json` has `"private": true`: such a package ships nothing, so its test and fixture files are its code. That makes `effect-sim-kernel-tests` declare engines without a naming convention.
+  - Reach. For callers, it goes in the top-level `rules` of `oxlint-config-dmmf` and `oxlint-config-cell-architecture`, applied to all files, so `recommended` inherits it through `extends`. Neither preset is a dependency of the plugin, so there is no cycle. In this repository, a root oxlint config that loads only this rule runs over `packages/**` in the existing lint chain. That reaches the `rule-authoring` packages and the toolchain packages that have no lint, which cannot depend on the plugin without a cycle (Problem Frame). Packages on `dmmf` and `recommended` are reported twice for one fix. That is accepted, because the alternative is a list of packages the root pass skips.
+  - The rule resolves the package's nearest `package.json` and fails closed: a missing or empty `engines.node` counts as undeclared, and a value outside the KTD2 grammar is reported as malformed.
   - The opt-out is declaring `engines.node`. That declaration is the consumer-visible promise and the matrix selector, so it is not a silencing switch (pack: check-hygiene, a-lint-rule-enforces-a-decision-it-never-makes-one.md).
-  - The Node patterns in `noNodeBuiltinImports` move to test files only, so no file is checked twice. The `@std` patterns stay where they are.
+  - `noNodeBuiltinImports` is unchanged. It keeps banning Node imports in `recommended` packages' `src/` whether or not they declare engines, so this work loosens no existing gate. Its double report alongside this rule on a package with no engines is accepted.
 - KTD2. **`engines.node` uses one restricted grammar, and anything else fails closed.**
   - The grammar: alternatives joined by `||`, each `^M.m.p` or `>=M.m.p`.
-  - Lines are chosen by major: `^M` gives line M, and `>=M` gives every non-EOL line at or above M.
-  - Patches are not compared. A runner whose patch is below the floor runs anyway and fails loudly, rather than the package being skipped quietly.
-  - A value that does not parse makes the selector exit non-zero and name the package. The same parse runs in `pnpm lint:conventions`, so a malformed range fails locally and on the pull request, not only in the queue.
+  - Lines are chosen by major: `^M` admits line M, and `>=M` admits every line at or above M.
+  - The patch floor is compared. When the line's `node --version` is below the `M.m.p` floor of the clause that admits it, the line job fails and names the package, the floor and the runner version. Node ignores `engines` at runtime, so nothing else would catch it.
+  - A value that does not parse makes the selector exit non-zero and name the package. The U1 rule runs the same grammar check, so a malformed range fails lint locally and on the pull request in every repository on the preset, not only in the queue.
   - This keeps the selector a few lines with no semver dependency, and the grammar already expresses every range the plan needs (`^22.22.2 || ^24.15.0 || >=26.0.0`).
 - KTD3. **Selection is a small inline script in one composite action, `.github/actions/node-lines`, shared by both workflows.**
-  - It reads the workspace's `package.json` files.
-  - It selects exactly the packages whose own `package.json` declares `engines.node` (R4, R5).
-  - It prints the turbo filters for one line.
-  - Each line job runs it inline at its start and exits green when it selects nothing, or when its line is the dev shell's major. There is no separate select job.
-- KTD4. **`reusable-ci.yml` keeps `check` as the name Mergify waits on, and `check` becomes a gate.** The existing job is renamed. Line jobs `[22, 24, 26]` run beside it on queue drafts and on the default branch only (`github.ref == format('refs/heads/{0}', github.event.repository.default_branch)`). A small `check` job passes only when the suite passed and every line job passed or was skipped. Callers already name `checks / check` in `.mergify.yml` (read in effect-memfs), so no caller edits Mergify (R7).
-- KTD5. **The line's Node comes from the caller's locked nixpkgs.** The line job installs with the dev shell's Node. It then puts `nodejs_<line>` from `nix build --inputs-from .` first on `PATH` for the test command only, asserts that `node --version` has the line's major, and exports `NODE_RUNTIME_VERSION` from it.
+  - The action holds the non-EOL line list, the only copy (R2). A one-step `lines` job runs it in list mode on queue drafts and the default branch, and both workflows' line matrices read `fromJSON(needs.lines.outputs.lines)`.
+  - In select mode it takes one line and reads the workspace's `package.json` files.
+  - It selects exactly the packages whose own `package.json` declares `engines.node` admitting that line (R4, R5).
+  - It fails closed when a selected package has no `test` script, so a line job cannot pass by running nothing.
+  - It prints the turbo filters for that line.
+  - It takes a `suite-line` input: the major the suite job already ran on. A line job whose line equals it, or that selects nothing, exits green before installing or provisioning the line's Node. The skip never comes from the job's own `node --version`, which would match its own line.
+- KTD4. **`reusable-ci.yml` keeps `check` as the name Mergify waits on, and `check` becomes a gate.** The existing job is renamed. Line jobs over the `lines` output, with `strategy.fail-fast: false` so one line's failure does not cancel the others, run beside it on queue drafts and on the default branch only (`github.ref == format('refs/heads/{0}', github.event.repository.default_branch)`). A small `check` job passes only when the suite passed and every line job passed or was skipped. Callers already name `checks / check` in `.mergify.yml` (read in effect-memfs), so no caller edits Mergify (R7).
+- KTD5. **The line's Node comes from the caller's locked nixpkgs.** Before entering the dev shell, the line job resolves `LINE_NODE_BIN="$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#nodejs_<line>)/bin"`. Everything else happens inside the one `nix develop --command` script, because `nix develop` puts the dev shell's `bin` ahead of any `PATH` or `$GITHUB_PATH` set outside it:
+  1. Read the dev shell's `node --version` and pass its major to the action as `suite-line`. Exit green on a skip, before installing.
+  2. Install with the dev shell's Node.
+  3. `export PATH="$LINE_NODE_BIN:$PATH"`, then export `NODE_RUNTIME_VERSION="$(node --version)"`. This replaces #1119's value, which was read from the dev shell's Node.
+  4. Fail unless `NODE_RUNTIME_VERSION` starts with `v<line>.`, then apply the KTD2 floor check, then run the test command.
+
+  A line job can therefore never run or save a cache entry on the dev shell's Node under another line's key.
   - pnpm is unaffected: nixpkgs' `pnpm_12` (12.9.0) is a standalone ELF executable.
   - Measured on this repository's lock: 22.23.5, 24.22.2 and 26.13.1.
-- KTD6. **systemfsoftware's own `reusable-checks.yml` gets the same line jobs.** They use `install-deps` with its existing `node-version` input (`.github/actions/install-deps/action.yml:13-24`), which exports `NODE_RUNTIME_VERSION` through `setup-node-runtime`. Its gate job gains them in `needs`.
+- KTD6. **systemfsoftware's own `reusable-checks.yml` gets the same line jobs.** They use `install-deps` with its existing `node-version` input (`.github/actions/install-deps/action.yml:13-24`), which exports `NODE_RUNTIME_VERSION` through `setup-node-runtime`. This repository's suite runs on `setup-node-runtime`'s default line through `install-deps`, not on a Nix dev shell (`setup-node-runtime/action.yml:24`, `checks-lane/action.yml:40`). So this workflow's `lines` job also runs `setup-node-runtime` with no `node-version` and outputs the major of its `node --version` as `suite-line`. The line jobs pass that output and run the selector before `install-deps`. The default stays written only in `setup-node-runtime`. Its gate job gains the `lines` job and the line jobs in `needs`, and the line matrix sets `fail-fast: false`.
 - KTD7. **Each line has its own turbo cache key, saved only on the default branch:** `turbo-<os>-node<line>-<sha>`, restored by prefix. `NODE_RUNTIME_VERSION` in the task hash is what makes a replay correct. The separate key only stops two lines' saves from evicting each other.
 - KTD8. **Line jobs are a merge gate in queue repositories.** Repositories without a queue get them on the default branch only, and that is accepted. Pull requests never run them (R6).
 - KTD9. **Changeset class for engines:**
@@ -126,10 +139,11 @@ The flow on a queue draft or a default-branch push, once a caller has opted in:
 ```mermaid
 flowchart TB
   S[suite job: install, intent, full command on dev-shell line] --> G
-  L22[line 22 job: node-lines action reads engines, nodejs_22 first on PATH] --> G
+  N[lines job: node-lines action prints the line list] --> L22 & L24 & L26
+  L22[line 22 job: node-lines action reads engines, nodejs_22 first on PATH inside nix develop] --> G
   L24[line 24 job] --> G
-  L26[line 26 job: exits green when 26 is the dev-shell line] --> G
-  G[check gate: suite success AND every line success-or-skipped]
+  L26[line 26 job: exits green when 26 is the suite line] --> G
+  G[check gate: suite success AND lines success AND every line success-or-skipped]
 ```
 
 On a pull request the line jobs are skipped, and the gate still reports `check`.
@@ -147,8 +161,10 @@ The packages here that use the Node runtime directly, and would declare engines,
 | `effect-schema-vite`                                     | `path`, `url`, `import.meta.resolve`               |
 | `tsdown-config`                                          | `child_process`, `fs`, `path`, `Buffer`, `process` |
 | `vitest-config`, `stryker-config`                        | `fs`, `process` in `lib/`                          |
+| `oxlint-plugin-effect-platform`                          | `fs`, `path` once U1 reads `package.json`          |
+| `effect-sim-kernel-tests` (private)                      | `node:async_hooks` in `tests/__fixtures__/`        |
 
-`vitest` (`packages/runner/vitest`) depends on `@effect/platform-node` but uses no Node global itself, so it declares nothing (R4). The U1 rule's own run is the authority on this list.
+`vitest` (`packages/runner/vitest`) depends on `@effect/platform-node` but uses no Node global itself, so it declares nothing (R4). The U1 rule's own run is the authority on this list. That run may add the other private packages (`make-boundary`, `import-origin`, `vitest-conformance`) if their tests use Node.
 
 ### Assumptions
 
@@ -170,27 +186,27 @@ Waits on: the separate `NODE_RUNTIME_VERSION` PR (merge order only).
 - **Goal:** code that uses the Node runtime directly fails lint unless its package declares `engines.node`.
 - **Requirements:** R4.
 - **Dependencies:** none.
-- **Files:** `packages/oxlint-plugin/oxlint-plugin-effect-platform/src/rules/node-runtime-needs-engines.ts`, its `.config.ts`, `src/rules/__tests__/node-runtime-needs-engines.test.ts`, `src/index.ts` (register the rule, add it to the recommended config, move the Node patterns of `noNodeBuiltinImports` to test files), and the plugin's API report.
-- **Approach:** follow KTD1. The rule finds the nearest `package.json` from the linted file and reads its `engines.node`. It lands at error in its own commit, after U2 has made the tree clean.
+- **Files:** `packages/oxlint-plugin/oxlint-plugin-effect-platform/src/rules/node-runtime-needs-engines.ts`, its `.config.ts`, `src/rules/__tests__/node-runtime-needs-engines.test.ts`, `src/index.ts` (register and export the rule; `noNodeBuiltinImports` untouched), the plugin's API report; `packages/oxlint-presets/oxlint-config-dmmf/src/index.ts` and `packages/oxlint-presets/oxlint-config-cell-architecture/src/index.ts` (top-level rule and `jsPlugins` entry, plus the plugin dependency); the root oxlint config and root `package.json` lint step (KTD1, Reach); and `.changeset/` intents for the plugin (minor, new rule) and both presets.
+- **Approach:** follow KTD1. The rule finds the nearest `package.json` from the linted file and reads `engines.node` and `private`. It lands at error in its own commit, after U2 has made the tree clean.
 - **Patterns to follow:** `no-unported-time-source`, which already detects direct global calls such as `process.hrtime` and `setImmediate`.
 - **Test scenarios:**
-  - `Reflect.get(globalThis, 'process')` in a package with no engines is reported. This is the #1071 shape.
-  - `globalThis.process`, a free `process.cwd()`, `Buffer.from`, `__dirname` and `import.meta.resolve` are each reported.
-  - `import 'node:fs'` and `import 'fs'` are reported.
+  - `Reflect.get(globalThis, 'process')` in a package with no engines is reported. This is the #1071 shape. So is ``Reflect.get(globalThis, `process`)``.
+  - `globalThis.process`, `globalThis['process']`, `global.process`, `const { process } = globalThis`, a free `process.cwd()`, `Buffer.from`, `__dirname`, `clearImmediate` and `import.meta.resolve` are each reported.
+  - `import 'node:fs'`, `import 'fs'`, `await import('node:fs')` and `export { x } from 'node:fs'` are reported.
   - The string literal `'process.hrtime'` is not reported.
   - A local binding named `process` is not reported.
-  - The same code in a package whose `package.json` declares `engines.node` is not reported.
-  - A file under `lib/` is checked, and a file matching a test pattern is not.
-  - A test file importing `node:fs` is still caught by `no-restricted-imports`. The two rules never both report one file.
-  - These run on the rule tester. They catch detection and the engines lookup, but not which packages a preset reaches; U2's clean workspace run proves that.
-- **Verification:** with U2 reverted, `pnpm check:local` reports the rule in every package in the table above and in no other package.
+  - The same code in a package whose `package.json` declares `engines.node` is not reported. An `engines.node` outside the KTD2 grammar is reported as malformed.
+  - A file under `lib/` is checked, and a file matching a test pattern is not, unless the package is private.
+  - These run on the rule tester. They catch detection and the `package.json` lookup, but not which packages a preset or the root pass reaches; the Verification run proves that.
+- **Verification:** with U2 reverted, `pnpm check:local` reports the rule in every package in the table above, including the `rule-authoring` and toolchain packages, and in no other package.
 
 ### U2. Engines declarations
 
 - **Goal:** each package the U1 rule reports declares `engines.node` in the KTD2 form, covering 22, 24 and 26.
 - **Requirements:** R1, R3, R4.
 - **Dependencies:** none. It lands before U1's commit.
-- **Files:** `package.json` of each package in the High-Level Technical Design table, plus `packages/sim/effect-sim-kernel-tests/package.json` (R5; private, so no changeset). One `.changeset/` intent each for the published ones through `pnpm change` (patch, KTD9).
+- **Files:** `package.json` of each package in the High-Level Technical Design table, including `oxlint-plugin-effect-platform` (declared ahead of the rule that will need it) and the private `effect-sim-kernel-tests` (no changeset). One `.changeset/` intent each for the published ones through `pnpm change` (patch, KTD9).
+  - The four selected packages with no `test` script (`oxlint-config-cell-architecture`, `oxlint-config-dmmf`, `vitest-config`, `stryker-config`) each gain one, with a test that loads the package's shipped entry. That is the code that differs across lines: `import.meta.resolve`, `fs`, `process`. Each test is put to the U2 Gemini ask under TEST-1. Without these, the KTD3 selector fails closed on those packages.
 - **Approach:** take each floor once, at declaration, from the package's runtime dependencies in `pnpm-lock.yaml`. Examples: `tsdown` needs `^22.18.0 || ^24.11.0 || >=26.0.0`, `jsdom` needs `^22.22.2 || ^24.15.0 || >=26.0.0`, and `oxlint` needs `>=22.12.0`. No gate re-checks the floors later.
 - **Patterns to follow:** `.changeset/README.md` and REPO-R2.
 - **Test scenarios:** Test expectation: none -- manifest values, proved by U1 passing over the workspace.
@@ -201,11 +217,11 @@ Waits on: the separate `NODE_RUNTIME_VERSION` PR (merge order only).
 - **Goal:** a caller sets one input and gets line jobs on queue drafts and the default branch, with an unchanged `checks / check` name.
 - **Requirements:** R1, R2, R5, R6, R7.
 - **Dependencies:** U2, so that this repository has something to select.
-- **Files:** `.github/actions/node-lines/action.yml` (the inline selector with the non-EOL list), `.github/workflows/reusable-ci.yml`, root `package.json` (`lint:conventions` also runs the selector's grammar parse).
+- **Files:** `.github/actions/node-lines/action.yml` (the inline selector, list and select modes, holding the only copy of the non-EOL list), `.github/workflows/reusable-ci.yml`.
 - **Approach:**
   1. Add input `node-lines`: a command such as `pnpm exec turbo run test`, run with the action's filters appended. Empty means off.
-  2. Add the line jobs `[22, 24, 26]` (KTD3, KTD5, KTD7). They use the runner expression from `:51`, with its `refs/heads/main` replaced by the default-branch form (KTD4).
-  3. Rename the existing job and add the `check` gate (KTD4). The gate fails on a cancelled line job.
+  2. Add the `lines` job and the line jobs over its output with `fail-fast: false` (KTD3, KTD5, KTD7). They use the runner expression from `:51`, with its `refs/heads/main` replaced by the default-branch form (KTD4). The line step follows KTD5's order inside `nix develop`.
+  3. Rename the existing job and add the `check` gate (KTD4). The gate fails on a failed or cancelled `lines` or line job.
   - Evaluator surface: its own commit.
 - **Patterns to follow:** `reusable-checks.yml` for reaching this repository's own actions with `$/`, its gate job (`:625-627`), and `reusable-ci.yml:112-119,144-149` for cache restore and save.
 - **Test scenarios:** Test expectation: none -- workflow wiring, proved on a real draft run (Verification).
@@ -214,8 +230,10 @@ Waits on: the separate `NODE_RUNTIME_VERSION` PR (merge order only).
   - With the plant removed, everything is green, and a rerun reports each line's tests as cached.
   - A pull request shows skipped line jobs and a gate lasting seconds.
   - A caller without the input sees its old job plus the gate.
-  - An engines range outside the KTD2 grammar fails every line job and `pnpm lint:conventions`, each naming the package.
-  - A package with `^22.22.2` and a runner on 22.20.0 runs and fails. It is not skipped.
+  - An engines range outside the KTD2 grammar fails every line job and the U1 lint, each naming the package.
+  - A package with a floor above the line's locked Node (for example `^22.99.0` against 22.23.5) fails the line 22 job with the floor and the runner version. It is not skipped.
+  - A selected package with its `test` script removed fails its line jobs.
+  - Every line job's log shows `node --version` at the line's major, and the suite line's job shows the skip.
   - The plant is never merged.
 
 ### U4. systemfsoftware's own CI
@@ -225,8 +243,8 @@ Waits on: the separate `NODE_RUNTIME_VERSION` PR (merge order only).
 - **Dependencies:** U3 (the action).
 - **Files:** `.github/workflows/reusable-checks.yml`, `.github/workflows/ci.yml`.
 - **Approach:**
-  1. Add the same `node-lines` input and line jobs to `reusable-checks.yml`, using `install-deps` with `node-version` (KTD6).
-  2. Add the line jobs to the gate's `needs`.
+  1. Add the same `node-lines` input, `lines` job and line jobs to `reusable-checks.yml`, using `install-deps` with `node-version` and `suite-line` from the `lines` job (KTD6).
+  2. Add the `lines` job and the line jobs to the gate's `needs`.
   3. In `ci.yml`, set the input only on the default branch and on `mergify/merge-queue/*`, next to the existing `profile` expression (`:85`).
   - Evaluator surface: its own commit.
 - **Patterns to follow:** the `test` job (`reusable-checks.yml:429-441`).
