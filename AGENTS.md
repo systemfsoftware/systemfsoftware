@@ -26,9 +26,9 @@ Load docs on-demand when triggers fire; do not perform eager multi-spec reads at
 - Production code must use `@systemfsoftware/effect-cell-types` for workflow and cell contracts.
 - Production code must use `@systemfsoftware/effect-schema-vite` to auto-discover Schema exports and run property tests.
 - Lint via per-package `oxlint.config.ts`; production code must use the `all` preset. Gate: `pnpm check:local`.
-- Code that breaks a lint rule changes; the rule does not. Never widen, exempt or re-scope a rule to admit new code.
-- Run a package's tests on another runtime through extra Vitest projects (custom pool), not a second runner or a new test-file suffix.
-- Parse version ranges with npm's `semver` package; never hand-roll a range parser.
+- When code breaks a lint rule, change the code; a rule changes only to fix a demonstrated false positive, under `SF-GATE-5`.
+- Run a package's tests on another runtime as another project in its Vitest `projects` configuration, never a second test runner or a new test-file suffix.
+- Use npm's `semver` package for all version and range parsing, comparison and satisfaction checks; never hand-roll version or range regexes.
 
 ## Surface Classes
 
