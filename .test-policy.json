@@ -1,0 +1,17 @@
+{
+  "propertyTestModules": [
+    "@systemfsoftware/vitest",
+    "@systemfsoftware/effect-schema-law"
+  ],
+  "integrationModules": [
+    "@systemfsoftware/vitest/integration"
+  ],
+  "integrationPath": "(\\.integration\\.(test|spec)\\.tsx?$)|((^|/)(integration|e2e)/)",
+  "citations": {
+    "independent-oracle": "compound-packs/testing/expected-values-come-from-the-requirement.md",
+    "real-adapters": "compound-packs/testing/adapters-run-against-real-local-resources.md"
+  },
+  "exclude": [
+    "repos/**"
+  ]
+}
