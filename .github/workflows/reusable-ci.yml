@@ -109,7 +109,7 @@ jobs:
           pnpm install --frozen-lockfile --filter . --ignore-scripts
           pnpm exec commitlint --from "$BASE" --to "$HEAD" --verbose
       - if: steps.scope.outputs.docs != 'true' && !github.event.repository.private
-        uses: cachix/install-nix-action@v31
+        uses: cachix/install-nix-action@v32
         with:
           extra_nix_config: |
             extra-substituters = https://nix.systemfsoftware.com
@@ -198,7 +198,7 @@ jobs:
             sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
       - if: "!github.event.repository.private"
-        uses: cachix/install-nix-action@v31
+        uses: cachix/install-nix-action@v32
         with:
           extra_nix_config: |
             extra-substituters = https://nix.systemfsoftware.com
