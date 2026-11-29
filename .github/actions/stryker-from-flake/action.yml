@@ -1,8 +1,7 @@
 name: Stryker from the flake
 description: >-
   Put this flake's Stryker package on PATH and link its lib/node_modules at .stryker, as the dev shell's shellHook
-  does: the packages that type their Stryker configs install `link:` to it, and scripts/tools/mutation-probe.contract.test.ts
-  checks scripts/deno.jsonc against it. Needs Nix.
+  does: the packages that type their Stryker configs install `link:` to it. Needs Nix.
 
 runs:
   using: composite
