@@ -37,25 +37,21 @@ updates:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
     groups:
-      oxlint-minor-patch:
-        patterns:
-          - "oxlint"
-          - "@oxlint/*"
-        update-types: ["minor", "patch"]
-      oxlint-major:
-        patterns:
-          - "oxlint"
-          - "@oxlint/*"
-        update-types: ["major"]
       effect-minor-patch:
         patterns:
           - "@effect/*"
           - "effect"
+          - "oxlint"
+          - "@oxlint/*"
+          - "oxlint-tsgolint"
         update-types: ["minor", "patch"]
       effect-major:
         patterns:
           - "@effect/*"
           - "effect"
+          - "oxlint"
+          - "@oxlint/*"
+          - "oxlint-tsgolint"
         update-types: ["major"]
       turborepo-minor-patch:
         patterns:
@@ -94,6 +90,7 @@ updates:
           - "@commitlint/*"
           - "typescript"
           - "@types/node"
+          - "oxlint-tsgolint"
         update-types: ["minor", "patch"]
       major-updates:
         patterns:
@@ -104,6 +101,9 @@ updates:
           - "@commitlint/*"
           - "typescript"
           - "@types/node"
+          - "@effect/*"
+          - "effect"
+          - "oxlint-tsgolint"
         update-types: ["major"]
 
   - package-ecosystem: "nix"
