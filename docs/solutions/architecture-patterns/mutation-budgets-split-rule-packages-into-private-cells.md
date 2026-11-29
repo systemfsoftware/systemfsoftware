@@ -20,7 +20,7 @@ tags: [mutation-testing, stryker, re-key-aggregate, private-leaf-packages, artif
 
 ## Supersession note (2026-10-12)
 
-Mutation now mutates only `src/**/*.workflow.ts` (test directories excluded), defined once in `@systemfsoftware/stryker-config`, and the Mutation plan refuses a config that sets its own `mutate` (`docs/plans/2026-10-12-1517-refactor-workflow-only-mutation-planner-plan.md`). The oxlint rule packages hold no workflow file, so no leaf below owns a Stryker config or a `mutation` script any more, and per-leaf mutation budgets no longer apply to them. What still holds: a gate reads the artifact a consumer receives, and a private leaf keeps the public package's exported ids stable.
+Mutation now mutates only `src/**/*.workflow.ts` (test directories excluded), defined once in `@systemfsoftware/stryker-config` (`docs/plans/2026-10-12-1517-refactor-workflow-only-mutation-planner-plan.md`). The oxlint rule packages hold no workflow file, so no leaf below owns a Stryker config or a `mutation` script any more, and per-leaf mutation budgets no longer apply to them. What still holds: a gate reads the artifact a consumer receives, and a private leaf keeps the public package's exported ids stable.
 
 ## Context
 

@@ -4,7 +4,7 @@ problem_type: architecture_pattern
 
 ## Supersession note (2026-10-12)
 
-The mutated set is now `src/**/*.workflow.ts` alone, defined once in `@systemfsoftware/stryker-config`; the Mutation planner refuses a config that sets its own `mutate`, and a package with no workflow file is not enrolled (`docs/plans/2026-10-12-1517-refactor-workflow-only-mutation-planner-plan.md`). `*.schema.ts` files are no longer mutated. The defect this document names applies more widely than the note below says: logic outside a `*.workflow.ts` file, in a schema file or an unsuffixed module, is not mutated, and nothing reports that it stopped being measured. What keeps decisions inside the mutated set is the dmmf-workflow lint family (`make-file-location` puts every `Workflow.make` in a `<stem>.workflow.ts` file), not the mutation config.
+The mutated set is now `src/**/*.workflow.ts` alone, defined once in `@systemfsoftware/stryker-config`, and a package with no workflow file is not enrolled (`docs/plans/2026-10-12-1517-refactor-workflow-only-mutation-planner-plan.md`). `*.schema.ts` files are no longer mutated. The defect this document names applies more widely than the note below says: logic outside a `*.workflow.ts` file, in a schema file or an unsuffixed module, is not mutated, and nothing reports that it stopped being measured. What keeps decisions inside the mutated set is the dmmf-workflow lint family (`make-file-location` puts every `Workflow.make` in a `<stem>.workflow.ts` file), not the mutation config.
 
 ## Supersession note (2026-09-26)
 
