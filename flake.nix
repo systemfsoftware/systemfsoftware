@@ -21,8 +21,7 @@
     };
     # Stryker ships only as this flake package (bin/stryker and its plugins in one
     # lib/node_modules tree); its npm release has no bin. The mutation scripts run
-    # the CLI from it, and the packages that type their configs, and scripts/,
-    # read the library from the same tree, so the CLI and its contract never differ.
+    # the CLI from it.
     stryker-js-effect = {
       url = "github:systemfsoftware/stryker-js-effect";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -66,7 +65,7 @@
             # pnpm for the workspace's packages; `part` and `merge` read it.
             test-timings = denoTool {
               name = "test-timings";
-              files = [ ./scripts/tools/test-timings.ts ./scripts/tools/mutation-plan.ts ./scripts/tools/mutation-probe.mjs ];
+              files = [ ./scripts/tools/test-timings.ts ];
               entry = "tools/test-timings.ts";
               permissions = "--allow-read --allow-write --allow-env --allow-run=pnpm";
               runtimeInputs = [ pkgs.pnpm_12 ];

@@ -20,14 +20,14 @@ export default {
 }
 ```
 
-A config spreads `sharedConfig` and sets no `mutate` of its own. The Mutation workflow's planner refuses a package whose config does, and a package with no `src/**/*.workflow.ts` carries no Stryker config and no `mutation` script.
+A config spreads `sharedConfig` and sets no `mutate` of its own. A package with no `src/**/*.workflow.ts` carries no Stryker config and no `mutation` script.
 
 ## Exports
 
-| Export           | What it is                                                                                                                                                                                                                                          |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workflowMutate` | the mutated set, frozen: `src/**/*.workflow.ts` minus the `__tests__`, `__fixtures__` and `__mocks__` directories                                                                                                                                   |
-| `sharedConfig`   | pnpm package manager, per-test coverage analysis, incremental runs, `reports/mutation/` HTML and JSON reports, a break threshold of 100, and `mutate`: `workflowMutate`, narrowed to this shard's files when `STRYKER_SHARD=<index>/<count>` is set |
+| Export           | What it is                                                                                                                                                              |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workflowMutate` | the mutated set, frozen: `src/**/*.workflow.ts` minus the `__tests__`, `__fixtures__` and `__mocks__` directories                                                       |
+| `sharedConfig`   | pnpm package manager, per-test coverage analysis, incremental runs, `reports/mutation/` HTML and JSON reports, a break threshold of 100, and `mutate`: `workflowMutate` |
 
 `STRYKER_CONCURRENCY` overrides the worker count.
 

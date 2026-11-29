@@ -30,6 +30,8 @@ tags:
 
 # The mutation planner pins what it copies from Stryker against Stryker's published surface
 
+> **Superseded (2026-11-29).** The mutation planner and every copy of Stryker it pinned are deleted; nothing in `scripts/` names a Stryker version or imports a Stryker module. See `docs/solutions/build-errors/stryker-ships-only-as-its-flake-package.md`.
+
 ## Problem
 
 The Mutation plan (`test-timings plan --task mutation`) judges each package by what Stryker would do there, so it

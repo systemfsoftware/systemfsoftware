@@ -20,15 +20,7 @@ runs:
     - if: inputs.lane == 'plan'
       shell: bash -e {0}
       run: corepack enable
-    - uses: cachix/install-nix-action@v31
-      with:
-        extra_nix_config: |
-          extra-substituters = https://nix.systemfsoftware.com
-          extra-trusted-public-keys = nix-cache-1:wXA8I4DayNW9q6enUyQA/P/nT38pGSTLt374t3gsn7M=
-      if: inputs.lane == 'plan'
-    - uses: ./.github/actions/stryker-from-flake
-      if: inputs.lane == 'plan'
-    - name: The scripts/tools suite, including the planner on a foreign workspace
+    - name: The scripts/tools suite
       if: inputs.lane == 'plan'
       shell: bash -e {0}
       run: deno test --config=scripts/deno.jsonc --lock=scripts/deno.lock --frozen --allow-read --allow-write --allow-env --allow-run scripts/tools/
@@ -62,12 +54,12 @@ runs:
         restore-keys: |
           turbo-${{ runner.os }}-checks-
           turbo-${{ runner.os }}-
-    - name: The deno-locks check names a lock missing the effect specifier its entry points import
+    - name: The deno-locks check names a lock missing the toon specifier its entry points import
       if: inputs.lane == 'static'
       shell: bash -e {0}
       run: |
         cp scripts/deno.lock "$RUNNER_TEMP/deno.lock"
-        jq '.specifiers |= with_entries(select(.key | startswith("npm:effect@") | not))' "$RUNNER_TEMP/deno.lock" > scripts/deno.lock
+        jq '.specifiers |= with_entries(select(.key | startswith("npm:@toon-format/toon@") | not))' "$RUNNER_TEMP/deno.lock" > scripts/deno.lock
         status=0
         out="$(scripts/tools/deno-locks.sh 2>&1)" || status=$?
         cp "$RUNNER_TEMP/deno.lock" scripts/deno.lock

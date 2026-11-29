@@ -26,6 +26,8 @@ tags:
 
 # A Gate That Executes a Config Must Judge It in Each Environment Class the Run Uses, and Name the Rest
 
+> **Superseded (2026-11-29).** The gate this record analyzes — the Mutation plan's config probe — is deleted with the rest of the mutation planner; no check judges a Stryker config before Stryker runs. See `docs/solutions/build-errors/stryker-ships-only-as-its-flake-package.md`.
+
 ## Problem
 
 The Mutation plan (`test-timings plan --task mutation`) admits a package only if its `stryker.config.*` inherits `sharedConfig.mutate` from `@systemfsoftware/stryker-config` untouched. A Node probe (`mutation-probe.mjs`) imports the config and admits it only if `mutate` is the same array as `sharedConfig.mutate`, its patterns still equal the frozen `workflowMutate` glob, and it sets no `extends`; a config that cannot be imported is refused too. The pattern check catches a push onto the shared array, which keeps the array's identity. Importing is the right choice, because it sees what Stryker sees: spreads, pushes, and `stryker.conf.*` shadowing `stryker.config.*`. It also makes the verdict a function of the environment the probe runs in. Review of #747 found three wrong environments in a row, each admitting a config that widened in the real Mutation job.
