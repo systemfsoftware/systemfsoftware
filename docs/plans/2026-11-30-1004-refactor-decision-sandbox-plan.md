@@ -42,6 +42,7 @@ A design ruling reviewed this plan after it was written. Where the text below co
 - A8. **Existing purity lint rules.** Out of scope here. They are retired only after A3's grader change is green: the import rule completely, and only the ambient and import half of the body rule; its structural half stays.
 - A9. **`Cell.collectAll`.** Left alone in U1. A later change removes its fold parameter.
 - A10. **Recovery on a cell's run in a shell.** Out of scope; it belongs to a later type-aware shell call rule.
+- A11. **The harness is a published package (replaces KTD9).** It lives at `packages/decision-sandbox` as `@systemfsoftware/decision-sandbox`, open source and usable outside this repository, with generated `exports`, a `bin`, a README for adopters and a changeset. Wherever this plan says `tooling/decision-sandbox`, read `packages/decision-sandbox`. Nothing in it may assume this repository's layout.
 
 ---
 
