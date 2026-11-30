@@ -275,26 +275,6 @@ export const mapError: {
 )
 
 /**
- * Recovers from the Cell's infrastructure failure by running the fallback cell for the
- * same input. The fallback answers the same response, so the error narrows to the
- * fallback's. A decide refusal is success-channel data by the time run answers, so it
- * passes through untouched and the fallback never runs for it.
- */
-export const orElse: {
-  <I, A, E2, R2>(fallback: Cell<I, A, E2, R2>): <E, R>(self: Cell<I, A, E, R>) => Cell<I, A, E2, R | R2>
-  <I, A, E, R, E2, R2>(self: Cell<I, A, E, R>, fallback: Cell<I, A, E2, R2>): Cell<I, A, E2, R | R2>
-} = dual(
-  2,
-  <I, A, E, R, E2, R2>(self: Cell<I, A, E, R>, fallback: Cell<I, A, E2, R2>): Cell<I, A, E2, R | R2> =>
-    make((input) =>
-      Effect.matchEffect(self.run(input), {
-        onFailure: () => fallback.run(input),
-        onSuccess: (value) => Effect.succeed(value),
-      })
-    ),
-)
-
-/**
  * Observes the Cell's response with an effect and preserves it. The observer never runs
  * on an infrastructure failure.
  */
@@ -356,36 +336,6 @@ export const zipWith: {
     that: Cell<I, B, E2, R2>,
     f: (a: A, b: B) => C,
   ): Cell<I, C, E | E2, R | R2> => make((input) => Effect.zipWith(self.run(input), that.run(input), f)),
-)
-
-/**
- * Folds the run outcome with pure handlers. A decide refusal is success-channel data by
- * the time run answers, so it reaches the success arm; the resulting error channel is
- * never.
- */
-export const match: {
-  <A, E, B, C>(
-    options: {
-      readonly onFailure: (error: E) => B
-      readonly onSuccess: (value: A) => C
-    },
-  ): <I, R>(self: Cell<I, A, E, R>) => Cell<I, B | C, never, R>
-  <I, A, E, R, B, C>(
-    self: Cell<I, A, E, R>,
-    options: {
-      readonly onFailure: (error: E) => B
-      readonly onSuccess: (value: A) => C
-    },
-  ): Cell<I, B | C, never, R>
-} = dual(
-  2,
-  <I, A, E, R, B, C>(
-    self: Cell<I, A, E, R>,
-    options: {
-      readonly onFailure: (error: E) => B
-      readonly onSuccess: (value: A) => C
-    },
-  ): Cell<I, B | C, never, R> => make((input) => Effect.match(self.run(input), options)),
 )
 
 /**

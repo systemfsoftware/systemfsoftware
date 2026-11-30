@@ -534,19 +534,6 @@ describe('the error-channel arrows', () => {
     >()
   })
 
-  it('Should_NarrowToTheFallbackError_When_Recovering', () => {
-    const recovered = pipe(itemCell, Cell.orElse(itemFallback))
-    expect(recovered).type.toBe<Cell.Cell<Cmd, boolean, WriteErr, Db | Bus>>()
-  })
-
-  it('Should_ReadTheSameCell_When_RecoveringDataFirst', () => {
-    expect(Cell.orElse(itemCell, itemFallback)).type.toBe<Cell.Cell<Cmd, boolean, WriteErr, Db | Bus>>()
-  })
-
-  it('Should_RefuseAFallback_When_ItsInputIsNotTheCommand', () => {
-    expect<typeof Cell.orElse>().type.not.toBeCallableWith(itemCell, innerOverEncoded)
-  })
-
   it('Should_UnionTheChannels_When_Observing', () => {
     const observed = pipe(
       itemCell,
@@ -564,7 +551,7 @@ describe('the error-channel arrows', () => {
   })
 })
 
-describe('the sequencing arrows and the match destructor', () => {
+describe('the sequencing arrows', () => {
   it('Should_ThreadTheSameInput_When_FlatMapping', () => {
     const flatMapped = pipe(
       itemCell,
@@ -596,30 +583,6 @@ describe('the sequencing arrows and the match destructor', () => {
 
   it('Should_RefuseTheBuiltCell_When_ItsInputIsNotTheResponse', () => {
     expect<typeof Cell.andThen>().type.not.toBeCallableWith(itemCell, (_decision: boolean) => innerOverEncoded)
-  })
-
-  it('Should_FoldTheOutcome_When_Matching', () => {
-    const folded = pipe(
-      itemCell,
-      Cell.match({
-        onFailure: (_error: ReadErr): string => 'down',
-        onSuccess: (_decision: boolean): number => 1,
-      }),
-    )
-    expect(folded).type.toBe<Cell.Cell<Cmd, string | number, never, Db>>()
-    expect(folded.run(command)).type.toBe<Effect.Effect<string | number, never, Db>>()
-  })
-
-  it('Should_ComposeFurther_When_MatchedCellZips', () => {
-    const folded = pipe(
-      itemCell,
-      Cell.match({
-        onFailure: (_error: ReadErr): string => 'down',
-        onSuccess: (_decision: boolean): number => 1,
-      }),
-    )
-    const paired = pipe(folded, Cell.zip(itemFallback))
-    expect(paired).type.toBe<Cell.Cell<Cmd, readonly [string | number, boolean], WriteErr, Db | Bus>>()
   })
 })
 

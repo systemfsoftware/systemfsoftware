@@ -42,32 +42,6 @@ Feature('Answering orders when the primary gateway wavers')
   .withScenarioLayer(Layer.empty)
   .body(({ scenario }) => {
     scenario(
-      'An order the primary gateway cannot reach is answered by the fallback gateway',
-      Gherkin.Do.pipe(
-        When('an order that breaks the primary gateway is submitted')(
-          'outcome',
-          () => Effect.exit(Cell.orElse(primaryCell, fallbackCell).run({ id: 'infra-crash' })),
-        ),
-        Then('the fallback gateway answers instead')((s, expect) =>
-          expect(s.outcome).toStrictEqual(Exit.succeed('fallback:admitted:11'))
-        ),
-      ),
-    )
-
-    scenario(
-      'An order the primary gateway handles never reaches the fallback gateway',
-      Gherkin.Do.pipe(
-        When('a healthy order is submitted')(
-          'outcome',
-          () => Effect.exit(Cell.orElse(primaryCell, fallbackCell).run({ id: 'valid-order' })),
-        ),
-        Then('the primary gateway answers on its own')((s, expect) =>
-          expect(s.outcome).toStrictEqual(Exit.succeed('admitted:11'))
-        ),
-      ),
-    )
-
-    scenario(
       'A gateway outage is reported in words the caller understands',
       Gherkin.Do.pipe(
         When('an order that breaks the primary gateway is submitted')(
@@ -150,31 +124,6 @@ Feature('Answering orders when the primary gateway wavers')
         ),
         Then('the final answer carries the first stage\u2019s answer')((s, expect) =>
           expect(s.outcome).toStrictEqual(Exit.succeed('chained:admitted:10'))
-        ),
-      ),
-    )
-
-    scenario(
-      'A broken order and a good order collapse into one plain status report each',
-      Gherkin.Do.pipe(
-        When('orders are answered under one status report')(
-          'outcome',
-          () => {
-            const reported = Cell.match(primaryCell, {
-              onFailure: (outage: GatewayOutage) => `handled-error:${outage.message}`,
-              onSuccess: (answer: string) => `handled-success:${answer}`,
-            })
-            return Effect.all({
-              broken: reported.run({ id: 'infra-crash' }),
-              healthy: reported.run({ id: 'valid-order' }),
-            })
-          },
-        ),
-        Then('every order gets its plain status')((s, expect) =>
-          expect({ broken: s.outcome.broken, healthy: s.outcome.healthy }).toEqual({
-            broken: 'handled-error:Gateway unavailable',
-            healthy: 'handled-success:admitted:11',
-          })
         ),
       ),
     )
