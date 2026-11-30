@@ -237,7 +237,7 @@ Cells are pipeable and combine with the functions on `Cell`:
 | `zip`, `zipWith`                                 | run two cells on the same input and pair or combine their answers                             |
 | `gate`                                           | run a second cell only when the first answers `Option.some`                                   |
 | `collect`, `collectAll`                          | run a cell over a list; stop at the first failure, or keep every outcome                      |
-| `mapError`, `orElse`, `tap`, `match`             | react to failures of `read` or a handler, observe answers, or fold both into one              |
+| `mapError`, `tap`                                | remap failures of `read` or a handler, or observe answers                                     |
 | `provideContext`                                 | supply services built once                                                                    |
 | `succeed`, `fail`, `fromEffect`, `suspend`, `id` | cells that answer a constant, fail, lift an `Effect`, build lazily, or pass the input through |
 | `Do`, `bind`, `bindTo`, `let`                    | collect several cells' answers into one named record                                          |
@@ -254,7 +254,7 @@ const summary = pipe(
 // with Inventory provided, summary.run({ sku: 'mug', quantity: 2 }) answers { reservation: 'reserved 2 x mug', length: 16 }
 ```
 
-Only failures of `read` and of handlers reach `mapError`, `orElse`, and the failure side of `match`. A domain error from the decision is an outcome with its own handler, so it arrives as an answer.
+Only failures of `read` and of handlers reach `mapError`. A domain error from the decision is an outcome with its own handler, so it arrives as an answer.
 
 Let a refusal's handler answer the refusal, and fail only when the handler's own work fails. A failed handler records the run as `infrastructure` and hands the refusal to the fallbacks, retries, and transactions built for runs that did not finish. When a published function must fail with the refusal, the code that runs the cell matches the answer by `_tag` and fails there.
 
