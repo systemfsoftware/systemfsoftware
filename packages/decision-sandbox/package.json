@@ -1,0 +1,89 @@
+{
+  "name": "@systemfsoftware/decision-sandbox",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": "^22.19.0 || ^24.0.0 || >=26.0.0"
+  },
+  "version": "0.0.0",
+  "author": "Ryan Lee <drdgvhbh@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/systemfsoftware/systemfsoftware.git",
+    "directory": "packages/decision-sandbox"
+  },
+  "homepage": "https://github.com/systemfsoftware/systemfsoftware/tree/main/packages/decision-sandbox#readme",
+  "bugs": "https://github.com/systemfsoftware/systemfsoftware/issues",
+  "description": "Bundle a decision together with its tests and run the bundle in a QuickJS context whose clock, randomness, network, process and Node built-ins throw when used.",
+  "keywords": [
+    "quickjs",
+    "sandbox",
+    "purity",
+    "purity-testing",
+    "determinism",
+    "effect",
+    "effect-ts",
+    "typescript",
+    "testing"
+  ],
+  "type": "module",
+  "bin": {
+    "decision-sandbox": "./src/bin.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "@systemfsoftware/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown -l warn && pnpm api:check",
+    "clean": "rimraf dist",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
+    "attw": "attw --pack .",
+    "api:check": "api-extractor-quiet run",
+    "api:update": "api-extractor run --local"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "esbuild": "catalog:",
+    "effect": "catalog:",
+    "quickjs-emscripten": "catalog:"
+  },
+  "devDependencies": {
+    "@microsoft/api-extractor": "catalog:",
+    "@systemfsoftware/arethetypeswrong-cli": "catalog:",
+    "@systemfsoftware/effect-gherkin-spec": "workspace:^",
+    "@systemfsoftware/oxlint-config-recommended": "workspace:^",
+    "@systemfsoftware/tsconfig": "workspace:^",
+    "@systemfsoftware/tsdown-config": "workspace:^",
+    "@systemfsoftware/vitest": "workspace:^",
+    "@systemfsoftware/vitest-config": "workspace:^",
+    "@types/node": "catalog:",
+    "oxlint": "catalog:oxlint",
+    "rimraf": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "./package.json": "./package.json"
+    },
+    "bin": {
+      "decision-sandbox": "./dist/bin.mjs"
+    }
+  }
+}

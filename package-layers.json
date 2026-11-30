@@ -53,6 +53,7 @@
     "@systemfsoftware/hex-schema",
     "@systemfsoftware/effect-schema-extensions",
     "@systemfsoftware/discern",
+    "@systemfsoftware/decision-sandbox",
     "@systemfsoftware/effect-memfs",
     "@systemfsoftware/npm-package",
     "@systemfsoftware/rx-effect"
