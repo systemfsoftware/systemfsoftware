@@ -43,6 +43,14 @@ on:
         required: false
         type: string
         default: ""
+      path-installables:
+        description: >-
+          JSON array of Nix installables, each built against the consumer flake's inputs (`nix build --inputs-from .`),
+          whose `bin` goes on PATH before the dependencies install, for a consumer whose build runs a tool its lockfile
+          does not hold (e.g. `["dprint#default"]`); empty adds none
+        required: false
+        type: string
+        default: "[]"
       node-version:
         description: Node release or semver spec (pin an exact one, e.g. `24.22.1`) the job installs and runs on; empty keeps setup-node-runtime's default
         required: false
@@ -113,6 +121,16 @@ jobs:
         uses: $/.github/actions/consumer-devshell
         with:
           sfs-fetch-token: ${{ secrets.sfs-fetch-token }}
+      - id: path-tools
+        name: Tools the consumer names, from its flake's inputs
+        if: inputs.path-installables != '[]'
+        env:
+          INSTALLABLES: ${{ inputs.path-installables }}
+        run: |
+          jq -r '.[]' <<< "$INSTALLABLES" | while IFS= read -r installable; do
+            out="$(nix build --inputs-from . --no-link --print-out-paths "$installable")"
+            echo "$out/bin" >> "$GITHUB_PATH"
+          done
       - id: install
         uses: $/.github/actions/install-deps
         with:
