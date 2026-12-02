@@ -150,10 +150,10 @@ const perDrawOf = (facts: OutOfTimeFacts): string =>
     : `${(facts.elapsedMs / facts.draws).toFixed(1)} ms per draw`
 
 const tierGapOf = (facts: OutOfTimeFacts): string =>
-  facts.tier === LOCAL_TIER
-    ? `The \`${LOCAL_TIER}\` tier is already the smallest budget a dev run uses.`
-    : `A run with AGENT set uses the \`${LOCAL_TIER}\` tier's ${String(facts.localRuns)} draws instead, ` +
+  facts.runs > facts.localRuns
+    ? `A run with AGENT set uses the \`${LOCAL_TIER}\` tier's ${String(facts.localRuns)} draws instead, ` +
       'which is why the same property can pass there.'
+    : `That is no more than the \`${LOCAL_TIER}\` tier's ${String(facts.localRuns)} draws, so a dev run is no cheaper.`
 
 /** @internal */
 export const outOfTimeText = (facts: OutOfTimeFacts): string =>
