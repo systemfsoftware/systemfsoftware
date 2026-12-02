@@ -46,8 +46,7 @@ export const makeDrawMeter = (clock: DrawClock): DrawMeter => ({
 
 const hasTimeout = (timeoutMs: number): boolean => Number.isFinite(timeoutMs) && timeoutMs > 0
 
-/** @internal */
-export const elapsedOf = (meter: DrawMeter): number => meter.clock.now() - meter.startedAt
+const elapsedOf = (meter: DrawMeter): number => meter.clock.now() - meter.startedAt
 
 const isLate = (meter: DrawMeter): boolean =>
   hasTimeout(meter.clock.timeoutMs) &&
@@ -65,6 +64,12 @@ const factsOf = (meter: DrawMeter, run: MeteredRun): OutOfTimeFacts => ({
 })
 
 const startedRunOf = (meter: DrawMeter): MeteredRun | undefined => meter.finished ? undefined : meter.run
+
+/** @internal */
+export const outOfTimeFactsOf: {
+  (meter: DrawMeter, run: MeteredRun): OutOfTimeFacts
+  (run: MeteredRun): (meter: DrawMeter) => OutOfTimeFacts
+} = Function.dual(2, factsOf)
 
 const unfinishedFactsOf = (meter: DrawMeter): OutOfTimeFacts | undefined => {
   const run = startedRunOf(meter)

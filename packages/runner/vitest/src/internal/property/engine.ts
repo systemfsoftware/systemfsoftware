@@ -26,9 +26,9 @@ import { callFrame, withRaisingFrame } from '../call-site.js'
 import { InvalidBudget } from '../errors.schema.js'
 import { type TestIdentity, witnessOf } from '../failure-record.js'
 import { providedCommit } from '../provided.js'
-import { tierBudgetOf, tierRunsOf, withSeedOverride } from './budget.js'
+import { tierBudgetOf, withSeedOverride } from './budget.js'
 import { countHit, type CoverageClass, type CoverageDraw, type CoverageFailure, judgeCoverage } from './coverage.js'
-import { type DrawMeter, elapsedOf, lateRunOf, type MeteredRun, PropertyDrawMeter } from './deadline.js'
+import { type DrawMeter, lateRunOf, type MeteredRun, outOfTimeFactsOf, PropertyDrawMeter } from './deadline.js'
 import { checkDefaultsKey, type ProvidedCheckDefaults } from './defaults.js'
 import {
   CoverageBelowMinimum,
@@ -472,16 +472,18 @@ const outOfTimeOf = <G extends Gens, S extends PropertySubject, E, R>(
   run: Run<G, S, E, R>,
   meter: DrawMeter,
   metered: MeteredRun,
-): PropertyOutOfTime =>
-  new PropertyOutOfTime({
+): PropertyOutOfTime => {
+  const facts = outOfTimeFactsOf(meter, metered)
+  return new PropertyOutOfTime({
     property: meteredPropertyOf(run, metered),
-    tier: metered.tier,
-    draws: runCounted(meter.draws),
-    elapsedMs: elapsedOf(meter),
-    timeoutMs: meter.clock.timeoutMs,
-    localRuns: runCounted(tierRunsOf('local')),
+    tier: facts.tier,
+    draws: runCounted(facts.draws),
+    elapsedMs: facts.elapsedMs,
+    timeoutMs: facts.timeoutMs,
+    localRuns: runCounted(facts.localRuns),
     replay: plainReplayTextOf({ property: run.identityHash, seed: metered.seed, runs: metered.runs }),
   })
+}
 
 const countedEvaluation = <G extends Gens, S extends PropertySubject, E, R>(
   run: Run<G, S, E, R>,
