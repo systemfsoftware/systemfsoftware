@@ -49,6 +49,9 @@ const outOfTimeOf = (record: FailureRecord | undefined): PropertyOutOfTime => {
   throw new Error('expected a PropertyOutOfTime failure')
 }
 
+const rerunPrefixOf = (record: FailureRecord | undefined): string | undefined =>
+  record?.record.split('\n').at(-1)?.split(' pnpm ')[0]
+
 it('Should_FailNamingTheCiTierAndItsDraws_When_ThePropertyPassesItsStopPoint', function*({ expect }) {
   const failure = outOfTimeOf(yield* runUnder('∀x_SlowDraws_=x', steppingClock(1000, 10)))
   yield* expect({
@@ -78,8 +81,27 @@ it('Should_ExplainTheTierGapAndTheRerunWithoutTimeoutAdvice_When_ThePropertyRuns
   })
 })
 
+it('Should_RerunAtTheTiersDepthAndSeed_When_ThePropertyRunsOutOfTime', function*({ expect }) {
+  const record = yield* runUnder('∀x_RerunDraws_=x', steppingClock(1000, 10))
+  yield* expect(rerunPrefixOf(record)).toEqual('  PROPERTY_TIER=ci PROPERTY_SEED=7')
+})
+
 it('Should_RunEveryDrawAndHold_When_TheClockNeverReachesTheStopPoint', function*({ expect }) {
-  yield* expect(yield* runUnder('∀x_FastDraws_=x', steppingClock(1000, 0))).toBeUndefined()
+  let draws = 0
+  const counted = (): boolean => {
+    draws += 1
+    return true
+  }
+  const record = yield* Effect.promise(() =>
+    recordOfProperty({
+      name: '∀x_FastDraws_=x',
+      spec: { of: [Schema.Int] as const, subject: identity },
+      holds: counted,
+      settings: CI,
+      clock: steppingClock(1000, 0),
+    })
+  )
+  yield* expect({ held: record === undefined, everyDrawRan: draws >= 1000 }).toEqual({ held: true, everyDrawRan: true })
 })
 
 it('Should_NeverStop_When_TheTestHasNoTimeout', function*({ expect }) {

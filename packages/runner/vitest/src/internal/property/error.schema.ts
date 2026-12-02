@@ -163,11 +163,13 @@ export const outOfTimeText = (facts: OutOfTimeFacts): string =>
     `the test's ${String(Math.round(facts.timeoutMs))} ms timeout.`,
     `This is the property's own cost, not a fault in the runner: the \`${facts.tier}\` tier draws ` +
     `${String(facts.runs)} times. ${tierGapOf(facts)}`,
-    `Reproduce it at this depth with PROPERTY_TIER=${facts.tier} PROPERTY_SEED=${String(facts.seed)}.`,
+    `Reproduce it at this depth with ${tierRerunOf(facts.tier, facts.seed)}.`,
     'Make each draw cheaper: draw smaller inputs, generate values inside the domain instead of filtering them, and ' +
     'move fixed setup out of the draw; or delete a test that checks one fixed scenario. Raising the timeout, ' +
     'lowering the run count or narrowing the generator only hides the cost.',
   ].join('\n')
+
+const tierRerunOf = (tier: PropertyTier, seed: number): string => `PROPERTY_TIER=${tier} PROPERTY_SEED=${String(seed)}`
 
 /** @internal */
 export class PropertyOutOfTime
@@ -181,6 +183,11 @@ export class PropertyOutOfTime
     replay: Schema.String,
   })
 {
+  /** The variables that rerun this property at its tier's depth and seed; the failure record's rerun line leads with them. */
+  get rerunEnv(): string {
+    return tierRerunOf(this.tier, this.property.seed)
+  }
+
   override get message(): string {
     return outOfTimeText({
       property: this.property.name,
