@@ -523,6 +523,7 @@ export {
   CoverageBelowMinimum,
   NonBooleanVerdict,
   PropertyExhausted,
+  PropertyOutOfTime,
   PropertyRefuted,
   ReplayNoLongerReproduces,
   ReplayUnreadable,

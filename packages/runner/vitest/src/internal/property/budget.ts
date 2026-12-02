@@ -45,6 +45,9 @@ const SEED_WITHOUT_COMMIT: Readonly<Record<PropertyTier, Option.Option<number>>>
 }
 
 /** @internal */
+export const tierRunsOf = (tier: PropertyTier): number => BUDGETS[tier].runs
+
+/** @internal */
 export const seedOfCommit = (sha: string): number => Number.parseInt(sha.slice(0, 8), 16) >>> 0
 
 const commitSeedOf = (tier: PropertyTier, commit: Option.Option<string>): Option.Option<number> =>

@@ -763,6 +763,21 @@ const replayPrefixText = (text: string | undefined): string => text === undefine
 const replayPrefixOf = (replayText: string | undefined, replay: ReplayValue | undefined): string =>
   replayPrefixText(replayText ?? kernelReplayTextOf(replay))
 
+// A property failure that names its own rerun variables (one that ran out of time reruns at its tier's depth) is
+// rerun with those, not by replaying its counterexample.
+const RERUN_ENV_FIELD = 'rerunEnv'
+
+const propertyRerunEnvOf = (failure: Opaque): string | undefined => {
+  const layer = propertyFailureOf(failure)
+  return layer === undefined ? undefined : nonEmptyFieldOf(layer, RERUN_ENV_FIELD)
+}
+
+const rerunPrefixOf = (failure: Opaque, replay: ReplayValue | undefined): string =>
+  Option.match(Option.fromUndefinedOr(propertyRerunEnvOf(failure)), {
+    onNone: () => replayPrefixOf(propertyReplayTextOf(failure), replay),
+    onSome: (env) => `${env} `,
+  })
+
 const targetOf = (identity: TestIdentity): RerunTarget =>
   identity.rerun ?? { package: identity.package, file: identity.file, project: '', config: '' }
 
@@ -782,21 +797,13 @@ const rerunCommandOf = (target: RerunTarget, name: string): string =>
   `${filterPrefixOf(target)}vitest run ${shellWord(target.file)}${optionOf('--config', target.config)}` +
   `${optionOf('--project', target.project)} -t ${quoted(name)}`
 
-const rerunLineOf = (
-  identity: TestIdentity,
-  replay: ReplayValue | undefined,
-  replayText: string | undefined,
-): string | undefined =>
+const rerunLineOf = (identity: TestIdentity, prefix: string): string | undefined =>
   isCompleteIdentity(identity)
-    ? `  ${replayPrefixOf(replayText, replay)}${rerunCommandOf(targetOf(identity), identity.name)}`
+    ? `  ${prefix}${rerunCommandOf(targetOf(identity), identity.name)}`
     : undefined
 
-const rerunLinesOf = (
-  identity: TestIdentity,
-  replay: ReplayValue | undefined,
-  replayText: string | undefined,
-): ReadonlyArray<string> => {
-  const line = rerunLineOf(identity, replay, replayText)
+const rerunLinesOf = (identity: TestIdentity, prefix: string): ReadonlyArray<string> => {
+  const line = rerunLineOf(identity, prefix)
   return line === undefined ? [] : ['Rerun only this scenario:', line]
 }
 
@@ -842,7 +849,7 @@ const recordPartsOf = <E>(input: FailureRecordInput<E>, layers: ReadonlyArray<Op
     chain: chainLinesOf(layers, chosen),
     trail: trailLinesOf(input.spans),
     schedule: scheduleLinesOf(input.schedule),
-    rerun: rerunLinesOf(input.identity, input.replay, propertyReplayTextOf(input.failure)),
+    rerun: rerunLinesOf(input.identity, rerunPrefixOf(input.failure, input.replay)),
   }
 }
 
@@ -986,6 +993,7 @@ const copyDiffFields = (error: Error, failure: Opaque): Error => {
 const PROPERTY_FAILURE_TAGS: ReadonlyArray<string> = [
   'PropertyRefuted',
   'PropertyExhausted',
+  'PropertyOutOfTime',
   'NonBooleanVerdict',
   'CoverageBelowMinimum',
   'SelfModelLaw',
