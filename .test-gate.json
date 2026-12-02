@@ -1,0 +1,17 @@
+{
+  "propertyTestModules": [
+    "@systemfsoftware/vitest",
+    "@systemfsoftware/conformance-spec",
+    "@systemfsoftware/differential-spec",
+    "@effect/vitest",
+    "effect/testing",
+    "fast-check"
+  ],
+  "integrationModules": ["@systemfsoftware/vitest/integration", "microsandbox"],
+  "integrationPath": "(\\.integration\\.(test|spec)\\.tsx?$)|((^|/)(integration|e2e)/)",
+  "citations": {
+    "drawn-values": "compound-packs/property-testing/drawn-values-reach-the-decision.md",
+    "shown-to-fail": "compound-packs/property-testing/properties-are-shown-to-fail.md"
+  },
+  "exclude": ["repos/**"]
+}
