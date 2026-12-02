@@ -29,6 +29,7 @@ Agents keep reporting the property runner as broken because a property passes in
 
 ### Requirements
 
+- R0. If this unit fixed a defect or solved a problem whose cause no file in the diff already explains, the PR adds a `docs/solutions/` file that names that cause and where it lives by package and exported symbol (not a line number or code path, which rot); a file that only restates the PR title does not meet this.
 - R1. When a property does not finish its draws within its test's timeout, the test fails with a failure that names: the property; the tier; draws completed and the tier's total; elapsed time and the test's timeout; the mean time per draw; and the `local` tier's draw count, so the reader sees why a dev run passed.
 - R2. The failure carries a rerun line that reproduces the run at the same depth: `PROPERTY_TIER=<tier> PROPERTY_SEED=<seed>` ahead of the existing per-test rerun command.
 - R3. The failure says in the library's own words that this is the property's cost, not a runner fault, and what to change: make each draw cheaper (draw smaller or in-domain inputs, move fixed setup out of the draw) or delete a test that checks one fixed scenario; raising the timeout, lowering the run count or narrowing the generator hides the cost. It names no external rule, document or rule ID.

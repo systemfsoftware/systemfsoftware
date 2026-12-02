@@ -22,6 +22,8 @@ related_components:
 
 An agent's run selects the `local` tier (100 draws) because `AGENT` outranks `CI`; CI selects `ci` (1000 draws). Every property shares the project's one test timeout, so a property costing 6 ms a draw finishes in 0.6 s for the agent and needs 6 s in CI. Vitest's timeout text names no tier or draw count and advises raising the timeout, so agents concluded the runner was at fault. The runner was correct; the property was too expensive per draw at CI depth.
 
+The cause lives in `@systemfsoftware/vitest`: the tier a run selects (`PropertySettings.tier`) sets each property's draw count, while the test timeout stays the same for every tier. Before this fix, nothing in a timed-out property's failure named its tier or draws.
+
 ## Solution
 
 The property now explains its own timeout (`PropertyOutOfTime`): tier, draws made of the tier's budget, time per draw, the `local` tier's budget beside it, a `PROPERTY_TIER=<tier> PROPERTY_SEED=<seed>` rerun, and what to change. No time limit or draw budget changed. See `packages/runner/vitest/README.md`, section "Out of time".
@@ -31,7 +33,7 @@ The property now explains its own timeout (`PropertyOutOfTime`): tier, draws mad
 - **Vitest 5.1 hook order when its own timer fires.** The timer aborts `ctx.signal` but does not interrupt the Effect fiber. The runner's `onTestFinished` hook waits for the program to settle, and `onTestFinished` hooks run before `onTestFailed`. An `onTestFailed` handler therefore sees a property that already finished, so it cannot tell a hung run from a completed one. The draw count has to be snapshotted on the `abort` event (`noteAbandoned`), and `onTestFailed` only rewrites the reported error from that snapshot. Mutating `task.result.errors[0]` in `onTestFailed` does reach the reporter. Verified with a throwaway probe: one draw awaiting a 1.5 s timer under `--testTimeout=500`.
 - **Wall time inside a property needs Effect's default `Clock`, not the ambient one.** Property programs run under `TestClock`, so `Clock.currentTimeMillis` never advances. `Clock.Clock.defaultValue()` is the live clock and satisfies the `no-unported-time-source` lint rule, which rejects a direct `performance.now()`.
 - **A late property dies; it does not return `false`.** A falsified draw starts shrinking, which spends more of the time that already ran out. A defect leaves `Arbitrary.checkEffect` at once.
-- **A new property error must be added to `PROPERTY_FAILURE_TAGS`** in `src/internal/failure-record.ts`, or the failure record built by `recordOfProperty` carries no `failure`.
+- **A new property error must be listed among the failure record's property tags** (`PROPERTY_FAILURE_TAGS` in `@systemfsoftware/vitest`), or the record that `recordOfProperty` (`@systemfsoftware/vitest/failure`) builds carries no `failure`.
 
 ## Rejected
 
