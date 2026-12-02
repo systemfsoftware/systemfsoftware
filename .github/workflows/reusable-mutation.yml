@@ -126,7 +126,10 @@ jobs:
         if: inputs.path-installables != '[]'
         env:
           INSTALLABLES: ${{ inputs.path-installables }}
+        shell: bash
         run: |
+          set -euo pipefail
+          jq -e 'type == "array" and all(.[]; type == "string")' <<< "$INSTALLABLES" > /dev/null
           jq -r '.[]' <<< "$INSTALLABLES" | while IFS= read -r installable; do
             out="$(nix build --inputs-from . --no-link --print-out-paths "$installable")"
             echo "$out/bin" >> "$GITHUB_PATH"
