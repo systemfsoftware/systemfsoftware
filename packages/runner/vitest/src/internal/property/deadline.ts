@@ -58,6 +58,7 @@ export const lateRunOf = (meter: DrawMeter): MeteredRun | undefined => isLate(me
 const factsOf = (meter: DrawMeter, run: MeteredRun): OutOfTimeFacts => ({
   ...run,
   localRuns: tierRunsOf('local'),
+  tierRuns: tierRunsOf(run.tier),
   draws: meter.draws,
   elapsedMs: elapsedOf(meter),
   timeoutMs: meter.clock.timeoutMs,

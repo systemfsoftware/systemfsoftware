@@ -140,6 +140,7 @@ export interface OutOfTimeFacts {
   readonly elapsedMs: number
   readonly timeoutMs: number
   readonly localRuns: number
+  readonly tierRuns: number
 }
 
 const LOCAL_TIER: PropertyTier = 'local'
@@ -149,11 +150,16 @@ const perDrawOf = (facts: OutOfTimeFacts): string =>
     ? 'no draw finished'
     : `${(facts.elapsedMs / facts.draws).toFixed(1)} ms per draw`
 
-const tierGapOf = (facts: OutOfTimeFacts): string =>
+const tierBudgetGapOf = (facts: OutOfTimeFacts): string =>
   facts.runs > facts.localRuns
     ? `A run with AGENT set uses the \`${LOCAL_TIER}\` tier's ${String(facts.localRuns)} draws instead, ` +
       'which is why the same property can pass there.'
     : `That is no more than the \`${LOCAL_TIER}\` tier's ${String(facts.localRuns)} draws, so a dev run is no cheaper.`
+
+const tierGapOf = (facts: OutOfTimeFacts): string =>
+  facts.runs === facts.tierRuns
+    ? tierBudgetGapOf(facts)
+    : `The count is set explicitly, not by the tier's ${String(facts.tierRuns)}, so AGENT does not change it.`
 
 /** @internal */
 export const outOfTimeText = (facts: OutOfTimeFacts): string =>
@@ -180,6 +186,7 @@ export class PropertyOutOfTime
     elapsedMs: Schema.Finite,
     timeoutMs: Schema.Finite,
     localRuns: PropertyRunCount,
+    tierRuns: PropertyRunCount,
     replay: Schema.String,
   })
 {
@@ -198,6 +205,7 @@ export class PropertyOutOfTime
       elapsedMs: this.elapsedMs,
       timeoutMs: this.timeoutMs,
       localRuns: this.localRuns,
+      tierRuns: this.tierRuns,
     })
   }
 }
