@@ -26,13 +26,15 @@ import { callFrame, withRaisingFrame } from '../call-site.js'
 import { InvalidBudget } from '../errors.schema.js'
 import { type TestIdentity, witnessOf } from '../failure-record.js'
 import { providedCommit } from '../provided.js'
-import { tierBudgetOf, withSeedOverride } from './budget.js'
+import { tierBudgetOf, tierRunsOf, withSeedOverride } from './budget.js'
 import { countHit, type CoverageClass, type CoverageDraw, type CoverageFailure, judgeCoverage } from './coverage.js'
+import { type DrawMeter, elapsedOf, lateRunOf, type MeteredRun, PropertyDrawMeter } from './deadline.js'
 import { checkDefaultsKey, type ProvidedCheckDefaults } from './defaults.js'
 import {
   CoverageBelowMinimum,
   NonBooleanVerdict,
   PropertyExhausted,
+  PropertyOutOfTime,
   PropertyRefuted,
   type PropertyRun,
   PropertyRunCount,
@@ -117,6 +119,8 @@ export interface PropertyTask {
   readonly filepath: string | null
   /** The budget the run provided itself, or `undefined` for its tier's budget. */
   readonly budget: ProvidedCheckDefaults | undefined
+  /** The draws counted against the test's own timeout, or `undefined` when nothing times the run. */
+  readonly meter: DrawMeter | undefined
 }
 
 /** @internal */
@@ -447,11 +451,75 @@ const tolerateInterruption = <E>(
   cause: Cause.Cause<E>,
 ): Effect.Effect<boolean, Cause.Cause<E>> => Cause.hasInterrupts(cause) ? Effect.interrupt : Effect.fail(cause)
 
+const evaluated = <G extends Gens, S extends PropertySubject, E, R>(
+  run: Run<G, S, E, R>,
+  violations: Violations,
+  values: Values<G>,
+): Effect.Effect<boolean, Cause.Cause<E>, R> =>
+  Effect.catchCause(Effect.suspend(() => verdictFor(run, values, violations)), tolerateInterruption)
+
+const meteredPropertyOf = <G extends Gens, S extends PropertySubject, E, R>(
+  run: Run<G, S, E, R>,
+  metered: MeteredRun,
+): PropertyRun => ({
+  name: run.name,
+  site: run.site ?? null,
+  seed: seeded(metered.seed),
+  runs: runCounted(metered.runs),
+})
+
+const outOfTimeOf = <G extends Gens, S extends PropertySubject, E, R>(
+  run: Run<G, S, E, R>,
+  meter: DrawMeter,
+  metered: MeteredRun,
+): PropertyOutOfTime =>
+  new PropertyOutOfTime({
+    property: meteredPropertyOf(run, metered),
+    tier: metered.tier,
+    draws: runCounted(meter.draws),
+    elapsedMs: elapsedOf(meter),
+    timeoutMs: meter.clock.timeoutMs,
+    localRuns: runCounted(tierRunsOf('local')),
+    replay: plainReplayTextOf({ property: run.identityHash, seed: metered.seed, runs: metered.runs }),
+  })
+
+const countedEvaluation = <G extends Gens, S extends PropertySubject, E, R>(
+  run: Run<G, S, E, R>,
+  violations: Violations,
+  values: Values<G>,
+  meter: DrawMeter,
+): Effect.Effect<boolean, Cause.Cause<E>, R> => {
+  meter.draws = meter.draws + 1
+  return evaluated(run, violations, values)
+}
+
+// A late property dies rather than returning `false`: a falsified draw would start shrinking, and a defect leaves the
+// check at once.
+const stopOrEvaluate = <G extends Gens, S extends PropertySubject, E, R>(
+  run: Run<G, S, E, R>,
+  violations: Violations,
+  values: Values<G>,
+  meter: DrawMeter,
+): Effect.Effect<boolean, Cause.Cause<E>, R> => {
+  const late = lateRunOf(meter)
+  return late === undefined
+    ? countedEvaluation(run, violations, values, meter)
+    : dieWithSite(outOfTimeOf(run, meter, late), run.site)
+}
+
 const guardedVerdict = <G extends Gens, S extends PropertySubject, E, R>(
   run: Run<G, S, E, R>,
   violations: Violations,
 ): (values: Values<G>) => Effect.Effect<boolean, Cause.Cause<E>, R> =>
-(values) => Effect.catchCause(Effect.suspend(() => verdictFor(run, values, violations)), tolerateInterruption)
+(values) =>
+  Effect.flatMap(
+    Effect.serviceOption(PropertyDrawMeter),
+    (meter) =>
+      Option.match(meter, {
+        onNone: () => evaluated(run, violations, values),
+        onSome: (counting) => stopOrEvaluate(run, violations, values, counting),
+      }),
+  )
 
 const checkWith = <G extends Gens, S extends PropertySubject, E, R>(
   run: Run<G, S, E, R>,
@@ -967,6 +1035,20 @@ const budgetedTask = (task: PropertyTask, settings: PropertySettings): PropertyT
   budget: withSeedOverride(task.budget ?? tierBudgetOf(settings, providedCommit()), settings),
 })
 
+const meterRun = (meter: DrawMeter | undefined, run: MeteredRun): void => {
+  if (meter !== undefined) meter.run = run
+}
+
+const finish = (meter: DrawMeter): Effect.Effect<void> =>
+  Effect.sync(() => {
+    meter.finished = true
+  })
+
+const metered = (meter: DrawMeter | undefined) => <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  meter === undefined
+    ? self
+    : self.pipe(Effect.ensuring(finish(meter)), Effect.provideService(PropertyDrawMeter, meter))
+
 const program = <G extends Gens, S extends PropertySubject, E, R>(
   registration: Registration<G, S, E, R>,
   task: PropertyTask,
@@ -977,6 +1059,12 @@ const program = <G extends Gens, S extends PropertySubject, E, R>(
       const budgeted = budgetedTask(task, settings)
       const fresh = (yield* Random.nextInt) >>> 0
       const baseBudget = resolveBudget(registration.name, registration.spec, budgeted, fresh, settings)
+      meterRun(task.meter, {
+        property: registration.name,
+        tier: settings.tier,
+        runs: baseBudget.runs,
+        seed: baseBudget.seed,
+      })
       const hash = identityHash(task.identity)
       const replayText = settings.replay
       const entry = Option.getOrUndefined(yield* replayEntryOf(replayText, hash, registration.site))
@@ -985,7 +1073,7 @@ const program = <G extends Gens, S extends PropertySubject, E, R>(
         onNone: () => storeRun(registration, budgeted, baseBudget, arbitrary, hash),
         onSome: (replay) => replayRun(registration, baseBudget, arbitrary, hash, replay, Option.getOrThrow(replayText)),
       })
-    }),
+    }).pipe(metered(task.meter)),
     propertyPlatform,
   )
 

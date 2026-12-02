@@ -20,6 +20,7 @@ import { PropertyConfig, type PropertySettings } from '../config.js'
 import { Asserted, type Checks, checksFor, type Ledger, makeLedger } from './checks.js'
 import { refusingUnyielded } from './driver.js'
 import { type FailureRecord, renderFailureRecord, type TestIdentity, testIdentityOf } from './failure-record.js'
+import { type DrawClock, type DrawMeter, makeDrawMeter } from './property/deadline.js'
 import { type ProvidedCheckDefaults, providedCheckDefaults } from './property/defaults.js'
 import type * as Engine from './property/engine.js'
 import { makeProperty, type PropApi, type PropertyRuntime } from './property/engine.js'
@@ -46,6 +47,8 @@ export interface RecordedProperty<G extends Engine.Gens, S extends Engine.Proper
   readonly store?: string | undefined
   /** The settings the run reads in place of its environment's, e.g. a replay to feed back. */
   readonly settings?: PropertySettings | undefined
+  /** The timeout and clock the run's draws are counted against; absent, nothing times the run. */
+  readonly clock?: DrawClock | undefined
 }
 
 type PropertyProgram = (task: Engine.PropertyTask) => Effect.Effect<void, Cause.Cause<NonBooleanVerdict>, never>
@@ -132,23 +135,24 @@ const capturingRuntime = (captured: Array<CapturedProperty>, ledger: FileLedger)
   filepath: () => 'recorded-run',
 })
 
-const taskOfRecorded = (
-  name: string,
-  budget: ProvidedCheckDefaults | undefined,
-  store: string | undefined,
-): Engine.PropertyTask => {
-  const current = TestRunner.getCurrentTest()
-  return {
-    identity: { ...testIdentityOf(current), name },
-    filepath: Option.getOrNull(Option.fromNullishOr(store)),
-    budget: budget ?? providedCheckDefaults(),
-  }
-}
-
 interface RecordedFileOptions {
   readonly budget?: ProvidedCheckDefaults | undefined
   readonly store?: string | undefined
   readonly settings?: PropertySettings | undefined
+  readonly clock?: DrawClock | undefined
+}
+
+const meterOf = (clock: DrawClock | undefined): DrawMeter | undefined =>
+  clock === undefined ? undefined : makeDrawMeter(clock)
+
+const taskOfRecorded = (name: string, options: RecordedFileOptions): Engine.PropertyTask => {
+  const current = TestRunner.getCurrentTest()
+  return {
+    identity: { ...testIdentityOf(current), name },
+    filepath: Option.getOrNull(Option.fromNullishOr(options.store)),
+    budget: options.budget ?? providedCheckDefaults(),
+    meter: meterOf(options.clock),
+  }
 }
 
 /** Runs every captured program in registration order, each as `recordOfProperty` runs one. */
@@ -159,7 +163,7 @@ const runCaptured = (
   captured.reduce<Promise<Array<FailureRecord | undefined>>>(
     (previous, entry) =>
       previous.then((records) => {
-        const task = taskOfRecorded(entry.name, options.budget, options.store)
+        const task = taskOfRecorded(entry.name, options)
         return recordUnder(() => entry.program(task), options.settings).then((record) => [...records, record])
       }),
     Promise.resolve([]),

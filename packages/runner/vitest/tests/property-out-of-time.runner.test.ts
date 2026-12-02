@@ -1,0 +1,87 @@
+/**
+ * A property that runs out of its test's time fails with its own failure: the tier it ran under, the draws it made
+ * of that tier's budget, the time each draw took and the dev tier's budget beside it, so a reader sees why a dev run
+ * passed. The clock is a fake one the scenario advances, never the wall clock.
+ */
+import { it, PropertyOutOfTime, type PropertySettings } from '@systemfsoftware/vitest'
+import { type DrawClock, type FailureRecord, recordOfProperty } from '@systemfsoftware/vitest/failure'
+import { Effect, Option, Schema } from 'effect'
+
+const CI: PropertySettings = {
+  tier: 'ci',
+  runs: Option.none(),
+  seed: Option.some(7),
+  replay: Option.none(),
+  commit: Option.none(),
+}
+
+const steppingClock = (timeoutMs: number, step: number): DrawClock => {
+  let now = 0
+  return {
+    timeoutMs,
+    now: () => {
+      now += step
+      return now
+    },
+  }
+}
+
+const identity = (value: number): number => value
+
+const stoppedBeforeItsBudget = (failure: PropertyOutOfTime): boolean =>
+  failure.draws > 0 && failure.draws < failure.property.runs
+
+const holdsAlways = (): boolean => true
+
+const runUnder = (name: string, clock: DrawClock) =>
+  Effect.promise(() =>
+    recordOfProperty({
+      name,
+      spec: { of: [Schema.Int] as const, subject: identity },
+      holds: holdsAlways,
+      settings: CI,
+      clock,
+    })
+  )
+
+const outOfTimeOf = (record: FailureRecord | undefined): PropertyOutOfTime => {
+  if (record !== undefined && Schema.is(PropertyOutOfTime)(record.failure)) return record.failure
+  throw new Error('expected a PropertyOutOfTime failure')
+}
+
+it('Should_FailNamingTheCiTierAndItsDraws_When_ThePropertyPassesItsStopPoint', function*({ expect }) {
+  const failure = outOfTimeOf(yield* runUnder('∀x_SlowDraws_=x', steppingClock(1000, 10)))
+  yield* expect({
+    tier: failure.tier,
+    runs: failure.property.runs,
+    timeoutMs: failure.timeoutMs,
+    stoppedBeforeItsBudget: stoppedBeforeItsBudget(failure),
+  }).toEqual({ tier: 'ci', runs: 1000, timeoutMs: 1000, stoppedBeforeItsBudget: true })
+})
+
+it('Should_ExplainTheTierGapAndTheRerunWithoutTimeoutAdvice_When_ThePropertyRunsOutOfTime', function*({ expect }) {
+  const message = outOfTimeOf(yield* runUnder('∀x_ExplainedDraws_=x', steppingClock(1000, 10))).message
+  yield* expect({
+    namesItsTier: message.includes('`ci` tier'),
+    namesItsBudget: message.includes('of 1000 draws'),
+    namesTheDevBudget: message.includes("`local` tier's 100"),
+    givesTheRerun: message.includes('PROPERTY_TIER=ci PROPERTY_SEED=7'),
+    clearsTheRunner: message.includes('not a fault in the runner'),
+    advisesARaisedTimeout: message.includes('timeout value'),
+  }).toEqual({
+    namesItsTier: true,
+    namesItsBudget: true,
+    namesTheDevBudget: true,
+    givesTheRerun: true,
+    clearsTheRunner: true,
+    advisesARaisedTimeout: false,
+  })
+})
+
+it('Should_RunEveryDrawAndHold_When_TheClockNeverReachesTheStopPoint', function*({ expect }) {
+  yield* expect(yield* runUnder('∀x_FastDraws_=x', steppingClock(1000, 0))).toBeUndefined()
+})
+
+it('Should_NeverStop_When_TheTestHasNoTimeout', function*({ expect }) {
+  yield* expect(yield* runUnder('∀x_Untimed_=x', steppingClock(0, 1_000_000))).toBeUndefined()
+})

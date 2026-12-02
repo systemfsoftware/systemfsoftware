@@ -12,6 +12,7 @@
  * `@systemfsoftware/vitest/guard` can tell the fork's tests from a test registered by Vitest itself.
  */
 import * as Cause from 'effect/Cause'
+import * as Clock from 'effect/Clock'
 import type * as Context from 'effect/Context'
 import * as Duration from 'effect/Duration'
 import * as Effect from 'effect/Effect'
@@ -19,6 +20,7 @@ import * as Equal from 'effect/Equal'
 import * as Exit from 'effect/Exit'
 import * as Function from 'effect/Function'
 import * as Layer from 'effect/Layer'
+import * as Option from 'effect/Option'
 import * as Schedule from 'effect/Schedule'
 import type * as Scheduler from 'effect/Scheduler'
 import * as Schema from 'effect/Schema'
@@ -33,6 +35,13 @@ import { type Body, drive } from './driver.js'
 import * as Refusals from './errors.schema.js'
 import { isFailureRecordError } from './failure-record.js'
 import { markTask } from './guard.js'
+import {
+  type DrawMeter,
+  explainAbandoned,
+  makeDrawMeter,
+  noteAbandoned,
+  type ReportedError,
+} from './property/deadline.js'
 import { providedCheckDefaults } from './property/defaults.js'
 import { makeProperty, type PropertyRuntime, type PropertyTask } from './property/engine.js'
 import { NonBooleanVerdict, VacuousProperty } from './property/error.schema.js'
@@ -442,11 +451,34 @@ const presentErrors = (errors: ReadonlyArray<object> | undefined): ReadonlyArray
 /** Whether a run left no failure behind: only a clean first run is worth running a second time. */
 const isClean = (ctx: V.TestContext): boolean => presentErrors(ctx.task.result?.errors).length === 0
 
-const propertyTaskOf = (ctx: V.TestContext): PropertyTask => ({
+const propertyTaskOf = (ctx: V.TestContext, meter: DrawMeter): PropertyTask => ({
   identity: testIdentityOf(ctx.task),
   filepath: ctx.task.file.filepath,
   budget: providedCheckDefaults(),
+  meter,
 })
+
+const liveClock = Clock.Clock.defaultValue()
+
+const wallClock = (): number => liveClock.currentTimeMillisUnsafe()
+
+const NO_REPORTED_ERRORS: ReadonlyArray<ReportedError> = []
+
+const reportedErrorsOf = (ctx: V.TestContext): ReadonlyArray<ReportedError> =>
+  Option.getOrElse(Option.fromNullishOr(ctx.task.result?.errors), () => NO_REPORTED_ERRORS)
+
+// Vitest aborts the test when its own timer fires, then waits for the property to settle before the failed hook
+// runs: the meter is read at the abort, while the property is still mid-run.
+const meterOf = (ctx: V.TestContext): DrawMeter => {
+  const meter = makeDrawMeter({ timeoutMs: ctx.task.timeout, now: wallClock })
+  ctx.signal.addEventListener('abort', () => {
+    noteAbandoned(meter)
+  }, { once: true })
+  ctx.onTestFailed(() => {
+    explainAbandoned(reportedErrorsOf(ctx), meter)
+  })
+  return meter
+}
 
 /**
  * Runs a property's program as the test that registered it, under the same context the generator lanes use. The
@@ -457,7 +489,8 @@ const runProperty = <E>(
   program: (task: PropertyTask) => Effect.Effect<void, E, never>,
 ): Promise<void> => {
   ensureFileJudged(ctx.task.file)
-  return runRecorded(bindRun(Effect.suspend(() => program(propertyTaskOf(ctx))), ctx), ctx, propertyEnv)
+  const meter = meterOf(ctx)
+  return runRecorded(bindRun(Effect.suspend(() => program(propertyTaskOf(ctx, meter))), ctx), ctx, propertyEnv)
 }
 
 /**

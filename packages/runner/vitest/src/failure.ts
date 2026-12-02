@@ -46,6 +46,7 @@ export {
   type Witness,
   witnessOf,
 } from './internal/failure-record.js'
+export type { DrawClock } from './internal/property/deadline.js'
 export { providedRoot as providedWorkspaceRoot } from './internal/provided.js'
 export {
   type RecordedFile,

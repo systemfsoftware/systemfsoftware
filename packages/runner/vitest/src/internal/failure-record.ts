@@ -986,6 +986,7 @@ const copyDiffFields = (error: Error, failure: Opaque): Error => {
 const PROPERTY_FAILURE_TAGS: ReadonlyArray<string> = [
   'PropertyRefuted',
   'PropertyExhausted',
+  'PropertyOutOfTime',
   'NonBooleanVerdict',
   'CoverageBelowMinimum',
   'SelfModelLaw',

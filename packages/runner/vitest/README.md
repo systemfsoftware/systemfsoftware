@@ -247,6 +247,12 @@ The first row that applies wins. Every tier caps `size` at 10 and `maxShrinks` a
 
 `PROPERTY_RUNS` (a positive whole number) and `PROPERTY_SEED` (a whole number, as a failure printed it) apply over the tier and over a property's own `runs` and `seed`, so one failure can be rerun without editing the test. A value outside that grammar fails the run with a `ConfigError` naming the variable.
 
+#### Out of time
+
+A property keeps its test's own timeout; no tier changes it. Because `ci` draws ten times as many values as `local`, a property that takes 6 ms a draw finishes in 0.6 s on a dev run and needs 6 s in CI. A property counts its draws against its test's timeout and stops itself once it has spent nine tenths of it, failing with `PropertyOutOfTime`: the tier, the draws made of the tier's budget, the time per draw, the `local` tier's budget beside it, and `PROPERTY_TIER` and `PROPERTY_SEED` values that rerun it at the same depth. When Vitest's own timer fires first, as when one draw never returns, the same explanation replaces Vitest's timeout message. A property with no timeout is never stopped, and stopping only ever fails a property: it never passes on fewer draws than its budget.
+
+The cost is the property's own. Make each draw cheaper (draw smaller inputs, generate values inside the domain instead of filtering them, move fixed setup out of the draw), or delete a test that checks one fixed scenario. Raising the timeout, lowering the run count or narrowing the generator only hides the cost.
+
 The settings reach the runner as `PropertyConfig`. A test that drives the runner hands it settings rather than setting the environment:
 
 ```ts

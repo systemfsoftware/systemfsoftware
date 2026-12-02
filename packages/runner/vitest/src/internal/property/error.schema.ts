@@ -9,6 +9,7 @@
  * @since 4.0.0
  */
 import { Match, Option, Schema } from 'effect'
+import { PropertyTier } from './budget.schema.js'
 
 /**
  * A property's seed: a whole number a generator chose, never negative (SF-IMP-1).
@@ -126,6 +127,71 @@ export class PropertyExhausted
     return `${this.property.name}: the generator discarded ${String(this.discards)} draw(s) under ${cap} ` +
       `within ${String(this.budget.runs)} run(s), so the property was never evaluated. Narrow the generator so ` +
       'it draws admissible values, or raise `maxDiscards`.'
+  }
+}
+
+/** @internal */
+export interface OutOfTimeFacts {
+  readonly property: string
+  readonly tier: PropertyTier
+  readonly runs: number
+  readonly seed: number
+  readonly draws: number
+  readonly elapsedMs: number
+  readonly timeoutMs: number
+  readonly localRuns: number
+}
+
+const LOCAL_TIER: PropertyTier = 'local'
+
+const perDrawOf = (facts: OutOfTimeFacts): string =>
+  facts.draws === 0
+    ? 'no draw finished'
+    : `${(facts.elapsedMs / facts.draws).toFixed(1)} ms per draw`
+
+const tierGapOf = (facts: OutOfTimeFacts): string =>
+  facts.tier === LOCAL_TIER
+    ? `The \`${LOCAL_TIER}\` tier is already the smallest budget a dev run uses.`
+    : `A run with AGENT set uses the \`${LOCAL_TIER}\` tier's ${String(facts.localRuns)} draws instead, ` +
+      'which is why the same property can pass there.'
+
+/** @internal */
+export const outOfTimeText = (facts: OutOfTimeFacts): string =>
+  [
+    `${facts.property}: ran out of time after ${String(facts.draws)} of ${String(facts.runs)} draws in ` +
+    `${String(Math.round(facts.elapsedMs))} ms (${perDrawOf(facts)}) under the \`${facts.tier}\` tier, against ` +
+    `the test's ${String(Math.round(facts.timeoutMs))} ms timeout.`,
+    `This is the property's own cost, not a fault in the runner: the \`${facts.tier}\` tier draws ` +
+    `${String(facts.runs)} times. ${tierGapOf(facts)}`,
+    `Reproduce it at this depth with PROPERTY_TIER=${facts.tier} PROPERTY_SEED=${String(facts.seed)}.`,
+    'Make each draw cheaper: draw smaller inputs, generate values inside the domain instead of filtering them, and ' +
+    'move fixed setup out of the draw; or delete a test that checks one fixed scenario. Raising the timeout, ' +
+    'lowering the run count or narrowing the generator only hides the cost.',
+  ].join('\n')
+
+/** @internal */
+export class PropertyOutOfTime
+  extends Schema.TaggedError<PropertyOutOfTime, { readonly brand: unique symbol }>()('PropertyOutOfTime', {
+    property: PropertyRun,
+    tier: PropertyTier,
+    draws: PropertyRunCount,
+    elapsedMs: Schema.Finite,
+    timeoutMs: Schema.Finite,
+    localRuns: PropertyRunCount,
+    replay: Schema.String,
+  })
+{
+  override get message(): string {
+    return outOfTimeText({
+      property: this.property.name,
+      tier: this.tier,
+      runs: this.property.runs,
+      seed: this.property.seed,
+      draws: this.draws,
+      elapsedMs: this.elapsedMs,
+      timeoutMs: this.timeoutMs,
+      localRuns: this.localRuns,
+    })
   }
 }
 
