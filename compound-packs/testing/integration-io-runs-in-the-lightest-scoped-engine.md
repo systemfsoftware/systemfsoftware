@@ -1,7 +1,7 @@
 ---
 title: Integration test I/O runs in the lightest real engine the test needs, scoped to it, never in containers or on the host
 applies_when:
-  - writing or reviewing an integration test or Feature that needs a database, broker, cache, HTTP peer or other external resource
+  - writing or reviewing an adapter integration test that needs a database, broker, cache, HTTP peer or other external resource
   - choosing the engine or runtime that backs an integration test's I/O
   - a test needs Postgres SQL features, several concurrent connections, a service with no embedded engine, or an OS-level dependency
   - a test, fixture or helper reads or writes the host filesystem, binds a host port, starts a child process or uses a container runtime
@@ -16,7 +16,7 @@ An integration test exercises one adapter against a real resource and asserts wh
 
 **Engine choice.** Pick the lightest tier whose real protocol or runtime supports every capability the test exercises, and declare that tier explicitly in the test's Layer. Never downgrade at runtime—no fallback to a lighter engine because `/dev/kvm` is missing.
 
-1. **In-process embedded engines, in memory.** For a database this is the lowest rung: SQLite in memory (`:memory:`) for a SQLite adapter, ahead of a file-backed SQLite fixture. Postgres for plain SQL, migrations, constraints and transactions: an in-memory PGlite served over the Postgres wire protocol by `@electric-sql/pglite-socket` on an ephemeral loopback port, driven by the real Postgres client at pool size 1. Filesystem: `@systemfsoftware/effect-memfs`. Hand-built port fakes are never an integration test's backing resource; they belong to unit tests and to the shared contract suites (`port-fakes-share-a-contract-suite.md`).
+1. **In-process embedded engines, in memory.** For a database this is the lowest rung: SQLite in memory (`:memory:`) for a SQLite adapter. Postgres for plain SQL, migrations, constraints and transactions: an in-memory PGlite served over the Postgres wire protocol by `@electric-sql/pglite-socket` on an ephemeral loopback port, driven by the real Postgres client at pool size 1. Filesystem: `@systemfsoftware/effect-memfs`. Hand-built port fakes are never an integration test's backing resource; they belong to unit tests and to the shared contract suites (`port-fakes-share-a-contract-suite.md`).
 2. **The platform's local runtime.** A Worker's bundle runs in Miniflare/workerd, acquired in the test's Scope. This is the only process the rule admits.
 3. **Scoped KVM microVMs via `@systemfsoftware/effect-microsandbox`.** Use only when a test needs something a lighter tier lacks: an extension PGlite does not have (for example TimescaleDB), several concurrent connections, a service with no embedded engine, or an OS-level dependency. Acquire with `MicroVM.spec(image).withExposedPorts([p]).scoped`, resolve the mapped loopback port with `MicroVM.port(vm, p)`, and verify readiness with a bounded client poll over that port—never a fixed sleep or in-guest `exec`.
 
