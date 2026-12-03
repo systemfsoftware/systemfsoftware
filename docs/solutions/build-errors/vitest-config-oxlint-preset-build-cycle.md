@@ -11,6 +11,11 @@ symptoms:
 root_cause: config_error
 resolution_type: config_change
 severity: medium
+tags:
+  - turbo
+  - build-cycle
+  - oxlint
+  - vitest-config
 related_components:
   - packages/toolchain/vitest-config
   - packages/oxlint-presets/oxlint-config-recommended
@@ -38,8 +43,8 @@ cycle is `sourceResolveConditions`, imported by the preset packages' `vitest.con
 
 `@systemfsoftware/vitest-config` lints with oxlint's own `categories: { correctness: 'error' }` instead of the
 shared preset, so it no longer devDepends on the preset and the cycle is gone. This is a deliberate deviation
-from `AGENTS.md` line 28 ("production code must use the `all` preset") for this one package; the rules the
-shared preset would add (cell-architecture, dmmf, effect-platform, test-discipline) do not run on it.
+from `AGENTS.md` Stack & Conventions ("production code must use the `all` preset") for this one package; the
+rules the shared preset would add (cell-architecture, dmmf, effect-platform, test-discipline) do not run on it.
 
 ## Follow-up
 
