@@ -51,7 +51,6 @@
   },
   "devDependencies": {
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
-    "@systemfsoftware/oxlint-config-recommended": "workspace:^",
     "@systemfsoftware/tsconfig": "workspace:^",
     "@types/node": "catalog:",
     "oxlint": "catalog:oxlint",

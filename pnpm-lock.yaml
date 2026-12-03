@@ -1654,9 +1654,6 @@ importers:
       '@systemfsoftware/arethetypeswrong-cli':
         specifier: 'catalog:'
         version: 4.2.0
-      '@systemfsoftware/oxlint-config-recommended':
-        specifier: workspace:^
-        version: link:../../oxlint-presets/oxlint-config-recommended
       '@systemfsoftware/tsconfig':
         specifier: workspace:^
         version: link:../tsconfig
