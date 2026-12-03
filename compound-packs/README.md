@@ -34,7 +34,7 @@ A pack's `README.md` describes the pack. The resolver ignores it.
 | --------------------- | -------------------------------------------------------------------------------------------- |
 | `cell-architecture`   | File kinds, handles, scopes and cell composition for `@systemfsoftware/effect-cell-types`    |
 | `effect-architecture` | Adapter names, driver loading, instance state, layer naming and service wiring for Effect 4  |
-| `schema-modelling`    | Effect Schema invariants, states, foreign wire shapes and generated laws                     |
+| `schema-modelling`    | When to declare a schema, invariants, states, schema kinds, wire shapes and codecs           |
 | `configuration`       | How settings are declared, redacted and reach code                                           |
 | `package-surface`     | What a package exports, and the bump a surface change takes                                  |
 | `testing`             | Behaviour tests, tiered integration I/O, fakes, adapters, mutants, and no-test configuration |
