@@ -6,9 +6,9 @@
   "type": "module",
   "scripts": {
     "build": "turbo --concurrency=${TURBO_CONCURRENCY:-50%} build",
-    "typecheck": "turbo --concurrency=${TURBO_CONCURRENCY:-50%} --continue typecheck",
-    "test": "turbo --concurrency=${TURBO_CONCURRENCY:-50%} test",
-    "lint": "pnpm format:check && turbo --concurrency=${TURBO_CONCURRENCY:-50%} lint",
+    "typecheck": "pnpm -s agent-scope refuse-gate typecheck && turbo --concurrency=${TURBO_CONCURRENCY:-50%} --continue typecheck",
+    "test": "pnpm -s agent-scope refuse-gate test && turbo --concurrency=${TURBO_CONCURRENCY:-50%} test",
+    "lint": "pnpm -s agent-scope refuse-gate lint && pnpm format:check && turbo --concurrency=${TURBO_CONCURRENCY:-50%} lint",
     "api:check": "turbo --concurrency=${TURBO_CONCURRENCY:-50%} api:check",
     "format": "./bin/dprint fmt",
     "format:check": "./bin/dprint check",
