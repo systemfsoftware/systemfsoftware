@@ -6,10 +6,11 @@ applies_when:
   - a test needs Postgres SQL features, several concurrent connections, a service with no embedded engine, or an OS or release-image check
   - a test, fixture or helper reads or writes the host filesystem, binds a host port, starts a child process or uses a container runtime
   - reviewing an integration test for fake-integration smells
+  - an integration test drives a runtime, workflow or use case through a real database or service and asserts its counters, events or decisions
 tags: [integration, embedded-engine, pglite, miniflare, microvm, effect-microsandbox, containers, testcontainers, io, child-process]
 ---
 
-An integration test's I/O obeys two separate rules: a hygiene invariant every engine must meet, and an engine choice that follows from what the test exercises.
+An integration test exercises one adapter against a real resource and asserts what that resource stored or returned. It never drives the subject's own logic through real I/O: that logic is tested behind its ports with fakes, and the whole system running against real services is an end-to-end test (`e2e-testing` pack: `e2e-is-its-own-package-on-real-processes.md`). Its I/O then obeys two separate rules: a hygiene invariant every engine must meet, and an engine choice that follows from what the adapter needs. The engine is a choice, never a tier every test must use.
 
 **Hygiene.** Never use Testcontainers, Docker, Podman or any other container runtime. Nothing runs on the host: never read or write the host filesystem, bind a fixed host port, or spawn an ad-hoc child process (no `git`, package manager, build tool, shell, CLI binary, server or shim script). Acquire every resource in the test's Effect Scope and tear it down when that scope exits, on an ephemeral loopback port.
 
