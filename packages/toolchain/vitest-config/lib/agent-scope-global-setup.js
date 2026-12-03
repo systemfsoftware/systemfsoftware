@@ -74,7 +74,7 @@ export const changedSinceOrigin = (packageDir, run = gitIn) => {
         ...lines(run(packageDir, ['diff', '--name-only', base, 'HEAD'])),
         ...lines(run(packageDir, ['diff', '--name-only', '--cached'])),
         ...lines(run(packageDir, ['diff', '--name-only'])),
-        ...lines(run(packageDir, ['ls-files', '--others', '--exclude-standard'])),
+        ...lines(run(packageDir, ['ls-files', '--full-name', '--others', '--exclude-standard'])),
       ]),
     ]
     return { known: true, root, paths }

@@ -121,7 +121,7 @@ const committed = 'diff --name-only main HEAD'
 const clean = {
   'diff --name-only --cached': '',
   'diff --name-only': '',
-  'ls-files --others --exclude-standard': '',
+  'ls-files --full-name --others --exclude-standard': '',
 }
 
 it('drives the shell to a refusal for an unchanged agent package', async () => {
@@ -156,6 +156,23 @@ it('lets the shell run a changed package for an agent', async () => {
       [base]: 'main\n',
       [committed]: 'packages/a/src/index.ts\n',
     }),
+  })
+  await expect(setup({ config: { root: '/repo/packages/a' } })).resolves.toBeUndefined()
+})
+
+it('counts an untracked file in the package as a change for an agent', async () => {
+  const untrackedBelowRoot = {
+    ...clean,
+    [detached]: '/repo\n',
+    [base]: 'main\n',
+    [committed]: '',
+    'ls-files --full-name --others --exclude-standard': 'packages/a/new-untracked.ts\n',
+    'ls-files --others --exclude-standard': 'new-untracked.ts\n',
+  }
+  const setup = createAgentScopeGlobalSetup('unit', {
+    env: { AGENT: '1' },
+    packageName: () => '@scope/a',
+    run: fakeGit(untrackedBelowRoot),
   })
   await expect(setup({ config: { root: '/repo/packages/a' } })).resolves.toBeUndefined()
 })
