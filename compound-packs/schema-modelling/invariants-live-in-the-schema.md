@@ -16,7 +16,7 @@ A `*.schema.ts` models domain concepts, never application configuration, deploym
 
 Never re-check in a decider, handler or cell a condition every valid value of the decoded type must already meet (`n < 0` on a quantity, a format regex on an id, `end < start` on a window). Move it into the schema and delete the consumer's check.
 
-Never declare a refined schema in a test for a concept production keeps bare; move the refinement into the production schema.
+Never declare a refined schema in a test for a concept production keeps bare; move the refinement into the production schema. A test-side generator that builds values across a production schema's whole valid domain refines nothing and is allowed (keep-generation-out-of-production-schema-shape.md).
 
 ```typescript
 // WRONG
