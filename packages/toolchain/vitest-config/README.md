@@ -27,6 +27,35 @@ export default defineConfig({ test: { include: ['tests/**/*.test.ts'] } })
 
 When the guard is missing, config load fails instead of running the tests unguarded, and the error names the `package.json` to fix.
 
+## Agent scope
+
+Outside CI, a run started by a coding agent (`AGENT` or `CLAUDECODE` set, `GITHUB_ACTIONS` not `true`) is refused before its tests start when:
+
+- the package has no change against `origin/main` — committed since the merge-base, staged, edited or untracked;
+- the block is marked `ci-only`;
+- `git merge-base HEAD origin/main` cannot be computed.
+
+CI runs are never refused. A refusal names the next command: `pnpm --filter <package> test` for a changed package, or pushing and letting CI run it.
+
+```ts
+// vitest.config.ts
+export default defineConfig({
+  test: {
+    tier: 'ci-only', // runs only in CI
+  },
+})
+```
+
+`tier` is `unit` (the default) or `ci-only`; `defineConfig` reads it and removes it before Vitest sees the config. Every block that runs tests gets the agent-scope global setup, prepended to the block's own `globalSetup` entries.
+
+The package also ships an `agent-scope` command for a root gate:
+
+```json
+"gate:local": "agent-scope refuse-gate gate:local && turbo ..."
+```
+
+`agent-scope coverage` lists each package whose `test` script runs vitest but whose Vitest config does not import `defineConfig` from this package.
+
 ## Exports
 
 | Export                    | What it is                                                                              |
@@ -35,6 +64,8 @@ When the guard is missing, config load fails instead of running the tests unguar
 | `sharedConfig`            | the shared `test` settings, for a config that does not use `defineConfig`               |
 | `sourceResolveConditions` | resolve conditions that read a workspace sibling's source instead of its build          |
 | `isCI`                    | whether the run is classified as CI                                                     |
+
+The package also exports `./agent-scope-global-setup` and `./agent-scope-global-setup-ci-only`: the global setup files `defineConfig` prepends to a `unit` and a `ci-only` block.
 
 ## License
 

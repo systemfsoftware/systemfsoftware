@@ -15,7 +15,22 @@
         "types": "./lib/base.d.ts",
         "default": "./lib/base.js"
       }
+    },
+    "./agent-scope-global-setup": {
+      "import": {
+        "types": "./lib/agent-scope-global-setup.d.ts",
+        "default": "./lib/agent-scope-global-setup.js"
+      }
+    },
+    "./agent-scope-global-setup-ci-only": {
+      "import": {
+        "types": "./lib/agent-scope-ci-only-global-setup.d.ts",
+        "default": "./lib/agent-scope-ci-only-global-setup.js"
+      }
     }
+  },
+  "bin": {
+    "agent-scope": "./lib/agent-scope-cli.js"
   },
   "files": [
     "lib"
@@ -26,6 +41,7 @@
   },
   "scripts": {
     "typecheck": "tsc -b",
+    "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
     "attw": "attw --pack .",
     "test": "vitest run"
   },
@@ -37,6 +53,7 @@
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
     "@systemfsoftware/tsconfig": "workspace:^",
     "@types/node": "catalog:",
+    "oxlint": "catalog:oxlint",
     "vite": "catalog:",
     "vitest": "catalog:"
   },
