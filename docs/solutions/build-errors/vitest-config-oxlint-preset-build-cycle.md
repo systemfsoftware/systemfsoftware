@@ -27,10 +27,10 @@ related_components:
 
 `@systemfsoftware/vitest-config` gained a `workspace:^` devDependency on
 `@systemfsoftware/oxlint-config-recommended` so its `oxlint.config.ts` could `extends: [recommended]`. That
-closed a turbo build cycle: the oxlint preset packages (`oxlint-config-recommended`,
-`oxlint-config-dmmf`, `oxlint-config-cell-architecture`) each list `@systemfsoftware/vitest-config` as a
-devDependency, because their `vitest.config.ts` imports `sourceResolveConditions` from it. turbo reads
-devDependencies into the build graph, so `@systemfsoftware/vitest-config#build` depended on the preset's build
+closed a turbo build cycle: `@systemfsoftware/vitest-config` is a devDependency of about 25 tooling packages
+(the oxlint preset and plugin family, `tsdown-config`, the sim, gherkin, schema and runner packages) because
+each `vitest.config.ts` imports `sourceResolveConditions` from it. The oxlint preset packages in turn depend
+on `@systemfsoftware/vitest-config`, so `@systemfsoftware/vitest-config#build` depended on the preset's build
 and the preset's build depended on `@systemfsoftware/vitest-config#build`.
 
 ## Cause
@@ -49,6 +49,6 @@ rules the shared preset would add (cell-architecture, dmmf, effect-platform, tes
 ## Follow-up
 
 The narrower fix, if the shared preset is wanted back on this package, is to break the cycle on the other
-edge: drop `@systemfsoftware/vitest-config` from the three preset packages' devDependencies and inline the
-`sourceResolveConditions` object into each `vitest.config.ts`. That changes three shared tooling configs, so
-it is a separate change with its own review.
+edge: drop `@systemfsoftware/vitest-config` from every dependent's devDependencies and inline the
+`sourceResolveConditions` object into each `vitest.config.ts`. That is a repo-wide refactor of about 25
+packages' tooling configs, so it is a separate change with its own review.
