@@ -14,8 +14,9 @@ When untrusted text is only compared with a value the server already trusts, enc
 ```typescript
 // WRONG: decodes the cookie into branded types only to compare it with the server's own assent
 const AssentCookie = S.TemplateLiteralParser([Assent.fields.terms, '.', Assent.fields.privacy])
-const current = Option.filter(S.decodeUnknownOption(AssentCookie)(raw), ([terms, , privacy]) =>
-  terms === agreement.assent.terms && privacy === agreement.assent.privacy
+const current = Option.filter(
+  S.decodeUnknownOption(AssentCookie)(raw),
+  ([terms, , privacy]) => terms === agreement.assent.terms && privacy === agreement.assent.privacy,
 )
 // RIGHT: compare the text with the trusted value's encoding
 const current = raw === assentCookieValueOf(agreement.assent)
