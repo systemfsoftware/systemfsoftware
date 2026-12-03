@@ -1,13 +1,14 @@
 ---
-title: A schema class is declared only for a Workflow.make command, a decision variant or a TaggedError, and holds no methods
+title: A schema class is declared only for a Workflow.make command, a decision variant or a TaggedError and holds no methods, and every exported struct is branded
 applies_when:
   - declaring a schema with Schema.Class, Schema.TaggedClass or Schema.TaggedError
   - adding a method, getter or static to a schema class
   - writing behaviour over a schema's data
-tags: [schema, schema-class, module-functions]
+  - exporting an S.Struct or S.TaggedStruct
+tags: [schema, schema-class, module-functions, brand]
 ---
 
-Declare `Schema.Class` and `TaggedClass` only for a command passed to `Workflow.make`, a variant of a decision union `Workflow.make` checks, or a `Schema.TaggedError`. Every other type is `S.Struct`, `S.TaggedStruct` or a tagged union.
+Declare `Schema.Class` and `TaggedClass` only for a command passed to `Workflow.make`, a variant of a decision union `Workflow.make` checks, or a `Schema.TaggedError`. Every other type is `S.Struct`, `S.TaggedStruct` or a tagged union. Brand every exported struct (`.pipe(S.brand('<Name>'))`), so two records with the same fields are different types; the effect-tsgo `schemaClassMissingBrand` rule covers classes only, never structs.
 
 A schema class defines no instance method, no getter other than a TaggedError's message, and no static other than the `[Workflow.InstrumentationBrand]` a command carries.
 
@@ -21,6 +22,6 @@ export class Order extends S.TaggedClass<Order>()('Order', { qty: Quantity }) {
   }
 }
 // RIGHT
-export const Order = S.TaggedStruct('Order', { qty: Quantity })
-export const withQty = (order: Order, qty: Quantity): Order => ({ ...order, qty })
+export const Order = S.TaggedStruct('Order', { qty: Quantity }).pipe(S.brand('Order'))
+export const withQty = (order: Order, qty: Quantity): Order => Order.make({ ...order, qty })
 ```
