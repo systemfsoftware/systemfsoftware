@@ -1,13 +1,28 @@
-import type { ViteUserConfig } from 'vitest/config'
+import type { TestProjectConfiguration, TestProjectInlineConfiguration, ViteUserConfig } from 'vitest/config'
+
+type AgentScopeTier = 'unit' | 'ci-only'
+
+type WithoutProjects<Config> = Omit<NonNullable<Config>, 'projects'>
+
+type AgentScopedTestConfig = WithoutProjects<ViteUserConfig['test']> & {
+  readonly tier?: AgentScopeTier
+  readonly projects?: ReadonlyArray<TestProjectConfiguration | AgentScopedProject>
+}
+
+type AgentScopedProject = Omit<TestProjectInlineConfiguration, 'test'> & {
+  readonly test?: WithoutProjects<TestProjectInlineConfiguration['test']> & {
+    readonly tier?: AgentScopeTier
+  }
+}
+
+type AgentScopedUserConfig = Omit<ViteUserConfig, 'test'> & {
+  readonly test?: AgentScopedTestConfig
+}
 
 declare const sourceResolveConditions: ViteUserConfig
 declare const sharedConfig: ViteUserConfig
 declare const isCI: boolean
-/**
- * Vitest's `defineConfig` with the guard and the fork's provided context added to every block that runs
- * tests. Resolving the guard reads the file system, so the config it returns is a promise.
- */
-declare const defineConfig: (config: ViteUserConfig) => Promise<ViteUserConfig>
+declare const defineConfig: (config: AgentScopedUserConfig) => Promise<ViteUserConfig>
 
 export { defineConfig, isCI, sharedConfig, sourceResolveConditions }
-export type { ViteUserConfig }
+export type { AgentScopedProject, AgentScopedTestConfig, AgentScopedUserConfig, AgentScopeTier, ViteUserConfig }

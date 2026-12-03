@@ -1,6 +1,6 @@
 import { realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { defaultClientConditions, defaultServerConditions } from 'vite'
 import { defineConfig as defineVitestConfig } from 'vitest/config'
 
@@ -9,6 +9,12 @@ import { exists, firstExisting, readJson } from './files.js'
 /** @typedef {import('vitest/config').ViteUserConfig} ViteUserConfig */
 /** @typedef {NonNullable<ViteUserConfig['test']>} TestConfig */
 /** @typedef {NonNullable<TestConfig['projects']>} Projects */
+/**
+ * The tiers a test block declares. `unit` runs when its package changed against `origin/main`;
+ * `ci-only` runs only in CI. `defineConfig` removes the key before Vitest sees the config.
+ *
+ * @typedef {'unit' | 'ci-only'} AgentScopeTier
+ */
 /**
  * What one config load reads from disk about its own package: the exemption table entry that decides
  * where the guard applies, the fork setup files (guard and property defaults) its projects take, and the name and workspace root the
@@ -216,6 +222,67 @@ const withSetupFiles = (test, guard, facts) => {
 }
 
 /**
+ * The agent-scope global setup this package ships for a tier, as an absolute path beside this
+ * module, so the config points at the copy the package loads.
+ *
+ * @param {AgentScopeTier} tier
+ * @returns {string}
+ */
+const agentScopeSetupFile = (tier) =>
+  join(
+    dirname(fileURLToPath(import.meta.url)),
+    tier === 'ci-only' ? 'agent-scope-ci-only-global-setup.js' : 'agent-scope-global-setup.js',
+  )
+
+/**
+ * The tier a test block declares, `unit` by default. An unknown value is a config error, never a
+ * run that guesses.
+ *
+ * @param {unknown} test
+ * @param {string} name the package's npm name, for the error
+ * @returns {AgentScopeTier}
+ */
+const tierOf = (test, name) => {
+  const tier = stringField(test, 'tier')
+  if (tier === '') return 'unit'
+  if (tier === 'unit' || tier === 'ci-only') return tier
+  throw new Error(
+    `[@systemfsoftware/vitest-config] ${name} declares test.tier ${JSON.stringify(tier)}; ` +
+      `use "unit" or "ci-only".`,
+  )
+}
+
+/**
+ * A test block without the `tier` key, which Vitest does not know.
+ *
+ * @param {TestConfig | undefined} test
+ * @returns {TestConfig | undefined}
+ */
+const withoutTier = (test) => {
+  if (test === undefined) return undefined
+  /** @type {Record<string, unknown>} */
+  const next = { ...test }
+  Reflect.deleteProperty(next, 'tier')
+  return /** @type {TestConfig} */ (next)
+}
+
+/**
+ * A test block with the agent-scope global setup prepended to its own entries, so a config cannot
+ * remove it. The setup refuses an agent's out-of-scope run before any test starts.
+ *
+ * @param {TestConfig | undefined} test
+ * @param {AgentScopeTier} tier
+ * @returns {TestConfig}
+ */
+const withAgentScope = (test, tier) => {
+  const own = test?.globalSetup === undefined ? [] : [test.globalSetup].flat()
+  return {
+    ...withoutTier(test),
+    globalSetup: [...new Set([agentScopeSetupFile(tier), ...own])],
+  }
+}
+
+/**
  * Whether a project's tests are registered by a runner the guard does not apply to.
  *
  * @param {TestConfig | undefined} test
@@ -249,7 +316,13 @@ const isTestProject = (value) => typeof value === 'object' && value !== null && 
 const projectWithSetup = (project, facts) => {
   if (!isTestProject(project)) return project
   const test = project.test
-  return { ...project, test: withProvide(withSetupFiles(test, !isExemptProject(test, facts), facts), facts) }
+  return {
+    ...project,
+    test: withAgentScope(
+      withProvide(withSetupFiles(test, !isExemptProject(test, facts), facts), facts),
+      tierOf(test, facts.name),
+    ),
+  }
 }
 
 /**
@@ -265,13 +338,22 @@ const projectWithSetup = (project, facts) => {
 export const defineConfig = async (config) => {
   const facts = await packageFacts(process.cwd())
   const declared = config.test?.projects
+  const rootTier = tierOf(config.test, facts.name)
   const base = withProvide(withSetupFiles(config.test, declared === undefined, facts), facts)
+  if (declared === undefined) {
+    return defineVitestConfig({
+      ...config,
+      plugins: [...(config.plugins ?? []), ...facts.plugins],
+      test: withAgentScope(base, rootTier),
+    })
+  }
   return defineVitestConfig({
     ...config,
     plugins: [...(config.plugins ?? []), ...facts.plugins],
-    test: declared === undefined
-      ? base
-      : { ...base, projects: /** @type {Projects} */ (declared.map((project) => projectWithSetup(project, facts))) },
+    test: {
+      ...withoutTier(base),
+      projects: /** @type {Projects} */ (declared.map((project) => projectWithSetup(project, facts))),
+    },
   })
 }
 

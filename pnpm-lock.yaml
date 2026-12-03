@@ -1654,12 +1654,18 @@ importers:
       '@systemfsoftware/arethetypeswrong-cli':
         specifier: 'catalog:'
         version: 4.2.0
+      '@systemfsoftware/oxlint-config-recommended':
+        specifier: workspace:^
+        version: link:../../oxlint-presets/oxlint-config-recommended
       '@systemfsoftware/tsconfig':
         specifier: workspace:^
         version: link:../tsconfig
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.93.0(oxlint-tsgolint@7.0.2007)
       vite:
         specifier: ^8.3.8
         version: 8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1)
