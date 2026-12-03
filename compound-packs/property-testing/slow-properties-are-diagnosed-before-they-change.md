@@ -7,7 +7,7 @@ applies_when:
 tags: [property-test, performance, diagnostics, filter, contention]
 ---
 
-Attribute a slow property to generation only when a profile or timing breakdown of the slow run shows generation dominating its elapsed time, or the discard budget ran out (`SampleError`, `Exhausted`). A discard count alone is not evidence. Attribute it to runner contention only with host evidence recorded for the slow run (load, PSI, CPU throttling); a fast isolated run does not prove contention.
+Attribute a slow property to generation only when a profile or timing breakdown of the slow run shows generation dominating its elapsed time, or the discard budget ran out (`SampleError`, `Exhausted`). A discard is a candidate rejected before an iteration, not a domain-invalid value the schema accepted. A discard count alone is not evidence, and budget exhaustion shows only that the discard budget was exceeded, not how much wall time rejection took. Attribute it to runner contention only with host evidence recorded for the slow run (load, PSI, CPU throttling); a fast isolated run does not prove contention.
 
 When generation dominates, first check the schema: if it accepts a value an independent source forbids (a requirement, an external contract or a trust-boundary type, never the failing test, its arbitrary or a workflow guard), add that invariant (schema-modelling pack: invariants-live-in-the-schema.md). If the schema is already right, speed up generation on the test side (schema-modelling pack: keep-generation-out-of-production-schema-shape.md). Never raise a timeout, reduce runs, or add a cache or module state to make a property pass (effect-architecture pack: instance-state-lives-in-the-constructor.md).
 
