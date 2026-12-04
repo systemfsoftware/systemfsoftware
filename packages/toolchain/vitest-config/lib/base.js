@@ -318,17 +318,20 @@ const isTestProject = (value) => typeof value === 'object' && value !== null && 
 
 /**
  * An inline project gets the setup files itself. A project the exemption table names, or one whose
- * stories Storybook registers, is the exception: the runner that registers its tests is not the fork's,
- * so it takes the handoff without the guard.
+ * stories Storybook registers (through its own plugins, or the root's when it has `extends: true`), is the
+ * exception: the runner that registers its tests is not the fork's, so it takes the handoff without the guard.
  *
  * @param {unknown} project
  * @param {PackageFacts} facts
+ * @param {boolean} rootRegistersStories
  * @returns {Promise<unknown>}
  */
-const projectWithSetup = async (project, facts) => {
+const projectWithSetup = async (project, facts, rootRegistersStories) => {
   if (!isTestProject(project)) return project
   const test = project.test
-  const guard = !isExemptProject(test, facts) && !(await registersStories(Reflect.get(project, 'plugins')))
+  const registers = (rootRegistersStories && Reflect.get(project, 'extends') === true) ||
+    (await registersStories(Reflect.get(project, 'plugins')))
+  const guard = !isExemptProject(test, facts) && !registers
   return {
     ...project,
     test: withAgentScope(withProvide(withSetupFiles(test, guard, facts), facts), tierOf(test, facts.name)),
@@ -349,8 +352,8 @@ export const defineConfig = async (config) => {
   const facts = await packageFacts(process.cwd())
   const declared = config.test?.projects
   const rootTier = tierOf(config.test, facts.name)
-  const rootGuarded = declared === undefined && !(await registersStories(config.plugins))
-  const base = withProvide(withSetupFiles(config.test, rootGuarded, facts), facts)
+  const rootRegistersStories = await registersStories(config.plugins)
+  const base = withProvide(withSetupFiles(config.test, declared === undefined && !rootRegistersStories, facts), facts)
   if (declared === undefined) {
     return defineVitestConfig({
       ...config,
@@ -364,7 +367,7 @@ export const defineConfig = async (config) => {
     test: {
       ...withoutTier(base),
       projects: /** @type {Projects} */ (await Promise.all(declared.map((project) =>
-        projectWithSetup(project, facts)
+        projectWithSetup(project, facts, rootRegistersStories)
       ))),
     },
   })

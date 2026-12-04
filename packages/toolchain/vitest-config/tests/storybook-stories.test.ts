@@ -32,7 +32,7 @@ const guardedBlocksOf = (config: string): Record<string, boolean> =>
       '-e',
       `const { defineConfig } = await import(${JSON.stringify(entry)});
        const c = await defineConfig(${config});
-       const blocks = c.test.projects === undefined ? [c] : await Promise.all(c.test.projects);
+       const blocks = c.test.projects ?? [c];
        console.log(JSON.stringify(Object.fromEntries(blocks.map((b) => [b.test.name ?? 'root', b.test.setupFiles.includes(${
         JSON.stringify(guard)
       })]))))`,
@@ -53,4 +53,11 @@ it('leaves the guard off a config with no projects whose stories Storybook regis
 
 it('keeps the guard on a config with no projects and no Storybook plugin', () => {
   expect(guardedBlocksOf(`{ plugins: [{ name: 'react' }], test: {} }`)).toEqual({ root: true })
+})
+
+it('leaves the guard off a project that extends a root whose stories Storybook registers', () => {
+  expect(guardedBlocksOf(`{ plugins: [${storybookTest}], test: { projects: [
+    { extends: true, test: { name: 'stories' } },
+    { test: { name: 'unit' } },
+  ] } }`)).toEqual({ stories: false, unit: true })
 })
