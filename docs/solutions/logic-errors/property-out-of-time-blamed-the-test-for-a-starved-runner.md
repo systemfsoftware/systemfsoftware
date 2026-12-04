@@ -23,7 +23,8 @@ the draws' own window:
 - the delta of `/proc/stat` steal ticks over total ticks.
 
 Then name one of three causes: the runner starved the property, the draws waited (low CPU share on an uncontended
-runner), or the draws cost. When the stall and steal readings are missing, a low CPU share has no single cause: say it
+runner), or the draws cost. When the CPU stall reading is missing, a low CPU share has no single cause, since steal cannot show tasks queued for a
+CPU: say it
 is undetermined and give the idle-machine rerun, never advice to change the test.
 
 The stop point stays on wall time. A CPU-time stop point would let a starved property overrun Vitest's own timer.

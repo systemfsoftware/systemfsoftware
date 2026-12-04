@@ -52,7 +52,7 @@ const gaugedClock = (timeoutMs: number, step: number, machine: Machine): DrawClo
   }
 }
 
-const withoutStallOrStealReadings = (timeoutMs: number, step: number, cpuShare: number): DrawClock => {
+const withoutStallReadings = (timeoutMs: number, step: number, cpuShare: number): DrawClock => {
   let now = 0
   return {
     timeoutMs,
@@ -62,7 +62,7 @@ const withoutStallOrStealReadings = (timeoutMs: number, step: number, cpuShare: 
     },
     gauges: {
       cpuMs: () => now * cpuShare,
-      cpuTicks: () => null,
+      cpuTicks: () => ({ steal: 0, total: now }),
       stalls: () => ({ cpuSomeUs: null, memorySomeUs: null, memoryFullUs: null }),
     },
   }
@@ -142,21 +142,24 @@ it('Should_SayTheDrawsWaitedAndNotBlameTheRunner_When_TheThreadGotLittleCpuOnAnI
   }).toEqual({ blamesTheRunner: false, saysTheDrawsWaited: true })
 })
 
-it('Should_LeaveTheCauseOpenAndAdviseNoRewrite_When_TheThreadGotLittleCpuAndNoStallIsReadable', function*({ expect }) {
-  const unmeasured = withoutStallOrStealReadings(1000, 10, 0.1)
-  const message = outOfTimeOf(yield* runUnder('∀x_UnmeasuredDraws_=x', unmeasured)).message
-  yield* expect({
-    leavesTheCauseOpen: message.includes('the cause is undetermined'),
-    claimsAnIdleRunner: message.includes('The runner was not contended'),
-    advisesTakingWaitingOut: message.includes('Take the waiting out of the draw'),
-    advisesCheaperDraws: message.includes('Make each draw cheaper'),
-  }).toEqual({
-    leavesTheCauseOpen: true,
-    claimsAnIdleRunner: false,
-    advisesTakingWaitingOut: false,
-    advisesCheaperDraws: false,
-  })
-})
+it(
+  'Should_LeaveTheCauseOpenAndAdviseNoRewrite_When_TheThreadGotLittleCpuAndOnlyStealIsReadable',
+  function*({ expect }) {
+    const unmeasured = withoutStallReadings(1000, 10, 0.1)
+    const message = outOfTimeOf(yield* runUnder('∀x_UnmeasuredDraws_=x', unmeasured)).message
+    yield* expect({
+      leavesTheCauseOpen: message.includes('the cause is undetermined'),
+      claimsAnIdleRunner: message.includes('The runner was not contended'),
+      advisesTakingWaitingOut: message.includes('Take the waiting out of the draw'),
+      advisesCheaperDraws: message.includes('Make each draw cheaper'),
+    }).toEqual({
+      leavesTheCauseOpen: true,
+      claimsAnIdleRunner: false,
+      advisesTakingWaitingOut: false,
+      advisesCheaperDraws: false,
+    })
+  },
+)
 
 it('Should_BlameTheRunner_When_MemoryPressureIsHighThoughTheThreadRan', function*({ expect }) {
   const reclaiming = gaugedClock(1000, 10, { cpuShare: 1, cpuStall: 0, memoryStall: 0.35 })
