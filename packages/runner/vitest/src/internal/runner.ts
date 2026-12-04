@@ -46,6 +46,7 @@ import { providedCheckDefaults } from './property/defaults.js'
 import { makeProperty, type PropertyRuntime, type PropertyTask } from './property/engine.js'
 import { NonBooleanVerdict, VacuousProperty } from './property/error.schema.js'
 import { type FileLedger, makeFileLedger } from './property/impostor.js'
+import { liveMachineGauges } from './property/machine-gauges.js'
 import { providedRoot } from './provided.js'
 import {
   type HookRefusal,
@@ -470,7 +471,7 @@ const reportedErrorsOf = (ctx: V.TestContext): ReadonlyArray<ReportedError> =>
 // Vitest aborts the test when its own timer fires, then waits for the property to settle before the failed hook
 // runs: the meter is read at the abort, while the property is still mid-run.
 const meterOf = (ctx: V.TestContext): DrawMeter => {
-  const meter = makeDrawMeter({ timeoutMs: ctx.task.timeout, now: wallClock })
+  const meter = makeDrawMeter({ timeoutMs: ctx.task.timeout, now: wallClock, gauges: liveMachineGauges })
   ctx.signal.addEventListener('abort', () => {
     noteAbandoned(meter)
   }, { once: true })

@@ -131,6 +131,26 @@ export class PropertyExhausted
 }
 
 /** @internal */
+export const RunnerLoad = Schema.Struct({
+  cpuMs: Schema.NullOr(Schema.Finite),
+  cpuStall: Schema.NullOr(Schema.Finite),
+  memoryStall: Schema.NullOr(Schema.Finite),
+  memoryFullStall: Schema.NullOr(Schema.Finite),
+  stealShare: Schema.NullOr(Schema.Finite),
+})
+/** @internal */
+export type RunnerLoad = typeof RunnerLoad.Type
+
+/** @internal */
+export const unknownLoad: RunnerLoad = {
+  cpuMs: null,
+  cpuStall: null,
+  memoryStall: null,
+  memoryFullStall: null,
+  stealShare: null,
+}
+
+/** @internal */
 export interface OutOfTimeFacts {
   readonly property: string
   readonly tier: PropertyTier
@@ -141,9 +161,101 @@ export interface OutOfTimeFacts {
   readonly timeoutMs: number
   readonly localRuns: number
   readonly tierRuns: number
+  readonly load: RunnerLoad
 }
 
 const LOCAL_TIER: PropertyTier = 'local'
+
+const percentOf = (share: number): string => `${(share * 100).toFixed(0)}%`
+
+const shareOf = (part: number, whole: number): number | null => whole > 0 ? part / whole : null
+
+const cpuShareOf = (facts: OutOfTimeFacts): number | null =>
+  facts.load.cpuMs === null ? null : shareOf(facts.load.cpuMs, facts.elapsedMs)
+
+const reached = (value: number | null, limit: number): boolean => value !== null && value >= limit
+
+const below = (value: number | null, limit: number): boolean => value !== null && value < limit
+
+interface Gauge {
+  readonly label: string
+  readonly valueOf: (load: RunnerLoad) => number | null
+  readonly contendedAt: number
+  readonly reason: (share: number) => string
+}
+
+const GAUGES: ReadonlyArray<Gauge> = [
+  {
+    label: 'CPU stall',
+    valueOf: (load) => load.cpuStall,
+    contendedAt: 0.2,
+    reason: (share) => `tasks waited for a CPU ${percentOf(share)} of the time`,
+  },
+  {
+    label: 'memory stall',
+    valueOf: (load) => load.memoryStall,
+    contendedAt: 0.05,
+    reason: (share) => `tasks waited on memory reclaim ${percentOf(share)} of the time`,
+  },
+  {
+    label: 'full memory stall',
+    valueOf: (load) => load.memoryFullStall,
+    contendedAt: 0.01,
+    reason: (share) => `every task stalled on memory ${percentOf(share)} of the time`,
+  },
+  {
+    label: 'steal',
+    valueOf: (load) => load.stealShare,
+    contendedAt: 0.1,
+    reason: (share) => `the hypervisor stole ${percentOf(share)} of CPU time`,
+  },
+]
+
+const reasonsAt = (gauge: Gauge, value: number): ReadonlyArray<string> =>
+  value >= gauge.contendedAt ? [gauge.reason(value)] : []
+
+const reasonsOf = (gauge: Gauge, value: number | null): ReadonlyArray<string> =>
+  value === null ? [] : reasonsAt(gauge, value)
+
+const LOW_CPU_SHARE = 0.5
+
+const mildlyContended = (load: RunnerLoad): boolean => reached(load.cpuStall, 0.1) || reached(load.stealShare, 0.05)
+
+const starvedThreadReasons = (load: RunnerLoad, share: number): ReadonlyArray<string> =>
+  mildlyContended(load) ? [`its thread was on a CPU for ${percentOf(share)} of the wall time`] : []
+
+const lowShareReasonsAt = (load: RunnerLoad, share: number): ReadonlyArray<string> =>
+  share < LOW_CPU_SHARE ? starvedThreadReasons(load, share) : []
+
+const lowShareReasons = (facts: OutOfTimeFacts): ReadonlyArray<string> => {
+  const share = cpuShareOf(facts)
+  return share === null ? [] : lowShareReasonsAt(facts.load, share)
+}
+
+const contentionOf = (facts: OutOfTimeFacts): ReadonlyArray<string> => [
+  ...GAUGES.flatMap((gauge) => reasonsOf(gauge, gauge.valueOf(facts.load))),
+  ...lowShareReasons(facts),
+]
+
+const readingOf = (gauge: Gauge, value: number | null): string =>
+  `${gauge.label} ${value === null ? 'unavailable' : percentOf(value)}`
+
+const cpuTimeOf = (facts: OutOfTimeFacts): string =>
+  facts.load.cpuMs === null
+    ? 'thread CPU time unavailable'
+    : `thread CPU time ${String(Math.round(facts.load.cpuMs))} ms of ${String(Math.round(facts.elapsedMs))} ms wall`
+
+const cpuShareReadingOf = (share: number | null): string =>
+  `CPU share ${share === null ? 'unavailable' : percentOf(share)}`
+
+const loadLineOf = (facts: OutOfTimeFacts): string =>
+  `Runner load over the draws: ${
+    [
+      cpuTimeOf(facts),
+      cpuShareReadingOf(cpuShareOf(facts)),
+      ...GAUGES.map((gauge) => readingOf(gauge, gauge.valueOf(facts.load))),
+    ].join(', ')
+  }.`
 
 const perDrawOf = (facts: OutOfTimeFacts): string =>
   facts.draws === 0
@@ -161,18 +273,63 @@ const tierGapOf = (facts: OutOfTimeFacts): string =>
     ? tierBudgetGapOf(facts)
     : `The count is set explicitly, not by the tier's ${String(facts.tierRuns)}, so AGENT does not change it.`
 
+const drawCostOf = (cpuMs: number, draws: number): string =>
+  draws === 0 ? '' : ` Each draw cost ${(cpuMs / draws).toFixed(1)} ms of CPU.`
+
+const cpuPerDrawOf = (facts: OutOfTimeFacts): string =>
+  facts.load.cpuMs === null ? '' : drawCostOf(facts.load.cpuMs, facts.draws)
+
+const contendedVerdictOf = (facts: OutOfTimeFacts, reasons: ReadonlyArray<string>): ReadonlyArray<string> => [
+  `The runner starved this property: ${reasons.join('; ')}.${cpuPerDrawOf(facts)} The test is not the fault; do ` +
+  'not rewrite it or raise its timeout. Give the runner the CPU and memory its jobs need, or run fewer test ' +
+  'processes beside it.',
+  `Reproduce it on an idle machine with ${tierRerunOf(facts.tier, facts.seed)}.`,
+]
+
+const waitingVerdictOf = (facts: OutOfTimeFacts): ReadonlyArray<string> => [
+  `The runner was not contended, yet the property's thread was on a CPU for only ` +
+  `${percentOf(cpuShareOf(facts) ?? 0)} of the wall time, so the draws spent it waiting: on IO, timers, locks, ` +
+  'subprocesses or other threads.',
+  `Reproduce it with ${tierRerunOf(facts.tier, facts.seed)}.`,
+  'Take the waiting out of the draw: replace real IO, sleeps and subprocesses with in-memory ports and a test clock.',
+]
+
+const ownCostVerdictOf = (facts: OutOfTimeFacts): ReadonlyArray<string> => [
+  `Nothing measured shows the runner starved this property, so the draws are the cost.${cpuPerDrawOf(facts)} ` +
+  `The \`${facts.tier}\` tier draws ${String(facts.runs)} times. ${tierGapOf(facts)}`,
+  `Reproduce it at this depth with ${tierRerunOf(facts.tier, facts.seed)}.`,
+  'Make each draw cheaper: draw smaller inputs, generate values inside the domain instead of filtering them, and ' +
+  'move fixed setup out of the draw; or delete a test that checks one fixed scenario. Raising the timeout, ' +
+  'lowering the run count or narrowing the generator only hides the cost.',
+]
+
+const undeterminedVerdictOf = (facts: OutOfTimeFacts): ReadonlyArray<string> => [
+  `The property's thread was on a CPU for only ${percentOf(cpuShareOf(facts) ?? 0)} of the wall time, and this ` +
+  'platform gives no CPU stall reading, so the cause is undetermined: either the runner starved the ' +
+  'property or its draws waited on IO, timers, locks or other threads.',
+  `Rerun it on an idle machine with ${tierRerunOf(facts.tier, facts.seed)}. If it passes there, the runner is the ` +
+  'cause and the test needs no change.',
+]
+
+const contentionMeasured = (load: RunnerLoad): boolean => load.cpuStall !== null
+
+const lowShareVerdictOf = (facts: OutOfTimeFacts): ReadonlyArray<string> =>
+  contentionMeasured(facts.load) ? waitingVerdictOf(facts) : undeterminedVerdictOf(facts)
+
+const uncontendedVerdictOf = (facts: OutOfTimeFacts): ReadonlyArray<string> =>
+  below(cpuShareOf(facts), LOW_CPU_SHARE) ? lowShareVerdictOf(facts) : ownCostVerdictOf(facts)
+
+const verdictOf = (facts: OutOfTimeFacts, reasons: ReadonlyArray<string>): ReadonlyArray<string> =>
+  reasons.length > 0 ? contendedVerdictOf(facts, reasons) : uncontendedVerdictOf(facts)
+
 /** @internal */
 export const outOfTimeText = (facts: OutOfTimeFacts): string =>
   [
     `${facts.property}: ran out of time after ${String(facts.draws)} of ${String(facts.runs)} draws in ` +
     `${String(Math.round(facts.elapsedMs))} ms (${perDrawOf(facts)}) under the \`${facts.tier}\` tier, against ` +
     `the test's ${String(Math.round(facts.timeoutMs))} ms timeout.`,
-    `This is the property's own cost, not a fault in the runner: the \`${facts.tier}\` tier draws ` +
-    `${String(facts.runs)} times. ${tierGapOf(facts)}`,
-    `Reproduce it at this depth with ${tierRerunOf(facts.tier, facts.seed)}.`,
-    'Make each draw cheaper: draw smaller inputs, generate values inside the domain instead of filtering them, and ' +
-    'move fixed setup out of the draw; or delete a test that checks one fixed scenario. Raising the timeout, ' +
-    'lowering the run count or narrowing the generator only hides the cost.',
+    loadLineOf(facts),
+    ...verdictOf(facts, contentionOf(facts)),
   ].join('\n')
 
 const tierRerunOf = (tier: PropertyTier, seed: number): string => `PROPERTY_TIER=${tier} PROPERTY_SEED=${String(seed)}`
@@ -187,6 +344,7 @@ export class PropertyOutOfTime
     timeoutMs: Schema.Finite,
     localRuns: PropertyRunCount,
     tierRuns: PropertyRunCount,
+    load: RunnerLoad,
     replay: Schema.String,
   })
 {
@@ -206,6 +364,7 @@ export class PropertyOutOfTime
       timeoutMs: this.timeoutMs,
       localRuns: this.localRuns,
       tierRuns: this.tierRuns,
+      load: this.load,
     })
   }
 }
