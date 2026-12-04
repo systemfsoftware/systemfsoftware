@@ -26,6 +26,29 @@ const steppingClock = (timeoutMs: number, step: number): DrawClock => {
   }
 }
 
+interface Machine {
+  readonly cpuShare: number
+  readonly cpuPressure: number
+  readonly memoryPressure: number
+}
+
+const gaugedClock = (timeoutMs: number, step: number, machine: Machine): DrawClock => {
+  let now = 0
+  return {
+    timeoutMs,
+    now: () => {
+      now += step
+      return now
+    },
+    gauges: {
+      cpuMs: () => now * machine.cpuShare,
+      cpuPressure: () => machine.cpuPressure,
+      memoryPressure: () => machine.memoryPressure,
+      cpuTicks: () => ({ steal: 0, total: now }),
+    },
+  }
+}
+
 const identity = (value: number): number => value
 
 const stoppedBeforeItsBudget = (failure: PropertyOutOfTime): boolean =>
@@ -69,16 +92,45 @@ it('Should_ExplainTheTierGapAndTheRerunWithoutTimeoutAdvice_When_ThePropertyRuns
     namesItsBudget: message.includes('of 1000 draws'),
     namesTheDevBudget: message.includes("`local` tier's 100"),
     givesTheRerun: message.includes('PROPERTY_TIER=ci PROPERTY_SEED=7'),
-    clearsTheRunner: message.includes('not a fault in the runner'),
+    saysTheLoadIsUnmeasured: message.includes('CPU time unavailable'),
     advisesARaisedTimeout: message.includes('timeout value'),
   }).toEqual({
     namesItsTier: true,
     namesItsBudget: true,
     namesTheDevBudget: true,
     givesTheRerun: true,
-    clearsTheRunner: true,
+    saysTheLoadIsUnmeasured: true,
     advisesARaisedTimeout: false,
   })
+})
+
+it('Should_BlameTheRunnerAndNotTheTest_When_TheThreadGotLittleCpuForItsWallTime', function*({ expect }) {
+  const starved = gaugedClock(1000, 10, { cpuShare: 0.1, cpuPressure: 0, memoryPressure: 0 })
+  const message = outOfTimeOf(yield* runUnder('∀x_StarvedDraws_=x', starved)).message
+  yield* expect({
+    blamesTheRunner: message.includes('The runner starved this property'),
+    givesTheCpuShare: message.includes('CPU share 10%'),
+    tellsTheReaderToRewriteTheTest: message.includes('Make each draw cheaper'),
+  }).toEqual({ blamesTheRunner: true, givesTheCpuShare: true, tellsTheReaderToRewriteTheTest: false })
+})
+
+it('Should_BlameTheRunner_When_MemoryPressureIsHighThoughTheThreadRan', function*({ expect }) {
+  const reclaiming = gaugedClock(1000, 10, { cpuShare: 1, cpuPressure: 0, memoryPressure: 35 })
+  const message = outOfTimeOf(yield* runUnder('∀x_ReclaimedDraws_=x', reclaiming)).message
+  yield* expect({
+    blamesTheRunner: message.includes('The runner starved this property'),
+    namesTheMemoryPressure: message.includes('memory pressure was 35%'),
+  }).toEqual({ blamesTheRunner: true, namesTheMemoryPressure: true })
+})
+
+it('Should_ChargeTheDrawsTheirCpuCost_When_TheRunnerGaveThePropertyItsTime', function*({ expect }) {
+  const idle = gaugedClock(1000, 10, { cpuShare: 1, cpuPressure: 1, memoryPressure: 0 })
+  const message = outOfTimeOf(yield* runUnder('∀x_CostlyDraws_=x', idle)).message
+  yield* expect({
+    blamesTheRunner: message.includes('The runner starved this property'),
+    givesTheCpuPerDraw: /Each draw cost \d+\.\d ms of CPU/.test(message),
+    tellsTheReaderToMakeDrawsCheaper: message.includes('Make each draw cheaper'),
+  }).toEqual({ blamesTheRunner: false, givesTheCpuPerDraw: true, tellsTheReaderToMakeDrawsCheaper: true })
 })
 
 it('Should_RerunAtTheTiersDepthAndSeed_When_ThePropertyRunsOutOfTime', function*({ expect }) {

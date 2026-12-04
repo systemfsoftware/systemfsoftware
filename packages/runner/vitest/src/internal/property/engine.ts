@@ -482,6 +482,7 @@ const outOfTimeOf = <G extends Gens, S extends PropertySubject, E, R>(
     timeoutMs: facts.timeoutMs,
     localRuns: runCounted(facts.localRuns),
     tierRuns: runCounted(facts.tierRuns),
+    load: facts.load,
     replay: plainReplayTextOf({ property: run.identityHash, seed: metered.seed, runs: metered.runs }),
   })
 }

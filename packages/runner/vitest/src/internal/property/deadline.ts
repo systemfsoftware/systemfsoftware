@@ -1,13 +1,43 @@
 import { Context, Function } from 'effect'
 import { tierRunsOf } from './budget.js'
 import type { PropertyTier } from './budget.schema.js'
-import { type OutOfTimeFacts, outOfTimeText } from './error.schema.js'
+import { type OutOfTimeFacts, outOfTimeText, type RunnerLoad, unknownLoad } from './error.schema.js'
+
+/** @internal */
+export interface CpuTicks {
+  readonly steal: number
+  readonly total: number
+}
+
+/** @internal */
+export interface MachineGauges {
+  readonly cpuMs: () => number | null
+  readonly cpuPressure: () => number | null
+  readonly memoryPressure: () => number | null
+  readonly cpuTicks: () => CpuTicks | null
+}
 
 /** @internal */
 export interface DrawClock {
   readonly timeoutMs: number
   readonly now: () => number
+  readonly gauges?: MachineGauges
 }
+
+interface GaugeStart {
+  readonly cpuMs: number | null
+  readonly ticks: CpuTicks | null
+}
+
+interface Gauging {
+  readonly gauges: MachineGauges
+  readonly start: GaugeStart
+}
+
+const startGauging = (gauges: MachineGauges): Gauging => ({
+  gauges,
+  start: { cpuMs: gauges.cpuMs(), ticks: gauges.cpuTicks() },
+})
 
 /** @internal */
 export interface MeteredRun {
@@ -21,6 +51,7 @@ export interface MeteredRun {
 export interface DrawMeter {
   readonly clock: DrawClock
   readonly startedAt: number
+  readonly gauging: Gauging | undefined
   draws: number
   run: MeteredRun | undefined
   finished: boolean
@@ -38,6 +69,7 @@ const SHARE_OF_TIMEOUT_BEFORE_STOPPING = 0.9
 export const makeDrawMeter = (clock: DrawClock): DrawMeter => ({
   clock,
   startedAt: clock.now(),
+  gauging: clock.gauges === undefined ? undefined : startGauging(clock.gauges),
   draws: 0,
   run: undefined,
   finished: false,
@@ -55,6 +87,28 @@ const isLate = (meter: DrawMeter): boolean =>
 /** @internal */
 export const lateRunOf = (meter: DrawMeter): MeteredRun | undefined => isLate(meter) ? meter.run : undefined
 
+const lessKnown = (end: number, start: number | null): number | null => start === null ? null : end - start
+
+const sinceStart = (end: number | null, start: number | null): number | null =>
+  end === null ? null : lessKnown(end, start)
+
+const stealOver = (steal: number, total: number): number | null => total > 0 ? steal / total : null
+
+const stealSince = (end: CpuTicks, start: CpuTicks | null): number | null =>
+  start === null ? null : stealOver(end.steal - start.steal, end.total - start.total)
+
+const stealShareOf = (end: CpuTicks | null, start: CpuTicks | null): number | null =>
+  end === null ? null : stealSince(end, start)
+
+const readLoad = (gauging: Gauging): RunnerLoad => ({
+  cpuMs: sinceStart(gauging.gauges.cpuMs(), gauging.start.cpuMs),
+  cpuPressure: gauging.gauges.cpuPressure(),
+  memoryPressure: gauging.gauges.memoryPressure(),
+  stealShare: stealShareOf(gauging.gauges.cpuTicks(), gauging.start.ticks),
+})
+
+const loadOf = (gauging: Gauging | undefined): RunnerLoad => gauging === undefined ? unknownLoad : readLoad(gauging)
+
 const factsOf = (meter: DrawMeter, run: MeteredRun): OutOfTimeFacts => ({
   ...run,
   localRuns: tierRunsOf('local'),
@@ -62,6 +116,7 @@ const factsOf = (meter: DrawMeter, run: MeteredRun): OutOfTimeFacts => ({
   draws: meter.draws,
   elapsedMs: elapsedOf(meter),
   timeoutMs: meter.clock.timeoutMs,
+  load: loadOf(meter.gauging),
 })
 
 const startedRunOf = (meter: DrawMeter): MeteredRun | undefined => meter.finished ? undefined : meter.run

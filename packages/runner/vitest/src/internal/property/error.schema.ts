@@ -131,6 +131,19 @@ export class PropertyExhausted
 }
 
 /** @internal */
+export const RunnerLoad = Schema.Struct({
+  cpuMs: Schema.NullOr(Schema.Finite),
+  cpuPressure: Schema.NullOr(Schema.Finite),
+  memoryPressure: Schema.NullOr(Schema.Finite),
+  stealShare: Schema.NullOr(Schema.Finite),
+})
+/** @internal */
+export type RunnerLoad = typeof RunnerLoad.Type
+
+/** @internal */
+export const unknownLoad: RunnerLoad = { cpuMs: null, cpuPressure: null, memoryPressure: null, stealShare: null }
+
+/** @internal */
 export interface OutOfTimeFacts {
   readonly property: string
   readonly tier: PropertyTier
@@ -141,9 +154,78 @@ export interface OutOfTimeFacts {
   readonly timeoutMs: number
   readonly localRuns: number
   readonly tierRuns: number
+  readonly load: RunnerLoad
 }
 
 const LOCAL_TIER: PropertyTier = 'local'
+
+const percentOf = (share: number): string => `${(share * 100).toFixed(0)}%`
+
+const pointsOf = (value: number): string => `${String(value)}%`
+
+const shareOf = (part: number, whole: number): number | null => whole > 0 ? part / whole : null
+
+const cpuShareOf = (facts: OutOfTimeFacts): number | null =>
+  facts.load.cpuMs === null ? null : shareOf(facts.load.cpuMs, facts.elapsedMs)
+
+interface Gauge {
+  readonly label: string
+  readonly valueOf: (facts: OutOfTimeFacts) => number | null
+  readonly render: (value: number) => string
+  readonly starved: (value: number) => boolean
+  readonly reason: (value: number) => string
+}
+
+const GAUGES: ReadonlyArray<Gauge> = [
+  {
+    label: 'CPU share',
+    valueOf: cpuShareOf,
+    render: percentOf,
+    starved: (share) => share < 0.5,
+    reason: (share) => `it was on a CPU for ${percentOf(share)} of the wall time`,
+  },
+  {
+    label: 'CPU pressure',
+    valueOf: (facts) => facts.load.cpuPressure,
+    render: pointsOf,
+    starved: (pressure) => pressure >= 20,
+    reason: (pressure) => `CPU pressure was ${pointsOf(pressure)}`,
+  },
+  {
+    label: 'memory pressure',
+    valueOf: (facts) => facts.load.memoryPressure,
+    render: pointsOf,
+    starved: (pressure) => pressure >= 10,
+    reason: (pressure) => `memory pressure was ${pointsOf(pressure)}`,
+  },
+  {
+    label: 'steal',
+    valueOf: (facts) => facts.load.stealShare,
+    render: percentOf,
+    starved: (share) => share >= 0.1,
+    reason: (share) => `the hypervisor stole ${percentOf(share)} of CPU time`,
+  },
+]
+
+const reasonsAt = (gauge: Gauge, value: number): ReadonlyArray<string> =>
+  gauge.starved(value) ? [gauge.reason(value)] : []
+
+const reasonsOf = (gauge: Gauge, value: number | null): ReadonlyArray<string> =>
+  value === null ? [] : reasonsAt(gauge, value)
+
+const starvedBy = (facts: OutOfTimeFacts): ReadonlyArray<string> =>
+  GAUGES.flatMap((gauge) => reasonsOf(gauge, gauge.valueOf(facts)))
+
+const readingOf = (gauge: Gauge, value: number | null): string =>
+  `${gauge.label} ${value === null ? 'unavailable' : gauge.render(value)}`
+
+const cpuTimeOf = (facts: OutOfTimeFacts): string =>
+  facts.load.cpuMs === null
+    ? 'CPU time unavailable'
+    : `CPU time ${String(Math.round(facts.load.cpuMs))} ms of ${String(Math.round(facts.elapsedMs))} ms wall`
+
+const loadLineOf = (facts: OutOfTimeFacts): string =>
+  `Runner load: ${[cpuTimeOf(facts), ...GAUGES.map((gauge) => readingOf(gauge, gauge.valueOf(facts)))].join(', ')}.`
 
 const perDrawOf = (facts: OutOfTimeFacts): string =>
   facts.draws === 0
@@ -161,18 +243,39 @@ const tierGapOf = (facts: OutOfTimeFacts): string =>
     ? tierBudgetGapOf(facts)
     : `The count is set explicitly, not by the tier's ${String(facts.tierRuns)}, so AGENT does not change it.`
 
+const drawCostOf = (cpuMs: number, draws: number): string =>
+  draws === 0 ? '' : ` Each draw cost ${(cpuMs / draws).toFixed(1)} ms of CPU.`
+
+const cpuPerDrawOf = (facts: OutOfTimeFacts): string =>
+  facts.load.cpuMs === null ? '' : drawCostOf(facts.load.cpuMs, facts.draws)
+
+const starvedVerdictOf = (facts: OutOfTimeFacts, reasons: ReadonlyArray<string>): ReadonlyArray<string> => [
+  `The runner starved this property: ${reasons.join('; ')}.${cpuPerDrawOf(facts)} The test is not the fault; do ` +
+  'not rewrite it or raise its timeout. Give the runner the CPU and memory it needs, or run fewer test processes ' +
+  'beside it.',
+  `Reproduce it on an idle machine with ${tierRerunOf(facts.tier, facts.seed)}.`,
+]
+
+const ownCostVerdictOf = (facts: OutOfTimeFacts): ReadonlyArray<string> => [
+  `Nothing measured shows the runner starved this property, so the draws are the cost.${cpuPerDrawOf(facts)} ` +
+  `The \`${facts.tier}\` tier draws ${String(facts.runs)} times. ${tierGapOf(facts)}`,
+  `Reproduce it at this depth with ${tierRerunOf(facts.tier, facts.seed)}.`,
+  'Make each draw cheaper: draw smaller inputs, generate values inside the domain instead of filtering them, and ' +
+  'move fixed setup out of the draw; or delete a test that checks one fixed scenario. Raising the timeout, ' +
+  'lowering the run count or narrowing the generator only hides the cost.',
+]
+
+const verdictOf = (facts: OutOfTimeFacts, reasons: ReadonlyArray<string>): ReadonlyArray<string> =>
+  reasons.length > 0 ? starvedVerdictOf(facts, reasons) : ownCostVerdictOf(facts)
+
 /** @internal */
 export const outOfTimeText = (facts: OutOfTimeFacts): string =>
   [
     `${facts.property}: ran out of time after ${String(facts.draws)} of ${String(facts.runs)} draws in ` +
     `${String(Math.round(facts.elapsedMs))} ms (${perDrawOf(facts)}) under the \`${facts.tier}\` tier, against ` +
     `the test's ${String(Math.round(facts.timeoutMs))} ms timeout.`,
-    `This is the property's own cost, not a fault in the runner: the \`${facts.tier}\` tier draws ` +
-    `${String(facts.runs)} times. ${tierGapOf(facts)}`,
-    `Reproduce it at this depth with ${tierRerunOf(facts.tier, facts.seed)}.`,
-    'Make each draw cheaper: draw smaller inputs, generate values inside the domain instead of filtering them, and ' +
-    'move fixed setup out of the draw; or delete a test that checks one fixed scenario. Raising the timeout, ' +
-    'lowering the run count or narrowing the generator only hides the cost.',
+    loadLineOf(facts),
+    ...verdictOf(facts, starvedBy(facts)),
   ].join('\n')
 
 const tierRerunOf = (tier: PropertyTier, seed: number): string => `PROPERTY_TIER=${tier} PROPERTY_SEED=${String(seed)}`
@@ -187,6 +290,7 @@ export class PropertyOutOfTime
     timeoutMs: Schema.Finite,
     localRuns: PropertyRunCount,
     tierRuns: PropertyRunCount,
+    load: RunnerLoad,
     replay: Schema.String,
   })
 {
@@ -206,6 +310,7 @@ export class PropertyOutOfTime
       timeoutMs: this.timeoutMs,
       localRuns: this.localRuns,
       tierRuns: this.tierRuns,
+      load: this.load,
     })
   }
 }
