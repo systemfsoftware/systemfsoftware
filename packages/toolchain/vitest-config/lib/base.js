@@ -50,10 +50,10 @@ const sourceCondition = '@systemfsoftware/source'
 const forkPackage = '@systemfsoftware/vitest'
 
 /**
- * The one table that takes a package's tests out from under the guard. A package is exempt only by being
- * listed here, together with the runner that registers its tests: vitest's own `it` is what the guard
- * refuses, so every test another runner registers must not load it. `projects` is `'*'` when the whole
- * package is exempt, otherwise the names of the exempt inline test projects.
+ * The table that takes a package's tests out from under the guard, together with the runner that registers
+ * them: vitest's own `it` is what the guard refuses, so every test another runner registers must not load it.
+ * `projects` is `'*'` when the whole package is exempt, otherwise the names of the exempt inline test projects.
+ * A block that registers Storybook stories is exempt without an entry here (`registersStories`).
  *
  * @type {Readonly<Record<string, { readonly projects: readonly string[] | '*', readonly registrar: string }>>}
  */
@@ -82,6 +82,18 @@ const guardExemptions = {
     projects: ['storybook'],
     registrar: "Storybook's vitest plugin registers every story",
   },
+}
+
+const storybookAddonVitestStoryPluginName = 'vite-plugin-storybook-test'
+
+/**
+ * @param {unknown} pluginOption
+ * @returns {Promise<boolean>}
+ */
+const registersStories = async (pluginOption) => {
+  const plugin = await pluginOption
+  if (Array.isArray(plugin)) return (await Promise.all(plugin.map(registersStories))).some(Boolean)
+  return stringField(plugin, 'name') === storybookAddonVitestStoryPluginName
 }
 
 /**
@@ -305,23 +317,21 @@ const isExemptProject = (test, facts) => {
 const isTestProject = (value) => typeof value === 'object' && value !== null && 'test' in value
 
 /**
- * An inline project gets the setup files itself. A project the exemption table names is the one
- * exception: the runner that registers its tests is not vitest's, so it takes the handoff without the
- * guard.
+ * An inline project gets the setup files itself. A project the exemption table names, or one whose
+ * stories Storybook registers, is the exception: the runner that registers its tests is not the fork's,
+ * so it takes the handoff without the guard.
  *
  * @param {unknown} project
  * @param {PackageFacts} facts
- * @returns {unknown}
+ * @returns {Promise<unknown>}
  */
-const projectWithSetup = (project, facts) => {
+const projectWithSetup = async (project, facts) => {
   if (!isTestProject(project)) return project
   const test = project.test
+  const guard = !isExemptProject(test, facts) && !(await registersStories(Reflect.get(project, 'plugins')))
   return {
     ...project,
-    test: withAgentScope(
-      withProvide(withSetupFiles(test, !isExemptProject(test, facts), facts), facts),
-      tierOf(test, facts.name),
-    ),
+    test: withAgentScope(withProvide(withSetupFiles(test, guard, facts), facts), tierOf(test, facts.name)),
   }
 }
 
@@ -339,7 +349,8 @@ export const defineConfig = async (config) => {
   const facts = await packageFacts(process.cwd())
   const declared = config.test?.projects
   const rootTier = tierOf(config.test, facts.name)
-  const base = withProvide(withSetupFiles(config.test, declared === undefined, facts), facts)
+  const rootGuarded = declared === undefined && !(await registersStories(config.plugins))
+  const base = withProvide(withSetupFiles(config.test, rootGuarded, facts), facts)
   if (declared === undefined) {
     return defineVitestConfig({
       ...config,
@@ -352,7 +363,9 @@ export const defineConfig = async (config) => {
     plugins: [...(config.plugins ?? []), ...facts.plugins],
     test: {
       ...withoutTier(base),
-      projects: /** @type {Projects} */ (declared.map((project) => projectWithSetup(project, facts))),
+      projects: /** @type {Projects} */ (await Promise.all(declared.map((project) =>
+        projectWithSetup(project, facts)
+      ))),
     },
   })
 }
