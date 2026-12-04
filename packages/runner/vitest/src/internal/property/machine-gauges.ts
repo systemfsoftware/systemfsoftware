@@ -1,4 +1,4 @@
-import type { CpuTicks, MachineGauges } from './deadline.js'
+import type { CpuTicks, MachineGauges, StallTotals } from './deadline.js'
 
 interface CpuUsage {
   readonly user: number
@@ -38,11 +38,22 @@ const captureOf = (pattern: RegExp, text: string): string | null => {
 const capturedIn = (pattern: RegExp, text: string | null): string | null =>
   text === null ? null : captureOf(pattern, text)
 
-const SOME_AVG10 = /^some avg10=(\d+(?:\.\d+)?)/m
+const SOME_TOTAL = /^some .*total=(\d+)$/m
+
+const FULL_TOTAL = /^full .*total=(\d+)$/m
 
 const numberOrNull = (text: string | null): number | null => text === null ? null : Number(text)
 
-const someAvg10Of = (path: string): number | null => numberOrNull(capturedIn(SOME_AVG10, readText(path)))
+const stallUs = (pattern: RegExp, text: string | null): number | null => numberOrNull(capturedIn(pattern, text))
+
+const stalls = (): StallTotals => {
+  const memory = readText('/proc/pressure/memory')
+  return {
+    cpuSomeUs: stallUs(SOME_TOTAL, readText('/proc/pressure/cpu')),
+    memorySomeUs: stallUs(SOME_TOTAL, memory),
+    memoryFullUs: stallUs(FULL_TOTAL, memory),
+  }
+}
 
 const AGGREGATE_CPU = /^cpu\s+([\d\s]+)$/m
 
@@ -63,7 +74,6 @@ const cpuTicks = (): CpuTicks | null => ticksFrom(capturedIn(AGGREGATE_CPU, read
 /** @internal */
 export const liveMachineGauges: MachineGauges = {
   cpuMs,
-  cpuPressure: () => someAvg10Of('/proc/pressure/cpu'),
-  memoryPressure: () => someAvg10Of('/proc/pressure/memory'),
+  stalls,
   cpuTicks,
 }

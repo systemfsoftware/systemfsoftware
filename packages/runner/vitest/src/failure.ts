@@ -46,7 +46,7 @@ export {
   type Witness,
   witnessOf,
 } from './internal/failure-record.js'
-export type { CpuTicks, DrawClock, MachineGauges } from './internal/property/deadline.js'
+export type { CpuTicks, DrawClock, MachineGauges, StallTotals } from './internal/property/deadline.js'
 export { providedRoot as providedWorkspaceRoot } from './internal/provided.js'
 export {
   type RecordedFile,

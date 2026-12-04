@@ -10,11 +10,17 @@ export interface CpuTicks {
 }
 
 /** @internal */
+export interface StallTotals {
+  readonly cpuSomeUs: number | null
+  readonly memorySomeUs: number | null
+  readonly memoryFullUs: number | null
+}
+
+/** @internal */
 export interface MachineGauges {
   readonly cpuMs: () => number | null
-  readonly cpuPressure: () => number | null
-  readonly memoryPressure: () => number | null
   readonly cpuTicks: () => CpuTicks | null
+  readonly stalls: () => StallTotals
 }
 
 /** @internal */
@@ -27,6 +33,7 @@ export interface DrawClock {
 interface GaugeStart {
   readonly cpuMs: number | null
   readonly ticks: CpuTicks | null
+  readonly stalls: StallTotals
 }
 
 interface Gauging {
@@ -36,7 +43,7 @@ interface Gauging {
 
 const startGauging = (gauges: MachineGauges): Gauging => ({
   gauges,
-  start: { cpuMs: gauges.cpuMs(), ticks: gauges.cpuTicks() },
+  start: { cpuMs: gauges.cpuMs(), ticks: gauges.cpuTicks(), stalls: gauges.stalls() },
 })
 
 /** @internal */
@@ -92,32 +99,47 @@ const lessKnown = (end: number, start: number | null): number | null => start ==
 const sinceStart = (end: number | null, start: number | null): number | null =>
   end === null ? null : lessKnown(end, start)
 
-const stealOver = (steal: number, total: number): number | null => total > 0 ? steal / total : null
+const shareOver = (part: number, whole: number): number | null => whole > 0 ? part / whole : null
+
+const shareOfSpan = (part: number | null, whole: number): number | null => part === null ? null : shareOver(part, whole)
 
 const stealSince = (end: CpuTicks, start: CpuTicks | null): number | null =>
-  start === null ? null : stealOver(end.steal - start.steal, end.total - start.total)
+  start === null ? null : shareOver(end.steal - start.steal, end.total - start.total)
 
 const stealShareOf = (end: CpuTicks | null, start: CpuTicks | null): number | null =>
   end === null ? null : stealSince(end, start)
 
-const readLoad = (gauging: Gauging): RunnerLoad => ({
-  cpuMs: sinceStart(gauging.gauges.cpuMs(), gauging.start.cpuMs),
-  cpuPressure: gauging.gauges.cpuPressure(),
-  memoryPressure: gauging.gauges.memoryPressure(),
-  stealShare: stealShareOf(gauging.gauges.cpuTicks(), gauging.start.ticks),
-})
+const MICROSECONDS_PER_MILLISECOND = 1000
 
-const loadOf = (gauging: Gauging | undefined): RunnerLoad => gauging === undefined ? unknownLoad : readLoad(gauging)
+const stallShareOf = (end: number | null, start: number | null, elapsedMs: number): number | null =>
+  shareOfSpan(sinceStart(end, start), elapsedMs * MICROSECONDS_PER_MILLISECOND)
 
-const factsOf = (meter: DrawMeter, run: MeteredRun): OutOfTimeFacts => ({
-  ...run,
-  localRuns: tierRunsOf('local'),
-  tierRuns: tierRunsOf(run.tier),
-  draws: meter.draws,
-  elapsedMs: elapsedOf(meter),
-  timeoutMs: meter.clock.timeoutMs,
-  load: loadOf(meter.gauging),
-})
+const readLoad = (gauging: Gauging, elapsedMs: number): RunnerLoad => {
+  const stalls = gauging.gauges.stalls()
+  return {
+    cpuMs: sinceStart(gauging.gauges.cpuMs(), gauging.start.cpuMs),
+    cpuStall: stallShareOf(stalls.cpuSomeUs, gauging.start.stalls.cpuSomeUs, elapsedMs),
+    memoryStall: stallShareOf(stalls.memorySomeUs, gauging.start.stalls.memorySomeUs, elapsedMs),
+    memoryFullStall: stallShareOf(stalls.memoryFullUs, gauging.start.stalls.memoryFullUs, elapsedMs),
+    stealShare: stealShareOf(gauging.gauges.cpuTicks(), gauging.start.ticks),
+  }
+}
+
+const loadOf = (gauging: Gauging | undefined, elapsedMs: number): RunnerLoad =>
+  gauging === undefined ? unknownLoad : readLoad(gauging, elapsedMs)
+
+const factsOf = (meter: DrawMeter, run: MeteredRun): OutOfTimeFacts => {
+  const elapsedMs = elapsedOf(meter)
+  return {
+    ...run,
+    localRuns: tierRunsOf('local'),
+    tierRuns: tierRunsOf(run.tier),
+    draws: meter.draws,
+    elapsedMs,
+    timeoutMs: meter.clock.timeoutMs,
+    load: loadOf(meter.gauging, elapsedMs),
+  }
+}
 
 const startedRunOf = (meter: DrawMeter): MeteredRun | undefined => meter.finished ? undefined : meter.run
 
