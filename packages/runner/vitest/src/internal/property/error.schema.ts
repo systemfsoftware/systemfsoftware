@@ -303,8 +303,21 @@ const ownCostVerdictOf = (facts: OutOfTimeFacts): ReadonlyArray<string> => [
   'lowering the run count or narrowing the generator only hides the cost.',
 ]
 
+const undeterminedVerdictOf = (facts: OutOfTimeFacts): ReadonlyArray<string> => [
+  `The property's thread was on a CPU for only ${percentOf(cpuShareOf(facts) ?? 0)} of the wall time, and this ` +
+  'platform gives no CPU stall or steal reading, so the cause is undetermined: either the runner starved the ' +
+  'property or its draws waited on IO, timers, locks or other threads.',
+  `Rerun it on an idle machine with ${tierRerunOf(facts.tier, facts.seed)}. If it passes there, the runner is the ` +
+  'cause and the test needs no change.',
+]
+
+const contentionMeasured = (load: RunnerLoad): boolean => load.cpuStall !== null || load.stealShare !== null
+
+const lowShareVerdictOf = (facts: OutOfTimeFacts): ReadonlyArray<string> =>
+  contentionMeasured(facts.load) ? waitingVerdictOf(facts) : undeterminedVerdictOf(facts)
+
 const uncontendedVerdictOf = (facts: OutOfTimeFacts): ReadonlyArray<string> =>
-  below(cpuShareOf(facts), LOW_CPU_SHARE) ? waitingVerdictOf(facts) : ownCostVerdictOf(facts)
+  below(cpuShareOf(facts), LOW_CPU_SHARE) ? lowShareVerdictOf(facts) : ownCostVerdictOf(facts)
 
 const verdictOf = (facts: OutOfTimeFacts, reasons: ReadonlyArray<string>): ReadonlyArray<string> =>
   reasons.length > 0 ? contendedVerdictOf(facts, reasons) : uncontendedVerdictOf(facts)

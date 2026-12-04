@@ -52,6 +52,22 @@ const gaugedClock = (timeoutMs: number, step: number, machine: Machine): DrawClo
   }
 }
 
+const withoutStallOrStealReadings = (timeoutMs: number, step: number, cpuShare: number): DrawClock => {
+  let now = 0
+  return {
+    timeoutMs,
+    now: () => {
+      now += step
+      return now
+    },
+    gauges: {
+      cpuMs: () => now * cpuShare,
+      cpuTicks: () => null,
+      stalls: () => ({ cpuSomeUs: null, memorySomeUs: null, memoryFullUs: null }),
+    },
+  }
+}
+
 const identity = (value: number): number => value
 
 const stoppedBeforeItsBudget = (failure: PropertyOutOfTime): boolean =>
@@ -124,6 +140,22 @@ it('Should_SayTheDrawsWaitedAndNotBlameTheRunner_When_TheThreadGotLittleCpuOnAnI
     blamesTheRunner: message.includes('The runner starved this property'),
     saysTheDrawsWaited: message.includes('so the draws spent it waiting'),
   }).toEqual({ blamesTheRunner: false, saysTheDrawsWaited: true })
+})
+
+it('Should_LeaveTheCauseOpenAndAdviseNoRewrite_When_TheThreadGotLittleCpuAndNoStallIsReadable', function*({ expect }) {
+  const unmeasured = withoutStallOrStealReadings(1000, 10, 0.1)
+  const message = outOfTimeOf(yield* runUnder('∀x_UnmeasuredDraws_=x', unmeasured)).message
+  yield* expect({
+    leavesTheCauseOpen: message.includes('the cause is undetermined'),
+    claimsAnIdleRunner: message.includes('The runner was not contended'),
+    advisesTakingWaitingOut: message.includes('Take the waiting out of the draw'),
+    advisesCheaperDraws: message.includes('Make each draw cheaper'),
+  }).toEqual({
+    leavesTheCauseOpen: true,
+    claimsAnIdleRunner: false,
+    advisesTakingWaitingOut: false,
+    advisesCheaperDraws: false,
+  })
 })
 
 it('Should_BlameTheRunner_When_MemoryPressureIsHighThoughTheThreadRan', function*({ expect }) {
