@@ -201,7 +201,18 @@
           "effect/Arbitrary",
           "@effect/platform-node",
           "@effect/platform-bun",
-          "@effect/sql-pg"
+          "@effect/sql-pg",
+          "effect/socket",
+          "effect/observability",
+          "effect/http-api",
+          "effect/encoding",
+          "effect/PlatformError",
+          "effect/ConfigProvider#fromDotEnv",
+          "@effect/platform-browser",
+          "@effect/sql-sqlite-do",
+          "@effect/ai-openrouter",
+          "@effect/ai-openai-compat",
+          "@effect/ai-typesafe"
         ]
       }
     ]
