@@ -37,6 +37,11 @@ const barrelError = (source: string, names: string) => ({
   },
 })
 
+const barrelReexportError = (source: string, names: string) => ({
+  ...barrelError(source, names),
+  data: { ...barrelError(source, names).data, name: 'a re-export' },
+})
+
 const reexportError = (source: string) => ({
   messageId: 'nonPureImport',
   data: {
@@ -139,6 +144,17 @@ export class Failed extends Error {
       name: 'Should_Pass_When_AnotherObjectHasARequireMethod',
       code: `declare const registry: { require: (key: string) => number }
 export const port = registry.require('port')`,
+      filename: SCHEMA_FILE,
+    },
+    {
+      name: 'Should_Pass_When_RuntimeTypeOrMarkerIsReExported',
+      code: `import { Runtime } from 'effect'
+export type { Runtime }
+export { errorExitCode } from 'effect/Runtime'
+export { Schema } from 'effect'
+export class Failed extends Error {
+  readonly [Runtime.errorExitCode] = 2
+}`,
       filename: SCHEMA_FILE,
     },
     {
@@ -410,6 +426,21 @@ export const b = globalThis['require']('node:fs')`,
       errors: [requireError('effect/Runtime'), requireError('node:fs')],
     },
     {
+      name: 'Should_Report_When_EffectBarrelReExportsRuntime',
+      code: `export { Runtime } from 'effect'
+export * from 'effect'
+export * as E from 'effect'`,
+      filename: SCHEMA_FILE,
+      errors: [barrelReexportError('effect', 'Runtime'), reexportError('effect'), reexportError('effect')],
+    },
+    {
+      name: 'Should_Report_When_RequireIsReachedThroughMainModule',
+      code: `export const a = process.mainModule.require('effect/Runtime')
+export const b = require.main.require('effect/Runtime')`,
+      filename: SCHEMA_FILE,
+      errors: [requireError('effect/Runtime'), requireError('effect/Runtime')],
+    },
+    {
       name: 'Should_Report_When_RuntimeIsDefaultImported',
       code: `import Runtime from 'effect/Runtime'
 export const x = Runtime`,
@@ -420,14 +451,14 @@ export const x = Runtime`,
       name: 'Should_Report_When_RuntimeIsReachedDynamicallyOrReExported',
       code: `const a = import('effect/Runtime')
 const b = require('effect/Runtime')
-export { errorExitCode } from 'effect/Runtime'
+export { errorExitCode, makeRunMain } from 'effect/Runtime'
 export * from 'effect/Runtime'
 export const x = [a, b]`,
       filename: SCHEMA_FILE,
       errors: [
         dynamicImportError('effect/Runtime'),
         requireError('effect/Runtime'),
-        reexportError('effect/Runtime'),
+        barrelReexportError('effect/Runtime', 'makeRunMain'),
         reexportError('effect/Runtime'),
       ],
     },

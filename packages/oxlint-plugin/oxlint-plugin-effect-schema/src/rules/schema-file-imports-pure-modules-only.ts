@@ -41,20 +41,26 @@ const isErasedTypePosition = (node: ESTree.Node): boolean => {
   return current.parent?.type !== 'TSImportEqualsDeclaration'
 }
 
-const REQUIRE_HOSTS: ReadonlySet<string> = new Set(['module', 'globalThis'])
+const REQUIRE_HOSTS: ReadonlySet<string> = new Set(['module', 'globalThis', 'process', 'require'])
+
+const rootOf = (node: ESTree.Node): ESTree.Node => (node.type === 'MemberExpression' ? rootOf(node.object) : node)
 
 const isRequireKey = (member: ESTree.MemberExpression): boolean =>
   member.computed
     ? member.property.type === 'Literal' && member.property.value === 'require'
     : member.property.type === 'Identifier' && member.property.name === 'require'
 
-// `require(...)`, `module.require(...)` and `globalThis.require(...)` load a module; another object's `.require` does not.
-const isRequireCallee = (callee: ESTree.Node): boolean =>
-  (callee.type === 'Identifier' && callee.name === 'require') ||
-  (callee.type === 'MemberExpression' &&
-    callee.object.type === 'Identifier' &&
-    REQUIRE_HOSTS.has(callee.object.name) &&
-    isRequireKey(callee))
+// `require(...)` and a `.require` reached from `module`, `globalThis`, `process` or `require` itself
+// (`process.mainModule.require`, `require.main.require`) load a module; another object's `.require` does not.
+const isRequireCallee = (callee: ESTree.Node): boolean => {
+  if (callee.type === 'Identifier') return callee.name === 'require'
+  if (callee.type !== 'MemberExpression' || !isRequireKey(callee)) return false
+  const root = rootOf(callee.object)
+  return root.type === 'Identifier' && REQUIRE_HOSTS.has(root.name)
+}
+
+const exportedNameOf = (specifier: ESTree.ExportSpecifier): string =>
+  specifier.local.type === 'Literal' ? String(specifier.local.value) : specifier.local.name
 
 /** The use a reference to a `Runtime` binding makes, or null when it reads an admitted error marker. */
 const runtimeUseOf = (
@@ -62,6 +68,10 @@ const runtimeUseOf = (
 ): { readonly node: ESTree.Node; readonly use: string } | null => {
   const parent = reference.parent
   if (isErasedTypePosition(parent)) return null
+  // `export type { Runtime }` re-exports only the type.
+  if (parent.type === 'ExportSpecifier' && (specifierIsTypeOnly(parent) || specifierIsTypeOnly(parent.parent))) {
+    return null
+  }
   // `import code = Runtime.errorExitCode` aliases an admitted marker.
   if (
     parent.type === 'TSQualifiedName' &&
@@ -224,11 +234,26 @@ export const schemaFileImportsPureModulesOnly = defineRule({
       ExportNamedDeclaration(node: ESTree.ExportNamedDeclaration) {
         if (node.source === null) return
         if (node.exportKind === 'type' || allSpecifiersTypeOnly(node.specifiers)) return
-        reportSource(node, 'a re-export', node.source.value)
+        const source = node.source.value
+        if (source !== RUNTIME_MODULE && !isEffectBarrel(source)) {
+          reportSource(node, 'a re-export', source)
+          return
+        }
+        // A re-export from an effect barrel or effect/Runtime is judged name by name, like an import.
+        const impure = node.specifiers
+          .filter((specifier) => !specifierIsTypeOnly(specifier))
+          .map(exportedNameOf)
+          .filter((name) =>
+            source === RUNTIME_MODULE
+              ? !RUNTIME_ERROR_MARKERS.has(name)
+              : name === RUNTIME_ROOT_NAME || !isAllowedEffectModule(source, name)
+          )
+        if (impure.length === 0) return
+        report(node, 'a re-export', BARREL_ACTUAL.replace('{{source}}', source).replace('{{names}}', impure.join(', ')))
       },
       ExportAllDeclaration(node: ESTree.ExportAllDeclaration) {
         if (node.exportKind === 'type') return
-        reportSource(node, 'a re-export', node.source.value)
+        reportUnjudgedSource(node, 'a re-export', node.source.value)
       },
     }
   },
