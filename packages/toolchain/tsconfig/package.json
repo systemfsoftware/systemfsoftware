@@ -46,9 +46,15 @@
     "provenance": true
   },
   "scripts": {
-    "attw": "attw --pack ."
+    "attw": "attw --pack .",
+    "test": "vitest run",
+    "typecheck": "tsc -b"
   },
   "devDependencies": {
-    "@systemfsoftware/arethetypeswrong-cli": "catalog:"
+    "@effect/tsgo": "catalog:",
+    "@systemfsoftware/arethetypeswrong-cli": "catalog:",
+    "@types/node": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
   }
 }
