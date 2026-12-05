@@ -4,7 +4,7 @@
   "engines": {
     "node": "^22.19.0 || ^24.0.0 || >=26.0.0"
   },
-  "version": "0.1.4",
+  "version": "0.1.5",
   "author": "Ryan Lee <drdgvhbh@gmail.com>",
   "repository": {
     "type": "git",
