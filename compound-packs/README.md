@@ -38,7 +38,6 @@ A pack's `README.md` describes the pack. The resolver ignores it.
 | `configuration`       | How settings are declared, redacted and reach code                                           |
 | `package-surface`     | What a package exports, and the bump a surface change takes                                  |
 | `testing`             | Behaviour tests, tiered integration I/O, fakes, adapters, mutants, and no-test configuration |
-| `e2e-testing`         | Where end-to-end tests live                                                                  |
 | `property-testing`    | What makes a property a real property                                                        |
 | `ui-state`            | Atoms, commands and derivations in React code                                                |
 | `ui-testing`          | Storybook journeys, the preview's two stand-ins (I/O layer, router) and queries              |
