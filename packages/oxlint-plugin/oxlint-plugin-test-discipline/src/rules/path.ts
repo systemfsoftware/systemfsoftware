@@ -1,5 +1,5 @@
 import { Array as A, Schema as S } from 'effect'
-import { E2E_TEST_BASENAME, FIXTURES_DIR, SANCTIONED_TEST_DIRS, TEST_BASENAME, TEST_TREE_DIRS } from './path.config.js'
+import { SANCTIONED_TEST_DIRS, TEST_BASENAME, TEST_TREE_DIRS } from './path.config.js'
 
 const PathSegments = S.NonEmptyArray(S.String)
 
@@ -27,19 +27,6 @@ export const isInConfiguredTestDir = (filename: string, dirs: readonly string[])
   directoriesOf(filename).some((segment) => dirs.includes(segment))
 
 export const isTestFile = (basename: string): boolean => TEST_BASENAME.test(basename)
-
-/**
- * An end-to-end test file: an `.e2e.ts` basename under a `tests` directory
- * with no `__fixtures__` directory directly beneath a `tests` directory.
- */
-export const isE2eTestFile = (filename: string): boolean => {
-  const directories = directoriesOf(filename)
-  return E2E_TEST_BASENAME.test(basenameOf(filename)) &&
-    directories.some((segment) => SANCTIONED_TEST_DIRS.has(segment)) &&
-    !directories.some((segment, index) =>
-      segment === FIXTURES_DIR && SANCTIONED_TEST_DIRS.has(directories[index - 1] ?? '')
-    )
-}
 
 const CELL_SUFFIX = /\.([^.]+)\.[cm]?tsx?$/
 

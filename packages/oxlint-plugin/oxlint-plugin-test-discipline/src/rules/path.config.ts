@@ -5,20 +5,6 @@ export const TYPE_TEST_BASENAME = /\.tst\.[cm]?tsx?$/
 export const SANCTIONED_TEST_DIRS: ReadonlySet<string> = new Set(['tests'])
 
 /**
- * The basename of an end-to-end test: `<subject>.e2e.ts`, `.ts` only.
- */
-export const E2E_TEST_BASENAME = /\.e2e\.ts$/
-
-export const E2E_LOOKALIKE_BASENAME = /\.e2e\.(?:test|spec)\.[cm]?[jt]sx?$/
-
-/**
- * The directory the runner excludes from collection when it sits directly under
- * a `tests` directory (`tests/__fixtures__/**`): files there are suites under
- * test, not suites to run.
- */
-export const FIXTURES_DIR = '__fixtures__' as const
-
-/**
  * The only test location sanctioned under `src/`. A workflow property test
  * earns colocation with the workflow it covers, but not adjacency: it lives in
  * a `__tests__` directory beside that workflow, never as a sibling file.

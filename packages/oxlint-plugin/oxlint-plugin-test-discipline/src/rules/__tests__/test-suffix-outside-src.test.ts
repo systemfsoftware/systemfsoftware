@@ -229,13 +229,13 @@ ruleTester.run('test-suffix-outside-src', testSuffixOutsideSrc, {
       errors: [laneMismatch('x.test.ts', '.runner.test.ts')],
     },
     {
-      name: 'Should_RefuseTheE2eTestSuffix_When_AFeatureIsNamedE2eTest',
+      name: 'Should_RefuseTheWord_When_AFeatureCarriesAnE2eTestWord',
       code: GHERKIN,
       filename: '/repo/pkg/tests/x.e2e.test.ts',
       errors: [laneMismatch('x.e2e.test.ts', '.integration.test.ts')],
     },
     {
-      name: 'Should_RefuseTheE2eSpecSuffix_When_AFeatureIsNamedE2eSpec',
+      name: 'Should_RefuseTheWord_When_AFeatureCarriesAnE2eSpecWord',
       code: GHERKIN,
       filename: '/repo/pkg/tests/x.e2e.spec.ts',
       errors: [laneMismatch('x.e2e.spec.ts', '.integration.test.ts')],

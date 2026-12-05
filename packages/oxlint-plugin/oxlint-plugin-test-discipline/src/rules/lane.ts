@@ -1,6 +1,5 @@
 import type { Context, ESTree } from '@oxlint/plugins'
 import { Option, Schema as S } from 'effect'
-import { isNode, isTypeOnly, packageOf, reachOf } from './e2e-shape.js'
 import {
   CONFORMANCE_PACKAGE,
   DIFFERENTIAL_PACKAGE,
@@ -8,16 +7,25 @@ import {
   GHERKIN_PACKAGE,
   TRACE_SPEC_PACKAGE,
 } from './path.config.js'
-import { basenameOf, isE2eTestFile, isTestFile } from './path.js'
+import { basenameOf, isTestFile } from './path.js'
 import { isPropCallee } from './prop-call.js'
 
 /**
  * What a test exercises, read from what it imports and calls. A file is in every
  * lane its content selects, whatever its name or location (`SF-GATE-4`).
  */
-export type Lane = 'behaviour' | 'conformance' | 'differential' | 'trace' | 'property' | 'e2e'
+export type Lane = 'behaviour' | 'conformance' | 'differential' | 'trace' | 'property'
 
 export type Lanes = ReadonlySet<Lane>
+
+const isNode = (value: unknown): value is ESTree.Node =>
+  typeof value === 'object' && value !== null && 'type' in value && typeof value.type === 'string'
+
+/** An import declaration that brings in types only, so it selects no runtime module. */
+export const isTypeOnly = (node: ESTree.ImportDeclaration): boolean =>
+  node.importKind === 'type' || (node.specifiers.length > 0 && node.specifiers.every(
+    (specifier) => specifier.type === 'ImportSpecifier' && specifier.importKind === 'type',
+  ))
 
 const HARNESS_LANES: ReadonlyArray<readonly [string, Lane]> = [
   [GHERKIN_PACKAGE, 'behaviour'],
@@ -61,18 +69,7 @@ const callsProperty = (program: ESTree.Program, keys: VisitorKeys): boolean => {
   return false
 }
 
-/**
- * A Feature reaches nothing of ours when no value it imports, itself or through the modules it imports
- * from its own `tests/`, is the repository's code: it can only drive the system from outside, so it is
- * end-to-end. A file whose package cannot be found is not judged.
- */
-const reachesNothingOfOurs = (context: Context, program: ESTree.Program): boolean => {
-  const shape = packageOf(context.filename)
-  return shape !== undefined &&
-    reachOf(shape, context.filename, program)?.kind !== 'value'
-}
-
-const derive = (context: Context, program: ESTree.Program, keys: VisitorKeys): Lanes => {
+const derive = (program: ESTree.Program, keys: VisitorKeys): Lanes => {
   const lanes = new Set<Lane>()
   for (const statement of program.body) {
     if (statement.type !== 'ImportDeclaration' || isTypeOnly(statement)) continue
@@ -81,7 +78,6 @@ const derive = (context: Context, program: ESTree.Program, keys: VisitorKeys): L
     if (fastCheckImportSites(statement).length > 0) lanes.add('property')
   }
   if (!lanes.has('property') && callsProperty(program, keys)) lanes.add('property')
-  if (lanes.has('behaviour') && reachesNothingOfOurs(context, program)) lanes.add('e2e')
   return lanes
 }
 
@@ -92,16 +88,15 @@ const cache = new WeakMap<ESTree.Program, Lanes>()
 /**
  * The lanes the linted test file is in, derived once per program and shared by
  * every rule. A file is in a lane when Vitest runs it as a test (the `.test.ts` /
- * `.spec.ts` ending) or it is an end-to-end test (`isE2eTestFile`);
- * a fixture or helper a test imports is not a test.
+ * `.spec.ts` ending); a fixture or helper a test imports is not a test.
  * Call it from a visitor: the AST is complete once traversal starts.
  */
 export const lanesOf = (context: Context): Lanes => {
-  if (!isTestFile(basenameOf(context.filename)) && !isE2eTestFile(context.filename)) return NO_LANES
+  if (!isTestFile(basenameOf(context.filename))) return NO_LANES
   const program = context.sourceCode.ast
   const cached = cache.get(program)
   if (cached !== undefined) return cached
-  const lanes = derive(context, program, context.sourceCode.visitorKeys)
+  const lanes = derive(program, context.sourceCode.visitorKeys)
   cache.set(program, lanes)
   return lanes
 }
