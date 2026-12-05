@@ -12,6 +12,10 @@ import {
   PURE_IMPORT_ACTUAL,
   PURE_IMPORT_EXPECTED,
   PURE_IMPORT_FIX,
+  RUNTIME_ERROR_MARKERS,
+  RUNTIME_MODULE,
+  RUNTIME_ROOT_NAME,
+  RUNTIME_USE_ACTUAL,
 } from './schema-file-imports-pure-modules-only.config.js'
 
 export type MessageIds = 'nonPureImport'
@@ -25,6 +29,21 @@ const allSpecifiersTypeOnly = (specifiers: readonly ESTree.Node[]): boolean =>
 
 const importedNameOf = (specifier: ESTree.ImportSpecifier): string =>
   specifier.imported.type === 'Identifier' ? specifier.imported.name : String(specifier.imported.value)
+
+/** The use a reference to a `Runtime` binding makes, or null when it reads an admitted error marker. */
+const runtimeUseOf = (
+  reference: ESTree.Node & { readonly name: string; readonly parent: ESTree.Node },
+): { readonly node: ESTree.Node; readonly use: string } | null => {
+  const parent = reference.parent
+  if (parent.type !== 'MemberExpression' || parent.object !== reference) {
+    return { node: reference, use: `\`${reference.name}\` as a value` }
+  }
+  if (parent.computed || parent.property.type !== 'Identifier') {
+    return { node: parent, use: `a computed member of \`${reference.name}\`` }
+  }
+  if (RUNTIME_ERROR_MARKERS.has(parent.property.name)) return null
+  return { node: parent, use: `\`${reference.name}.${parent.property.name}\`` }
+}
 
 export const schemaFileImportsPureModulesOnly = defineRule({
   meta,
@@ -45,12 +64,57 @@ export const schemaFileImportsPureModulesOnly = defineRule({
       report(node, name, PURE_IMPORT_ACTUAL.replace('{{source}}', source))
     }
 
+    const reportRuntimeUses = (specifier: ESTree.Node): void => {
+      for (const variable of context.sourceCode.getDeclaredVariables(specifier)) {
+        if (variable.references.length === 0) {
+          report(
+            specifier,
+            'a use of Runtime',
+            RUNTIME_USE_ACTUAL.replace('{{use}}', `an unused import of \`${variable.name}\``),
+          )
+        }
+        for (const reference of variable.references) {
+          const found = runtimeUseOf(reference.identifier)
+          if (found !== null) report(found.node, 'a use of Runtime', RUNTIME_USE_ACTUAL.replace('{{use}}', found.use))
+        }
+      }
+    }
+
+    const reportRuntimeModule = (node: ESTree.ImportDeclaration): void => {
+      for (const specifier of node.specifiers) {
+        if (specifierIsTypeOnly(specifier)) continue
+        if (specifier.type === 'ImportNamespaceSpecifier') {
+          reportRuntimeUses(specifier)
+          continue
+        }
+        if (specifier.type === 'ImportSpecifier') {
+          const name = importedNameOf(specifier)
+          if (RUNTIME_ERROR_MARKERS.has(name)) continue
+          report(
+            specifier,
+            'a value import',
+            RUNTIME_USE_ACTUAL.replace('{{use}}', `\`${name}\` from ${RUNTIME_MODULE}`),
+          )
+          continue
+        }
+        report(
+          specifier,
+          'a value import',
+          RUNTIME_USE_ACTUAL.replace('{{use}}', `a default import of ${RUNTIME_MODULE}`),
+        )
+      }
+    }
+
     const reportEffectBarrel = (node: ESTree.ImportDeclaration, source: string): void => {
       const impure: string[] = []
       for (const specifier of node.specifiers) {
         if (specifierIsTypeOnly(specifier)) continue
         if (specifier.type === 'ImportSpecifier') {
           const name = importedNameOf(specifier)
+          if (source === 'effect' && name === RUNTIME_ROOT_NAME) {
+            reportRuntimeUses(specifier)
+            continue
+          }
           if (!isAllowedEffectModule(source, name)) impure.push(name)
           continue
         }
@@ -75,6 +139,10 @@ export const schemaFileImportsPureModulesOnly = defineRule({
       ImportDeclaration(node: ESTree.ImportDeclaration) {
         if (node.importKind === 'type' || allSpecifiersTypeOnly(node.specifiers)) return
         const source = node.source.value
+        if (source === RUNTIME_MODULE && node.specifiers.length > 0) {
+          reportRuntimeModule(node)
+          return
+        }
         if (isEffectBarrel(source)) {
           reportEffectBarrel(node, source)
           return

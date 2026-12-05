@@ -11,6 +11,7 @@ import {
   PURE_IMPORT_ACTUAL,
   PURE_IMPORT_EXPECTED,
   PURE_IMPORT_FIX,
+  RUNTIME_USE_ACTUAL,
 } from '../schema-file-imports-pure-modules-only.config.js'
 import { schemaFileImportsPureModulesOnly } from '../schema-file-imports-pure-modules-only.js'
 
@@ -66,10 +67,54 @@ const requireError = (source: string) => ({
   },
 })
 
+const runtimeError = (name: string, use: string) => ({
+  messageId: 'nonPureImport',
+  data: {
+    name,
+    expected: PURE_IMPORT_EXPECTED,
+    actual: RUNTIME_USE_ACTUAL.replace('{{use}}', use),
+    fix: PURE_IMPORT_FIX,
+  },
+})
+
+const memberError = (use: string) => runtimeError('a use of Runtime', use)
+
 const SCHEMA_FILE = '/repo/pkg/src/domain.schema.ts'
 
 ruleTester.run('schema-file-imports-pure-modules-only', schemaFileImportsPureModulesOnly, {
   valid: [
+    {
+      name: 'Should_Pass_When_RootRuntimeSetsErrorExitCodeOnATaggedError',
+      code: `import { Runtime, Schema } from 'effect'
+export class Failed extends Schema.TaggedError<Failed>()('Failed', { message: Schema.String }) {
+  readonly [Runtime.errorExitCode] = 2
+}`,
+      filename: SCHEMA_FILE,
+    },
+    {
+      name: 'Should_Pass_When_RuntimeNamespaceSetsBothErrorMarkers',
+      code: `import * as Runtime from 'effect/Runtime'
+export class Failed extends Error {
+  readonly [Runtime.errorExitCode] = 2
+  readonly [Runtime.errorReported] = false
+}`,
+      filename: SCHEMA_FILE,
+    },
+    {
+      name: 'Should_Pass_When_ErrorMarkersAreNamedImportsFromRuntime',
+      code: `import { errorExitCode, errorReported } from 'effect/Runtime'
+export class Failed extends Error {
+  readonly [errorExitCode] = 2
+  readonly [errorReported] = false
+}`,
+      filename: SCHEMA_FILE,
+    },
+    {
+      name: 'Should_Ignore_When_NonSchemaFileRunsTheRuntime',
+      code: `import { Runtime } from 'effect'
+export const run = Runtime.makeRunMain(() => {})`,
+      filename: '/repo/pkg/src/main.ts',
+    },
     {
       name: 'Should_Pass_When_BareEffectImportIsAllPureRootNames',
       code: `import { Schema, Effect, pipe, Array as Arr } from 'effect'
@@ -215,6 +260,119 @@ export { x }`,
     },
   ],
   invalid: [
+    {
+      name: 'Should_Report_When_RuntimeMakeRunMainIsUsed',
+      code: `import { Runtime } from 'effect'
+export const run = Runtime.makeRunMain(() => {})`,
+      filename: SCHEMA_FILE,
+      errors: [memberError('`Runtime.makeRunMain`')],
+    },
+    {
+      name: 'Should_Report_When_RuntimeTeardownAndReadersAreUsed',
+      code: `import * as Runtime from 'effect/Runtime'
+export const x = [Runtime.defaultTeardown, Runtime.InterruptExitCode, Runtime.getErrorExitCode, Runtime.getErrorReported]`,
+      filename: SCHEMA_FILE,
+      errors: [
+        memberError('`Runtime.defaultTeardown`'),
+        memberError('`Runtime.InterruptExitCode`'),
+        memberError('`Runtime.getErrorExitCode`'),
+        memberError('`Runtime.getErrorReported`'),
+      ],
+    },
+    {
+      name: 'Should_Report_When_RuntimeBindingIsUsedAsAValue',
+      code: `import { Runtime } from 'effect'
+const R = Runtime
+const f = (x: unknown) => x
+f(Runtime)
+const spread = { ...Runtime }
+const { makeRunMain } = Runtime
+export const x = [R, spread, makeRunMain]`,
+      filename: SCHEMA_FILE,
+      errors: [
+        memberError('`Runtime` as a value'),
+        memberError('`Runtime` as a value'),
+        memberError('`Runtime` as a value'),
+        memberError('`Runtime` as a value'),
+      ],
+    },
+    {
+      name: 'Should_Report_When_RuntimeMemberIsComputed',
+      code: `import { Runtime } from 'effect'
+export class Failed extends Error {
+  readonly [Runtime['errorExitCode']] = 2
+}`,
+      filename: SCHEMA_FILE,
+      errors: [memberError('a computed member of `Runtime`')],
+    },
+    {
+      name: 'Should_Report_When_RuntimeNamedImportIsNotAnErrorMarker',
+      code: `import { errorExitCode, makeRunMain } from 'effect/Runtime'
+export const x = [errorExitCode, makeRunMain]`,
+      filename: SCHEMA_FILE,
+      errors: [runtimeError('a value import', '`makeRunMain` from effect/Runtime')],
+    },
+    {
+      name: 'Should_Report_When_RootRuntimeIsImportedButNeverUsed',
+      code: `import { Runtime, Schema } from 'effect'
+export const S = Schema.String`,
+      filename: SCHEMA_FILE,
+      errors: [memberError('an unused import of `Runtime`')],
+    },
+    {
+      name: 'Should_Report_When_RuntimeNamespaceIsImportedButNeverUsed',
+      code: `import * as R from 'effect/Runtime'
+export const x = 1`,
+      filename: SCHEMA_FILE,
+      errors: [memberError('an unused import of `R`')],
+    },
+    {
+      name: 'Should_Report_When_RuntimeIsImportedForSideEffectsOnly',
+      code: `import 'effect/Runtime'
+import {} from 'effect/Runtime'
+export const x = 1`,
+      filename: SCHEMA_FILE,
+      errors: [importError('effect/Runtime'), importError('effect/Runtime')],
+    },
+    {
+      name: 'Should_Report_When_AliasedRuntimeReachesMakeRunMain',
+      code: `import { Runtime as R } from 'effect'
+export const run = R.makeRunMain(() => {})`,
+      filename: SCHEMA_FILE,
+      errors: [memberError('`R.makeRunMain`')],
+    },
+    {
+      name: 'Should_Report_When_RuntimeIsDefaultImported',
+      code: `import Runtime from 'effect/Runtime'
+export const x = Runtime`,
+      filename: SCHEMA_FILE,
+      errors: [runtimeError('a value import', 'a default import of effect/Runtime')],
+    },
+    {
+      name: 'Should_Report_When_RuntimeIsReachedDynamicallyOrReExported',
+      code: `const a = import('effect/Runtime')
+const b = require('effect/Runtime')
+export { errorExitCode } from 'effect/Runtime'
+export * from 'effect/Runtime'
+export const x = [a, b]`,
+      filename: SCHEMA_FILE,
+      errors: [
+        dynamicImportError('effect/Runtime'),
+        requireError('effect/Runtime'),
+        reexportError('effect/Runtime'),
+        reexportError('effect/Runtime'),
+      ],
+    },
+    {
+      name: 'Should_Report_When_RootRuntimeSitsBesideAnIoName',
+      code: `import { Runtime, Layer } from 'effect'
+export class Failed extends Error {
+  readonly [Runtime.errorExitCode] = 2
+}
+export const x = Layer`,
+      filename: SCHEMA_FILE,
+      errors: [barrelError('effect', 'Layer')],
+    },
     {
       name: 'Should_Report_When_NodeBuiltinIsImported',
       code: `import * as fs from 'node:fs'
