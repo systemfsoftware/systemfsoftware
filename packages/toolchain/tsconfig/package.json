@@ -3,7 +3,7 @@
   "license": "Apache-2.0",
   "version": "2.1.0",
   "author": "Ryan Lee <drdgvhbh@gmail.com>",
-  "description": "Shared TypeScript base configs for the System F Software monorepo — 2026-tuned (es2024, esnext, full strict set) compiler-option presets every package extends.",
+  "description": "Shared TypeScript base configs for the System F Software monorepo \u2014 2026-tuned (es2024, esnext, full strict set) compiler-option presets every package extends.",
   "type": "module",
   "files": [
     "tsc",
@@ -46,9 +46,14 @@
     "provenance": true
   },
   "scripts": {
-    "attw": "attw --pack ."
+    "attw": "attw --pack .",
+    "test": "vitest run",
+    "typecheck": "tsc -b"
   },
   "devDependencies": {
-    "@systemfsoftware/arethetypeswrong-cli": "catalog:"
+    "@effect/tsgo": "catalog:",
+    "@systemfsoftware/arethetypeswrong-cli": "catalog:",
+    "@types/node": "catalog:",
+    "vitest": "catalog:"
   }
 }
