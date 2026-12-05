@@ -54,6 +54,7 @@
     "@effect/tsgo": "catalog:",
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
     "@types/node": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   }
 }
