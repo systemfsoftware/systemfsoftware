@@ -15,6 +15,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseSync } from 'oxc-parser'
 import { createServer } from 'vite'
+import { startVitest } from 'vitest/node'
 
 import { RECURSION_BUDGET_RUNTIME_SPECIFIER } from '@systemfsoftware/effect-schema-recursion-budget'
 import { generateSchemaLaws, inlineSchemaTests, LAW_FILE_BASENAME } from '@systemfsoftware/effect-schema-vite'
@@ -186,6 +187,47 @@ const makeRuntimePackage = (files: Record<string, string>): string => {
   return root
 }
 
+const schemaNamed = (name: string): string =>
+  `import { Schema } from 'effect'\n\nexport const ${name} = Schema.Struct({ x: Schema.String })\n`
+
+/** One real Vitest run of the package's law file, its module cache kept on disk between runs. */
+const lawRunOf = async (root: string): Promise<{ readonly state: string; readonly titles: readonly string[] }> => {
+  const exitCode = process.exitCode
+  const vitest = await startVitest(
+    'test',
+    [],
+    {
+      root,
+      config: false,
+      watch: false,
+      reporters: [],
+      include: [`src/${LAW_FILE_BASENAME}`],
+      fsModuleCache: true,
+      fsModuleCachePath: join(root, '.vitest-cache'),
+    },
+    { plugins: [inlineSchemaTests()] },
+  )
+  try {
+    const modules = vitest.state.getTestModules()
+    return {
+      state: modules.map((module) => module.state()).join(','),
+      titles: modules.flatMap((module) => [...module.children.allTests()].map((test) => test.fullName)).sort(),
+    }
+  } finally {
+    await vitest.close()
+    process.exitCode = exitCode
+  }
+}
+
+const renamedBetweenRuns = async (root: string) => {
+  const first = await lawRunOf(root)
+  writeFileSync(join(root, 'src', 'renamed.schema.ts'), schemaNamed('Second'))
+  const second = await lawRunOf(root)
+  return { first, second }
+}
+
+const RENAMED = makeRuntimePackage({ 'renamed.schema.ts': schemaNamed('First') })
+
 const RECURSIVE_RUNTIME = makeRuntimePackage({ 'recursive.schema.ts': RECURSIVE_SCHEMA })
 
 const TYPED_BY_INFERENCE = `
@@ -243,7 +285,7 @@ const SINGLE = makePackage('schema-laws-single-', {
 })
 
 afterAll(() => {
-  for (const root of [NESTED, NAMESAKES, BARE, BARRELLED, QUOTED, SINGLE, RECURSIVE_RUNTIME, INFERRED]) {
+  for (const root of [NESTED, NAMESAKES, BARE, BARRELLED, QUOTED, SINGLE, RECURSIVE_RUNTIME, INFERRED, RENAMED]) {
     rmSync(root, { recursive: true, force: true })
   }
 })
@@ -403,6 +445,29 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
           runtimeContents: expect.stringMatching(/export const budgetToArbitrary/),
           exportedSchemas: ['RecursiveExpr'],
         })
+      ),
+    ),
+  )
+
+  scenario(
+    'Renaming a schema between two runs gives the second run laws for the new name, not the stale suite',
+    { live: 'the law file runs twice through real Vitest with its file-system module cache on disk' },
+    Gherkin.Do.pipe(
+      Given('a package exporting one schema named First, with Vitest caching transformed modules on disk')(
+        'pkg',
+        () => Effect.succeed(RENAMED),
+      ),
+      When('its law file runs, the schema is renamed to Second, and the law file runs again')(
+        'runs',
+        (s) => Effect.promise(() => renamedBetweenRuns(s.pkg)),
+      ),
+      Then('both runs pass, and the laws of the second run are titled for Second alone')((s, expect) =>
+        expect({
+          firstState: s.runs.first.state,
+          secondState: s.runs.second.state,
+          staleTitles: s.runs.second.titles.filter((title) => title.includes('First')),
+          freshTitles: s.runs.second.titles.some((title) => title.includes('Second')),
+        }).toEqual({ firstState: 'passed', secondState: 'passed', staleTitles: [], freshTitles: true })
       ),
     ),
   )

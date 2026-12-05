@@ -6,6 +6,8 @@ import {
 import { dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Plugin, ResolvedConfig } from 'vite'
+import type {} from 'vitest/config'
+import type { CacheKeyIdGeneratorContext, VitestPluginContext } from 'vitest/node'
 import { LawSuiteSource } from './LawSuiteSource.schema.js'
 
 /** @since 0.1.0 */
@@ -125,6 +127,17 @@ const targetLawFile = (id: string): string | undefined => {
   return undefined
 }
 
+/**
+ * Keep the rewritten law file out of Vitest's file-system module cache.
+ *
+ * The law file's source on disk never changes, but the suite generated from it
+ * depends on every schema under the scanned directory. A cache keyed on that
+ * source replays a suite built from an earlier schema set, whose imports of
+ * renamed or removed schemas then resolve to `undefined`.
+ */
+const lawFileCacheKey = ({ id }: Pick<CacheKeyIdGeneratorContext, 'id'>): false | undefined =>
+  targetLawFile(id) === undefined ? undefined : false
+
 const defaultDir = (dir: string | undefined): string => {
   if (dir !== undefined) return dir
   return 'src'
@@ -150,6 +163,10 @@ export const inlineSchemaTests = (options?: InlineSchemaTestsOptions): Plugin =>
 
     configResolved(c) {
       config = c
+    },
+
+    configureVitest(context: VitestPluginContext) {
+      context.defineCacheKeyGenerator(lawFileCacheKey)
     },
 
     transform(code, id) {
