@@ -33,7 +33,7 @@ const importedNameOf = (specifier: ESTree.ImportSpecifier): string =>
 const TYPE_POSITION_PARENTS: ReadonlySet<string> = new Set(['TSQualifiedName', 'TSTypeQuery', 'TSTypeReference'])
 
 // A type position is erased at compile time, so it cannot reach the runtime's run machinery, unless the qualified
-// path is the right side of `import run = Runtime.makeRunMain`, which aliases a value.
+// name is the module reference of `import run = Runtime.makeRunMain`, which aliases a value.
 const isErasedTypePosition = (node: ESTree.Node): boolean => {
   if (!TYPE_POSITION_PARENTS.has(node.type)) return false
   let current: ESTree.Node = node
@@ -41,12 +41,29 @@ const isErasedTypePosition = (node: ESTree.Node): boolean => {
   return current.parent?.type !== 'TSImportEqualsDeclaration'
 }
 
+// `require(...)`, `module.require(...)` and `globalThis.require(...)` all load a module.
+const isRequireCallee = (callee: ESTree.Node): boolean =>
+  (callee.type === 'Identifier' && callee.name === 'require') ||
+  (callee.type === 'MemberExpression' &&
+    !callee.computed &&
+    callee.property.type === 'Identifier' &&
+    callee.property.name === 'require')
+
 /** The use a reference to a `Runtime` binding makes, or null when it reads an admitted error marker. */
 const runtimeUseOf = (
   reference: ESTree.Node & { readonly name: string; readonly parent: ESTree.Node },
 ): { readonly node: ESTree.Node; readonly use: string } | null => {
   const parent = reference.parent
   if (isErasedTypePosition(parent)) return null
+  // `import code = Runtime.errorExitCode` aliases an admitted marker.
+  if (
+    parent.type === 'TSQualifiedName' &&
+    parent.left === reference &&
+    parent.parent?.type === 'TSImportEqualsDeclaration' &&
+    RUNTIME_ERROR_MARKERS.has(parent.right.name)
+  ) {
+    return null
+  }
   if (parent.type !== 'MemberExpression' || parent.object !== reference) {
     return { node: reference, use: `\`${reference.name}\` as a value` }
   }
@@ -179,7 +196,7 @@ export const schemaFileImportsPureModulesOnly = defineRule({
         report(node, 'a dynamic import', PURE_IMPORT_ACTUAL.replace('{{source}}', '<dynamic>'))
       },
       CallExpression(node: ESTree.CallExpression) {
-        if (node.callee.type !== 'Identifier' || node.callee.name !== 'require') return
+        if (!isRequireCallee(node.callee)) return
         if (insideVitestGuard(node)) return
         const [source] = node.arguments
         if (source !== undefined && source.type === 'Literal' && typeof source.value === 'string') {

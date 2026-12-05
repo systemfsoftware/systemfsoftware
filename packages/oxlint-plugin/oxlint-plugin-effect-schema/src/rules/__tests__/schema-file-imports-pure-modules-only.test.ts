@@ -127,6 +127,15 @@ export class Failed extends Error {
       filename: SCHEMA_FILE,
     },
     {
+      name: 'Should_Pass_When_ImportEqualsAliasesARuntimeMarker',
+      code: `import { Runtime } from 'effect'
+import code = Runtime.errorExitCode
+export class Failed extends Error {
+  readonly [code] = 2
+}`,
+      filename: SCHEMA_FILE,
+    },
+    {
       name: 'Should_Ignore_When_NonSchemaFileRunsTheRuntime',
       code: `import { Runtime } from 'effect'
 export const run = Runtime.makeRunMain(() => {})`,
@@ -386,6 +395,13 @@ import run = Runtime.makeRunMain
 export const x = run`,
       filename: SCHEMA_FILE,
       errors: [memberError('`Runtime` as a value')],
+    },
+    {
+      name: 'Should_Report_When_RuntimeIsLoadedThroughAMemberRequire',
+      code: `export const a = module.require('effect/Runtime')
+export const b = globalThis.require('node:fs')`,
+      filename: SCHEMA_FILE,
+      errors: [requireError('effect/Runtime'), requireError('node:fs')],
     },
     {
       name: 'Should_Report_When_RuntimeIsDefaultImported',
