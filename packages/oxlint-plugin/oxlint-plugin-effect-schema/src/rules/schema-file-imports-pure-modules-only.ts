@@ -64,6 +64,15 @@ export const schemaFileImportsPureModulesOnly = defineRule({
       report(node, name, PURE_IMPORT_ACTUAL.replace('{{source}}', source))
     }
 
+    // A whole-module form (dynamic import, require) cannot be judged by imported name, so an effect barrel is refused.
+    const reportUnjudgedSource = (node: ESTree.Node, name: string, source: string): void => {
+      if (isEffectBarrel(source)) {
+        report(node, name, PURE_IMPORT_ACTUAL.replace('{{source}}', source))
+        return
+      }
+      reportSource(node, name, source)
+    }
+
     const reportRuntimeUses = (specifier: ESTree.Node): void => {
       for (const variable of context.sourceCode.getDeclaredVariables(specifier)) {
         if (variable.references.length === 0) {
@@ -152,7 +161,7 @@ export const schemaFileImportsPureModulesOnly = defineRule({
       ImportExpression(node: ESTree.ImportExpression) {
         if (insideVitestGuard(node)) return
         if (node.source.type === 'Literal' && typeof node.source.value === 'string') {
-          reportSource(node, 'a dynamic import', node.source.value)
+          reportUnjudgedSource(node, 'a dynamic import', node.source.value)
           return
         }
         report(node, 'a dynamic import', PURE_IMPORT_ACTUAL.replace('{{source}}', '<dynamic>'))
@@ -162,10 +171,19 @@ export const schemaFileImportsPureModulesOnly = defineRule({
         if (insideVitestGuard(node)) return
         const [source] = node.arguments
         if (source !== undefined && source.type === 'Literal' && typeof source.value === 'string') {
-          reportSource(node, 'a require call', source.value)
+          reportUnjudgedSource(node, 'a require call', source.value)
           return
         }
         report(node, 'a require call', PURE_IMPORT_ACTUAL.replace('{{source}}', '<dynamic>'))
+      },
+      TSImportEqualsDeclaration(node: ESTree.TSImportEqualsDeclaration) {
+        if (node.importKind === 'type' || node.moduleReference.type !== 'TSExternalModuleReference') return
+        const source = node.moduleReference.expression.value
+        if (source === RUNTIME_MODULE) {
+          reportRuntimeUses(node)
+          return
+        }
+        reportUnjudgedSource(node, 'a require import', source)
       },
       ExportNamedDeclaration(node: ESTree.ExportNamedDeclaration) {
         if (node.source === null) return

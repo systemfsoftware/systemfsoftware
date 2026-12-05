@@ -41,7 +41,7 @@ A `Schema.TaggedError` belongs in a `*.schema.ts` file. Effect maps a failure to
 
 **Still refused**
 
-- R3. Any other use of `Runtime` in a schema file is reported: another member (`makeRunMain`, `defaultTeardown`, `InterruptExitCode`, `getErrorExitCode`, `getErrorReported`), the binding used as a value (passed, spread, destructured, computed-accessed), another named specifier from `effect/Runtime`, and a dynamic `import()`, `require` or re-export of `effect/Runtime`.
+- R3. Any other use of `Runtime` in a schema file is reported: another member (`makeRunMain`, `defaultTeardown`, `InterruptExitCode`, `getErrorExitCode`, `getErrorReported`), the binding used as a value (passed, spread, destructured, computed-accessed), another named specifier from `effect/Runtime`, and a dynamic `import()`, `require`, `import R = require(...)` or re-export of `effect/Runtime`. A dynamic `import()` or `require` of the `effect` barrel is also reported, since it cannot be judged by imported name.
 - R4. A report names the offending use and states the two admitted markers, so the author can fix it without reading the rule's source.
 
 ### Scope Boundaries
@@ -58,7 +58,7 @@ A `Schema.TaggedError` belongs in a `*.schema.ts` file. Effect maps a failure to
 - KTD2. **A namespace binding is judged by its references.** For a `Runtime` binding (root `effect` specifier or `effect/Runtime` namespace import), the rule resolves the binding's references with `context.sourceCode.getDeclaredVariables` on the specifier. Every reference must be the object of a non-computed member expression whose property is in the KTD1 set. Any other reference reports at that use. A binding with no references is reported at its specifier, as the rule reports an unused impure name from the same barrel; an `effect/Runtime` import with no specifiers still goes through `reportSource`. Governs R2, R3.
 - KTD3. **Named specifiers from `effect/Runtime` are judged by imported name.** `effect/Runtime` is not an area barrel (`isAreaBarrelPath` rejects an upper-case first segment), so it reaches `reportSource` today. The rule adds a branch for that exact source: each value specifier's imported name must be in the KTD1 set, a namespace specifier goes to KTD2, and a default specifier is reported. Governs R2, R3.
 - KTD4. **Reports reuse the `nonPureImport` message.** The `actual` text names the use (for example `` a use of `Runtime.makeRunMain` ``, or a named specifier outside the markers), and `PURE_IMPORT_EXPECTED` adds the two markers to the list of what a schema file may import. No new message id, so consumers' suppression lists and snapshots keep their key. Governs R4.
-- KTD5. **Dynamic and re-export forms stay refused unchanged.** `import('effect/Runtime')`, `require('effect/Runtime')` and `export … from 'effect/Runtime'` keep going through `reportSource`, which refuses them, because the rule cannot prove which members they reach. Governs R3.
+- KTD5. **Dynamic, require and re-export forms stay refused; `import R = require('effect/Runtime')` is judged like a namespace binding (KTD2).** `import('effect/Runtime')`, `require('effect/Runtime')` and `export … from 'effect/Runtime'` keep going through `reportSource`, which refuses them, because the rule cannot prove which members they reach. Governs R3.
 
 ### Assumptions
 

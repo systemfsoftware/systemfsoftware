@@ -342,6 +342,27 @@ export const run = R.makeRunMain(() => {})`,
       errors: [memberError('`R.makeRunMain`')],
     },
     {
+      name: 'Should_Report_When_EffectBarrelIsImportedDynamicallyOrRequired',
+      code: `export const a = import('effect')
+export const b = require('effect')`,
+      filename: SCHEMA_FILE,
+      errors: [dynamicImportError('effect'), requireError('effect')],
+    },
+    {
+      name: 'Should_Report_When_RuntimeIsImportedWithImportEquals',
+      code: `import R = require('effect/Runtime')
+export const run = R.makeRunMain(() => {})`,
+      filename: SCHEMA_FILE,
+      errors: [memberError('`R.makeRunMain`')],
+    },
+    {
+      name: 'Should_Report_When_IoModuleIsImportedWithImportEquals',
+      code: `import fs = require('node:fs')
+export const x = fs`,
+      filename: SCHEMA_FILE,
+      errors: [{ ...importError('node:fs'), data: { ...importError('node:fs').data, name: 'a require import' } }],
+    },
+    {
       name: 'Should_Report_When_RuntimeIsDefaultImported',
       code: `import Runtime from 'effect/Runtime'
 export const x = Runtime`,
