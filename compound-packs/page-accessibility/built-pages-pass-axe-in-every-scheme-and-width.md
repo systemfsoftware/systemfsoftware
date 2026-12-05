@@ -9,7 +9,7 @@ applies_when:
 tags: [accessibility, axe, wcag22, static-site, astro, islands, dark-mode, playwright, page-suite]
 ---
 
-Test the site as it ships. Build it, serve the build output the deploy uploads with the platform's local server for it (such as `astro preview` or `wrangler dev`), and drive it with Playwright Test in Chromium from the site's own E2E package (e2e-testing pack: e2e-is-its-own-package-on-real-processes.md). Never test a page by rendering its components, and never against the dev server.
+Test the site as it ships. Build it, serve the build output the deploy uploads with the platform's local server for it (such as `astro preview` or `wrangler dev`), and drive it with Playwright Test in Chromium from the site's own integration package (testing pack: integration-io-runs-in-the-lightest-scoped-engine.md). Never test a page by rendering its components, and never against the dev server.
 
 - Pages: read the list from the build (its sitemap, or every built HTML file), so a new page is tested without editing the suite. An empty list fails the run.
 - Matrix: every page in every colour scheme the site ships, at 320 and at 1280 CSS px wide. Set each scheme with `page.emulateMedia({ colorScheme })`, and set each position of a theme toggle by using the toggle.

@@ -6,7 +6,7 @@ Rules are top-level `.md` files with `title`, `applies_when` and `tags`, cited a
 
 ## The page suite
 
-One Playwright Test suite in the site's E2E package runs against the served build output. Its checks, each a test per page:
+One Playwright Test browser integration suite in the site's own integration package runs against the served build output. Its checks, each a test per page:
 
 | Check           | Matrix                             | Rule                                                                |
 | --------------- | ---------------------------------- | ------------------------------------------------------------------- |
