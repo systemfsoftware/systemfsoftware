@@ -7,7 +7,7 @@ import {
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
 export const PURE_IMPORT_EXPECTED =
-  'a *.schema.ts file to value-import only pure modules: the pure `effect/*` facades, `effect/Effect`, the schema family, `effect/encoding`, `effect/Arbitrary`, `Runtime.errorExitCode` and `Runtime.errorReported`, another *.schema file, an @systemfsoftware/* package, or a package of the enclosing pnpm workspace' as const
+  'a *.schema.ts file to value-import only pure modules: the pure `effect/*` facades, `effect/Effect`, the schema family, `effect/encoding`, `effect/Arbitrary`, `Runtime.errorExitCode` and `Runtime.errorReported`, another *.schema file, an @systemfsoftware/* package, or a package of the enclosing pnpm workspace; an `effect` barrel only when every imported name is one of these; a dynamic `import()` or `require` only of a string literal naming one of these' as const
 
 export const PURE_IMPORT_ACTUAL =
   'a value import from {{source}}, which is outside the schema file\u2019s pure set' as const

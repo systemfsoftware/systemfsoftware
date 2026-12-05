@@ -136,6 +136,12 @@ export class Failed extends Error {
       filename: SCHEMA_FILE,
     },
     {
+      name: 'Should_Pass_When_AnotherObjectHasARequireMethod',
+      code: `declare const registry: { require: (key: string) => number }
+export const port = registry.require('port')`,
+      filename: SCHEMA_FILE,
+    },
+    {
       name: 'Should_Ignore_When_NonSchemaFileRunsTheRuntime',
       code: `import { Runtime } from 'effect'
 export const run = Runtime.makeRunMain(() => {})`,
@@ -399,7 +405,7 @@ export const x = run`,
     {
       name: 'Should_Report_When_RuntimeIsLoadedThroughAMemberRequire',
       code: `export const a = module.require('effect/Runtime')
-export const b = globalThis.require('node:fs')`,
+export const b = globalThis['require']('node:fs')`,
       filename: SCHEMA_FILE,
       errors: [requireError('effect/Runtime'), requireError('node:fs')],
     },

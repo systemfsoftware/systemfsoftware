@@ -41,13 +41,20 @@ const isErasedTypePosition = (node: ESTree.Node): boolean => {
   return current.parent?.type !== 'TSImportEqualsDeclaration'
 }
 
-// `require(...)`, `module.require(...)` and `globalThis.require(...)` all load a module.
+const REQUIRE_HOSTS: ReadonlySet<string> = new Set(['module', 'globalThis'])
+
+const isRequireKey = (member: ESTree.MemberExpression): boolean =>
+  member.computed
+    ? member.property.type === 'Literal' && member.property.value === 'require'
+    : member.property.type === 'Identifier' && member.property.name === 'require'
+
+// `require(...)`, `module.require(...)` and `globalThis.require(...)` load a module; another object's `.require` does not.
 const isRequireCallee = (callee: ESTree.Node): boolean =>
   (callee.type === 'Identifier' && callee.name === 'require') ||
   (callee.type === 'MemberExpression' &&
-    !callee.computed &&
-    callee.property.type === 'Identifier' &&
-    callee.property.name === 'require')
+    callee.object.type === 'Identifier' &&
+    REQUIRE_HOSTS.has(callee.object.name) &&
+    isRequireKey(callee))
 
 /** The use a reference to a `Runtime` binding makes, or null when it reads an admitted error marker. */
 const runtimeUseOf = (
