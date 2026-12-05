@@ -7,6 +7,10 @@
     "plugins": [
       {
         "name": "@effect/language-service",
+        // Oxlint's effecttsgo rules are the gate for Effect diagnostics (the oxlint presets set
+        // which are on), so they show in editors and tsc output but never fail the tsc exit code.
+        "ignoreEffectErrorsInTscExitCode": true,
+        "ignoreEffectWarningsInTscExitCode": true,
         "keyPatterns": [
           { "target": "service", "pattern": "default", "skipLeadingPath": ["src/"] },
           { "target": "error", "pattern": "default", "skipLeadingPath": ["src/"] }
