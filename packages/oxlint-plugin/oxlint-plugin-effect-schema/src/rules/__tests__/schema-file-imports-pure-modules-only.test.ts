@@ -110,6 +110,23 @@ export class Failed extends Error {
       filename: SCHEMA_FILE,
     },
     {
+      name: 'Should_Pass_When_RuntimeMarkerIsAlsoNamedInATypePosition',
+      code: `import { Runtime, Schema } from 'effect'
+export class Failed extends Schema.TaggedError<Failed>()('Failed', {}) {
+  readonly [Runtime.errorExitCode] = 2
+}
+export type Code = typeof Runtime.errorExitCode`,
+      filename: SCHEMA_FILE,
+    },
+    {
+      name: 'Should_Pass_When_ImportEqualsRuntimeSetsErrorExitCode',
+      code: `import R = require('effect/Runtime')
+export class Failed extends Error {
+  readonly [R.errorExitCode] = 2
+}`,
+      filename: SCHEMA_FILE,
+    },
+    {
       name: 'Should_Ignore_When_NonSchemaFileRunsTheRuntime',
       code: `import { Runtime } from 'effect'
 export const run = Runtime.makeRunMain(() => {})`,
@@ -361,6 +378,14 @@ export const run = R.makeRunMain(() => {})`,
 export const x = fs`,
       filename: SCHEMA_FILE,
       errors: [{ ...importError('node:fs'), data: { ...importError('node:fs').data, name: 'a require import' } }],
+    },
+    {
+      name: 'Should_Report_When_ImportEqualsAliasesARuntimeMember',
+      code: `import { Runtime } from 'effect'
+import run = Runtime.makeRunMain
+export const x = run`,
+      filename: SCHEMA_FILE,
+      errors: [memberError('`Runtime` as a value')],
     },
     {
       name: 'Should_Report_When_RuntimeIsDefaultImported',

@@ -30,11 +30,23 @@ const allSpecifiersTypeOnly = (specifiers: readonly ESTree.Node[]): boolean =>
 const importedNameOf = (specifier: ESTree.ImportSpecifier): string =>
   specifier.imported.type === 'Identifier' ? specifier.imported.name : String(specifier.imported.value)
 
+const TYPE_POSITION_PARENTS: ReadonlySet<string> = new Set(['TSQualifiedName', 'TSTypeQuery', 'TSTypeReference'])
+
+// A type position is erased at compile time, so it cannot reach the runtime's run machinery, unless the qualified
+// path is the right side of `import run = Runtime.makeRunMain`, which aliases a value.
+const isErasedTypePosition = (node: ESTree.Node): boolean => {
+  if (!TYPE_POSITION_PARENTS.has(node.type)) return false
+  let current: ESTree.Node = node
+  while (current.parent?.type === 'TSQualifiedName') current = current.parent
+  return current.parent?.type !== 'TSImportEqualsDeclaration'
+}
+
 /** The use a reference to a `Runtime` binding makes, or null when it reads an admitted error marker. */
 const runtimeUseOf = (
   reference: ESTree.Node & { readonly name: string; readonly parent: ESTree.Node },
 ): { readonly node: ESTree.Node; readonly use: string } | null => {
   const parent = reference.parent
+  if (isErasedTypePosition(parent)) return null
   if (parent.type !== 'MemberExpression' || parent.object !== reference) {
     return { node: reference, use: `\`${reference.name}\` as a value` }
   }
