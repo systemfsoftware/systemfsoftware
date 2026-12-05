@@ -1,6 +1,5 @@
 {
   "compilerOptions": {
-    "checkers": 2,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "target": "es2024",
