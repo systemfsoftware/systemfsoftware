@@ -37,22 +37,18 @@ ruleTester.run('tests-dir-helpers-in-fixtures', testsDirHelpersInFixtures, {
       filename: '/repo/pkg/lib/helper.ts',
     },
     {
-      name: 'Should_Pass_When_AnE2eTestLivesDirectlyUnderTests',
-      code: 'export const x = 1',
-      filename: '/repo/pkg/tests/x.e2e.ts',
-    },
-    {
-      name: 'Should_Pass_When_AnE2eTestLivesInANestedTestsDir',
-      code: 'export const x = 1',
-      filename: '/repo/pkg/tests/nested/x.e2e.ts',
-    },
-    {
-      name: 'Should_Pass_When_AnE2eNamedFileLivesUnderFixtures',
+      name: 'Should_Pass_When_AFixtureWithAnE2eSuffixLivesUnderFixtures',
       code: 'export const x = 1',
       filename: '/repo/pkg/tests/__fixtures__/x.e2e.ts',
     },
   ],
   invalid: [
+    {
+      name: 'Should_Report_When_AnE2eSuffixedFileLivesDirectlyUnderTests',
+      code: 'export const x = 1',
+      filename: '/repo/pkg/tests/x.e2e.ts',
+      errors: [error('x.e2e.ts')],
+    },
     {
       name: 'Should_Report_When_HelperLivesDirectlyUnderTests',
       code: 'export const shared = {}',
@@ -72,7 +68,7 @@ ruleTester.run('tests-dir-helpers-in-fixtures', testsDirHelpersInFixtures, {
       errors: [error('helper.ts')],
     },
     {
-      name: 'Should_Report_When_AnE2eNamedFileIsNotTsTheRunnersDefault',
+      name: 'Should_Report_When_AnE2eSuffixedFileHasAnMtsExtension',
       code: 'export const x = 1',
       filename: '/repo/pkg/tests/x.e2e.mts',
       errors: [error('x.e2e.mts')],

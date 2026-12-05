@@ -1,7 +1,6 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { isTypeOnly } from './e2e-shape.js'
-import { isRunnerPackage, lanesOf } from './lane.js'
+import { isRunnerPackage, isTypeOnly, lanesOf } from './lane.js'
 import { FOREIGN_RUNNERS, FOREIGN_VITEST_SOURCES, RUNNER_NAMES } from './path.config.js'
 import {
   CALL_LANES,
