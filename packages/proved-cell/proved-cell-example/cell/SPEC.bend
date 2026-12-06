@@ -3,8 +3,9 @@
 # in.
 #
 # This file is fixed before the implementation exists. It holds types,
-# the pipeline's signatures, and specification helpers only; main.bend
-# implements the signatures and PROOF.bend proves the laws against it.
+# the pipeline's signatures, and the predicates the laws are stated in;
+# main.bend implements the signatures and PROOF.bend proves the laws
+# against it.
 # Nothing here reaches the compiled core: every def below is dead
 # specification code, and the states are plain data.
 
@@ -191,6 +192,23 @@ def Rejected.ok(j: Rejected) -> Type:
   Rejected{order, _, _, _} = j
   Order.ok(order)
 
+# what a step carries forward from the state it took: the same order, and
+# past submission the same total and submission stamp
+def Submitted.keeps(d: Drafted, s: Submitted) -> Type:
+  Drafted{+dorder} = d
+  Submitted{+order, _, _} = s
+  {order == dorder : Order}
+
+def Approved.keeps(s: Submitted, a: Approved) -> Type:
+  Submitted{+sorder, +stotal, +sat} = s
+  Approved{+order, +total, +sub_at, _} = a
+  ({order == sorder : Order} & ({total == stotal : U32} & {sub_at == sat : Stamp}))
+
+def Rejected.keeps(s: Submitted, j: Rejected) -> Type:
+  Submitted{+sorder, _, +sat} = s
+  Rejected{+order, +sub_at, _, _} = j
+  ({order == sorder : Order} & {sub_at == sat : Stamp})
+
 def Drafted.ok(d: Drafted) -> Type:
   Drafted{order} = d
   Order.ok(order)
@@ -227,14 +245,14 @@ def Reject.sig(s: Submitted, at: Stamp, why: Reason) -> Type:
 # What the laws claim
 # -------------------
 
-# a submission either refuses the draft or lands in the submitted state
-# with the draft's own stamp
+# a submission lands in the submitted state with the draft's own order,
+# priced, and the stamp it was given
 def Submit.admits(d: Drafted, at: Stamp, r: Result<CellError, Submitted>) -> Type:
   match r:
     case Fail{_}:
       Empty
     case Done{s}:
-      Submitted.at_ok(s, at)
+      (Submitted.at_ok(s, at) & Submitted.keeps(d, s))
 
 def Submit.refuses(r: Result<CellError, Submitted>) -> Type:
   match r:
@@ -243,20 +261,20 @@ def Submit.refuses(r: Result<CellError, Submitted>) -> Type:
     case Done{_}:
       Empty
 
-# a decision keeps the invariants
+# a decision keeps the invariants and carries its submission forward
 def Approve.holds(s: Submitted, r: Result<CellError, Approved>) -> Type:
   match r:
     case Fail{_}:
       Unit
     case Done{a}:
-      Approved.ok(a)
+      (Approved.ok(a) & Approved.keeps(s, a))
 
 def Reject.holds(s: Submitted, r: Result<CellError, Rejected>) -> Type:
   match r:
     case Fail{_}:
       Unit
     case Done{j}:
-      Rejected.ok(j)
+      (Rejected.ok(j) & Rejected.keeps(s, j))
 
 # a decision is refused exactly when its stamp precedes submission, and
 # a successful decision records that stamp as its own

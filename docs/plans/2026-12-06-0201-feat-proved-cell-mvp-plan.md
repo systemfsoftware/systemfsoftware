@@ -29,8 +29,8 @@ execution: code
   - S5. Building Boa for `wasm32-unknown-unknown` needs engine edits larger than one PR.
 - **Execution profile:** Three PRs.
   - PR1 vendors the Bend source tree and carries the origin plan.
-  - PR2 adds the example cell's `SPEC.bend` and `LAWS.bend` alone, per origin KD9.
-  - PR3 builds the toolchain, the Boa crates and gate, the proved-cell family and the example cell's proofs, and carries this plan.
+  - PR2 adds the example cell's `SPEC.bend` and `LAWS.bend` with no implementation, per origin KD9, and carries this plan.
+  - PR3 builds the toolchain, the Boa crates and gate, the proved-cell family and the example cell's proofs.
 
   Agents author all three, and the lead merges them after review.
 
@@ -260,7 +260,7 @@ Waits on: nothing. Origin KD9 requires `SPEC.bend` and `LAWS.bend` to change in 
      - drafted, submitted, approved, rejected;
      - constrained fields, a 64-bit decision timestamp, a bounded list of line items and a bounded note string;
      - a three-step `Result` pipeline: validate, price, transition.
-  2. Keep the files to types, signatures and laws, with no function bodies.
+  2. Keep the files to types, signatures, laws and the predicates the laws are stated in. No pipeline step is implemented here.
   3. Use the laws R10 lists: illegal transitions are impossible, every transition preserves the state invariants, and the timestamp is monotonic across a transition.
 - **Test expectation:** none, because there is no implementation to prove yet. U5 proves these laws.
 - **Verification:** Both files parse with the `bend` build that KTD2 pins, run from its flake.
