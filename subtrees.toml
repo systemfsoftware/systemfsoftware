@@ -33,3 +33,9 @@ name = "alchemy"
 url = "https://github.com/alchemy-run/alchemy"
 description = "Alchemy: infrastructure-as-effects framework for provisioning cloud resources from TypeScript"
 tag_prefix = "v2.0.0-beta."
+
+[[repos]]
+name = "bend"
+url = "https://github.com/systemfsoftware/bend"
+description = "Bend is a parallel, higher-order language with a proof kernel that compiles to JavaScript, C and native binaries."
+branch = "nix-cache"
