@@ -158,11 +158,11 @@
         "rust-overlay": "rust-overlay_4"
       },
       "locked": {
-        "lastModified": 1795636164,
-        "narHash": "sha256-0VPasyZgp1pQ7FWOdDQvtKOZLQM+jbgelWq8RtoTTMg=",
+        "lastModified": 1795741055,
+        "narHash": "sha256-R4SXQzrolDq6c33LNyEEKGdL/dEd8QfbuG0hmRzl8M4=",
         "owner": "systemfsoftware",
         "repo": "gritlint",
-        "rev": "2d6bfef2211f358efc6f425654a69bfd8902906d",
+        "rev": "034617cb3445f0c9772be6d5eda6444f06078090",
         "type": "github"
       },
       "original": {
