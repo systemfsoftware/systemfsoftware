@@ -164,7 +164,7 @@ These are carried from the origin plan:
 - KTD3. **Rust comes from `rust-overlay`, driven by a root `rust-toolchain.toml`** listing the stable channel, `clippy`, `rustfmt` and the `wasm32-unknown-unknown` target. The gate tool is a flake package built with `makeRustPlatform` from the committed `Cargo.lock` and added to the dev shell. Nix fetches the crates.io dependencies `Cargo.lock` names, so no build downloads outside Nix. A flake check builds `boa_engine` for `wasm32-unknown-unknown` with U3's recorded feature set. This follows `comment-checker`. Governs R9, R11.
 - KTD4. **Boa's engine crates are copied, not subtree-merged, from `boa-dev/boa` tag `v0.22` into `crates/`.** The upstream tag and commit are recorded in the workspace `Cargo.toml` metadata. The copy covers `boa_ast`, `boa_engine`, `boa_gc`, `boa_interner`, `boa_macros`, `boa_parser` and `boa_string`, plus `boa_icu_provider` only if `boa_engine` cannot build without it. Under REPO-O1 the crates are owned outright, and KD5 of the origin plan overrides SF-SHP-8 for them. Governs R2, R9.
 - KTD5. **Generated files are build products, not committed.** Each cell package runs a package-level `generate` turbo task that `build`, `typecheck` and `test` depend on. Generation runs on every gate, so the output cannot drift from its source and no regenerate-and-diff check is needed. Governs R3, R4.
-- KTD6. **Every number at a cell boundary is a fixed-width Bend type, never `Nat`.** 64-bit values cross as branded `bigint`, and narrower fixed-width values cross as branded `number`. Codecs copy arrays in both directions so the FFI's in-place mutation cannot reach caller data. How Bend 2.0.40 represents 64-bit values is discovered in U5, and failing that triggers S1. Governs R5, R10.
+- KTD6. **Every number at a cell boundary is a fixed-width Bend type, never `Nat`.** Bend 2.0.40 has no 64-bit integer (`repos/bend/README.md`: Nat, U32 and F32 only), so a 64-bit value is a record of two `U32` words in Bend. It crosses as branded `bigint`, and narrower fixed-width values cross as branded `number`. Codecs copy arrays in both directions so the FFI's in-place mutation cannot reach caller data. How Bend 2.0.40 represents 64-bit values is discovered in U5, and failing that triggers S1. Governs R5, R10.
 - KTD7. **Gates run inside the generator's build of each cell.** They run as part of the consuming package's turbo tasks, so the existing build, lint, typecheck and test merge condition runs them. The Boa native and WebAssembly builds and the gate crate's tests run as flake outputs (KTD3). The existing Nix merge condition builds every flake output a diff changes. There is no new CI job and no Mergify change. Governs R7, R8, R9.
 - KTD8. **Generated TypeScript types come only from Bend's own type surface.** That is the BendTT output or a compiler type listing, whichever Bend 2.0.40 offers. The wiring manifest names only the cell, its states and its adapters, never field types, so no hand-kept copy of the Bend types exists. If neither surface is machine-readable, the build stops under S3. Governs R4, R6.
 - KTD9. **The Bend-native leg of the differential uses a generated Bend harness** that embeds the seeded cases, runs natively, and prints one canonical encoding. The Node and Boa legs print the same encoding, and the gate compares bytes. Governs R8.
@@ -259,8 +259,8 @@ Waits on: nothing. Origin KD9 requires `SPEC.bend` and `LAWS.bend` to change in 
   1. Model a small lifecycle with one type per state:
      - drafted, submitted, approved, rejected;
      - constrained fields, a 64-bit decision timestamp, a bounded list of line items and a bounded note string;
-     - a three-step `Result` pipeline: validate, price, transition.
-  2. Keep the files to types, signatures, laws and the predicates the laws are stated in. No pipeline step is implemented here.
+     - a refusal reason for each constraint, and laws that every refusal names a constraint the input breaks, including a submitted order decoded from outside the cell.
+  2. Keep the files to types, laws and the predicates the laws are stated in. No step is implemented or declared here; `main.bend` declares the steps, and the laws fix their types.
   3. Use the laws R10 lists: illegal transitions are impossible, every transition preserves the state invariants, and the timestamp is monotonic across a transition.
 - **Test expectation:** none, because there is no implementation to prove yet. U5 proves these laws.
 - **Verification:** Both files parse with the `bend` build that KTD2 pins, run from its flake.
@@ -343,7 +343,7 @@ Waits on:
 - **Dependencies:** U2, U9.
 - **Files:** `packages/proved-cell/proved-cell-example/cell/main.bend`, `PROOF.bend`, `cell.manifest.json`.
 - **Approach:**
-  1. Implement the pipeline and transitions in `main.bend` against U9's spec.
+  1. Implement submit as a three-step `Result` pipeline (validate, price, transition), and the decisions, in `main.bend` against U9's spec. The pipeline's stages are implementation, not spec (S2).
   2. Prove every law from U9 in `PROOF.bend`.
   3. Record what Bend 2.0.40 offers for each of these:
      - representing 64-bit values (KTD6, S1);

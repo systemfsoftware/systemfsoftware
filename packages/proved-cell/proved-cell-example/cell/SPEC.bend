@@ -41,8 +41,9 @@ def Holds(b: Bool) -> Type:
 
 # Time
 # ----
-# A 64-bit decision timestamp, most significant word first. It crosses to
-# JavaScript as a branded bigint, so the whole 64-bit range survives.
+# A 64-bit decision timestamp, most significant word first. Bend 2.0.40
+# has no 64-bit integer (only Nat, U32 and F32), so two words carry it;
+# how the boundary presents it is the code generator's decision.
 
 type Stamp is Data:
   Stamp{hi: U32, lo: U32}
@@ -130,18 +131,11 @@ def Order.flawed(o: Order) -> Type:
 # States
 # ------
 # One type per lifecycle state, so a step can only be called on the state
-# it takes. Checked and Priced are the pipeline's intermediate stages:
-# validate turns a draft into a checked order, price attaches its total,
-# and transition turns the priced order into a submitted one.
+# it takes. How submit gets from a draft to a submitted order is
+# main.bend's business, not the spec's.
 
 type Drafted is Data:
   Drafted{order: Order}
-
-type Checked is Data:
-  Checked{order: Order}
-
-type Priced is Data:
-  Priced{order: Order, total: U32}
 
 type Submitted is Data:
   Submitted{order: Order, total: U32, at: Stamp}
@@ -159,6 +153,7 @@ type Reason is Data:
   LineOutOfRange{}
   NoteTooLong{}
   StampWentBack{}
+  PriceMismatch{}
 
 type CellError is Data:
   CellError{reason: Reason}
@@ -204,10 +199,10 @@ def Approved.keeps(s: Submitted, a: Approved) -> Type:
   Approved{+order, +total, +sub_at, _} = a
   ({order == sorder : Order} & ({total == stotal : U32} & {sub_at == sat : Stamp}))
 
-def Rejected.keeps(s: Submitted, j: Rejected) -> Type:
+def Rejected.keeps(s: Submitted, why: Reason, j: Rejected) -> Type:
   Submitted{+sorder, _, +sat} = s
-  Rejected{+order, +sub_at, _, _} = j
-  ({order == sorder : Order} & {sub_at == sat : Stamp})
+  Rejected{+order, +sub_at, _, +reason} = j
+  ({order == sorder : Order} & ({sub_at == sat : Stamp} & {reason == why : Reason}))
 
 def Drafted.ok(d: Drafted) -> Type:
   Drafted{order} = d
@@ -217,30 +212,51 @@ def Drafted.flawed(d: Drafted) -> Type:
   Drafted{order} = d
   Order.flawed(order)
 
-# Pipeline signatures
-# -------------------
-# main.bend declares each step with these types, so the emitter and the
-# gates see the pipeline the laws below assume. The price step answers
-# the order's price from Order.total or Price.of, so the total it carries
-# is definitionally the price the invariants compare against.
+# Refusal reasons
+# ---------------
+# A refusal must name a constraint the input actually breaks.
 
-def Validate.sig(d: Drafted) -> Type:
-  Result<CellError, Checked>
+def Reason.applies(o: Order, r: Reason) -> Bool:
+  Order{id, lines, note} = o
+  match r:
+    case EmptyId{}:
+      U32.is_eq(id, 0)
+    case EmptyLines{}:
+      Lines.empty(lines)
+    case TooManyLines{}:
+      Bool.not(Lines.at_most(Cap.Lines(), lines))
+    case LineOutOfRange{}:
+      Bool.not(Lines.fits(lines))
+    case NoteTooLong{}:
+      Bool.not(Note.fits(note))
+    case StampWentBack{}:
+      False{}
+    case PriceMismatch{}:
+      False{}
 
-def Price.sig(c: Checked) -> Type:
-  Result<CellError, Priced>
+def Submitted.breaks(s: Submitted, r: Reason) -> Bool:
+  Submitted{+order, total, _} = s
+  match r:
+    case PriceMismatch{}:
+      U32.is_ne(total, Order.total(order))
+    case EmptyId{}:
+      Reason.applies(order, EmptyId{})
+    case EmptyLines{}:
+      Reason.applies(order, EmptyLines{})
+    case TooManyLines{}:
+      Reason.applies(order, TooManyLines{})
+    case LineOutOfRange{}:
+      Reason.applies(order, LineOutOfRange{})
+    case NoteTooLong{}:
+      Reason.applies(order, NoteTooLong{})
+    case StampWentBack{}:
+      False{}
 
-def Transition.sig(p: Priced, at: Stamp) -> Type:
-  Result<CellError, Submitted>
-
-def Submit.sig(d: Drafted, at: Stamp) -> Type:
-  Result<CellError, Submitted>
-
-def Approve.sig(s: Submitted, at: Stamp) -> Type:
-  Result<CellError, Approved>
-
-def Reject.sig(s: Submitted, at: Stamp, why: Reason) -> Type:
-  Result<CellError, Rejected>
+# a submitted order that arrives with a broken invariant, as a decoded
+# value from outside the cell can
+def Submitted.flawed(s: Submitted) -> Type:
+  Submitted{+order, total, _} = s
+  Holds(Bool.not(Order.fits(order) && U32.is_eq(total, Order.total(order))))
 
 # What the laws claim
 # -------------------
@@ -254,10 +270,30 @@ def Submit.admits(d: Drafted, at: Stamp, r: Result<CellError, Submitted>) -> Typ
     case Done{s}:
       (Submitted.at_ok(s, at) & Submitted.keeps(d, s))
 
-def Submit.refuses(r: Result<CellError, Submitted>) -> Type:
+# a flawed draft is refused, naming a constraint it breaks
+def Submit.refuses(d: Drafted, r: Result<CellError, Submitted>) -> Type:
+  Drafted{order} = d
   match r:
-    case Fail{_}:
-      Unit
+    case Fail{e}:
+      CellError{why} = e
+      Holds(Reason.applies(order, why))
+    case Done{_}:
+      Empty
+
+# a decision on a flawed submitted order is refused, naming what it breaks
+def Approve.refuses(s: Submitted, r: Result<CellError, Approved>) -> Type:
+  match r:
+    case Fail{e}:
+      CellError{why} = e
+      Holds(Submitted.breaks(s, why))
+    case Done{_}:
+      Empty
+
+def Reject.refuses(s: Submitted, r: Result<CellError, Rejected>) -> Type:
+  match r:
+    case Fail{e}:
+      CellError{why} = e
+      Holds(Submitted.breaks(s, why))
     case Done{_}:
       Empty
 
@@ -269,21 +305,21 @@ def Approve.holds(s: Submitted, r: Result<CellError, Approved>) -> Type:
     case Done{a}:
       (Approved.ok(a) & Approved.keeps(s, a))
 
-def Reject.holds(s: Submitted, r: Result<CellError, Rejected>) -> Type:
+def Reject.holds(s: Submitted, why: Reason, r: Result<CellError, Rejected>) -> Type:
   match r:
     case Fail{_}:
       Unit
     case Done{j}:
-      (Rejected.ok(j) & Rejected.keeps(s, j))
+      (Rejected.ok(j) & Rejected.keeps(s, why, j))
 
-# a decision is refused exactly when its stamp precedes submission, and
-# a successful decision records that stamp as its own
+# a decision is refused, as StampWentBack, exactly when its stamp precedes
+# submission, and a successful decision records that stamp as its own
 def Approve.gate(s: Submitted, at: Stamp, r: Result<CellError, Approved>) -> Type:
   match s:
     case Submitted{_, _, sat}:
       match r:
-        case Fail{_}:
-          Holds(Bool.not(Stamp.le(sat, at)))
+        case Fail{e}:
+          (Holds(Bool.not(Stamp.le(sat, at))) & {e == CellError{StampWentBack{}} : CellError})
         case Done{a}:
           match a:
             case Approved{_, _, _, dec}:
@@ -293,8 +329,8 @@ def Reject.gate(s: Submitted, at: Stamp, r: Result<CellError, Rejected>) -> Type
   match s:
     case Submitted{_, _, sat}:
       match r:
-        case Fail{_}:
-          Holds(Bool.not(Stamp.le(sat, at)))
+        case Fail{e}:
+          (Holds(Bool.not(Stamp.le(sat, at))) & {e == CellError{StampWentBack{}} : CellError})
         case Done{j}:
           match j:
             case Rejected{_, _, dec, _}:
