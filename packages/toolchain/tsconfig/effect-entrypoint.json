@@ -211,6 +211,7 @@
           "effect/http-api",
           "effect/encoding",
           "effect/PlatformError",
+          "effect/Stdio",
           "effect/ConfigProvider#fromDotEnv",
           "@effect/platform-browser",
           "@effect/sql-sqlite-do",
