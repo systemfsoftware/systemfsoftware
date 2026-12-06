@@ -91,6 +91,7 @@ packages:
   - packages/gherkin/*
   - packages/oxlint-plugin/*
   - packages/oxlint-presets/*
+  - packages/proved-cell/*
   - packages/runner/*
   - packages/schema/*
   - packages/sim/*

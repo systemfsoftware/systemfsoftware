@@ -3,6 +3,27 @@
     "bend": {
       "inputs": {
         "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796323186,
+        "narHash": "sha256-8lFtie1a812jNZws1GMob/IbBYEyh9OlL6Op26DS3oE=",
+        "owner": "systemfsoftware",
+        "repo": "bend",
+        "rev": "8d6d761f424c570dcd7969855303f3817fe91749",
+        "type": "github"
+      },
+      "original": {
+        "owner": "systemfsoftware",
+        "repo": "bend",
+        "rev": "8d6d761f424c570dcd7969855303f3817fe91749",
+        "type": "github"
+      }
+    },
+    "bend_2": {
+      "inputs": {
+        "nixpkgs": [
           "pnpm-release-management",
           "nixpkgs"
         ]
@@ -415,7 +436,7 @@
     },
     "pnpm-release-management_3": {
       "inputs": {
-        "bend": "bend",
+        "bend": "bend_2",
         "comment-checker": "comment-checker_4",
         "importPnpmLock": "importPnpmLock_4",
         "nixpkgs": [
@@ -459,10 +480,12 @@
     },
     "root": {
       "inputs": {
+        "bend": "bend",
         "comment-checker": "comment-checker",
         "gritlint": "gritlint",
         "nixpkgs": "nixpkgs_4",
         "pnpm-release-management": "pnpm-release-management_3",
+        "rust-overlay": "rust-overlay_7",
         "stryker-js-effect": "stryker-js-effect"
       }
     },
@@ -592,6 +615,26 @@
         "owner": "oxalica",
         "repo": "rust-overlay",
         "rev": "ed3a19fd0439ed618ec5fe1e12f0ba69a8be38b5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "rust-overlay_7": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796466421,
+        "narHash": "sha256-INKS/ZtvjXLYYer6IiYuZWTOlThOO5mYU5YprZkA4jc=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "3c1261f35bbe790053bfd44c4878ff968f70842e",
         "type": "github"
       },
       "original": {
