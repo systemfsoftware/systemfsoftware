@@ -1,5 +1,5 @@
 /// <reference types="vitest/importMeta" />
-import { Arbitrary, Result, Schema, SchemaTransformation } from 'effect'
+import { Arbitrary, Equal, Result, Schema, SchemaTransformation } from 'effect'
 
 export const U32 = Schema.Int.pipe(
   Schema.check(Schema.isBetween({ minimum: 0, maximum: 4_294_967_295 })),
@@ -48,8 +48,6 @@ export const stampRoundTrip = (wire: StampWire) =>
 
 if (import.meta.vitest !== void 0) {
   const { it } = await import('@systemfsoftware/vitest')
-
-  const wordsOf = (wire: StampWire) => (BigInt(wire.hi) << 32n) | BigInt(wire.lo)
   const sameWire = (out: StampWire, wire: StampWire) => out.hi === wire.hi && out.lo === wire.lo
 
   it.prop(
@@ -63,16 +61,17 @@ if (import.meta.vitest !== void 0) {
 
   it.prop(
     '∀w_DecodedValue_=Words',
-    { of: [Arbitrary.schema(StampWire)], subject: wordsOf },
-    (words, [wire]) => {
-      const out = stampToU64(wire)
-      return Result.isSuccess(out) && out.success === words(wire)
+    { of: [Arbitrary.schema(StampWire)], subject: stampToU64 },
+    (toU64, [wire]) => {
+      const out = toU64(wire)
+      return Result.isSuccess(out) && out.success === BigInt(wire.hi) * 4_294_967_296n + BigInt(wire.lo)
     },
   )
 
   it.prop(
     '∀w_OverBoundWord_=Refused',
     { of: [Arbitrary.schema(OverBoundStamp)], subject: stampToU64 },
-    (toU64, [wire]) => Result.isFailure(toU64(wire)) && Result.isSuccess(toU64({ hi: 1, lo: wire.lo })),
+    (toU64, [wire]) =>
+      Result.isFailure(toU64(wire)) && Equal.equals(toU64({ hi: 1, lo: 0 }), Result.succeed(4_294_967_296n)),
   )
 }

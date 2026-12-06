@@ -1,4 +1,4 @@
-import { Arbitrary, Result, Schema } from 'effect'
+import { Arbitrary, Equal, Result, Schema } from 'effect'
 import * as Boundary from './Boundary.schema.js'
 
 export type ConsList<A> =
@@ -106,8 +106,10 @@ if (import.meta.vitest !== void 0) {
     '∀cap_OverCap_=Refused',
     {
       of: [Arbitrary.schema(Schema.Struct({ cap: NonZeroCap })), wireArb(9, 16)],
-      subject: (drawn: { readonly cap: number }) => (wire: ConsList<number>) => u32ListFromWire(drawn.cap)(wire),
+      subject: (drawn: { readonly cap: number }, wire: ConsList<number>) => u32ListFromWire(drawn.cap)(wire),
     },
-    (from, [drawn, wire]) => Result.isFailure(from(drawn)(wire)) && Result.isSuccess(from({ cap: 16 })(wire)),
+    (from, [drawn, wire]) =>
+      Result.isFailure(from(drawn, wire)) &&
+      Equal.equals(from({ cap: 16 }, wire), Result.succeed(unwind(wire))),
   )
 }

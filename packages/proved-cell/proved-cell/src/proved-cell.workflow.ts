@@ -1,5 +1,5 @@
 import { Workflow } from '@systemfsoftware/effect-cell-types'
-import { Arbitrary, Option, Result, Schema } from 'effect'
+import { Arbitrary, Equal, Option, Result, Schema } from 'effect'
 import * as Boundary from './Boundary.schema.js'
 
 class Submit extends Schema.Class<Submit, { readonly brand: unique symbol }>('Submit')({
@@ -59,19 +59,11 @@ const decisionTagOf = (command: Submit) =>
     onFailure: (failure) => failure._tag,
   })
 
-const decisionTagModel = (amount: number) => EXPECTED_TAGS[String(amount <= HALF_WORD)]
-
 const submitFor = (drawn: { readonly amount: Boundary.U32 }) => provedSubmit(new Submit({ amount: drawn.amount }))
 
-const approvedTotalOf = (drawn: { readonly amount: Boundary.U32 }) =>
-  Result.map(submitFor(drawn), (decision) => decision.total)
+const totalOfDecision = (decision: typeof Approved.Type) => decision.total
 
-const constantOf = (value: number) => () => value
-
-const EXPECTED_TAGS: Record<string, string> = {
-  true: 'Approved',
-  false: 'CellError',
-}
+const approvedTotalFor = (drawn: { readonly amount: Boundary.U32 }) => Result.map(submitFor(drawn), totalOfDecision)
 
 if (import.meta.vitest !== void 0) {
   const { it } = await import('@systemfsoftware/vitest')
@@ -86,19 +78,41 @@ if (import.meta.vitest !== void 0) {
 
   it.prop(
     '∀c_Decide_=Model',
-    { of: [Arbitrary.schema(Amount)], subject: submitFor },
+    {
+      of: [Arbitrary.schema(Amount)],
+      subject: submitFor,
+      cover: {
+        approved: [(drawn: { readonly amount: Boundary.U32 }) => drawn.amount <= HALF_WORD, 0.05],
+        refused: [(drawn: { readonly amount: Boundary.U32 }) => drawn.amount > HALF_WORD, 0.05],
+      },
+    },
     (decided, [drawn]) => Result.isSuccess(decided(drawn)) === (drawn.amount <= HALF_WORD),
   )
 
   it.prop(
     '∀c_DecisionTag_=Model',
-    { of: [Arbitrary.schema(Amount)], subject: decisionTagOf },
-    (tagOf, [drawn]) => tagOf(new Submit({ amount: drawn.amount })) === decisionTagModel(drawn.amount),
+    {
+      of: [Arbitrary.schema(Amount)],
+      subject: decisionTagOf,
+      cover: {
+        approved: [(drawn: { readonly amount: Boundary.U32 }) => drawn.amount <= HALF_WORD, 0.05],
+        refused: [(drawn: { readonly amount: Boundary.U32 }) => drawn.amount > HALF_WORD, 0.05],
+      },
+    },
+    (tagOf, [drawn]) =>
+      tagOf(new Submit({ amount: drawn.amount })) ===
+        ['CellError', 'Approved'][Number(drawn.amount <= HALF_WORD)],
   )
 
   it.prop(
     '∀c_Total_=Amount',
-    { of: [Arbitrary.schema(ApproveAmount)], subject: submitFor },
-    (decided, [drawn]) => Result.getOrElse(approvedTotalOf(drawn), constantOf(drawn.amount)) === drawn.amount,
+    {
+      of: [Arbitrary.schema(ApproveAmount)],
+      subject: approvedTotalFor,
+      cover: {
+        approved: [(drawn: { readonly amount: Boundary.U32 }) => drawn.amount <= HALF_WORD, 0.05],
+      },
+    },
+    (decided, [drawn]) => Equal.equals(decided(drawn), Result.succeed(drawn.amount)),
   )
 }
