@@ -1,5 +1,3 @@
----
-"@systemfsoftware/effect-schema-vite": patch
----
+# @systemfsoftware/effect-schema-vite@3.1.13
 
 The generated schema law suite is no longer replayed from Vitest's file-system module cache, so renaming or removing a schema no longer fails the next run with a stale import.
