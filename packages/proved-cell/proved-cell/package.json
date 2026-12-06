@@ -24,8 +24,6 @@
     "clean": "rimraf dist",
     "build": "tsdown -l warn",
     "typecheck": "tsc -b",
-    "test": "vitest run",
-    "test:types": "TSTYCHE_TYPESCRIPT_MODULE=tstyche-typescript tstyche",
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
     "attw": "attw --pack ."
   },

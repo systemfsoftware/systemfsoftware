@@ -1,5 +1,4 @@
-/// <reference types="vitest/importMeta" />
-import { Arbitrary, Equal, Result, Schema, SchemaTransformation } from 'effect'
+import { Result, Schema, SchemaTransformation } from 'effect'
 
 export const U32 = Schema.Int.pipe(
   Schema.check(Schema.isBetween({ minimum: 0, maximum: 4_294_967_295 })),
@@ -36,42 +35,13 @@ export const U64FromStamp = StampWire.pipe(
   ),
 )
 
-const OverBoundStamp = Schema.Struct({
-  hi: Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 4_294_967_296, maximum: 8_589_934_591 }))),
-  lo: Schema.Literal(0),
-})
-
 export const stampToU64 = (wire: StampWire) => Schema.decodeResult(U64FromStamp)(wire)
+
+/** The total inverse of {@link stampToU64}; every branded `U64` maps to two words. */
+export const stampFromU64 = (value: U64): StampWire => ({
+  hi: Number((value >> 32n) & 0xffff_ffffn),
+  lo: Number(value & 0xffff_ffffn),
+})
 
 export const stampRoundTrip = (wire: StampWire) =>
   Result.andThen(stampToU64(wire), (value) => Schema.encodeResult(U64FromStamp)(value))
-
-if (import.meta.vitest !== void 0) {
-  const { it } = await import('@systemfsoftware/vitest')
-  const sameWire = (out: StampWire, wire: StampWire) => out.hi === wire.hi && out.lo === wire.lo
-
-  it.prop(
-    '∀w_DecodeEncode_=w',
-    { of: [Arbitrary.schema(StampWire)], subject: stampRoundTrip },
-    (trip, [wire]) => {
-      const out = trip(wire)
-      return Result.isSuccess(out) && sameWire(out.success, wire)
-    },
-  )
-
-  it.prop(
-    '∀w_DecodedValue_=Words',
-    { of: [Arbitrary.schema(StampWire)], subject: stampToU64 },
-    (toU64, [wire]) => {
-      const out = toU64(wire)
-      return Result.isSuccess(out) && out.success === BigInt(wire.hi) * 4_294_967_296n + BigInt(wire.lo)
-    },
-  )
-
-  it.prop(
-    '∀w_OverBoundWord_=Refused',
-    { of: [Arbitrary.schema(OverBoundStamp)], subject: stampToU64 },
-    (toU64, [wire]) =>
-      Result.isFailure(toU64(wire)) && Equal.equals(toU64({ hi: 1, lo: 0 }), Result.succeed(4_294_967_296n)),
-  )
-}

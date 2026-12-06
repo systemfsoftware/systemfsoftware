@@ -27,5 +27,4 @@ export default defineConfig({
   tsconfig: './tsconfig.build.json',
   outExtensions: () => ({ js: '.mjs', dts: '.d.ts' }),
   deps: { onlyBundle: false },
-  define: { 'import.meta.vitest': 'undefined' },
 })

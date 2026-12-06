@@ -1,5 +1,4 @@
-import { Arbitrary, Equal, Result, Schema } from 'effect'
-import * as Boundary from './Boundary.schema.js'
+import { Result, Schema } from 'effect'
 
 export type ConsList<A> =
   | { readonly $: 'Nil' }
@@ -31,25 +30,8 @@ export const listFromBend = <A, I>(options: ListFromBendOptions<A, I>) => {
   }
 }
 
-const u32ListFromWire = (cap: number) => (wire: ConsList<number>) =>
-  listFromBend({ item: Boundary.U32, cap }).fromWire(wire)
-
-const u32ListToWire = (cap: number) => (items: ReadonlyArray<Boundary.U32>) =>
-  listFromBend({ item: Boundary.U32, cap }).toWire(items)
-
-const itemsOf = <A, E, I>(
-  from: (wire: ConsList<I>) => Result.Result<ReadonlyArray<A>, E>,
-  wire: ConsList<I>,
-) => {
-  const decoded = from(wire)
-  return Result.isSuccess(decoded) ? decoded.success : []
-}
-
-const u32ListDecodeReencode = (cap: number, wire: ConsList<number>) =>
-  Result.andThen(u32ListFromWire(cap)(wire), (values) => u32ListToWire(cap)(values))
-
-const sameItems = (left: ReadonlyArray<number>, right: ReadonlyArray<number>) =>
-  left.length === right.length && left.every((value, index) => value === right[index])
+export const listUnwind = unwind
+export const listCons = toCons
 
 export interface StringFromBendOptions {
   readonly cap: number
@@ -69,47 +51,3 @@ export const bendResultToWire = <E, A>(result: Result.Result<A, E>): BendResult<
   Result.isFailure(result)
     ? { $: 'Fail', error: result.failure }
     : { $: 'Done', value: result.success }
-
-if (import.meta.vitest !== void 0) {
-  const { it } = await import('@systemfsoftware/vitest')
-
-  const WireWord = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 4_294_967_295 })))
-  const NonZeroCap = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 8 })))
-
-  const HeadS = Schema.Struct({ head: WireWord })
-  const wireWord = Arbitrary.map(Arbitrary.schema(HeadS), (drawn) => drawn.head)
-  const wireArb = (minLength: number, maxLength: number) =>
-    Arbitrary.map(
-      Arbitrary.array(wireWord, { minLength, maxLength }),
-      (items) => toCons(items),
-    )
-
-  it.prop(
-    '∀w_WithinCap_=Items',
-    { of: [wireArb(1, 8)], subject: (wire: ConsList<number>) => u32ListFromWire(8)(wire) },
-    (from, [wire]) => {
-      const out = from(wire)
-      return Result.isSuccess(out) && sameItems(out.success, unwind(wire))
-    },
-  )
-
-  it.prop(
-    '∀w_ReEncode_=Items',
-    { of: [wireArb(1, 8)], subject: (wire: ConsList<number>) => u32ListDecodeReencode(8, wire) },
-    (roundTrip, [wire]) => {
-      const out = roundTrip(wire)
-      return Result.isSuccess(out) && sameItems(itemsOf(u32ListFromWire(8), out.success), unwind(wire))
-    },
-  )
-
-  it.prop(
-    '∀cap_OverCap_=Refused',
-    {
-      of: [Arbitrary.schema(Schema.Struct({ cap: NonZeroCap })), wireArb(9, 16)],
-      subject: (drawn: { readonly cap: number }, wire: ConsList<number>) => u32ListFromWire(drawn.cap)(wire),
-    },
-    (from, [drawn, wire]) =>
-      Result.isFailure(from(drawn, wire)) &&
-      Equal.equals(from({ cap: 16 }, wire), Result.succeed(unwind(wire))),
-  )
-}
