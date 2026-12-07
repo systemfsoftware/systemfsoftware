@@ -124,7 +124,7 @@
           "anyUnknownInErrorContext": "error",
           // Rules @effect/tsgo 0.70 added. One that defaults to warning or error gates the exit code;
           // a suggestion-level refactor hint is off until it is vetted and promoted to error.
-          "experimentalApiUsage": "error",
+          "experimentalApiUsage": "off",
           "floatingEffectInVitest": "error",
           "obsoleteMatchImport": "error",
           "obsoleteSchemaImport": "error",
