@@ -47,7 +47,12 @@ export const options: NonNullable<OxlintConfig['options']> = {
 // http, socket, process, cluster, Arbitrary) on purpose: `pnpm turbo run lint --continue` on 2026-10-08
 // reported 898 unstable-api-usage findings in 11 packages, so `error` would fail all 11. The extended
 // configs turn the rule on for every path, so it is set off here and again after the presets in the overrides.
-const unstableApiUsage = { 'effecttsgo/unstable-api-usage': 'off' } as const
+// Effect marks some modules (effect/ai/AgUiSchema among them) `@stability experimental`; the repository
+// owner never opted into failing on their use, so experimental-api-usage is off alongside unstable-api-usage.
+const unstableApiUsage = {
+  'effecttsgo/unstable-api-usage': 'off',
+  'effecttsgo/experimental-api-usage': 'off',
+} as const
 
 export interface ImportPattern {
   readonly group?: string[]
