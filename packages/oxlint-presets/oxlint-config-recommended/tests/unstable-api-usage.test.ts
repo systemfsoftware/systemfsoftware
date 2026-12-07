@@ -12,6 +12,6 @@ const reportedRules = async (): Promise<readonly string[]> => {
   return stdout.split('\n').flatMap((line) => /^scripts\/.*\[\w+\/([\w-]+\([\w-]+\))\]$/.exec(line)?.[1] ?? [])
 }
 
-it('reports no unstable API use in a file outside the library, test and entry patterns', async () => {
-  expect(await reportedRules()).toEqual(['jsdoc(check-tag-names)'])
+it('reports no unstable or experimental API use in a file outside the library, test and entry patterns', async () => {
+  expect(await reportedRules()).toEqual(['jsdoc(check-tag-names)', 'jsdoc(check-tag-names)'])
 }, 60_000)
