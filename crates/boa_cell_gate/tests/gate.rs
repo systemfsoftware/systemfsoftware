@@ -110,6 +110,18 @@ fn stops_unbounded_recursion_at_the_recursion_or_stack_limit() {
 }
 
 #[test]
+fn refuses_a_promise_export() {
+    let source = "export default { go: () => Promise.resolve(1) };";
+    assert!(matches!(runs(source, "go"), Err(GateError::Runtime(_))));
+}
+
+#[test]
+fn stops_a_loop_inside_a_microtask() {
+    let source = "export default { go: () => { Promise.resolve().then(() => { let i = 0; while (true) { i = i + 1; } }); return 0; } };";
+    assert!(matches!(runs(source, "go"), Err(GateError::Limit { .. })));
+}
+
+#[test]
 fn refuses_a_host_global_at_runtime() {
     let source = "export default { touch: () => console.log('x') };";
     assert!(matches!(runs(source, "touch"), Err(GateError::Runtime(_))));

@@ -48,11 +48,18 @@ impl Evaluator {
         let function = value.as_object().ok_or_else(|| {
             GateError::Runtime(format!("the default export has no function named {export}"))
         })?;
-        limit::as_js_result(function.call(
+        let result = limit::as_js_result(function.call(
             &JsValue::undefined(),
             args,
             &mut self.context,
-        ))
+        ))?;
+        if result.is_promise() {
+            return Err(GateError::Runtime(format!(
+                "export {export} returned a Promise; cell exports must be synchronous"
+            )));
+        }
+        limit::as_js_result(self.context.run_jobs())?;
+        Ok(result)
     }
 
     pub fn context(&mut self) -> &mut Context {
