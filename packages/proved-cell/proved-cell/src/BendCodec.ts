@@ -55,28 +55,26 @@ export const bendResultToWire = <E, A>(result: Result.Result<A, E>): BendResult<
 
 const fitsList = (n: number): boolean =>
   Result.isSuccess(
-    listFromBend({ item: Schema.Finite, cap: 8 }).fromWire(listCons(Array.from({ length: Math.abs(n) % 12 }, () => 1))),
+    listFromBend({ item: Schema.Finite, cap: 8 }).fromWire(listCons(Array.from({ length: n }, () => 1))),
   )
 
-const roundTripsList = (n: number): boolean => (Math.abs(n) % 12) <= 8
-
 const fitsString = (n: number): boolean =>
-  Result.isSuccess(Schema.decodeResult(stringFromBend({ cap: 64 }))('a'.repeat(Math.abs(n) % 100)))
-
-const roundTripsString = (n: number): boolean => (Math.abs(n) % 100) <= 64
+  Result.isSuccess(Schema.decodeResult(stringFromBend({ cap: 64 }))('a'.repeat(n)))
 
 if (import.meta.vitest !== void 0) {
   const { it } = await import('@systemfsoftware/vitest')
+  const ListLength = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 11 })))
+  const StringLength = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 99 })))
 
   it.prop(
     '∀n_ListLength_=WithinCap',
-    { of: [Schema.Int], subject: fitsList },
-    (fits, [n]) => fits(n) === roundTripsList(n),
+    { of: [ListLength], subject: fitsList },
+    (fits, [n]) => fits(n) === (n <= 8),
   )
 
   it.prop(
     '∀n_StringLength_=WithinCap',
-    { of: [Schema.Int], subject: fitsString },
-    (fits, [n]) => fits(n) === roundTripsString(n),
+    { of: [StringLength], subject: fitsString },
+    (fits, [n]) => fits(n) === (n <= 64),
   )
 }

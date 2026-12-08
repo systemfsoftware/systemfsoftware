@@ -7,6 +7,8 @@ import {
   Approved,
   ApproveOutcome,
   CellError,
+  ReasonCodec,
+  ReasonWire,
   RejectCommand,
   Rejected,
   RejectOutcome,
@@ -109,3 +111,52 @@ export const reject = <I, RE, RR, A, WE, WR>(adapters: RejectAdapters<I, RE, RR,
       CellError: (value, raw) => adapters.write(value, raw),
       CommandRejected: (value, raw) => adapters.write(value, raw),
     })
+
+if (import.meta.vitest !== void 0) {
+  const { it } = await import('@systemfsoftware/vitest')
+  const { Boundary } = await import('@systemfsoftware/proved-cell')
+  const U32Value = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 4_294_967_295 })))
+  const TinyId = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 3 })))
+  const u32 = (n: number) => Result.getOrThrow(Schema.decodeResult(Boundary.U32)(n))
+  const stamp = (hi: number, lo: number) => Result.getOrThrow(Boundary.stampToU64({ hi, lo }))
+  const line = { sku: u32(5), qty: u32(1), unit: u32(1000) }
+  const order = (id: number) => ({ id: u32(id), lines: [line], note: 'a' })
+  const reason = (tag: ReasonWire['$']) => Result.getOrThrow(Schema.decodeResult(ReasonCodec)({ $: tag }))
+
+  it.prop(
+    '∀id_SubmitAccepts_=NonZeroId',
+    {
+      of: [TinyId],
+      subject: decideSubmit,
+      cover: { EmptyId: [(id: number) => id === 0, 0.05], NonEmptyId: [(id: number) => id > 0, 0.05] },
+    },
+    (decide, [id]) => {
+      const result = decide({ order: order(id), stamp: stamp(0, 0) })
+      return id === 0 ? Result.isFailure(result) : Result.isSuccess(result)
+    },
+  )
+
+  it.prop(
+    '∀at_ApproveRefuses_=StampBeforeSubmission',
+    { of: [U32Value, U32Value], subject: decideApprove },
+    (decide, [at, now]) => {
+      const result = decide({ order: order(7), total: u32(1000), at: stamp(0, at), stamp: stamp(0, now) })
+      return Result.isSuccess(result) === (now >= at)
+    },
+  )
+
+  it.prop(
+    '∀at_RejectRefuses_=StampBeforeSubmission',
+    { of: [U32Value, U32Value], subject: decideReject },
+    (decide, [at, now]) => {
+      const result = decide({
+        order: order(7),
+        total: u32(1000),
+        at: stamp(0, at),
+        stamp: stamp(0, now),
+        reason: reason('EmptyId'),
+      })
+      return Result.isSuccess(result) === (now >= at)
+    },
+  )
+}

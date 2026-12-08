@@ -51,8 +51,6 @@ const sameStamp = (left: StampWire, right: StampWire): boolean => left.hi === ri
 
 const fitsU32 = (n: number): boolean => Result.isSuccess(Schema.decodeResult(U32)(n))
 
-const inU32Range = (n: number): boolean => n >= 0 && n <= 4_294_967_295
-
 if (import.meta.vitest !== void 0) {
   const { it } = await import('@systemfsoftware/vitest')
 
@@ -63,8 +61,20 @@ if (import.meta.vitest !== void 0) {
   )
 
   it.prop(
+    '∀wire_StampToU64_=Word',
+    { of: [StampWire], subject: stampToU64 },
+    (toU64, [wire]) => Result.getOrThrow(toU64(wire)) === (BigInt(wire.hi) << 32n) + BigInt(wire.lo),
+  )
+
+  it.prop(
+    '∀wire_StampToU64_=Inverse',
+    { of: [StampWire], subject: stampToU64 },
+    (toU64, [wire]) => sameStamp(stampFromU64(Result.getOrThrow(toU64(wire))), wire),
+  )
+
+  it.prop(
     '∀n_UnsignedRange_=InRange',
     { of: [Schema.Int], subject: fitsU32 },
-    (fits, [n]) => fits(n) === inU32Range(n),
+    (fits, [n]) => fits(n) === (n >= 0 && n <= 4_294_967_295),
   )
 }
