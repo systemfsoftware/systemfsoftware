@@ -1,5 +1,5 @@
 use boa_engine::{
-    Context, JsValue, Source,
+    Context, JsObject, JsValue, Source,
     builtins::promise::PromiseState,
     js_string,
     module::Module,
@@ -85,9 +85,19 @@ impl Evaluator {
                 }
                 Ok(JsArray::from_iter(values, &mut self.context).into())
             }
-            serde_json::Value::Object(_) => Err(GateError::Runtime(
-                "a case argument cannot be an object".into(),
-            )),
+            serde_json::Value::Object(entries) => {
+                let object = JsObject::with_object_proto(self.context.intrinsics());
+                for (name, item) in entries {
+                    let value = self.json_array(item)?;
+                    limit::as_js_result(object.set(
+                        boa_engine::JsString::from(name.as_str()),
+                        value,
+                        false,
+                        &mut self.context,
+                    ))?;
+                }
+                Ok(object.into())
+            }
         }
     }
 }

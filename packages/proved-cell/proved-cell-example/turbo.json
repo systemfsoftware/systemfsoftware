@@ -1,0 +1,31 @@
+{
+  "tasks": {
+    "build": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "typecheck": {
+      "dependsOn": [
+        "^build",
+        "build"
+      ]
+    },
+    "test": {
+      "dependsOn": [
+        "^build",
+        "build"
+      ]
+    },
+    "test:proofs": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "cell/SPEC.bend",
+        "cell/LAWS.bend",
+        "cell/main.bend",
+        "cell/PROOF.bend"
+      ],
+      "outputs": []
+    }
+  }
+}

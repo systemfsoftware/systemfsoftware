@@ -25,7 +25,8 @@
     "build": "tsdown -l warn",
     "typecheck": "tsc -b",
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
-    "attw": "attw --pack ."
+    "attw": "attw --pack .",
+    "test": "vitest run"
   },
   "dependencies": {
     "@systemfsoftware/effect-cell-types": "workspace:^"
@@ -45,7 +46,9 @@
     "tsdown": "catalog:",
     "tstyche": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "@systemfsoftware/effect-schema-vite": "workspace:^",
+    "@systemfsoftware/effect-schema-law": "workspace:^"
   },
   "peerDependencies": {
     "effect": "catalog:peers"

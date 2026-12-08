@@ -1,3 +1,4 @@
+/// <reference types="vitest/importMeta" />
 import { Result, Schema } from 'effect'
 
 export type ConsList<A> =
@@ -51,3 +52,31 @@ export const bendResultToWire = <E, A>(result: Result.Result<A, E>): BendResult<
   Result.isFailure(result)
     ? { $: 'Fail', error: result.failure }
     : { $: 'Done', value: result.success }
+
+const fitsList = (n: number): boolean =>
+  Result.isSuccess(
+    listFromBend({ item: Schema.Finite, cap: 8 }).fromWire(listCons(Array.from({ length: Math.abs(n) % 12 }, () => 1))),
+  )
+
+const roundTripsList = (n: number): boolean => (Math.abs(n) % 12) <= 8
+
+const fitsString = (n: number): boolean =>
+  Result.isSuccess(Schema.decodeResult(stringFromBend({ cap: 64 }))('a'.repeat(Math.abs(n) % 100)))
+
+const roundTripsString = (n: number): boolean => (Math.abs(n) % 100) <= 64
+
+if (import.meta.vitest !== void 0) {
+  const { it } = await import('@systemfsoftware/vitest')
+
+  it.prop(
+    '∀n_ListLength_=WithinCap',
+    { of: [Schema.Int], subject: fitsList },
+    (fits, [n]) => fits(n) === roundTripsList(n),
+  )
+
+  it.prop(
+    '∀n_StringLength_=WithinCap',
+    { of: [Schema.Int], subject: fitsString },
+    (fits, [n]) => fits(n) === roundTripsString(n),
+  )
+}

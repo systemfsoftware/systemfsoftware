@@ -2,8 +2,8 @@
   "cell": "proved-cell-example",
   "states": ["Drafted", "Submitted", "Approved", "Rejected"],
   "caps": {
-    "lines": 8,
-    "note": 64
+    "List": 8,
+    "String": 64
   },
   "steps": [
     { "export": "submit", "command": "Drafted", "decision": "Submitted", "error": "CellError", "extra": ["Stamp"] },

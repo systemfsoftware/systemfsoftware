@@ -1,3 +1,4 @@
+/// <reference types="vitest/importMeta" />
 import { Result, Schema, SchemaTransformation } from 'effect'
 
 export const U32 = Schema.Int.pipe(
@@ -45,3 +46,25 @@ export const stampFromU64 = (value: U64): StampWire => ({
 
 export const stampRoundTrip = (wire: StampWire) =>
   Result.andThen(stampToU64(wire), (value) => Schema.encodeResult(U64FromStamp)(value))
+
+const sameStamp = (left: StampWire, right: StampWire): boolean => left.hi === right.hi && left.lo === right.lo
+
+const fitsU32 = (n: number): boolean => Result.isSuccess(Schema.decodeResult(U32)(n))
+
+const inU32Range = (n: number): boolean => n >= 0 && n <= 4_294_967_295
+
+if (import.meta.vitest !== void 0) {
+  const { it } = await import('@systemfsoftware/vitest')
+
+  it.prop(
+    '∀wire_StampRoundTrip_=Wire',
+    { of: [StampWire], subject: stampRoundTrip },
+    (roundTrip, [wire]) => sameStamp(Result.getOrThrow(roundTrip(wire)), wire),
+  )
+
+  it.prop(
+    '∀n_UnsignedRange_=InRange',
+    { of: [Schema.Int], subject: fitsU32 },
+    (fits, [n]) => fits(n) === inU32Range(n),
+  )
+}
