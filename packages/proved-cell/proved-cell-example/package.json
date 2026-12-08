@@ -23,7 +23,7 @@
     "clean": "rimraf dist src/core.mjs",
     "build": "if command -v bend >/dev/null 2>&1; then proved-cell-build cell src && tsdown -l warn; fi",
     "typecheck": "tsc -b",
-    "test": "if [ -f src/core.mjs ]; then vitest run; fi",
+    "test": "if test -f src/core.mjs; then vitest run; fi",
     "test:proofs": "if command -v bend >/dev/null 2>&1; then bend cell/PROOF.bend --verdict; fi",
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}"
   },
