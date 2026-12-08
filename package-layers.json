@@ -19,7 +19,10 @@
     "@systemfsoftware/effect-schema-law",
     "@systemfsoftware/effect-schema-vite",
     "@systemfsoftware/effect-schema-discovery",
-    "@systemfsoftware/effect-schema-recursion-budget"
+    "@systemfsoftware/effect-schema-recursion-budget",
+    "@systemfsoftware/proved-cell",
+    "proved-cell-example",
+    "proved-cell-build"
   ],
   "harness": [
     "@systemfsoftware/vitest",
