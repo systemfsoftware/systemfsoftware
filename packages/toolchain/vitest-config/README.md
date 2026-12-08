@@ -25,6 +25,8 @@ export default defineConfig({ test: { include: ['tests/**/*.test.ts'] } })
 
 `defineConfig` returns a promise, because finding the guard reads the file system. Vitest accepts a promised config.
 
+On an agent run (`AGENT` set) or a CI run (`CI` set), `defineConfig` also sets `silent: 'passed-only'` on the root block, so only a failing test's console output is printed; a CI run adds the `agent` and `github-actions` reporters. A `silent` or `reporters` the config sets itself is kept.
+
 When the guard is missing, config load fails instead of running the tests unguarded, and the error names the `package.json` to fix.
 
 ## Agent scope

@@ -43,3 +43,50 @@ it('reads the package name and the workspace root from disk for an exempt packag
 it('refuses a guarded package that has no fork linked', () => {
   expect(() => defineConfigIn('guarded')).toThrow(/guarded-fixture has no "@systemfsoftware\/vitest" linked/u)
 })
+
+// The run's markers are set on the child alone: this suite's own process keeps whatever started it.
+const outputIn = (env: Readonly<Record<string, string>>, test: string): unknown =>
+  JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const { defineConfig } = await import(${
+          JSON.stringify(entry)
+        }); const c = await defineConfig({ test: ${test} }); console.log(JSON.stringify({ silent: c.test.silent ?? null, reporters: c.test.reporters ?? null }))`,
+      ],
+      {
+        cwd: `${workspace}exempt`,
+        encoding: 'utf8',
+        env: { PATH: process.env['PATH'] ?? '', ...env },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    ),
+  )
+
+it("prints only a failing test's console output on an agent run", () => {
+  expect(outputIn({ AGENT: '1' }, '{}')).toEqual({ silent: 'passed-only', reporters: null })
+})
+
+it('adds the failures-only reporter and the annotations on a CI run', () => {
+  expect(outputIn({ CI: 'true' }, '{}')).toEqual({ silent: 'passed-only', reporters: ['agent', 'github-actions'] })
+})
+
+it('sets the output on the root block of a config that declares projects', () => {
+  expect(outputIn({ CI: 'true' }, '{ projects: [{ test: { name: "unit" } }] }')).toEqual({
+    silent: 'passed-only',
+    reporters: ['agent', 'github-actions'],
+  })
+})
+
+it("leaves a local run's output alone", () => {
+  expect(outputIn({}, '{}')).toEqual({ silent: null, reporters: null })
+})
+
+it('keeps the output a config sets itself', () => {
+  expect(outputIn({ CI: 'true' }, '{ silent: false, reporters: ["dot"] }')).toEqual({
+    silent: false,
+    reporters: ['dot'],
+  })
+})

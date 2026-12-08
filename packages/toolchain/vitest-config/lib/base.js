@@ -358,14 +358,14 @@ export const defineConfig = async (config) => {
     return defineVitestConfig({
       ...config,
       plugins: [...(config.plugins ?? []), ...facts.plugins],
-      test: withAgentScope(base, rootTier),
+      test: withRunOutput(withAgentScope(base, rootTier)),
     })
   }
   return defineVitestConfig({
     ...config,
     plugins: [...(config.plugins ?? []), ...facts.plugins],
     test: {
-      ...withoutTier(base),
+      ...withRunOutput(withoutTier(base)),
       projects: /** @type {Projects} */ (await Promise.all(declared.map((project) =>
         projectWithSetup(project, facts, rootRegistersStories)
       ))),
@@ -383,6 +383,27 @@ const isAgent = process.env['AGENT'] !== undefined
 // The same rule the fork's run-count table applies: any value except unset, empty, `false` and `0`.
 const ciValue = process.env['CI']
 export const isCI = !isAgent && ciValue !== undefined && !['', 'false', '0'].includes(ciValue)
+
+/**
+ * What an agent or CI run prints: the console output of a failing test only, and in CI the failures-only
+ * `agent` reporter beside GitHub's annotations. A passing test's logs are noise to a reader that pays for
+ * every line. Vitest reads both settings from the root block, so they are set there once.
+ *
+ * @type {TestConfig}
+ */
+const runOutput = {
+  ...(isAgent || isCI ? { silent: /** @type {const} */ ('passed-only') } : {}),
+  ...(isCI ? { reporters: ['agent', 'github-actions'] } : {}),
+}
+
+/**
+ * A root test block with the run's output settings under it: a `silent` or `reporters` the block sets
+ * itself is kept.
+ *
+ * @param {TestConfig | undefined} test
+ * @returns {TestConfig}
+ */
+const withRunOutput = (test) => ({ ...runOutput, ...test })
 
 const sharedTestTimeout = isCI ? 30_000 : isAgent ? 15_000 : 8_000
 
@@ -418,8 +439,8 @@ export const sharedConfig = {
     exclude: ['**/.stryker-tmp/**', '**/node_modules/**', '**/.repo/**'],
     passWithNoTests: true,
     testTimeout: sharedTestTimeout,
-    silent: isAgent || isCI ? 'passed-only' : false,
-    ...(isCI ? { reporters: ['agent', 'github-actions'] } : {}),
+    silent: false,
+    ...runOutput,
     ...(isAgent ? { bail: 1 } : {}),
     coverage: {
       enabled: process.env['COVERAGE'] === 'true',
