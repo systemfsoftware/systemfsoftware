@@ -17,6 +17,7 @@ use boa_parser::Parser;
 use crate::GateError;
 
 const DENIED_NAMES: &[&str] = &["Date", "Intl", "Function", "eval"];
+const DENIED_PROPERTIES: &[&str] = &["constructor", "__proto__", "prototype"];
 const DENIED_TEXT: &[&str] = &["Math.random"];
 
 struct Subset<'a> {
@@ -29,6 +30,15 @@ impl<'a> Subset<'a> {
             .resolve(node.sym())
             .map(|value| value.to_string())
             .unwrap_or_default()
+    }
+
+    fn const_string(&self, expression: &Expression) -> Option<String> {
+        if let Expression::Literal(literal) = expression {
+            if let LiteralKind::String(sym) = literal.kind() {
+                return self.interner.resolve(*sym).map(|value| value.to_string());
+            }
+        }
+        None
     }
 
     fn admitted_throw(&self, expression: &Expression) -> bool {
@@ -79,9 +89,13 @@ impl<'ast> Visitor<'ast> for Subset<'_> {
 
     fn visit_property_access(&mut self, node: &'ast PropertyAccess) -> ControlFlow<String> {
         if let PropertyAccess::Simple(simple) = node {
-            if let PropertyAccessField::Const(identifier) = simple.field() {
-                if self.text(identifier) == "constructor" {
-                    return ControlFlow::Break("constructor property".into());
+            let name = match simple.field() {
+                PropertyAccessField::Const(identifier) => Some(self.text(identifier)),
+                PropertyAccessField::Expr(expression) => self.const_string(expression),
+            };
+            if let Some(name) = name {
+                if DENIED_PROPERTIES.contains(&name.as_str()) {
+                    return ControlFlow::Break(format!("property {name}"));
                 }
             }
         }

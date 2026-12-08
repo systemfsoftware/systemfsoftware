@@ -48,6 +48,16 @@ fn refuses_constructor_property() {
 }
 
 #[test]
+fn refuses_computed_constructor_property() {
+    assert!(refuses("const f = (() => 0)[\"constructor\"]('return 1');"));
+}
+
+#[test]
+fn refuses_computed_prototype_property() {
+    assert!(refuses("const p = ({}).constructor[\"prototype\"];"));
+}
+
+#[test]
 fn refuses_eval() {
     assert!(refuses("eval('1');"));
 }
