@@ -58,7 +58,6 @@ impl Evaluator {
                 "export {export} returned a Promise; cell exports must be synchronous"
             )));
         }
-        limit::as_js_result(self.context.run_jobs())?;
         Ok(result)
     }
 
@@ -109,6 +108,17 @@ impl Evaluator {
     }
 }
 
+const STRIP_CONSTRUCTORS: &str = "(function () { \
+var seen = []; \
+var add = function (p) { if (p && seen.indexOf(p) < 0) { seen.push(p); } }; \
+add(Object.getPrototypeOf(function () {})); \
+var names = Object.getOwnPropertyNames(globalThis); \
+for (var i = 0; i < names.length; i++) { \
+try { var v = globalThis[names[i]]; if (v && (typeof v === 'function' || typeof v === 'object') && v.prototype) { add(v.prototype); } } catch (e) {} \
+} \
+for (var j = 0; j < seen.length; j++) { try { delete seen[j].constructor; } catch (e) {} } \
+})()";
+
 fn empty_realm(context: &mut Context) -> Result<(), GateError> {
     for name in ["Date", "Intl", "Function", "eval"] {
         remove(context, name)?;
@@ -118,6 +128,7 @@ fn empty_realm(context: &mut Context) -> Result<(), GateError> {
     if let Some(math) = math.as_object() {
         limit::as_js_result(math.delete_property_or_throw(js_string!("random"), context))?;
     }
+    limit::as_js_result(context.eval(Source::from_bytes(STRIP_CONSTRUCTORS)))?;
     Ok(())
 }
 

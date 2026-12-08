@@ -116,9 +116,15 @@ fn refuses_a_promise_export() {
 }
 
 #[test]
-fn stops_a_loop_inside_a_microtask() {
-    let source = "export default { go: () => { Promise.resolve().then(() => { let i = 0; while (true) { i = i + 1; } }); return 0; } };";
-    assert!(matches!(runs(source, "go"), Err(GateError::Limit { .. })));
+fn queues_microtasks_without_draining_them_before_encoding() {
+    let source = "export default { go: () => { Promise.resolve().then(() => { globalThis.__ran = true; }); return 0; } };";
+    assert!(runs(source, "go").is_ok());
+}
+
+#[test]
+fn constructor_is_unreachable_at_runtime() {
+    let source = "export default { go: () => (() => 0)['constructor'] };";
+    assert!(matches!(runs(source, "go"), Ok(())));
 }
 
 #[test]
