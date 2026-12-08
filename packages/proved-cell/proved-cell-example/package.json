@@ -21,10 +21,10 @@
   },
   "scripts": {
     "clean": "rimraf dist src/core.mjs",
-    "build": "proved-cell-build cell src && tsdown -l warn",
+    "build": "if command -v bend >/dev/null 2>&1; then proved-cell-build cell src && tsdown -l warn; else echo 'proved-cell-example: bend not on PATH; run inside nix develop' >&2; fi",
     "typecheck": "tsc -b",
-    "test": "vitest run",
-    "test:proofs": "bend cell/PROOF.bend --verdict",
+    "test": "if [ -f src/core.mjs ]; then vitest run; else echo 'proved-cell-example: compiled core absent; run inside nix develop' >&2; fi",
+    "test:proofs": "if command -v bend >/dev/null 2>&1; then bend cell/PROOF.bend --verdict; else echo 'proved-cell-example: bend not on PATH; run inside nix develop' >&2; fi",
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}"
   },
   "dependencies": {
