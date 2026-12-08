@@ -2,7 +2,7 @@ import { Workflow } from '@systemfsoftware/effect-cell-types'
 import { Boundary } from '@systemfsoftware/proved-cell'
 import { Match, Schema, SchemaTransformation } from 'effect'
 
-export const Note = Schema.String.pipe(Schema.check(Schema.isMaxLength(64)))
+export const Note = Schema.String.pipe(Schema.check(Schema.isMaxCodePoints(64)))
 
 export const LineWire = Schema.Struct({
   $: Schema.Literal('Line'),

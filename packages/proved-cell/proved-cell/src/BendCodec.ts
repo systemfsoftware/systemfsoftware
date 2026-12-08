@@ -39,7 +39,7 @@ export interface StringFromBendOptions {
 }
 
 export const stringFromBend = (options: StringFromBendOptions): Schema.Codec<string, string> =>
-  Schema.String.pipe(Schema.check(Schema.isMaxLength(options.cap)))
+  Schema.String.pipe(Schema.check(Schema.isMaxCodePoints(options.cap)))
 
 export type BendResult<E, A> =
   | { readonly $: 'Fail'; readonly error: E }

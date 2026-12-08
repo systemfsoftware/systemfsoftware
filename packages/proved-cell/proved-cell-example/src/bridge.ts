@@ -7,6 +7,10 @@ import {
   Approved,
   ApproveOutcome,
   CellError,
+  ConsWire,
+  LineWire,
+  Note,
+  OrderCodec,
   ReasonCodec,
   ReasonWire,
   RejectCommand,
@@ -122,6 +126,13 @@ if (import.meta.vitest !== void 0) {
   const line = { sku: u32(5), qty: u32(1), unit: u32(1000) }
   const order = (id: number) => ({ id: u32(id), lines: [line], note: 'a' })
   const reason = (tag: ReasonWire['$']) => Result.getOrThrow(Schema.decodeResult(ReasonCodec)({ $: tag }))
+  const lineWire: LineWire = { $: 'Line', sku: 5, qty: 1, unit: 1000 }
+  const cons = (n: number): ConsWire => (n === 0 ? { $: 'Nil' } : { $: 'Con', head: lineWire, tail: cons(n - 1) })
+  const NoteLen = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 80 })))
+  const LineCount = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 12 })))
+  const fitsNote = (k: number): boolean => Result.isSuccess(Schema.decodeResult(Note)('😀'.repeat(k)))
+  const fitsOrder = (n: number): boolean =>
+    Result.isSuccess(Schema.decodeResult(OrderCodec)({ $: 'Order', id: 7, lines: cons(n), note: 'a' }))
 
   it.prop(
     '∀id_SubmitAccepts_=NonZeroId',
@@ -158,5 +169,15 @@ if (import.meta.vitest !== void 0) {
       })
       return Result.isSuccess(result) === (now >= at)
     },
+  )
+  it.prop(
+    '∀k_NoteAccepts_=AstralWithinCodePoints',
+    { of: [NoteLen], subject: fitsNote },
+    (fits, [k]) => fits(k) === (k <= 64),
+  )
+  it.prop(
+    '∀n_OrderRefuses_=OverEightLines',
+    { of: [LineCount], subject: fitsOrder },
+    (fits, [n]) => fits(n) === (n <= 8),
   )
 }
