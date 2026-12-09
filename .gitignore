@@ -40,5 +40,8 @@ docs/cell-taxonomy/
 # nix build outputs
 /result
 /result-*
+/target/
+# proved-cell-example build products: the build driver writes the compiled core here
+/packages/proved-cell/proved-cell-example/src/core.mjs
 # Deno writes this beside the root package.json on any root-cwd run; tracked Deno trees pin their own deno.jsonc/deno.lock
 /deno.lock

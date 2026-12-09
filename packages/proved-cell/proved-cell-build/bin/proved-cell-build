@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "usage: proved-cell-build <cell-dir> <out-dir>" >&2
+}
+
+die() {
+  echo "proved-cell-build: $*" >&2
+  exit 1
+}
+
+need() {
+  command -v "$1" >/dev/null 2>&1 || die "missing $1 on PATH; run this inside 'nix develop'"
+}
+
+[ "$#" -eq 2 ] || {
+  usage
+  exit 2
+}
+
+cell_dir=$1
+out_dir=$2
+
+need bend
+need boa-cell-gate
+need node
+
+for file in SPEC.bend LAWS.bend main.bend PROOF.bend CASES.bend; do
+  [ -f "$cell_dir/$file" ] || die "the cell has no $file in $cell_dir"
+done
+
+if grep -Eq 'import[[:space:]]+\./(LAWS|PROOF)\.bend' "$cell_dir/main.bend"; then
+  die "main.bend imports LAWS.bend or PROOF.bend; the shipped core must not"
+fi
+
+mkdir -p "$out_dir"
+out_dir=$(cd "$out_dir" && pwd)
+cleanup() { rm -rf "$out_dir/core.mjs"; }
+trap cleanup EXIT
+
+echo "proved-cell-build: compiling $cell_dir/main.bend"
+(
+  cd "$cell_dir"
+  bend main.bend -o "$out_dir/core.mjs"
+)
+
+echo "proved-cell-build: subset gate on core.mjs"
+boa-cell-gate subset "$out_dir/core.mjs"
+echo "proved-cell-build: subset passed"
+
+echo "proved-cell-build: generating cases from CASES.bend"
+stream=$( cd "$cell_dir" && bend CASES.bend )
+
+node_leg=$(dirname "$0")/node-leg.mjs
+[ -f "$node_leg" ] || die "node-leg.mjs is missing beside proved-cell-build"
+
+total=0
+for export in submit approve reject; do
+  args=$(printf '%s\n' "$stream" | awk -F'\t' -v e="$export" '$1 == e { print $2 }')
+  native=$(printf '%s\n' "$stream" | awk -F'\t' -v e="$export" '$1 == e { print $3 }')
+  count=$(printf '%s\n' "$args" | grep -c . || true)
+  if [ "$count" -eq 0 ]; then
+    die "CASES.bend produced no $export cases"
+  fi
+  boa_out=$(printf '%s\n' "$args" | boa-cell-gate cases "$out_dir/core.mjs" "$export" -)
+  node_out=$(printf '%s\n' "$args" | node "$node_leg" "$out_dir/core.mjs" "$export")
+  if ! diff <(printf '%s' "$native") <(printf '%s' "$boa_out") >/dev/null; then
+    diff <(printf '%s' "$native") <(printf '%s' "$boa_out") | head -20 >&2 || true
+    die "Boa diverged from the native core on $export"
+  fi
+  if ! diff <(printf '%s' "$native") <(printf '%s' "$node_out") >/dev/null; then
+    diff <(printf '%s' "$native") <(printf '%s' "$node_out") | head -20 >&2 || true
+    die "Node diverged from the native core on $export"
+  fi
+  printf 'proved-cell-build: %s agreed across native, Boa and Node on %s cases\n' "$export" "$count"
+  total=$((total + count))
+done
+
+[ "$total" -ge 1000 ] || die "the differential ran $total cases; the contract requires at least 1000"
+
+echo "proved-cell-build: differential passed on $total cases across submit, approve and reject"
+trap - EXIT

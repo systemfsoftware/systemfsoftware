@@ -1,0 +1,24 @@
+{
+  "name": "proved-cell-build",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "The proved-cell build driver: compiles a cell, gates the compiled core in Boa, and runs a three-engine differential.",
+  "type": "module",
+  "bin": {
+    "proved-cell-build": "./bin/proved-cell-build"
+  },
+  "scripts": {
+    "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}"
+  },
+  "devDependencies": {
+    "@systemfsoftware/oxlint-config-recommended": "workspace:^",
+    "@systemfsoftware/tsconfig": "workspace:^",
+    "@types/node": "catalog:",
+    "oxlint": "catalog:oxlint",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  }
+}

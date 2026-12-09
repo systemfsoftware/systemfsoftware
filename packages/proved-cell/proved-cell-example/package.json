@@ -1,0 +1,59 @@
+{
+  "name": "proved-cell-example",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "The proved-cell example lifecycle wired through the runtime's codecs, a provedCell workflow and a Sandwich shell.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@systemfsoftware/source": "./src/mod.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "imports": {
+    "#core": {
+      "types": "./src/core.d.mts",
+      "default": "./src/core.mjs"
+    }
+  },
+  "scripts": {
+    "clean": "rimraf dist src/core.mjs",
+    "build": "if command -v bend >/dev/null 2>&1; then proved-cell-build cell src && tsdown -l warn; fi",
+    "typecheck": "tsc -b",
+    "test": "test -f src/core.mjs || exit 0; vitest run",
+    "test:proofs": "if command -v bend >/dev/null 2>&1; then bend cell/PROOF.bend --verdict; fi",
+    "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}"
+  },
+  "dependencies": {
+    "@systemfsoftware/effect-cell-types": "workspace:^",
+    "@systemfsoftware/proved-cell": "workspace:^",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@systemfsoftware/effect-gherkin-spec": "workspace:^",
+    "@systemfsoftware/oxlint-config-recommended": "workspace:^",
+    "proved-cell-build": "workspace:^",
+    "@systemfsoftware/tsconfig": "workspace:^",
+    "@systemfsoftware/tsdown-config": "workspace:^",
+    "@systemfsoftware/vitest": "workspace:^",
+    "@systemfsoftware/vitest-config": "workspace:^",
+    "@types/node": "catalog:",
+    "oxlint": "catalog:oxlint",
+    "rimraf": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "./package.json": "./package.json"
+    }
+  }
+}

@@ -29,9 +29,17 @@
       inputs.gritlint.follows = "gritlint";
       inputs.pnpm-release-management.follows = "pnpm-release-management";
     };
+    bend = {
+      url = "github:systemfsoftware/bend/8d6d761f424c570dcd7969855303f3817fe91749";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { self, nixpkgs, comment-checker, gritlint, pnpm-release-management, stryker-js-effect }:
+  outputs = { self, nixpkgs, comment-checker, gritlint, pnpm-release-management, stryker-js-effect, bend, rust-overlay }:
     let
       lib = nixpkgs.lib;
       systems = [ "x86_64-linux" "aarch64-linux" ];
@@ -47,6 +55,27 @@
           src = self;
           pname = "systemfsoftware";
           pnpm = pkgs.pnpm_12;
+        };
+
+      rustToolchainFor = pkgs:
+        (pkgs.extend rust-overlay.overlays.default).rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+
+      rustPlatformFor = pkgs:
+        let
+          rustPkgs = pkgs.extend rust-overlay.overlays.default;
+          toolchain = rustPkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+        in rustPkgs.makeRustPlatform { cargo = toolchain; rustc = toolchain; };
+
+      boaCellGateFor = pkgs:
+        (rustPlatformFor pkgs).buildRustPackage {
+          pname = "boa-cell-gate";
+          version = "0.1.0";
+          src = self;
+          cargoLock.lockFile = ./Cargo.lock;
+          cargoBuildFlags = [ "-p" "boa_cell_gate" ];
+          cargoTestFlags = [ "-p" "boa_cell_gate" ];
+          buildType = "debug";
+          doCheck = true;
         };
     in
     {
@@ -76,6 +105,7 @@
             inherit (pkgs) bun;
             comment-checker = sandboxed;
             comment-checker-unwrapped = unwrapped;
+            boa-cell-gate = boaCellGateFor pkgs;
             default = dprint;
           };
           clashes = builtins.attrNames (builtins.intersectAttrs own workspace);
@@ -85,6 +115,24 @@
 
       checks = forEachSystem (pkgs: {
         test-timings = self.packages.${pkgs.stdenv.hostPlatform.system}.test-timings;
+        boa-engine-wasm32 = (rustPlatformFor pkgs).buildRustPackage {
+          pname = "boa-engine-wasm32";
+          version = "0.22.0";
+          src = self;
+          cargoLock.lockFile = ./Cargo.lock;
+          nativeBuildInputs = [ pkgs.lld ];
+          cargoBuildFlags = [
+            "-p"
+            "boa_engine"
+            "--no-default-features"
+            "--features"
+            "js"
+            "--target"
+            "wasm32-unknown-unknown"
+          ];
+          buildType = "debug";
+          doCheck = false;
+        };
       });
 
       devShells = forEachSystem (pkgs: {
@@ -98,6 +146,9 @@
             pkgs.pnpm_12
             pkgs.deno
             self.packages.${pkgs.stdenv.hostPlatform.system}.bun
+            (rustToolchainFor pkgs)
+            bend.packages.${pkgs.stdenv.hostPlatform.system}.bend-with-bendtt
+            self.packages.${pkgs.stdenv.hostPlatform.system}.boa-cell-gate
           ];
           SANDBOX_PNPM_STORE = self.packages.${pkgs.stdenv.hostPlatform.system}.pnpm-store;
           # `.stryker` is the Stryker tree's lib/node_modules: the `link:` the packages

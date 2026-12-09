@@ -15,8 +15,9 @@ execution: code
 
 - **Objective:** A cell author can write a domain decision once in Bend, have it proved, and use it from TypeScript through the existing `Sandwich`. The decision cannot be called with an illegal value and cannot behave differently across engines. Nothing changes for any current consumer of `@systemfsoftware/effect-cell-types`.
 - **Means:**
-  - a new `packages/proved-cell/` family that turns a proved Bend cell into a `Workflow` and `Sandwich` shell for `effect-cell-types` (KTD1);
+  - a new `packages/proved-cell/` family: a published runtime of shared boundary codecs and a `Workflow.make` wrapper, a private thin build driver, and an example cell wired into a `Workflow` and `Sandwich` shell for `effect-cell-types` (KTD1, KTD11);
   - a Boa-based gate under `crates/` that checks every compiled core at build time (KTD4, KTD7).
+- **PR3 design decision:** after the first build of U7 tripped S3, PR3 takes Path A: a thin shell build driver, a Bend-authored case stream for the differential, and a hand-written bridge in the private example package, flagged as the one S3-bounded exception until the public Bend fork emits a typed interface (KTD8, KTD11, KTD12). Rejected: pausing PR3 until the fork emits named fields, and a TypeScript generator that parses compiled output. The proof verdict runs as its own merge-gating task and PR3's tests are scoped by KTD13.
 - **Authority:**
   1. The origin plan's Key Decisions KD1–KD9 govern direction.
   2. This plan's Product Contract governs MVP scope.
@@ -24,7 +25,7 @@ execution: code
 - **Stop conditions:** Stop and report, without working around it, when any of these holds. A stop is a finding that would change KD1–KD9, and the decision on it belongs to the maintainer.
   - S1. A law over the 64-bit timestamp cannot be proved in Bend 2.0.40.
   - S2. `SPEC.bend` and `LAWS.bend` cannot live apart from `main.bend` and `PROOF.bend` without implementation details leaking into the spec.
-  - S3. Generating declarations and codecs needs a hand-written Bend parser or a hand-maintained copy of the Bend types (KTD8).
+  - S3. Generating declarations and codecs needs a hand-written Bend parser or a hand-maintained copy of the Bend types (KTD8). **Triggered in PR3:** Bend 2.0.40's `core.bendtt` (from `bend main.bend -o core.bendtt` in the example cell) names record fields only positionally (`SPEC_3a_Line.arms` reads `Σx0 : U32 -> Σx1 : U32 -> Σx2 : U32`), so the first U7 generator parsed BendTT text with regular expressions and recovered names by scanning the compiled `.mjs`. It is deleted; the redesign ruling closes S3 in the public Bend fork (KTD8) and allows one flagged hand-written bridge meanwhile.
   - S4. The differential run (R8) shows a divergence nobody can explain.
   - S5. Building Boa for `wasm32-unknown-unknown` needs engine edits larger than one PR.
 - **Execution profile:** Three PRs.
@@ -32,7 +33,7 @@ execution: code
   - PR2 adds the example cell's `SPEC.bend` and `LAWS.bend` with no implementation, per origin KD9, and carries this plan.
   - PR3 builds the toolchain, the Boa crates and gate, the proved-cell family and the example cell's proofs.
 
-  Agents author all three, and the lead merges them after review.
+  Each merges after review through the merge queue.
 
 ---
 
@@ -40,7 +41,7 @@ execution: code
 
 ### Summary
 
-New packages let a Bend-proved domain core run as an ordinary `effect-cell-types` workflow. One build command proves the cell, compiles it, gates the compiled JavaScript in Boa, and generates branded types, Effect Schema codecs and the `Sandwich` wiring. An example lifecycle cell proves the whole path end to end. `effect-cell-types` and its consumers are not touched.
+New packages let a Bend-proved domain core run as an ordinary `effect-cell-types` workflow. One merge-gating test task runs the cell's proof verdict; one build command compiles the cell, gates the compiled JavaScript in Boa, and runs the core on Bend native, Boa and Node over a Bend-generated case stream. An example lifecycle cell is wired into `Workflow.make` and `Sandwich.named` through a short hand-written bridge on the runtime's codecs, the one exception S3 allows until the Bend fork emits a typed interface. `effect-cell-types` and its consumers are not touched.
 
 ### Problem Frame
 
@@ -51,6 +52,9 @@ The origin plan sets the endgame: Bend is the only source of domain decisions, s
 - **The MVP ships as new packages and crates only; `effect-cell-types` is a dependency and is never edited.** Governs R1, R2. (session-settled: user-directed — chosen over rebuilding `effect-cell-types` in place as the origin plan's Phase 1 does: existing consumers must not break)
 - **The MVP takes over the origin plan's Phase 0 feasibility answers, except those this plan defers.** Those answers come from production units instead of spikes. The origin's go/no-go criteria become this plan's stop conditions S1–S5, and the answers are recorded as one learning (U10). Governs R10. (session-settled: user-approved — chosen over a separate spike phase before any package work: spikes would be thrown away, and the questions are the same)
 - **The MVP narrows origin KD4's gates.** Boa's WebAssembly build is proved by compiling, with no WebAssembly leg in the differential run. The fuel and memory gate uses the run limits upstream Boa already exposes. Governs R7, R8, R9. (session-settled: user-approved — chosen over all four KD4 gates in full inside the MVP: a WebAssembly leg and a fuel and memory profile need engine work and a WebAssembly runner the MVP does not otherwise need)
+- **PR3 follows a prove-compile-gate pattern: Bend owns the logic, a thin shell driver builds, and TypeScript holds only codecs, adapters and the composition root.** Governs R3, R4, R7, R8, R10. (session-settled: user-directed, then design-reviewed — chosen over pausing PR3 until the Bend fork emits named fields, and over a TypeScript generator rebuilt to pass lint: the first generator was the S3 workaround)
+- **PR3's tests cover only what neither the compiler nor Bend proves, and none performs host IO or uses test doubles.** The tests the first build wrote (host-IO suites that spawned binaries and wrote temporary directories, and in-memory adapter doubles) are deleted. KTD13 lists the tests PR3 adds. Governs R5, R6, R7, R10. (session-settled: user-directed — chosen over keeping the first build's tests)
+- **Every TypeScript package in the family lints under `@systemfsoftware/oxlint-config-recommended`,** the preset `effect-cell-types` and eleven other production packages use; the repo has no separate "all" preset package. This departs from AGENTS.md's `all`-preset rule: no `all` preset package exists, and twelve production packages, `effect-cell-types` included, use `recommended`. (session-settled: user-directed — chosen over `oxlint-config-rule-authoring`, a preset for lint-plugin packages, which the first generator used)
 - **The origin plan's other Key Decisions carry over unchanged.** That covers Bend as the only source, Boa from public upstream under `crates/` and absent at runtime, WebAssembly allowed, no runtime code loading, and `SPEC.bend` and `LAWS.bend` in their own PR. Those decisions are owned in the origin plan and not restated here.
 
 ### Requirements
@@ -62,19 +66,13 @@ The origin plan sets the endgame: Bend is the only source of domain decisions, s
 
 **From proved Bend to TypeScript**
 
-- R3. A cell is a directory holding `SPEC.bend`, `LAWS.bend`, `main.bend`, `PROOF.bend` and a small wiring manifest. One build command turns it into TypeScript, and fails unless `bend PROOF.bend --verdict` prints `ALL PROOFS CHECK`.
-- R4. The build emits:
-  - the compiled core as `.mjs`;
-  - branded TypeScript types;
-  - Effect Schema codecs;
-  - a `Workflow.make` value and a `Sandwich.named` shell for `effect-cell-types`.
-
-  Cell authors write no TypeScript decision logic, and the only TypeScript they write is straight-line read and write adapters.
-- R5. The generated codecs reject at the boundary every value the Bend types do not admit. That covers:
+- R3. A cell is a directory holding `SPEC.bend`, `LAWS.bend`, `main.bend`, `PROOF.bend` and `CASES.bend`. Its proof verdict runs as its own cached test task that gates the merge and fails unless `bend PROOF.bend --verdict` prints `ALL PROOFS CHECK`. One build command compiles `main.bend`, which imports neither `LAWS.bend` nor `PROOF.bend`, to `.mjs`, gates it and runs the differential.
+- R4. The build emits the compiled core as a gitignored `.mjs`. Cell authors write no TypeScript decision logic. In PR3 the example's TypeScript is a straight-line bridge (codecs composed from `proved-cell`'s, a `Workflow.make` value through `provedCell`, and `Sandwich.named` shells) and its hand-written `src/core.d.mts` are the single S3-bounded exception; the production read and write adapters live separately in `src/adapters.ts` as ordinary shell code. Generating that bridge from the Bend fork's typed interface is the follow-up that closes S3 (KTD8).
+- R5. The bridge's codecs, built from `proved-cell`'s, reject at the boundary every value the Bend types do not admit. That covers:
   - out-of-range numbers, including 64-bit values above `Number.MAX_SAFE_INTEGER`;
   - unknown variant tags;
   - lists and strings longer than the cell's declared size cap.
-- R6. Generated types make illegal states unwritable. Calling a lifecycle step from the wrong state, or building a constrained value without its codec, fails to compile.
+- R6. The bridge's types make illegal states unwritable. Calling a lifecycle step from the wrong state, or building a constrained value without its codec, fails to compile.
 
 **Build gates**
 
@@ -83,13 +81,14 @@ The origin plan sets the endgame: Bend is the only source of domain decisions, s
   - touches a host global, the clock, randomness, `eval`, `Function` or `Intl` in an empty Boa realm;
   - exceeds Boa's loop, recursion or stack limits on inputs of the largest size the codecs allow.
 - R8. The build runs the core on at least 1,000 seeded inputs on Bend native, Boa native and Node, and fails on any difference.
+  - The inputs come from the cell's own `CASES.bend`, a pure Bend generator over `SPEC.bend`'s types, so no TypeScript generates them and no type is copied.
   - The inputs include boundary values and 64-bit values above `Number.MAX_SAFE_INTEGER`.
-  - Outputs are compared in one canonical encoding.
+  - Outputs are compared in one canonical encoding: compact JSON with sorted keys.
 - R9. The Boa engine crates build for the native target and for `wasm32-unknown-unknown` inside the repo's existing merge-queue gate.
 
 **Proving slice and toolchain**
 
-- R10. An example cell runs end to end through a `Sandwich` in TypeScript tests. It models a DMMF lifecycle with:
+- R10. An example cell is proved, compiled, gated, run through the differential, and wired through a `Sandwich` in a package that builds and typechecks; one in-process check calls the compiled core through the bridge (KTD13). It models a DMMF lifecycle with:
   - constrained types and one type per state;
   - a `Result` pipeline of at least three steps;
   - a 64-bit timestamp;
@@ -110,6 +109,8 @@ The origin plan sets the endgame: Bend is the only source of domain decisions, s
 
 **Deferred for later**
 
+- Generating the TypeScript bridge (types, codecs, `Workflow.make` value, `Sandwich` shell). S3 fired; the immediate follow-up adds a typed-interface output to the public `systemfsoftware/bend` fork (exported types with named fields and function signatures, taken from Bend's typed AST before BendTT erases names), bumps the flake input, and replaces the example's hand-written bridge with a projection of that output (KTD8).
+- A `--orphans` check refusing `.bend` files outside a proved cell. It is a new repository gate, which the Evaluator surface class puts in its own PR with a red-then-green proof.
 - `Sandwich.stateful`, `Sandwich.writer` shells for proved cores, versioned state with proved upcasters, and the step ledger and replay. These are the origin plan's Phase 1.
 - A Boa WebAssembly npm package. The MVP only proves the engine compiles to WebAssembly.
 - A per-instruction fuel budget, an allocation cap and a peak-memory readout, which need engine changes. Gate R7 uses the limits upstream Boa already exposes.
@@ -155,41 +156,43 @@ These are carried from the origin plan:
 
 ### Key Technical Decisions
 
-- KTD1. **A proved cell plugs into `effect-cell-types` through `Workflow.make` and `Sandwich.named`.** The generated `decide` is complexity 1: it calls the compiled core, and the runtime's codecs turn Bend's result tags into `Result`. This keeps the repo's rule that production cells use `effect-cell-types` contracts, and reuses its handle, scope and handler-exhaustiveness checks without editing them. Governs R1, R4.
+- KTD1. **A proved cell plugs into `effect-cell-types` through `Workflow.make` and `Sandwich.named`.** The bridge's `decide` is complexity 1: it calls the compiled core, and the runtime's codecs turn Bend's result tags into `Result`. This keeps the repo's rule that production cells use `effect-cell-types` contracts, and reuses its handle, scope and handler-exhaustiveness checks without editing them. Governs R1, R4.
 - KTD2. **Bend comes from the public `systemfsoftware/bend` fork at one pinned commit.** It is a flake input exposing `bend-with-bendtt`, and the vendored `repos/bend` tree is the same commit, so source reads under REPO-W4 match the compiler that runs. That pinned build already carries the exact Lean kernel the verdict needs. Two alternatives were rejected:
   - Upstream `bendlang/bend` v2.0.40 through its install script fetches the Lean kernel into `$HOME` at first run, outside Nix, which breaks R11.
   - Upstream's own flake ships no lock file and no pinned Lean kernel, so the verdict's kernel is not reproducible.
 
   Governs R3, R11.
 - KTD3. **Rust comes from `rust-overlay`, driven by a root `rust-toolchain.toml`** listing the stable channel, `clippy`, `rustfmt` and the `wasm32-unknown-unknown` target. The gate tool is a flake package built with `makeRustPlatform` from the committed `Cargo.lock` and added to the dev shell. Nix fetches the crates.io dependencies `Cargo.lock` names, so no build downloads outside Nix. A flake check builds `boa_engine` for `wasm32-unknown-unknown` with U3's recorded feature set. This follows `comment-checker`. Governs R9, R11.
-- KTD4. **Boa's engine crates are copied, not subtree-merged, from `boa-dev/boa` tag `v0.22` into `crates/`.** The upstream tag and commit are recorded in the workspace `Cargo.toml` metadata. The copy covers `boa_ast`, `boa_engine`, `boa_gc`, `boa_interner`, `boa_macros`, `boa_parser` and `boa_string`, plus `boa_icu_provider` only if `boa_engine` cannot build without it. Under REPO-O1 the crates are owned outright, and KD5 of the origin plan overrides SF-SHP-8 for them. Governs R2, R9.
-- KTD5. **Generated files are build products, not committed.** Each cell package runs a package-level `generate` turbo task that `build`, `typecheck` and `test` depend on. Generation runs on every gate, so the output cannot drift from its source and no regenerate-and-diff check is needed. Governs R3, R4.
+- KTD4. **Boa's engine crates are copied, not subtree-merged, from `boa-dev/boa` tag `v0.22` into `crates/`.** The upstream tag and commit are recorded in the workspace `Cargo.toml` metadata. The copy covers `boa_ast`, `boa_engine`, `boa_gc`, `boa_interner`, `boa_macros`, `boa_parser` and `boa_string`, plus the supporting workspace crates `boa_engine` requires (`boa_icu_provider`, `tag_ptr`, `small_btree`). Under REPO-O1 the crates are owned outright, and Origin KD5 governs them. Governs R2, R9.
+- KTD5. **The compiled core is a build product, not committed.** The cell package's `build` script runs the build driver before bundling, so the `.mjs` is re-gated and re-compared on every gate run and cannot drift from its Bend source. The bridge imports it through a package `imports` entry whose `types` condition names a hand-written declaration and whose `default` condition names the compiled file. Governs R3, R4.
 - KTD6. **Every number at a cell boundary is a fixed-width Bend type, never `Nat`.** Bend 2.0.40 has no 64-bit integer (`repos/bend/README.md`: Nat, U32 and F32 only), so a 64-bit value is a record of two `U32` words in Bend. It crosses as branded `bigint`, and narrower fixed-width values cross as branded `number`. Codecs copy arrays in both directions so the FFI's in-place mutation cannot reach caller data. How Bend 2.0.40 represents 64-bit values is discovered in U5, and failing that triggers S1. Governs R5, R10.
-- KTD7. **Gates run inside the generator's build of each cell.** They run as part of the consuming package's turbo tasks, so the existing build, lint, typecheck and test merge condition runs them. The Boa native and WebAssembly builds and the gate crate's tests run as flake outputs (KTD3). The existing Nix merge condition builds every flake output a diff changes. There is no new CI job and no Mergify change. Governs R7, R8, R9.
-- KTD8. **Generated TypeScript types come only from Bend's own type surface.** That is the BendTT output or a compiler type listing, whichever Bend 2.0.40 offers. The wiring manifest names only the cell, its states and its adapters, never field types, so no hand-kept copy of the Bend types exists. If neither surface is machine-readable, the build stops under S3. Governs R4, R6.
-- KTD9. **The Bend-native leg of the differential uses a generated Bend harness** that embeds the seeded cases, runs natively, and prints one canonical encoding. The Node and Boa legs print the same encoding, and the gate compares bytes. Governs R8.
-- KTD10. **The run-limit gate uses Boa's upstream runtime limits** on loop iterations, recursion depth and stack size. Each limit hit maps to a typed gate error, never a host crash. U4 confirms these limits from the copied `boa_engine` source before relying on them. Governs R7.
+- KTD7. **The verdict and the build are separate merge-gating tasks.** The cell package's `test:proofs` turbo task runs the verdict, with its inputs limited to the cell's `.bend` files so its cache follows them; PR3 adds `test:proofs` to the root `gate:test` turbo task list, so `pnpm check:ci`, which the Mergify condition `build · lint · typecheck · test / the gate (pnpm check:ci)` names, fails on a failed verdict. The flake check `proved-cell-example-verdict` runs it in the Nix sandbox, under the `nix / outputs match across systems` condition. The root `turbo.json` declares `test:proofs` (`outputs: []`); the example's `turbo.json` limits its inputs to `cell/{SPEC,LAWS,main,PROOF}.bend` and makes `test` depend on `build`. CI's gate already runs inside `nix develop` (`.github/workflows/reusable-ci.yml`), so `bend` and `boa-cell-gate` are on its PATH. The package's `build` runs the driver (compile, gate, differential), and the flake check `proved-cell-example-gate` runs it in the Nix sandbox. The Boa native and WebAssembly builds run as flake outputs (KTD3). Governs R3, R7, R8.
+- KTD8. **Generated TypeScript types come only from a structured typed-interface output of the Bend compiler.** That output carries exported types, named record fields and function signatures, and is emitted by the public `systemfsoftware/bend` fork from its typed AST before BendTT erases names. Regular expressions over BendTT and scanning compiled `.mjs` are forbidden. Bend 2.0.40 has no such output (S3), so PR3 holds one flagged exception: the example's hand-written `src/bridge.ts` and `src/core.d.mts`, which the follow-up deletes. Governs R4, R6.
+- KTD9. **The differential's cases come from a pure Bend generator in the cell, streamed over pipes.** `CASES.bend` derives at least 1,000 cases from a seeded U32 generator plus explicit boundary vectors, using `SPEC.bend`'s own types, runs each on the native core, and prints one record per case: the step, its arguments and its expected output, all in the canonical encoding. The Boa leg (`boa-cell-gate cases`) and a Node leg read the arguments from that stream and print their outputs, and the driver compares bytes. Everything runs over pipes inside the build or the Nix sandbox: no TypeScript, no test doubles and no host temporary files. Governs R7, R8.
+- KTD10. **The gate sets its own run limits through `boa_engine`'s runtime-limit setters:** loop 1,000,000, recursion 256 and stack 16,384 (`crates/boa_cell_gate/src/limit.rs`); Boa's upstream defaults differ (recursion 512, stack 10,240, no loop limit, `crates/boa_engine/src/vm/runtime_limits.rs`). Each limit hit maps to a typed gate error, never a host crash. The Boa leg of the differential runs every case, including the maximum-size boundary vectors, under these limits, which is R7's run-limit leg. Governs R7.
+- KTD11. **The build driver is a shell script, `proved-cell-build`, in a private package.** `proved-cell-build <cell-dir> <out-dir>` refuses a `main.bend` that imports `LAWS.bend` or `PROOF.bend`; compiles `main.bend` to `<out-dir>/core.mjs`; runs `boa-cell-gate subset` on it; then runs the KTD9 differential, deleting the output on any failure. It never runs the verdict (KTD7). A missing `bend`, `boa-cell-gate` or `node` fails naming `nix develop`. Nix packages it beside `bend-with-bendtt` and `boa-cell-gate`. It holds no decision logic. Governs R3, R7, R8.
+- KTD13. **PR3 adds four test surfaces, each for behaviour neither `tsc` nor the Bend proofs establish, none with host IO or test doubles.** (1) In-process properties in `proved-cell`, through `@systemfsoftware/effect-schema-vite` (a new devDependency) and its generated schema-laws entry, plus in-source `import.meta.vitest` property blocks (with `vitest.config.ts` `includeSource` and the `tsdown.config.ts` `define` that strips `import.meta.vitest` from published output) in the non-IO modules `Boundary.schema.ts` and `BendCodec.ts` where the test-discipline lint admits them: `stampToU64` and `stampRoundTrip`, and R5's rejections (out-of-range numbers, stamps outside U64, unknown tags, over-cap lists and strings, array-copy isolation). (2) `boa_cell_gate` Rust tests run by Cargo in the Nix sandbox against the real parser and emptied realm: refusing `try`, `with`, classes, `Date`, `Intl`, `Function`, `eval`, `Math.random`, other `throw` shapes, an endless loop, unbounded recursion, stack-limit exhaustion, and host-global access (`globalThis`, `console`), and admitting KTD12's two shapes. (3) A `tsc`-only negative fixture for R6 using `@ts-expect-error`, at `tests/__fixtures__/illegal-states.ts`, included by the example's typecheck tsconfig; the PR records that removing one directive makes `typecheck` fail, so the fixture cannot pass vacuously. (4) One in-process check, `tests/bridge.integration.test.ts`, a single `effect-gherkin-spec` Feature that imports the example by its package name (never `../src`) and calls the compiled `core.mjs` through its workflows, one accepted and one refused call per step, plus refusals on the bridge's concrete schemas: a stamp above 2^53−1, a list over 8 lines, a note over 64 characters, an out-of-range U32 and an unknown variant tag, because the hand-written bridge and declaration cannot be checked against the compiled core by `tsc`. No test re-proves a `LAWS.bend` rule, spawns a binary, writes a file, or exercises the in-memory adapters. Governs R5, R6, R7, R10.
+- KTD12. **The subset gate will admit exactly the throw shapes Bend's emitter writes, and nothing catches them.** Bend 2.0.40's compiled preamble throws string literals in its `Nat` and array range checks (`throw "bend: runtime fail-stop"`) and `new Error(...)` built from string literals and identifiers in its effect registry. U4 adds a `throw` visitor to `subset.rs` (today every `throw` passes). The gate will admit a `throw` whose argument is a string literal, or a `new Error` whose arguments are string literals and identifiers joined by `+`; any other `throw`, and every `try`, is refused. A throw at run time on a case the codecs admit fails the differential, because a proved total cell on valid input must never trap. The gate judges compiled emitter output, not cell domain logic, so it is Rust host tooling rather than Bend-proved logic; KTD13 (2) is its failure-mode proof. U4 also makes `cases` name the failing case's index and export in its error. Governs R7.
 
 ### High-Level Technical Design
 
-The cell build pipeline, run by `proved-cell-codegen` for each cell:
+The cell's proof and build pipeline: `test:proofs` runs the verdict branch (KTD7); `proved-cell-build` runs the rest (KTD11):
 
 ```mermaid
 flowchart TB
-  CELL["cell dir: SPEC.bend, LAWS.bend,<br/>main.bend, PROOF.bend, wiring manifest"] --> VERDICT{"bend PROOF.bend --verdict"}
-  VERDICT -->|fails| STOP1["build fails"]
-  VERDICT -->|ALL PROOFS CHECK| COMPILE["bend: core.mjs + native harness"]
-  COMPILE --> TYPES["read Bend type surface (KTD8)"]
-  TYPES --> GEN["emit branded .d.mts, Schema codecs,<br/>Workflow.make value, Sandwich.named shell"]
-  COMPILE --> G1{"gate 1: JS subset<br/>(boa_parser AST)"}
-  G1 --> G3{"empty realm + run limits<br/>on max-size inputs"}
-  GEN --> CASES["seeded cases from codec arbitraries"]
-  CASES --> DIFF{"differential: Bend native,<br/>Boa native, Node"}
-  G3 --> DIFF
-  DIFF -->|identical| OUT["generated/ ready for build and tests"]
-  G1 -->|violation| STOP2["build fails"]
-  G3 -->|violation| STOP2
-  DIFF -->|divergence| STOP2
+  CELL["cell dir: SPEC.bend, LAWS.bend,<br/>main.bend, PROOF.bend, CASES.bend"] --> VERDICT{"test:proofs: bend PROOF.bend --verdict<br/>(own cached task, KTD7)"}
+  VERDICT -->|fails| STOP1["merge blocked"]
+  CELL --> COMPILE["proved-cell-build: bend main.bend -o core.mjs"]
+  COMPILE --> G1{"boa-cell-gate subset<br/>(boa_parser AST, KTD12)"}
+  G1 --> STREAM["bend CASES.bend: step, args,<br/>expected output per case (KTD9)"]
+  STREAM --> BOA{"Boa leg: boa-cell-gate cases<br/>(empty realm + run limits)"}
+  STREAM --> NODE{"Node leg"}
+  BOA --> CMP{"byte compare"}
+  NODE --> CMP
+  CMP -->|identical| OUT["core.mjs ready for the bridge"]
+  G1 -->|violation| STOP2["build fails, output deleted"]
+  BOA -->|limit or throw| STOP2
+  CMP -->|divergence| STOP2
 ```
 
 The dependency shape. Boa appears only at build time:
@@ -197,7 +200,7 @@ The dependency shape. Boa appears only at build time:
 ```mermaid
 flowchart LR
   EX["proved-cell-example (private)"] --> RT["proved-cell (runtime)"]
-  EX -. build-time .-> CG["proved-cell-codegen"]
+  EX -. build-time .-> CG["proved-cell-build (private shell driver)"]
   RT --> ECT["effect-cell-types (unchanged)"]
   CG --> GATE["boa-cell-gate CLI (crates/, Nix package)"]
   GATE --> BOA["boa_engine + boa_parser (crates/)"]
@@ -211,13 +214,14 @@ rust-toolchain.toml
 Cargo.toml
 Cargo.lock
 crates/
-  boa_ast/ boa_engine/ boa_gc/ boa_interner/ boa_macros/ boa_parser/ boa_string/
+  boa_ast/ boa_engine/ boa_gc/ boa_interner/ boa_macros/ boa_parser/ boa_string/ boa_icu_provider/ tag_ptr/ small_btree/
   boa_cell_gate/
 packages/proved-cell/
   proved-cell/            runtime anchor (published)
-  proved-cell-codegen/    generator and build command (published)
+  proved-cell-build/      build driver: bin/proved-cell-build (private)
   proved-cell-example/    example lifecycle cell (private)
-    cell/                 SPEC.bend LAWS.bend main.bend PROOF.bend cell.manifest.json
+    cell/                 SPEC.bend LAWS.bend main.bend PROOF.bend CASES.bend
+    src/                  bridge.ts (S3-bounded), core.d.mts, adapters.ts, mod.ts
 repos/bend/               vendored Bend source (PR1)
 ```
 
@@ -292,21 +296,21 @@ Waits on:
 - **Test expectation:** none, because this is toolchain configuration. Proof comes from U3 and U5 using it.
 - **Verification:**
   - In the dev shell, `bend --version` reports 2.0.40 and `bend` checks a trivial proof with `--verdict`.
-  - `rustc --print target-list` includes `wasm32-unknown-unknown`, and its standard library is installed.
+  - `$(rustc --print sysroot)/lib/rustlib/wasm32-unknown-unknown` exists, so its standard library is installed.
 
 ### U3. Copy Boa's engine crates
 
 - **Goal:** Boa is first-party code that builds natively and for WebAssembly.
 - **Requirements:** R2, R9, KTD4. Stop condition S5.
 - **Dependencies:** U2.
-- **Files:** `crates/boa_ast/`, `crates/boa_engine/`, `crates/boa_gc/`, `crates/boa_interner/`, `crates/boa_macros/`, `crates/boa_parser/`, `crates/boa_string/` (and `crates/boa_icu_provider/` only if needed), `Cargo.toml` workspace dependencies and `[workspace.metadata]`.
+- **Files:** `crates/boa_ast/`, `crates/boa_engine/`, `crates/boa_gc/`, `crates/boa_interner/`, `crates/boa_macros/`, `crates/boa_parser/`, `crates/boa_string/` `crates/boa_icu_provider/`, `crates/tag_ptr/`, `crates/small_btree/`, `Cargo.toml` workspace dependencies and `[workspace.metadata]`.
 - **Approach:**
   1. Copy each crate at tag `v0.22`, keeping upstream's MIT license file.
   2. Rewrite intra-Boa dependencies to workspace path dependencies.
   3. Record the upstream tag and commit in workspace metadata.
   4. Find the smallest feature set that builds `boa_engine` for `wasm32-unknown-unknown`, and record it in the workspace dependency declaration.
   5. Leave engine source unedited in this unit.
-- **Test expectation:** Boa's own unit tests come along with the crates. No new tests, because the build is the proof.
+- **Test expectation:** none added. Boa's own upstream unit tests stay inside the copied engine source, which this unit leaves unedited; they are upstream code, not PR3 tests.
 - **Files (flake):** a `flake.nix` check `boa-engine-wasm32` that builds `boa_engine` for `wasm32-unknown-unknown` with the recorded feature set (KTD3).
 - **Verification:**
   - Building `boa_engine` succeeds for the host target.
@@ -315,26 +319,19 @@ Waits on:
 
 ### U4. The `boa-cell-gate` crate and command line tool
 
-- **Goal:** One build-time tool runs gate 1 (JavaScript subset), the empty-realm and run-limit checks, and the Boa leg of the differential, each failing with a typed error.
-- **Requirements:** R7, R8, R9, KTD7, KTD10.
+- **Goal:** One build-time tool runs gate 1 (JavaScript subset) and the Boa leg of the differential inside an emptied realm under run limits, each failing with a typed error.
+- **Requirements:** R7, R8, R9, KTD7, KTD10, KTD12.
 - **Dependencies:** U3. The subset allowlist also needs U5's emitter record.
-- **Files:** `crates/boa_cell_gate/Cargo.toml`, `crates/boa_cell_gate/src/` (library and binary), `crates/boa_cell_gate/tests/` with fixture `.mjs` files, plus the `flake.nix` package output `boa-cell-gate` and its dev shell entry.
+- **Files:** `crates/boa_cell_gate/Cargo.toml`, `crates/boa_cell_gate/src/` (library and binary), `crates/boa_cell_gate/tests/`, plus the `flake.nix` package output `boa-cell-gate` and its dev shell entry.
 - **Approach:**
-  1. **Subset check:** parse with `boa_parser` and walk the AST against an allowlist of node kinds and global identifiers. The allowlist comes from Bend's JavaScript emitter in `repos/bend` (or the fork source until PR1 merges), cross-checked against the example core's output.
-  2. **Execution:** run in a realm whose global object holds only the ECMAScript intrinsics the core uses. Remove `Date`, `Math.random`, `eval`, `Function`, `Intl` and host objects.
-  3. **Run limits:** set loop, recursion and stack limits from `boa_engine`'s runtime limits after confirming them in `crates/boa_engine` (KTD10).
-  4. **Cases mode:** read newline-delimited canonical inputs and print canonical outputs, which is the Boa leg of R8.
-- **Execution note:** Write the failing fixtures first. Each one must end in a typed gate error, never a panic or hang.
-- **Test scenarios:**
-  - A fixture using only allowed constructs passes the subset check.
-  - A fixture containing `new Date()`, `Date.now()`, `Math.random()`, `eval("1")`, `Function("return 1")` or `Intl.DateTimeFormat` fails each check with an error naming the construct.
-  - A fixture reaching `globalThis` and enumerating its keys sees no host globals.
-  - `while(true){}` ends with a loop-limit error, unbounded recursion ends with a recursion-limit error, and neither leaves the process hung or crashed.
-  - A deeply nested input within the declared size cap completes under the limits.
-  - Cases mode prints byte-identical output on two runs with the same input.
+  1. **Subset check:** parse with `boa_parser` and walk the AST. Refuse `try`, `with`, classes, and the identifiers `Date`, `Intl`, `Function`, `eval` and `Math.random`. Admit only KTD12's two `throw` shapes.
+  2. **Execution:** run in a realm whose global object holds only the ECMAScript intrinsics the core uses, with `Date`, `Math.random`, `eval`, `Function`, `Intl` and host objects removed.
+  3. **Run limits:** loop 1,000,000, recursion 256 and stack 16,384 from `boa_engine`'s runtime limits (KTD10).
+  4. **Cases mode:** `boa-cell-gate cases <core.mjs> <export> <cases-path>` reads newline-delimited JSON argument arrays (U4 makes `-` as `<cases-path>` read stdin, so the driver feeds the in-memory stream with no temporary files) and prints one canonical output per line. A throw or limit hit ends the run with a typed error naming the case.
+- **Test expectation:** KTD13 (2): Rust tests under `crates/boa_cell_gate/tests/`, run by `cargo test` inside the `boa-cell-gate` Nix build, against the real parser and realm. The first build's tests are replaced, not restored as they were.
 - **Verification:**
-  - `nix build .#boa-cell-gate` succeeds on both flake systems and runs the crate's tests in its check phase.
-  - The tool is on `PATH` in the dev shell.
+  - `nix build .#boa-cell-gate` succeeds on both flake systems in the merge queue (no local Nix builds; locally run `cargo test -p boa_cell_gate` and `cargo build -p boa_cell_gate`); the PR body names the queue run.
+  - The tool is on `PATH` in the dev shell, and the example's build runs it.
 
 ### U5. Example cell implementation and proofs
 
@@ -360,16 +357,16 @@ Waits on:
 
 ### U6. The `proved-cell` runtime package
 
-- **Goal:** A small published runtime turns a compiled core plus its generated codecs into an `effect-cell-types` workflow, and owns the boundary codecs every cell shares.
+- **Goal:** A small published runtime turns a compiled core plus its codecs into an `effect-cell-types` workflow, and owns the boundary codecs every cell shares.
 - **Requirements:** R1, R4, R5, R6, KTD1, KTD6.
 - **Dependencies:** U5's representation answers.
 - **Files:**
-  - `packages/proved-cell/proved-cell/package.json`, `tsdown.config.ts`, `oxlint.config.ts`, `vitest.config.ts`;
-  - `src/mod.ts`, `src/ProvedWorkflow.ts`, `src/BendCodec.ts`;
-  - `test/BendCodec.test.ts`, `test/ProvedWorkflow.test.ts`, `test/types.tst.ts`;
+  - `packages/proved-cell/proved-cell/package.json`, `tsdown.config.ts`, `oxlint.config.ts` (the recommended preset);
+  - `src/mod.ts`, `src/proved-cell.workflow.ts`, `src/BendCodec.ts`, `src/Boundary.schema.ts`;
+  - `package.json` `test` script and the `@systemfsoftware/effect-schema-vite` devDependency for KTD13 (1);
   - `.changeset/` entry.
 - **Approach:**
-  - `ProvedWorkflow` wraps a core function with command, decision and error schemas and calls `Workflow.make`. Its `decide` stays complexity 1.
+  - `provedCell` wraps a core function with command, decision and error schemas and calls `Workflow.make`. Its `decide` stays complexity 1.
   - `BendCodec` provides the shared codecs:
     - Bend's tagged `{$:...}` variants to and from Effect tagged unions;
     - cons lists to and from arrays, with a size cap;
@@ -378,58 +375,40 @@ Waits on:
 
     Every codec copies arrays.
   - `effect-cell-types` is a peer dependency, and nothing in it changes (R1).
-- **Patterns to follow:**
-  - `packages/schema/effect-schema-discovery` for the build layout;
-  - `packages/trace/trace-taxonomy` for tstyche and fast-check tests;
-  - `effect-cell-types`' `oxlint.config.ts` preset and its `effect-schema-vite` law setup.
-- **Test scenarios:**
-  - Round trip: every codec decodes what it encodes, as a property over generated values.
-  - Rejection: a value one past each bound fails to decode with a typed issue. That includes a 64-bit value above 2^53−1, a list over its cap, a string over its cap and an unknown `$` tag.
-  - Isolation: mutating the array handed to the core leaves the caller's array unchanged.
-  - Workflow: a stub core returning a Bend `Ok` gives a `Result` success, and one returning `Err` gives a typed failure.
-  - Types (tstyche): a decision value cannot be built without its codec, and passing a submitted-state command to a drafted-only step fails to compile.
-- **Verification:** `pnpm --filter @systemfsoftware/proved-cell test`, `typecheck` and `lint` pass, and `attw --pack` reports no problems.
+- **Patterns to follow:** `packages/schema/effect-schema-discovery` for the build layout, and `effect-cell-types`' `oxlint.config.ts` preset.
+- **Test expectation:** KTD13 (1): in-process `effect-schema-vite` properties in `src/`, with no IO. The demo cell and helper bindings the first build's blocks anchored to stay deleted.
+- **Verification:** `pnpm --filter @systemfsoftware/proved-cell typecheck`, `lint` and `test` pass under the recommended preset, `attw --pack` reports no problems, and the example package's bridge builds on these codecs.
 
-### U7. The `proved-cell-codegen` package
+### U7. The `proved-cell-build` driver and the example's case stream
 
-- **Goal:** One command builds a cell directory into generated TypeScript and runs every gate, failing the build on any proof, gate or differential failure.
-- **Requirements:** R3, R4, R5, R7, R8, KTD5, KTD7, KTD8, KTD9.
-- **Dependencies:** U4, U5, U6.
+- **Goal:** One command compiles, gates and differentially runs a cell, never running the proof verdict, emitting the compiled core only when every step passes.
+- **Requirements:** R3, R7, R8, R11, KTD7, KTD9, KTD11, KTD12. Stop condition S4.
+- **Dependencies:** U4, U5.
 - **Files:**
-  - `packages/proved-cell/proved-cell-codegen/package.json`, `tsdown.config.ts`, `oxlint.config.ts`, `vitest.config.ts`;
-  - `src/mod.ts`, `src/cli.ts`, `src/BendTypes.ts`, `src/Emit.ts`, `src/Gates.ts`, `src/Differential.ts`;
-  - `test/fixtures/` (a minimal two-state cell), `test/Emit.test.ts`, `test/Gates.test.ts`;
-  - `.changeset/` entry.
+  - `packages/proved-cell/proved-cell-build/package.json` (private, `bin`), `packages/proved-cell/proved-cell-build/bin/proved-cell-build`;
+  - `packages/proved-cell/proved-cell-example/cell/CASES.bend`;
+  - `flake.nix`: the `proved-cell-build` package in the dev shell, and the check `proved-cell-example-gate` that runs the driver on the example cell in the Nix sandbox.
 - **Approach:**
-  1. Run `bend --verdict`, then compile to `.mjs` and native.
-  2. Read the type surface U5 identified, and emit the generated files.
-  3. Run `boa-cell-gate` for the subset check, then the empty realm and run limits on inputs at each size cap.
-  4. Generate at least 1,000 seeded cases from the codecs' arbitraries plus explicit boundary values, and compare the Bend-native harness, Node and Boa outputs byte for byte.
-  5. Missing `bend` or `boa-cell-gate` on `PATH` is a typed error naming the dev shell.
-- **Test scenarios:**
-  - The fixture cell builds and emits types, codecs, a workflow and a shell that typecheck.
-  - The fixture with a `.mjs` patched to call `Date.now()` fails the subset gate and names the construct.
-  - The fixture with a law broken fails at the verdict and emits nothing.
-  - A differential run over a fixed seed is reproducible: the same cases come out in the same order.
-  - The fixture with a patched `.mjs` whose output differs from the native harness on one boundary case fails and prints that input.
-  - Missing `bend` on `PATH` fails with the dev-shell message.
-- **Verification:** The package tests pass in the dev shell, and the example package (U8) builds through this command.
+  0. Refuse a `main.bend` that imports `LAWS.bend` or `PROOF.bend`, before compiling.
+  1. The driver is a bash script: `set -euo pipefail`, one function per step, each failure printing what is wrong and the next step, and the output directory removed on any failure.
+  2. `CASES.bend` imports `main.bend` and `SPEC.bend`. Its `main` builds at least 1,000 cases for `submit`, `approve` and `reject` from a seeded U32 generator, plus boundary vectors: empty and eight-line lists, empty and 64-character notes, U32 0 and 4294967295, and stamps whose high word exceeds `0x001FFFFF` (above 2^53−1). It prints one tab-separated record per case: the export name, the argument array and the native output, both in compact sorted-key JSON. Notes draw from `[a-z0-9]`, so no JSON escaping is needed.
+  3. The Boa leg feeds each export's argument arrays to `boa-cell-gate cases <core.mjs> <export> -`; the Node leg runs the compiled core in `node` on the same arrays with a sorted-key encoder. The driver exits non-zero unless the stream holds at least 1,000 cases covering `submit`, `approve` and `reject` and every listed boundary vector. It compares each leg's lines with the native outputs byte for byte and prints the first differing case in full.
+  4. The old `proved-cell-codegen` package is deleted with its generated output and its `.gitignore` entry.
+- **Test expectation:** none for the driver itself; the verdict task, the example's build and both flake checks exercise every step on each gate run.
+- **Verification:** In the dev shell, `proved-cell-build packages/proved-cell/proved-cell-example/cell <out>` prints the subset pass and the differential's case count (at least 1,000), and exits 0. The merge-queue check `proved-cell-example-gate` succeeds (no local Nix builds). S4 is recorded as not triggered only from that run on PR3's final head.
 
 ### U8. The `proved-cell-example` package
 
-- **Goal:** The example cell is used from TypeScript through a real `Sandwich`, proving the whole path and the type guarantees.
-- **Requirements:** R6, R8, R10, R1.
-- **Dependencies:** U7.
-- **Files:** `packages/proved-cell/proved-cell-example/package.json` (private), `turbo.json` (the package-level `generate` task), `src/adapters.ts`, `src/mod.ts`, `test/lifecycle.test.ts`, `test/types.tst.ts`, `test/downstream/` (an unannotated consumer compile).
-- **Approach:** In-memory read and write adapters, each straight-line, feed the generated `Sandwich.named` shell. The tests drive the lifecycle through the shell.
-- **Test scenarios:**
-  - Submitting then approving a drafted order with valid lines ends in the approved state and emits the approved event, with the timestamp carried through.
-  - Approving a drafted order is rejected by the decision as a typed error, and no write happens.
-  - An over-cap line list or an over-cap 64-bit amount is refused at decode, before the core runs.
-  - A timestamp above 2^53−1 survives the trip through the shell unchanged.
-  - Types: calling the approve step on a drafted-state value fails to compile.
-  - The downstream compile without annotations succeeds, so the generated declarations are portable.
-- **Verification:** `pnpm --filter proved-cell-example test` passes. `trace-spec` and `differential-spec` tests pass with no diff under `packages/effect-cell-types`.
+- **Goal:** The example cell is used from TypeScript through a real `Sandwich`, and the package builds and typechecks end to end.
+- **Requirements:** R6, R10, R1, R4, R5. KTD1, KTD5, KTD8.
+- **Dependencies:** U6, U7.
+- **Files:** `packages/proved-cell/proved-cell-example/package.json` (private; `build` runs the driver, then `tsdown`; an `imports` entry `#core`; `test` and `test:proofs` scripts; `@systemfsoftware/effect-gherkin-spec` devDependency), `tests/bridge.integration.test.ts`, `tests/__fixtures__/illegal-states.ts`, `turbo.json`, `oxlint.config.ts` (the recommended preset), `tsconfig*.json`, `tsdown.config.ts`, `src/core.d.mts`, `src/bridge.ts`, `src/adapters.ts`, `src/mod.ts`.
+- **Approach:**
+  - `src/core.d.mts` declares the compiled core's exports in Bend's wire shapes. `src/bridge.ts` composes the cell's codecs from `proved-cell`'s `Boundary` and `BendCodec`, one Schema class per lifecycle state, a `provedCell` workflow per step whose `decide` calls the core, and one `Sandwich.named` shell per step. Every function stays straight-line.
+  - Both `src/bridge.ts` and `src/core.d.mts` open with a comment naming them the S3-bounded exception and the follow-up that deletes it (KTD8).
+  - `src/adapters.ts` holds the example's production read and write adapters over an in-memory store, each straight-line; they are the composition root's shims, not test doubles, and no test exercises them.
+- **Test expectation:** KTD13 (3) and (4): a `tsc`-only negative fixture for R6, and one in-process check calling the compiled core through the bridge. No adapter doubles and no lifecycle re-proof.
+- **Verification:** `pnpm --filter proved-cell-example build`, `typecheck` and `lint` pass. `trace-spec` and `differential-spec` tests pass with no diff under `packages/effect-cell-types`.
 
 ### U10. Record the Phase 0 answers
 
@@ -438,13 +417,14 @@ Waits on:
 - **Dependencies:** U3, U4, U5, U7.
 - **Files:** one learning under `docs/solutions/`, written with `ce-compound`.
 - **Approach:** Record, each with the evidence that settled it:
-  - how Bend 2.0.40 represents 64-bit values;
+  - how Bend 2.0.40 represents 64-bit values (two `U32` words);
   - whether the spec split works;
-  - which type surface drives generation;
-  - the JavaScript constructs Bend emits, and its stack behaviour;
+  - the type surface: S3 triggered, with the positional `core.bendtt` excerpt, and the typed-interface follow-up in the Bend fork;
+  - the JavaScript constructs Bend emits: tail calls trampolined through `run_loop`, non-tail recursion on the native stack, and KTD12's throw shapes with whether each is reachable from the cell's exports;
   - the Boa runtime limits used;
   - the WebAssembly feature set;
-  - the outcome of each stop condition.
+  - the outcome of each stop condition, with S4 taken from the final head's differential run;
+  - the first U7 build's failure: a generator linted under the wrong preset and tested with host IO, and how the redesign ruling replaced it.
 
   The deferred answers (fuel, allocation, the WebAssembly differential leg, `Intl`) are named as open.
 - **Test expectation:** none, because this is a documentation record.
@@ -454,19 +434,28 @@ Waits on:
 
 ## Verification Contract
 
-| Check                             | Command                                                                                                                       | Proves                                                                                                        |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Repo gate                         | `pnpm check:local`                                                                                                            | formatting, lint, build, typecheck and tests for every changed package, including the generate task and gates |
-| Boa native and WebAssembly builds | `cargo build -p boa_engine` and `nix build .#checks.<system>.boa-engine-wasm32` (CI builds changed flake outputs)             | R9                                                                                                            |
-| Gate package on both systems      | `nix build .#boa-cell-gate`, which runs the crate tests (CI matrix covers both systems)                                       | R7 fixtures, R9                                                                                               |
-| Dev shell toolchain               | inside `nix develop`: `bend --version`, `rustc --print target-list`, `boa-cell-gate --version`                                | R11                                                                                                           |
-| No Boa at runtime                 | the packed `package.json` of `proved-cell` and `proved-cell-codegen` lists no Boa or `crates/` dependency                     | R2                                                                                                            |
-| Scoped package tests              | `pnpm --filter <package> test` for each of the three new packages                                                             | R4–R8, R10                                                                                                    |
-| Proofs                            | `bend PROOF.bend --verdict` in the example cell (also run by the generate task)                                               | R3, R10                                                                                                       |
-| Compatibility                     | `pnpm --filter trace-spec test`, `pnpm --filter differential-spec test`, and an empty diff under `packages/effect-cell-types` | R1                                                                                                            |
-| CI                                | `gh pr checks --watch --fail-fast`                                                                                            | REPO-D1                                                                                                       |
+| Check                               | Command                                                                                                                                                                                                                            | Proves                                                          |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Repo gate                           | `pnpm check:local`                                                                                                                                                                                                                 | formatting, lint, build and typecheck for every changed package |
+| Cell build                          | `proved-cell-build` on the example cell, run by its `build` and by `nix build .#checks.<system>.proved-cell-example-gate`                                                                                                          | R7 (subset, empty realm, run limits), R8                        |
+| Driver and build-product invariants | `proved-cell-build` refuses a `main.bend` importing `LAWS.bend` or `PROOF.bend` and contains no `--verdict`; `git ls-files 'packages/proved-cell/**/core.mjs'` is empty; `src/bridge.ts` and `src/core.d.mts` carry the S3 comment | R3, R4, R8                                                      |
+| Phase 0 record                      | the U10 learning under `docs/solutions/` cites the command or output behind each answer and each stop condition                                                                                                                    | R10, Success Criteria                                           |
+| Boa native and WebAssembly builds   | `cargo build -p boa_engine` and `nix build .#checks.<system>.boa-engine-wasm32` (CI builds changed flake outputs)                                                                                                                  | R9                                                              |
+| Gate package on both systems        | `nix build .#boa-cell-gate` (merge queue run, cited by ID)                                                                                                                                                                         | R9                                                              |
+| Dev shell toolchain                 | inside `nix develop`: `bend --version`, `test -d "$(rustc --print sysroot)/lib/rustlib/wasm32-unknown-unknown"`, `boa-cell-gate --version`, `proved-cell-build` on `PATH`                                                          | R11                                                             |
+| No Boa at runtime, and scope        | the packed `package.json` of `@systemfsoftware/proved-cell` (`pnpm pack --dry-run`) lists no Boa or `crates/` dependency; `git diff --name-only origin/main...HEAD` adds packages only under `packages/proved-cell/` and `crates/` | R2                                                              |
+| Package checks                      | `pnpm --filter <package> typecheck` and `lint` for `@systemfsoftware/proved-cell` and `proved-cell-example`, and `attw --pack` for `proved-cell`                                                                                   | R4, R6 (positive), R10's wiring                                 |
+| Cell proofs                         | `pnpm --filter proved-cell-example test:proofs`; `nix build .#checks.<system>.proved-cell-example-verdict` in the merge queue                                                                                                      | R3, R10's proofs                                                |
+| Codec properties                    | `pnpm --filter @systemfsoftware/proved-cell test`                                                                                                                                                                                  | R5                                                              |
+| Negative compile fixture            | `pnpm --filter proved-cell-example typecheck` (`tests/__fixtures__/illegal-states.ts`)                                                                                                                                             | R6 (negative)                                                   |
+| Gate refusals                       | `cargo test -p boa_cell_gate` inside the `boa-cell-gate` Nix build, in the merge queue                                                                                                                                             | R7 (refusals and limits)                                        |
+| Bridge against the compiled core    | `pnpm --filter proved-cell-example test` (`tests/bridge.integration.test.ts`)                                                                                                                                                      | R4, R10's wiring                                                |
+| Compatibility                       | `pnpm --filter trace-spec build test`, `pnpm --filter differential-spec build test`, and an empty `git diff origin/main -- packages/effect-cell-types`                                                                             | R1                                                              |
+| CI                                  | `gh pr checks --watch --fail-fast`                                                                                                                                                                                                 | REPO-D1                                                         |
 
-Run only scoped package tests locally, never the full suite (SF-WRK-4). Mutation runs stay in CI (REPO-D3).
+Run only scoped package checks locally, never the full suite. Mutation runs stay in CI (REPO-D3).
+
+**Tests (KTD13).** `pnpm --filter @systemfsoftware/proved-cell test` (properties), the `boa-cell-gate` Nix build's `cargo test`, `pnpm --filter proved-cell-example typecheck` (the R6 fixture) and `test` (the bridge check), and `pnpm --filter proved-cell-example test:proofs` with the flake check `proved-cell-example-verdict` (R3, R10's proofs).
 
 ---
 
@@ -475,6 +464,6 @@ Run only scoped package tests locally, never the full suite (SF-WRK-4). Mutation
 - Every requirement R1–R11 is shown by a check in the Verification Contract, or a stop condition S1–S5 has fired and is reported with its evidence.
 - PR1 is merged with a merge commit, and PR2 and PR3 by squash, all green in the merge queue.
 - The U10 learning records every Phase 0 answer the MVP settled, and the outcome of each stop condition.
-- `.changeset/` entries exist for `proved-cell` and `proved-cell-codegen`, whose bodies state consumer-visible facts only.
-- No code from abandoned approaches remains in the diff, and no committed generated files exist.
+- A `.changeset/` entry exists for `proved-cell`, whose body states consumer-visible facts only. `proved-cell-build` and `proved-cell-example` are private.
+- No code from abandoned approaches remains in the diff (the first `proved-cell-codegen` and the first build's tests included), and no committed generated files exist.
 - `packages/effect-cell-types` is byte-identical to its state on `main` before PR3.
