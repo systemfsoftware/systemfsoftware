@@ -115,16 +115,33 @@ fn refuses_a_promise_export() {
     assert!(matches!(runs(source, "go"), Err(GateError::Runtime(_))));
 }
 
-#[test]
-fn queues_microtasks_without_draining_them_before_encoding() {
-    let source = "export default { go: () => { Promise.resolve().then(() => { globalThis.__ran = true; }); return 0; } };";
-    assert!(runs(source, "go").is_ok());
+fn value(source: &str, export: &str) -> boa_engine::JsValue {
+    let mut evaluator = Evaluator::new(source).expect("evaluator");
+    evaluator.call(export, &[]).expect("call")
 }
 
 #[test]
-fn constructor_is_unreachable_at_runtime() {
-    let source = "export default { go: () => (() => 0)['constructor'] };";
-    assert!(matches!(runs(source, "go"), Ok(())));
+fn does_not_drain_microtasks_before_returning() {
+    let source = "export default { go: () => { var f = false; Promise.resolve().then(() => { f = true; }); return f; } };";
+    assert_eq!(value(source, "go").as_boolean(), Some(false));
+}
+
+#[test]
+fn function_constructor_is_unreachable_at_runtime() {
+    let source = "export default { go: () => (() => 0)['constructor'] === undefined };";
+    assert_eq!(value(source, "go").as_boolean(), Some(true));
+}
+
+#[test]
+fn generator_constructor_is_unreachable_at_runtime() {
+    let source = "export default { go: () => (function* () {})['constructor'] === undefined };";
+    assert_eq!(value(source, "go").as_boolean(), Some(true));
+}
+
+#[test]
+fn object_constructor_is_unreachable_at_runtime() {
+    let source = "export default { go: () => ({})['constructor'] === undefined };";
+    assert_eq!(value(source, "go").as_boolean(), Some(true));
 }
 
 #[test]

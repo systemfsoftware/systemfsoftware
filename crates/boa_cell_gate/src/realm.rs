@@ -112,6 +112,9 @@ const STRIP_CONSTRUCTORS: &str = "(function () { \
 var seen = []; \
 var add = function (p) { if (p && seen.indexOf(p) < 0) { seen.push(p); } }; \
 add(Object.getPrototypeOf(function () {})); \
+add(Object.getPrototypeOf(function* () {})); \
+add(Object.getPrototypeOf(async function () {})); \
+add(Object.getPrototypeOf(async function* () {})); \
 var names = Object.getOwnPropertyNames(globalThis); \
 for (var i = 0; i < names.length; i++) { \
 try { var v = globalThis[names[i]]; if (v && (typeof v === 'function' || typeof v === 'object') && v.prototype) { add(v.prototype); } } catch (e) {} \
