@@ -37,7 +37,7 @@ Outside CI, a run started by a coding agent (`AGENT` or `CLAUDECODE` set, `GITHU
 - the block is marked `ci-only`;
 - `git merge-base HEAD origin/main` cannot be computed.
 
-CI runs are never refused. A refusal names the next command: `pnpm --filter <package> test` for a changed package, or pushing and letting CI run it.
+CI runs are never refused. A refusal says what to do next (change the package, fetch `origin/main`, or push and let CI run it); it never assumes a package manager or task runner.
 
 ```ts
 // vitest.config.ts
@@ -53,10 +53,12 @@ export default defineConfig({
 The package also ships an `agent-scope` command for a root gate:
 
 ```json
-"gate:local": "agent-scope refuse-gate gate:local && turbo ..."
+"gate:local": "agent-scope refuse-gate gate:local --instead 'pnpm turbo run test --filter <package>' && turbo ..."
 ```
 
-`agent-scope coverage` lists each package whose `test` script runs vitest but whose Vitest config does not import `defineConfig` from this package.
+`--instead` is the scoped command this repository wants an agent to run; the refusal quotes it. Without it the refusal names no command.
+
+`agent-scope coverage` lists each package whose `test` script runs vitest but whose Vitest config does not import `defineConfig` from this package. It reads the package directories to check from stdin, one per line, so the repository lists its own packages, for example `pnpm -r exec pwd | agent-scope coverage`.
 
 ## Exports
 

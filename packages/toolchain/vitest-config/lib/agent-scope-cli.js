@@ -4,13 +4,13 @@
  * outside CI; `coverage` names each package whose test script runs vitest without this package's
  * `defineConfig`. Every decision is made by `agent-scope.js`; this file only reads and reports.
  */
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { coverageGaps, gateRefusal, isAgentRun } from './agent-scope.js'
 
-const usage = 'usage: agent-scope refuse-gate <name> | agent-scope coverage'
+const usage =
+  'usage: agent-scope refuse-gate <name> [--instead <scoped command>] | <package dirs, one per line> | agent-scope coverage'
 
 const configFiles = [
   'vitest.config.ts',
@@ -53,46 +53,43 @@ const configTextIn = (dir) => {
 }
 
 /**
- * Every workspace package, as the coverage check reads it.
+ * The workspace packages in the given directories, as the coverage check reads them. The consumer
+ * lists its own packages (its package manager is its business) and pipes the directories in.
  *
+ * @param {ReadonlyArray<string>} dirs
  * @returns {ReadonlyArray<import('./agent-scope.js').WorkspacePackage>}
  */
-const workspacePackages = () => {
-  const listing = JSON.parse(
-    execFileSync('pnpm', ['ls', '-r', '--json', '--depth', '-1'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }),
-  )
-  if (!Array.isArray(listing)) return []
+const workspacePackages = (dirs) => {
   /** @type {Array<import('./agent-scope.js').WorkspacePackage>} */
   const packages = []
-  for (const entry of listing) {
-    const dir = stringField(entry, 'path')
-    const name = stringField(entry, 'name')
-    if (dir === undefined || name === undefined) continue
-    let testScript
+  for (const dir of dirs) {
+    let manifest
     try {
-      const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
-      testScript = stringField(Reflect.get(Object(manifest), 'scripts'), 'test')
+      manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
     } catch {
-      testScript = undefined
+      continue
     }
+    const name = stringField(manifest, 'name')
+    if (name === undefined) continue
+    const testScript = stringField(Reflect.get(Object(manifest), 'scripts'), 'test')
     packages.push({ name, testScript, configText: configTextIn(dir) })
   }
   return packages
 }
 
-const [command, argument] = process.argv.slice(2)
+const [command, argument, ...rest] = process.argv.slice(2)
+const insteadAt = rest.indexOf('--instead')
+const instead = insteadAt === -1 ? undefined : rest[insteadAt + 1]
 
-if (command === 'refuse-gate' && argument !== undefined) {
-  const refusal = gateRefusal({ isAgent: isAgentRun(process.env), gate: argument })
+if (command === 'refuse-gate' && argument !== undefined && (insteadAt === -1 || instead !== undefined)) {
+  const refusal = gateRefusal({ isAgent: isAgentRun(process.env), gate: argument, instead })
   if (refusal !== null) {
     process.stderr.write(`${refusal}\n`)
     process.exitCode = 1
   }
 } else if (command === 'coverage') {
-  const gaps = coverageGaps(workspacePackages())
+  const dirs = readFileSync(0, 'utf8').split('\n').map((line) => line.trim()).filter((line) => line !== '')
+  const gaps = coverageGaps(workspacePackages(dirs))
   if (gaps.length > 0) {
     process.stderr.write(
       `[@systemfsoftware/vitest-config] These packages run vitest without this package's defineConfig:\n`,

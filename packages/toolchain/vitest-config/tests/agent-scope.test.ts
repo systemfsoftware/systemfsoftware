@@ -79,12 +79,18 @@ it('counts a change in a sibling directory with the package name as a prefix as 
   })).toMatch(/no change against origin\/main/u)
 })
 
-it('refuses a root gate for an agent and names the next command', () => {
-  const refusal = gateRefusal({ isAgent: true, gate: 'gate:local' })
+it('refuses a root gate for an agent and names the command its consumer gives', () => {
+  const refusal = gateRefusal({ isAgent: true, gate: 'gate:local', instead: 'just test-one <package>' })
   expect(refusal).toMatch(/gate:local/u)
-  expect(refusal).toMatch(/pnpm --filter/u)
+  expect(refusal).toMatch(/`just test-one <package>`/u)
   expect(refusal).toMatch(/CI/u)
   expect(gateRefusal({ isAgent: false, gate: 'gate:local' })).toBeNull()
+})
+
+it('names no package manager or task runner when the consumer gives no command', () => {
+  const refusal = gateRefusal({ isAgent: true, gate: 'test' }) ?? ''
+  expect(refusal).toMatch(/Run test for only the package you changed/u)
+  expect(refusal).not.toMatch(/\b(pnpm|npm|yarn|bun|turbo|nx)\b/u)
 })
 
 it('names each package whose test script runs vitest without this package defineConfig', () => {

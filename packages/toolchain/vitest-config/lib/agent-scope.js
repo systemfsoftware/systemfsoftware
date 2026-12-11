@@ -86,22 +86,25 @@ export const scopeRefusal = ({ isAgent, tier, packageDir, packageName, changed }
   }
   if (!touches(changed.paths, packageDir)) {
     return `${prefix} Refusing ${packageName}: it has no change against origin/main. ` +
-      `Change it and run \`pnpm --filter ${packageName} test\`, or push and let CI run the full gate.`
+      'Change it first, or push and let CI run the full gate.'
   }
   return null
 }
 
 /**
- * Why an agent's run of a whole-repository gate is refused, or null when it may run. The message
- * names the scoped command it should use instead.
+ * Why an agent's run of a whole-repository gate is refused, or null when it may run. The consumer
+ * owns its package manager and task runner, so the scoped command comes from the caller (`instead`);
+ * without one the refusal names no command.
  *
- * @param {{ readonly isAgent: boolean, readonly gate: string }} input
+ * @param {{ readonly isAgent: boolean, readonly gate: string, readonly instead?: string | undefined }} input
  * @returns {string | null}
  */
-export const gateRefusal = ({ isAgent, gate }) =>
+export const gateRefusal = ({ isAgent, gate, instead }) =>
   isAgent
     ? `${prefix} Refusing the ${gate} gate for an agent run outside CI. ` +
-      'Run `pnpm --filter <package> test` for the package you changed, or push and let CI run the gate.'
+      (instead === undefined
+        ? `Run ${gate} for only the package you changed, or push and let CI run the gate.`
+        : `Run \`${instead}\` for the package you changed, or push and let CI run the gate.`)
     : null
 
 /**
