@@ -150,6 +150,25 @@
         "type": "github"
       }
     },
+    "dprint": {
+      "inputs": {
+        "nixpkgs": "nixpkgs_6",
+        "rust-overlay": "rust-overlay_7"
+      },
+      "locked": {
+        "lastModified": 1795896371,
+        "narHash": "sha256-+9da6ejlV1Z2TkObTJR0m2Yno+xGO18WA6tZ/ES2hL8=",
+        "owner": "systemfsoftware",
+        "repo": "dprint",
+        "rev": "14e7b55af7265bd9102e714817af5998735b2db0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "systemfsoftware",
+        "repo": "dprint",
+        "type": "github"
+      }
+    },
     "gritlint": {
       "inputs": {
         "crane": "crane",
@@ -365,6 +384,22 @@
       "original": {
         "owner": "NixOS",
         "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_6": {
+      "locked": {
+        "lastModified": 1795440876,
+        "narHash": "sha256-GW51Kwk3zVCD7/XRciUxdV0DIG+1RueWLbfdng2Y5Ss=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "332be32d7d0c4a8958a51915e145e99171b16107",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-unstable",
         "repo": "nixpkgs",
         "type": "github"
       }
@@ -600,11 +635,34 @@
         "type": "github"
       }
     },
+    "rust-overlay_7": {
+      "inputs": {
+        "nixpkgs": [
+          "stryker-js-effect",
+          "dprint",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795860178,
+        "narHash": "sha256-ohgonNy3+RvquNpQVDOiI7lanO246mw1qZ/RaBIXUFE=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "f88aa8dea8f4136a0897fd7baddb3a07481f29f6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
     "stryker-js-effect": {
       "inputs": {
         "comment-checker": [
           "comment-checker"
         ],
+        "dprint": "dprint",
         "gritlint": [
           "gritlint"
         ],
@@ -617,11 +675,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795635794,
-        "narHash": "sha256-zulC+LTMMtsJwkLs02munXj2++fwGQ5hPTH+Fwi2/aA=",
+        "lastModified": 1796058928,
+        "narHash": "sha256-oR4CYbZ+oZBpqz0QH9lEOoNJ7iT0c90rHSNzHSDUb1g=",
         "owner": "systemfsoftware",
         "repo": "stryker-js-effect",
-        "rev": "b5b752a27f2f9d7b69117583273911e749345217",
+        "rev": "6089553d50df28c2d78f49ce8d231db458fa8fd7",
         "type": "github"
       },
       "original": {
