@@ -82,7 +82,7 @@ it('counts a change in a sibling directory with the package name as a prefix as 
 it('refuses a root gate for an agent and names the next command', () => {
   const refusal = gateRefusal({ isAgent: true, gate: 'gate:local' })
   expect(refusal).toMatch(/gate:local/u)
-  expect(refusal).toMatch(/pnpm --filter/u)
+  expect(refusal).toMatch(/pnpm turbo run test --filter/u)
   expect(refusal).toMatch(/CI/u)
   expect(gateRefusal({ isAgent: false, gate: 'gate:local' })).toBeNull()
 })

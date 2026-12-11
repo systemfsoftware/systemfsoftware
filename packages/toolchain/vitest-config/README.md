@@ -37,7 +37,7 @@ Outside CI, a run started by a coding agent (`AGENT` or `CLAUDECODE` set, `GITHU
 - the block is marked `ci-only`;
 - `git merge-base HEAD origin/main` cannot be computed.
 
-CI runs are never refused. A refusal names the next command: `pnpm --filter <package> test` for a changed package, or pushing and letting CI run it.
+CI runs are never refused. A refusal names the next command: `pnpm turbo run test --filter <package>` for a changed package, or pushing and letting CI run it.
 
 ```ts
 // vitest.config.ts

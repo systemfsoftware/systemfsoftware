@@ -86,7 +86,7 @@ export const scopeRefusal = ({ isAgent, tier, packageDir, packageName, changed }
   }
   if (!touches(changed.paths, packageDir)) {
     return `${prefix} Refusing ${packageName}: it has no change against origin/main. ` +
-      `Change it and run \`pnpm --filter ${packageName} test\`, or push and let CI run the full gate.`
+      `Change it and run \`pnpm turbo run test --filter ${packageName}\`, or push and let CI run the full gate.`
   }
   return null
 }
@@ -101,7 +101,7 @@ export const scopeRefusal = ({ isAgent, tier, packageDir, packageName, changed }
 export const gateRefusal = ({ isAgent, gate }) =>
   isAgent
     ? `${prefix} Refusing the ${gate} gate for an agent run outside CI. ` +
-      'Run `pnpm --filter <package> test` for the package you changed, or push and let CI run the gate.'
+      'Run `pnpm turbo run test --filter <package>` for the package you changed, or push and let CI run the gate.'
     : null
 
 /**
