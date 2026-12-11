@@ -2,4 +2,4 @@
 "@systemfsoftware/vitest-config": patch
 ---
 
-An agent-scope refusal now names `pnpm turbo run test --filter <package>` as the command to run instead, where it used to name `pnpm --filter <package> test`. The old command runs the package script directly and skips the task's turbo `dependsOn` builds, so the tests it reran could fail on missing build output.
+Agent-scope refusals no longer assume the consumer's package manager or task runner. `agent-scope refuse-gate <gate>` takes `--instead <command>` and quotes that command in its refusal; without it, the refusal names no command. A refusal for an unchanged package now says to change it first, rather than naming a `pnpm` command.
