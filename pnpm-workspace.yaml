@@ -43,17 +43,17 @@ catalog:
   "@oxc-project/types": ^0.161.0
   "@testing-library/dom": ^10.4.2
   "@testing-library/react": ^16.3.3
-  "@types/react": ^19.3.0
+  "@types/react": ^19.3.3
   "@types/react-dom": ^19.3.0
   "@types/scheduler": ^0.28.0
   react: ^19.3.1
   react-dom: ^19.3.1
   react-error-boundary: ^6.1.6
   scheduler: ^0.28.0
-  storybook: ^10.6.7
-  type-fest: ^5.10.0
-  "@storybook/addon-vitest": ^10.6.7
-  "@storybook/react-vite": ^10.6.7
+  storybook: ^11.0.2
+  type-fest: ^6.0.3
+  "@storybook/addon-vitest": ^11.0.2
+  "@storybook/react-vite": ^11.0.2
   "@vitest/browser": ^5.1.0
   "@vitest/browser-playwright": ^5.1.0
   playwright: ^1.65.2
