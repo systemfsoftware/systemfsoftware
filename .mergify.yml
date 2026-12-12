@@ -12,6 +12,7 @@ queue_rules:
     queue_conditions:
       # Org convention (systemfsoftware/.github README, "Subtree PRs"): one commit
       # carries both trailers, and the PR history is not linear.
+      - check-success = harness / review-gate
       - 'commits[*].commit_message ~= (?ms)\A(?=.*^git-subtree-dir: \S+$)(?=.*^git-subtree-split: [0-9a-f]{40}$)'
       - -linear-history
       - check-success = build · lint · typecheck · test / static checks (pnpm check:static)
@@ -33,6 +34,7 @@ queue_rules:
     queue_conditions:
       # Subtree PRs merge via the subtree queue above; a subtree
       # claim without trailers matches no queue and cannot merge at all.
+      - check-success = harness / review-gate
       - "-commits[*].commit_message ~= (?m)^git-subtree-dir: \\S+$"
       - "-title ~= (?i)\\b(add|pull|update|sync|vendor|refresh|import)\\b[^.]*\\bsubtrees?\\b|\\bsubtrees?\\b[^.]*(\\badd\\b|\\bpull\\b|\\bupdate\\b|\\bsync\\b|\\bvendor\\b|\\brefresh\\b|\\bimport\\b)"
       # Vendored subtree prefixes in this repo: hand edits without trailers cannot merge.
