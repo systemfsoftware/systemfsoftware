@@ -96,8 +96,10 @@ jobs:
           sfs-fetch-token: ${{ secrets.sfs-fetch-token }}
       # A check that runs a bubblewrap sandbox inside the build needs unprivileged user namespaces with
       # their capabilities. Ubuntu 24.04 restricts them through AppArmor, so bwrap cannot set up loopback
-      # ("Failed RTM_NEWADDR") or mount there. Lift the restriction on runners that have it.
+      # ("Failed RTM_NEWADDR") or mount there. Lift the restriction on GitHub-hosted runners, whose VM ends
+      # with the job; a self-hosted runner keeps its host's setting.
       - name: Permit unprivileged user namespaces for bubblewrap
+        if: runner.environment == 'github-hosted'
         run: |
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] && sudo -n true 2>/dev/null; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
