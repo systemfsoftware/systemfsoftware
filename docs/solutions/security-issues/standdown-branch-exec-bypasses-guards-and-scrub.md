@@ -2,7 +2,7 @@
 title: A wrapper's stand-down branch execs past the guards and the scrub
 date: "2026-12-13"
 category: security-issues
-module: nix/sandbox.nix (systemfsoftware/dprint fork)
+module: packages.dprint / packages.dprint-unwrapped (dprint-fork input)
 problem_type: security_issue
 component: tooling
 severity: high
@@ -11,7 +11,7 @@ symptoms:
   - "Unsafe paths the wrapper refuses on its sandboxed branch run unchecked on the stand-down branch"
   - "The conformance suite passes while asserting the leaked secret as the expected value"
 root_cause: missing_validation
-resolution_type: code_fix
+resolution_type: dependency_update
 tags: [sandbox, bubblewrap, stand-down, env-scrub, nix, dprint]
 ---
 
@@ -53,4 +53,3 @@ the environment asserting the sentinel arrives empty, plus equality of the
 observed environment key set against the allowlist — not sampled keys. A
 suite that instead asserts the leaked secret as expected output passes
 while the leak ships.
-

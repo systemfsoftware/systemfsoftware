@@ -10,11 +10,9 @@ applies_when:
   - Adding a native-binary tool to the check chain
   - Reviewing the third-party action allowlist
 root_cause: blocked_postinstall_supply_chain_policy
-resolution_type: vendor_from_release_archive
+resolution_type: dependency_update
 related_components:
   - flake.nix
-  - nix/dprint.nix
-  - bin/dprint
   - package.json
   - pnpm-workspace.yaml
   - .github/workflows/reusable-checks.yml
@@ -39,8 +37,9 @@ tags:
 2. **Direct `@dprint/<platform>` npm packages** — the same postinstall problem, moved one level down: the platform packages are the ones whose install scripts drop native binaries, so the policy blocks them identically. Loser for the same reason as (1).
 3. **nixpkgs `pkgs.dprint` (0.55.2, cargo-built)** — builds fast from cache and needs no vendoring, but the version differs from the one the tree is formatted with. Swapping the formatter version moves formatted output across the whole tree, conflating a tooling swap with a formatting change. Loser on the deciding criterion.
 4. **The official GitHub release archive pinned at 0.54.0** — dprint publishes per-platform zip archives with SHA-256 sums in the release notes; `dprint/dprint` ships no flake of its own. Winner: byte-identical version to the one the tree is formatted with, obtained with no build script (the archive is one bare executable, `autoPatchelfHook` rewrites its interpreter), and no npm postinstall in the dependency graph.
+5. **The fork's own flake, re-exported (`dprint-fork` input)** — systemfsoftware/dprint builds the sandboxed wrapper and the raw binary from source and carries the stand-down scrub this repo consumes. Winner, superseding (4): one formatter lineage for every consumer, built rather than downloaded, with no npm postinstall in the graph. The 0.54.0 → 0.65.0 move reflowed nothing on this tree.
 
-Deciding criterion: the formatter version the tree is formatted with, obtained without a build script the supply-chain policy blocks. The flake pins `nix/dprint.nix` to 0.54.0 with the release-notes SHA-256 sums; replacing the npm package cannot move one byte of formatted output.
+Deciding criterion, originally: the formatter version the tree is formatted with, obtained without a build script the supply-chain policy blocks. Superseded in part: one lineage now decides — built from the fork flake, re-exported here, so the wrapper every consumer runs is the wrapper this repo runs.
 
 ## Guidance
 
