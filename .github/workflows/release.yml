@@ -15,7 +15,7 @@ permissions:
 jobs:
   release:
     name: release · shared tooling
-    uses: systemfsoftware/pnpm-release-management/.github/workflows/release.yml@c46dd3c7b0512563417068994e300d64b413241f
+    uses: systemfsoftware/pnpm-release-management/.github/workflows/release.yml@6de7129dac3a07d3bfc0ad7954fe2b46344267f0
     with:
       ci-workflow: ci.yml
       npm-publish: true
