@@ -2,7 +2,7 @@
 title: A sandboxed wrapper verified on the dev host cannot start where user namespaces are denied
 date: "2026-12-13"
 category: build-errors
-module: nix/sandbox.nix (systemfsoftware/dprint fork), consumed via this repo's flake
+module: packages.dprint / packages.dprint-unwrapped (dprint-fork flake input)
 problem_type: build_error
 component: tooling
 severity: high
@@ -52,6 +52,12 @@ One CI run of the lane that launches the wrapper — not a local run — plus
 an explicit decision per environment class: where confinement cannot
 start, either run on a class that permits it or launch the raw binary
 deliberately, with the trade-off stated (an ephemeral CI runner holds no
-host secrets to confine it from; a dev machine does). What does not work
+host secrets to confine it from; a dev machine does).
+
+The third option is to lift the restriction on the runner itself:
+`kernel.apparmor_restrict_unprivileged_userns=0`, which this repo already
+does for the gritlint lane and in `reusable-ci.yml` — on an ephemeral,
+single-purpose VM that is a deliberate, scoped sysctl, and it keeps the
+confined launch identical in CI and locally. What does not work
 is setting the stand-down signal on a host that is not actually confined:
 that trades a loud startup failure for silently unconfined execution.

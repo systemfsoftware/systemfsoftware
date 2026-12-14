@@ -152,7 +152,7 @@ runs:
         path: ${{ runner.temp }}/gritlint-closure
         key: ${{ steps.closure.outputs.key }}
     - name: Let bwrap create user namespaces (ubuntu-24.04 AppArmor refuses them by default)
-      if: inputs.lane == 'gritlint'
+      if: inputs.lane == 'gritlint' || inputs.lane == 'static' || inputs.lane == 'docs'
       shell: bash -e {0}
       run: |
         if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
