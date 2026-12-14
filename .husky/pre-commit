@@ -23,5 +23,9 @@ if git -c core.quotePath=false diff --cached --name-only | grep -qvE '^(repos/.*
     echo "pre-commit: ./node_modules/.bin/lint-staged is missing; run pnpm install." >&2
     exit 1
   fi
+  if ! command -v dprint >/dev/null 2>&1; then
+    echo "pre-commit: dprint is not on PATH; enter the dev shell (nix develop) first — see CONTRIBUTING.md." >&2
+    exit 1
+  fi
   ./node_modules/.bin/lint-staged --no-stash --config .lintstagedrc.js
 fi
