@@ -15,6 +15,10 @@
     # gritlint's own repository builds and gates the binary, and its rule
     # packs are compiled into it; this flake re-exports both variants.
     gritlint.url = "github:systemfsoftware/gritlint";
+    dprint-fork = {
+      url = "github:systemfsoftware/dprint/3dac8fdad07a5d9acee28d0ddc50502e1a275cff";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     pnpm-release-management = {
       url = "github:systemfsoftware/pnpm-release-management/3da32f4fa6f01af0a9a0cdab5cc8eb5d134b2de3";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -31,7 +35,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, comment-checker, gritlint, pnpm-release-management, stryker-js-effect }:
+  outputs = { self, nixpkgs, comment-checker, gritlint, dprint-fork, pnpm-release-management, stryker-js-effect }:
     let
       lib = nixpkgs.lib;
       systems = [ "x86_64-linux" "aarch64-linux" ];
@@ -52,14 +56,15 @@
     {
       packages = forEachSystem (pkgs:
         let
-          dprint = pkgs.callPackage ./nix/dprint.nix { };
+          dprint = dprint-fork.packages.${pkgs.stdenv.hostPlatform.system}.dprint;
+          dprint-unwrapped = dprint-fork.packages.${pkgs.stdenv.hostPlatform.system}.dprint-unwrapped;
           unwrapped = comment-checker.packages.${pkgs.stdenv.hostPlatform.system}.comment-checker-unwrapped;
           sandboxed = comment-checker.packages.${pkgs.stdenv.hostPlatform.system}.comment-checker;
           workspace = workspaceOf pkgs;
           stryker = stryker-js-effect.packages.${pkgs.stdenv.hostPlatform.system}.stryker;
           denoTool = import ./nix/deno-tool.nix { inherit (pkgs) lib writeShellApplication deno; };
           own = {
-            inherit dprint stryker;
+            inherit dprint dprint-unwrapped stryker;
             inherit (gritlint.packages.${pkgs.stdenv.hostPlatform.system}) gritlint gritlint-unwrapped;
             # scripts/tools/test-timings.ts for any pnpm workspace: `plan` asks
             # pnpm for the workspace's packages; `part` and `merge` read it.
