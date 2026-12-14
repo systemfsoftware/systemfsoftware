@@ -54,6 +54,8 @@
         };
     in
     {
+      lib = import ./nix/dprint-lib.nix { inherit self; };
+
       packages = forEachSystem (pkgs:
         let
           dprint = dprint-fork.packages.${pkgs.stdenv.hostPlatform.system}.dprint;
