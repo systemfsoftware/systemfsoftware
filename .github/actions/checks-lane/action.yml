@@ -155,7 +155,7 @@ runs:
       if: inputs.lane == 'gritlint' || inputs.lane == 'static' || inputs.lane == 'docs'
       shell: bash -e {0}
       run: |
-        if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+        if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] && sudo -n true 2>/dev/null; then
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
         fi
     - name: Sandboxed check fails on a planted violation and passes once fixed
