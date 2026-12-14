@@ -44,14 +44,13 @@ Deciding criterion: the formatter version the tree is formatted with, obtained w
 
 ## Guidance
 
-- **dprint exists only as a flake package.** `flake.nix` exposes `.#dprint` and a dev shell (dprint + comment-checker + node 24 + deno; pnpm is deliberately absent — `packageManager` pins pnpm and corepack resolves it). `bin/dprint` is the single entry point: it takes the first dprint on PATH (dev shell, direnv, CI's `nix build --print-out-paths` store path) and otherwise `nix run`s the flake; with neither, it prints the error message pointing at CONTRIBUTING.md. Never add a `dprint` npm dependency back — the `allowBuilds` entry is gone with it.
+- **dprint exists only as a flake package, built from source by the fork.** `flake.nix` takes `github:systemfsoftware/dprint` as the `dprint-fork` input (the fork's nixpkgs follows ours) and re-exports its sandboxed wrapper as `.#dprint` and its raw binary as `.#dprint-unwrapped`; the dev shell puts the wrapper on PATH. There is no `bin/dprint` entry point and no release-archive pin: scripts call `dprint` from PATH (inside `nix develop`, under direnv, or in CI under `nix develop --command`). Never add a `dprint` npm dependency back — the `allowBuilds` entry is gone with it.
 - **The second native tool follows the same shape, one level up.** `comment-checker` is its own flake's source build (the input keeps its own nixpkgs, so the store path is the one comment-checker pushed to nix.systemfsoftware.com and substitutes rather than compiles; it once read a `nix/release-hashes.json` that comment-checker later deleted, which broke this flake twice), and it ships as the sandboxed wrapper — `.#comment-checker` — while `.#comment-checker-unwrapped` stays exposed for probing. The sandbox's path guard is recorded in [`../security-issues/unescaped-cwd-in-a-seatbelt-profile.md`](../security-issues/unescaped-cwd-in-a-seatbelt-profile.md).
-- **Bumping the formatter is a deliberate act.** Change the `version` and per-platform `sha256` in `nix/dprint.nix` (sums from the release notes), then `pnpm format` and inspect the diff — a version move may legitimately reflow the tree, and that diff is the review.
+- **Bumping the formatter is a deliberate act.** Move the `dprint-fork` input URL in `flake.nix` to the new fork commit, update `flake.lock`, then `pnpm format` and inspect the diff — a version move may legitimately reflow the tree, and that diff is the review. The 0.54.0 → 0.65.0 move reflowed nothing: `dprint check` at 0.65.0 passes the whole tree unchanged.
 - **A third-party action was admitted for this.** `cachix/install-nix-action` is allowed because the runner image ships no nix and no GitHub-owned installer exists. The gate job holds `contents: read` only. It beat `DeterminateSystems/nix-installer-action` (installs a vendor distribution of Nix rather than upstream) and `nixbuild/nix-quick-install-action` (smaller ecosystem).
 
 ## Related
 
-- `nix/dprint.nix` — the pinned release archive
-- `bin/dprint` — the one entry point
+- `flake.nix` — the `dprint-fork` input and the `.#dprint` / `.#dprint-unwrapped` re-exports
 - `CONTRIBUTING.md` — Setup section: the flake before lint/format
 - `.github/workflows/reusable-checks.yml` — the gate job installs nix and puts the flake-built dprint on PATH
