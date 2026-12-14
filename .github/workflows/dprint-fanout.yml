@@ -1,0 +1,232 @@
+name: dprint fan-out
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - flake.lock
+      - lib/**
+      - nix/dprint.nix
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: List the consumers and the change each would get; write no branch and no pull request
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: dprint-fan-out
+  cancel-in-progress: false
+
+jobs:
+  fan-out:
+    name: fan-out · consumer core pins
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Mint the fan-out App's installation token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          app-id: ${{ secrets.DPRINT_FANOUT_APP_ID }}
+          private-key: ${{ secrets.DPRINT_FANOUT_APP_PRIVATE_KEY }}
+          owner: systemfsoftware
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            extra-substituters = https://nix.systemfsoftware.com
+            extra-trusted-public-keys = nix-cache-1:wXA8I4DayNW9q6enUyQA/P/nT38pGSTLt374t3gsn7M=
+
+      - name: List the consumers that declare this flake
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/dprint-fanout"
+          mkdir -p "$work"
+          if ! gh api "orgs/systemfsoftware/repos?per_page=100&type=all" --paginate \
+            --jq '.[] | select(.archived | not) | [.full_name, .visibility, (.id | tostring)] | @tsv' \
+            > "$work/repos.tsv"; then
+            echo "::error title=dprint-fanout/discovery::could not list the organization's repositories (input systemfsoftware)"
+            exit 1
+          fi
+          : > "$work/consumers.tsv"
+          : > "$work/discovery-failures"
+          while IFS=$'\t' read -r repo visibility id; do
+            [ "$repo" = "$GITHUB_REPOSITORY" ] && continue
+            if [ "$visibility" = public ]; then label="$repo"; else label="#$id"; fi
+            if ! branch=$(gh api "repos/$repo" --jq .default_branch 2>"$work/err"); then
+              printf '::error title=dprint-fanout/discovery::%s input=systemfsoftware: default branch unreadable\n' "$label" >&2
+              echo "$label" >> "$work/discovery-failures"
+              continue
+            fi
+            if ! lock=$(gh api "repos/$repo/contents/flake.lock?ref=$branch" -H 'Accept: application/vnd.github.raw' 2>"$work/err"); then
+              continue
+            fi
+            pairs=$(jq -r '.nodes | to_entries[]
+              | (.value.original // {}) as $o
+              | select(($o | type) == "object")
+              | select((($o.url // "") | test("github:systemfsoftware/systemfsoftware"))
+                  or (($o.owner // "") == "systemfsoftware" and ($o.repo // "") == "systemfsoftware"))
+              | [.key, ($o.rev // "")] | join(":")' <<< "$lock" | paste -sd, -)
+            [ -n "$pairs" ] || continue
+            printf '%s\t%s\t%s\t%s\t%s\n' "$repo" "$visibility" "$id" "$branch" "$pairs" >> "$work/consumers.tsv"
+          done < "$work/repos.tsv"
+          total=$(wc -l < "$work/consumers.tsv")
+          failures=$(wc -l < "$work/discovery-failures")
+          {
+            echo "### dprint fan-out: consumers"
+            echo
+            echo "$total repositories declare the systemfsoftware input in a committed flake.lock."
+            echo
+            echo '| repository | default branch | input:rev |'
+            echo '|---|---|---|'
+            if [ "$total" -gt 0 ]; then
+              while IFS=$'\t' read -r repo visibility id branch pairs; do
+                if [ "$visibility" = public ]; then label="$repo"; else label="#$id"; fi
+                echo "| $label | $branch | $pairs |"
+              done < "$work/consumers.tsv"
+            fi
+            echo
+            echo "Unreadable during discovery: $failures"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$failures" -gt 0 ]; then exit 1; fi
+
+      - name: Move each consumer's pin and open the pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          APP_ID: ${{ secrets.DPRINT_FANOUT_APP_ID }}
+          CORE_SHA: ${{ github.sha }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/dprint-fanout"
+          [ -s "$work/consumers.tsv" ] || { echo "No consumer declares the systemfsoftware input."; exit 0; }
+          consumers=0 changed=0 unchanged=0 opened=0 auto=0 existing=0
+          : > "$work/results"
+          : > "$work/manual"
+          : > "$work/failures"
+          annotate() {
+            printf '::error title=dprint-fanout/%s::%s input=%s: %s\n' "$1" "$2" "$3" "$4" >&2
+            printf '%s\t%s\t%s\n' "$1" "$2" "$4" >> "$work/failures"
+          }
+          row() { printf '| %s | %s |\n' "$1" "$2" >> "$work/results"; }
+          while IFS=$'\t' read -r repo visibility id branch pairs; do
+            if [ "$visibility" = public ]; then label="$repo"; else label="#$id"; fi
+            consumers=$((consumers + 1))
+            dir="$work/repo-$id"
+            if ! { git clone --quiet --depth 1 --branch "$branch" "https://x-access-token:$GH_TOKEN@github.com/$repo.git" "$dir" \
+              && git -C "$dir" remote set-url origin "https://github.com/$repo.git"; } >"$work/out" 2>&1; then
+              annotate clone-failed "$label" "$pairs" "$(tail -1 "$work/out" | sed "s|$repo|$label|g")"
+              row "$label" "clone failed"
+              continue
+            fi
+            args=()
+            revs=()
+            pinned=0
+            for pair in ${pairs//,/ }; do
+              args+=(--update-input "${pair%%:*}")
+              rev="${pair#*:}"
+              if [ -n "$rev" ]; then revs+=("$rev"); pinned=1; fi
+            done
+            if [ "$pinned" = 1 ]; then
+              broken=0
+              for rev in "${revs[@]}"; do
+                if [ "$rev" = "$CORE_SHA" ]; then continue; fi
+                sed -i -E "/systemfsoftware\/systemfsoftware/ s|$rev|$CORE_SHA|g" "$dir/flake.nix" || broken=1
+              done
+              for rev in "${revs[@]}"; do
+                if [ "$rev" = "$CORE_SHA" ]; then continue; fi
+                grep -q -- "$rev" "$dir/flake.nix" && broken=1
+              done
+              if [ "$broken" = 1 ]; then
+                annotate pin-rewrite-failed "$label" "$pairs" "flake.nix does not carry the pinned rev where the lock records it"
+                row "$label" "pin rewrite failed"
+                continue
+              fi
+            fi
+            if ! (cd "$dir" && nix flake lock "${args[@]}" --option access-tokens "github.com=$GH_TOKEN") >"$work/out" 2>&1; then
+              annotate lock-update-failed "$label" "$pairs" "$(tail -1 "$work/out" | sed "s|$repo|$label|g")"
+              row "$label" "lock update failed"
+              continue
+            fi
+            if (cd "$dir" && git diff --quiet -- flake.nix flake.lock); then
+              unchanged=$((unchanged + 1))
+              row "$label" "already at $CORE_SHA"
+              continue
+            fi
+            changed=$((changed + 1))
+            if [ "$DRY_RUN" = true ]; then
+              diffstat=$(cd "$dir" && git diff --shortstat -- flake.nix flake.lock)
+              row "$label" "would change ($diffstat)"
+              continue
+            fi
+            head="chore/dprint-lock-${CORE_SHA:0:12}"
+            if [ -n "$(gh pr list --repo "$repo" --head "$head" --state open --json number --jq '.[0].number // empty' 2>"$work/out")" ]; then
+              existing=$((existing + 1))
+              row "$label" "pull request already open on $head"
+              continue
+            fi
+            (
+              cd "$dir"
+              git add flake.nix flake.lock
+              git -c user.name="${APP_SLUG}[bot]" -c user.email="${APP_ID}+${APP_SLUG}[bot]@users.noreply.github.com" \
+                commit --quiet -m "chore(flake): bump the systemfsoftware core input"
+              git push --quiet "https://x-access-token:$GH_TOKEN@github.com/$repo.git" "HEAD:refs/heads/$head"
+            ) >"$work/out" 2>&1 || {
+              annotate push-failed "$label" "$pairs" "$(tail -1 "$work/out" | sed "s|$repo|$label|g")"
+              row "$label" "push failed"
+              continue
+            }
+            body=$(printf "The systemfsoftware core flake moved to \`%s\`.\n\nThe lock records the input's rev in its URL, so moving the pin updates that rev in \`flake.nix\` alongside \`flake.lock\`; a consumer whose input floats gets \`flake.lock\` alone.\n\nThis repository's own required checks decide whether it merges. Auto-merge is enabled only where they exist; otherwise the pull request waits for a maintainer.\n\nOpened by the core repository's post-merge dprint fan-out.\n" "$CORE_SHA")
+            if ! gh pr create --repo "$repo" --base "$branch" --head "$head" \
+              --title "chore(flake): bump the systemfsoftware core input" --body "$body" \
+              >"$work/out" 2>&1; then
+              annotate pr-open-failed "$label" "$pairs" "$(tail -1 "$work/out" | sed "s|$repo|$label|g")"
+              row "$label" "pull request open failed"
+              continue
+            fi
+            opened=$((opened + 1))
+            if gh pr merge --repo "$repo" --auto --squash "$head" >"$work/out" 2>&1; then
+              auto=$((auto + 1))
+              row "$label" "pull request open, auto-merge enabled"
+            else
+              printf '%s\n' "$label" >> "$work/manual"
+              row "$label" "pull request open, auto-merge refused: manual merge"
+            fi
+          done < "$work/consumers.tsv"
+          failures_now=$(wc -l < "$work/failures")
+          manual_now=$(wc -l < "$work/manual")
+          {
+            echo
+            echo "### dprint fan-out: result"
+            echo
+            echo "- consumers: $consumers"
+            echo "- already at this commit (no-op): $unchanged"
+            echo "- pin changed: $changed"
+            if [ "$DRY_RUN" != true ]; then
+              echo "- pull requests opened: $opened (auto-merge: $auto, manual merge: $manual_now)"
+              echo "- pull request already open: $existing"
+            fi
+            echo "- failures: $failures_now"
+            echo
+            if [ -s "$work/results" ]; then
+              echo '| repository | outcome |'
+              echo '|---|---|'
+              cat "$work/results"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$failures_now" -gt 0 ]; then
+            echo "::error title=dprint-fanout/incomplete::$failures_now consumer(s) could not be updated; see the annotations above"
+            exit 1
+          fi

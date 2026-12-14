@@ -235,6 +235,8 @@ Add this repository as a flake input, and give your flake the registry as a subs
 
 Then take the producer's tarballs and a pnpm store built from them with `lib.mkProducerTarballs` and `lib.mkPnpmConsumerStore` from `pnpm-release-management`. The full consumer route, including the `files.".deps"` wiring, is in [Distribution through Nix](https://github.com/systemfsoftware/pnpm-release-management#distribution-through-nix).
 
+Keep the producer's commit in `flake.lock`; never float this repository's `main`. The lock is moved for you: on a change to the dprint pin on `main`, the `dprint fan-out` workflow finds every repository whose `flake.lock` records this flake, moves the pin to that commit, and opens one pull request per repository, with auto-merge enabled only where the repository has required checks. The consumer's own CI is the gate, so it must run the locked flake output (for example `nix run .#dprint -- check`), never an ambient binary, and must prove no runtime plugin fetch; a repository without required checks is listed for a manual merge instead.
+
 Third-party peers install from npm as usual. For example, `effect` is `^4.1.4`:
 
 ```bash
