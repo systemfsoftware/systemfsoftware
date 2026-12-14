@@ -4,7 +4,7 @@
 
 Requires Node 26+ and pnpm 12 (pinned via `packageManager`; `corepack enable` picks it up).
 
-The formatter and the comment-checker hook come from the repo's nix flake: run `nix develop` (or `direnv allow` to enter it automatically) before `pnpm lint`/`pnpm format` — `bin/dprint` resolves the flake-built formatter, `comment-checker` resolves to the sandboxed wrapper (no network, read-only working directory) that the Claude Code hook runs, and everything else still comes from Node 26 + corepack pnpm 12.
+The formatter and the comment-checker hook come from the repo's nix flake: run `nix develop` (or `direnv allow` to enter it automatically) before `pnpm lint`/`pnpm format` — the dev shell puts the flake-built `dprint` (the fork's sandboxed wrapper) on PATH, `comment-checker` resolves to the sandboxed wrapper (no network, read-only working directory) that the Claude Code hook runs, and everything else still comes from Node 26 + corepack pnpm 12.
 
 ```bash
 nix develop        # puts dprint, comment-checker (sandboxed), node 26 and deno on PATH
