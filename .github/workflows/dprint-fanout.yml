@@ -21,9 +21,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  credentials:
+    name: credentials · fan-out App secrets
+    runs-on: [self-hosted, systemfsoftware-runner, small]
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: The fan-out App's two secrets are set
+        env:
+          APP_ID: ${{ secrets.DPRINT_FANOUT_APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.DPRINT_FANOUT_APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          missing=()
+          if [ -z "$APP_ID" ]; then missing+=(DPRINT_FANOUT_APP_ID); fi
+          if [ -z "$APP_PRIVATE_KEY" ]; then missing+=(DPRINT_FANOUT_APP_PRIVATE_KEY); fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error title=dprint-fanout/credentials::an admin must create the secrets ${missing[*]} before the fan-out runs; no API call was made"
+            exit 1
+          fi
+
   fan-out:
     name: fan-out · consumer core pins
-    runs-on: ubuntu-latest
+    needs: credentials
+    runs-on: [self-hosted, systemfsoftware-runner, small]
     timeout-minutes: 120
     permissions:
       contents: read
