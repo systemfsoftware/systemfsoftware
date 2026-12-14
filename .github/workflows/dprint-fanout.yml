@@ -91,14 +91,38 @@ jobs:
               continue
             fi
             if ! lock=$(gh api "repos/$repo/contents/flake.lock?ref=$branch" -H 'Accept: application/vnd.github.raw' 2>"$work/err"); then
+              if grep -q 'HTTP 404' "$work/err"; then
+                continue
+              fi
+              printf '::error title=dprint-fanout/discovery::%s input=systemfsoftware: flake.lock unreadable\n' "$label" >&2
+              echo "$label" >> "$work/discovery-failures"
               continue
             fi
-            pairs=$(jq -r '.nodes | to_entries[]
-              | (.value.original // {}) as $o
+            pairs=$(jq -r '
+              . as $lock
+              | def resolve:
+                  if type == "string" then .
+                  elif type == "array" and length > 0 then
+                    reduce .[] as $p ({ node: "root", ok: true };
+                      if .ok then
+                        ($lock.nodes[.node].inputs[$p]) as $t
+                        | if ($t | type) == "string" then { node: $t, ok: true }
+                          elif ($t | type) == "array" then
+                            ($t | resolve) as $n
+                            | if $n == null then { node: null, ok: false } else { node: $n, ok: true } end
+                          else { node: null, ok: false } end
+                      else . end
+                    ) | (if .ok then .node else null end)
+                  else null end;
+              .nodes.root.inputs | to_entries[]
+              | .key as $name
+              | (.value | resolve) as $node
+              | select($node != null)
+              | ($lock.nodes[$node].original // {}) as $o
               | select(($o | type) == "object")
               | select((($o.url // "") | test("github:systemfsoftware/systemfsoftware"))
                   or (($o.owner // "") == "systemfsoftware" and ($o.repo // "") == "systemfsoftware"))
-              | [.key, ($o.rev // "")] | join(":")' <<< "$lock" | paste -sd, -)
+              | [$name, ($o.rev // "")] | join(":")' <<< "$lock" | paste -sd, -)
             [ -n "$pairs" ] || continue
             printf '%s\t%s\t%s\t%s\t%s\n' "$repo" "$visibility" "$id" "$branch" "$pairs" >> "$work/consumers.tsv"
           done < "$work/repos.tsv"
@@ -162,13 +186,21 @@ jobs:
             done
             if [ "$pinned" = 1 ]; then
               broken=0
+              core_url_line_has() {
+                awk -v needle="$1" '
+                  /^[[:space:]]*#/ { next }
+                  /systemfsoftware\/systemfsoftware/ && index($0, needle) { found=1 }
+                  END { exit(found ? 0 : 1) }
+                ' "$dir/flake.nix"
+              }
               for rev in "${revs[@]}"; do
                 if [ "$rev" = "$CORE_SHA" ]; then continue; fi
-                sed -i -E "/systemfsoftware\/systemfsoftware/ s|$rev|$CORE_SHA|g" "$dir/flake.nix" || broken=1
+                sed -i -E "/^[[:space:]]*#/! { /systemfsoftware\/systemfsoftware/ s|$rev|$CORE_SHA|g; }" "$dir/flake.nix" || broken=1
               done
+              if ! core_url_line_has "$CORE_SHA"; then broken=1; fi
               for rev in "${revs[@]}"; do
                 if [ "$rev" = "$CORE_SHA" ]; then continue; fi
-                grep -q -- "$rev" "$dir/flake.nix" && broken=1
+                if core_url_line_has "$rev"; then broken=1; fi
               done
               if [ "$broken" = 1 ]; then
                 annotate pin-rewrite-failed "$label" "$pairs" "flake.nix does not carry the pinned rev where the lock records it"
@@ -218,7 +250,24 @@ jobs:
               continue
             fi
             opened=$((opened + 1))
-            if gh pr merge --repo "$repo" --auto --squash "$head" >"$work/out" 2>&1; then
+            if ! older=$(gh pr list --repo "$repo" --state open --json number,headRefName \
+              --jq ".[] | select(.headRefName | startswith(\"chore/dprint-lock-\")) | select(.headRefName != \"$head\") | .number" 2>"$work/out"); then
+              annotate supersede-failed "$label" "$pairs" "could not list older dprint fan-out pull requests"
+            else
+              for old_pr in $older; do
+                if gh pr close "$old_pr" --repo "$repo" --comment "Superseded by the newer systemfsoftware core pin on \`$head\`." >"$work/out" 2>&1; then
+                  row "$label" "closed superseded pull request $old_pr"
+                else
+                  annotate supersede-failed "$label" "$pairs" "could not close older fan-out pull request $old_pr"
+                fi
+              done
+            fi
+            pr_info=$(gh pr view --repo "$repo" "$head" --json id,mergeStateStatus --jq '[.id, .mergeStateStatus] | @tsv' 2>"$work/out") || pr_info=""
+            pr_id=""
+            merge_state=""
+            if [ -n "$pr_info" ]; then IFS=$'\t' read -r pr_id merge_state <<< "$pr_info"; fi
+            if [ -n "$pr_id" ] && { [ "$merge_state" = BLOCKED ] || [ "$merge_state" = BEHIND ]; } \
+              && gh api graphql -f query='mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:SQUASH}){pullRequest{id}}}' -f id="$pr_id" >"$work/out" 2>&1; then
               auto=$((auto + 1))
               row "$label" "pull request open, auto-merge enabled"
             else
