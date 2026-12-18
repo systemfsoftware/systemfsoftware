@@ -3,6 +3,7 @@ name = "constitution"
 url = "https://github.com/systemfsoftware/constitution"
 description = "Shared engineering constitution: pure-core / imperative-shell design law"
 branch = "main"
+copies = [{ from = "CODING_STANDARDS.md", to = "CODING_STANDARDS.md" }]
 
 [[repos]]
 name = "effect"
