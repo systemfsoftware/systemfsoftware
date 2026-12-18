@@ -96,15 +96,28 @@ jobs:
                   break
 
           print(f"cache objects older than {days} days: {len(expired)}")
+          deleted = 0
+          errors = []
           for start in range(0, len(expired), 1000):
               batch = expired[start : start + 1000]
               with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as payload:
                   json.dump({"Objects": [{"Key": key} for key in batch], "Quiet": True}, payload)
                   payload_path = payload.name
-              aws("s3api", "delete-objects", "--bucket", bucket, "--delete", f"file://{payload_path}")
-              os.unlink(payload_path)
+              try:
+                  out = aws("s3api", "delete-objects", "--bucket", bucket, "--delete", f"file://{payload_path}", "--output", "json")
+              finally:
+                  os.unlink(payload_path)
+              data = json.loads(out) if out.strip() else {}
+              failed = data.get("Errors") or []
+              if failed:
+                  errors.extend(f"{entry.get('Key')}: {entry.get('Code')} {entry.get('Message')}" for entry in failed)
+              deleted += len(batch) - len(failed)
           summary = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary:
               with open(summary, "a") as handle:
-                  handle.write(f"Deleted {len(expired)} Nix cache objects older than {days} days.\n")
+                  handle.write(f"Deleted {deleted} Nix cache objects older than {days} days.\n")
+          if errors:
+              for line in errors[:50]:
+                  print(f"::error title=nix-cache-prune::delete failed: {line}")
+              raise SystemExit(f"{len(errors)} delete(s) failed")
           PY
