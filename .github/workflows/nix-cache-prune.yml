@@ -1,0 +1,110 @@
+name: Nix cache prune
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Delete cache objects older than this many days"
+        required: false
+        default: "30"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prune:
+    name: prune old cache objects
+    runs-on: ubuntu-latest
+    environment: nix-cache-push
+    timeout-minutes: 30
+    steps:
+      - name: The R2 push values are set
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          NIX_CACHE_R2_ENDPOINT: ${{ secrets.NIX_CACHE_R2_ENDPOINT }}
+          RETAIN_DAYS: ${{ inputs.days || '30' }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY NIX_CACHE_R2_ENDPOINT; do
+            if [ -z "${!name}" ]; then
+              echo "::error title=nix-cache-prune::${name} is not set in the nix-cache-push environment, so nothing was pruned"
+              missing=1
+            fi
+          done
+          case "$RETAIN_DAYS" in
+            '' | *[!0-9]*) echo "::error title=nix-cache-prune::retain days must be a positive integer"; exit 1 ;;
+          esac
+          if [ "$RETAIN_DAYS" -lt 1 ]; then
+            echo "::error title=nix-cache-prune::retain days must be at least 1"
+            exit 1
+          fi
+          exit "$missing"
+      - name: Delete cache objects older than the retention window
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          NIX_CACHE_R2_ENDPOINT: ${{ secrets.NIX_CACHE_R2_ENDPOINT }}
+          RETAIN_DAYS: ${{ inputs.days || '30' }}
+          AWS_REGION: auto
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime
+          import json
+          import os
+          import subprocess
+          import tempfile
+
+          bucket = "systemfsoftware-nix-cache"
+          endpoint = os.environ["NIX_CACHE_R2_ENDPOINT"]
+          days = int(os.environ["RETAIN_DAYS"])
+          cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)
+
+          def aws(*args):
+              return subprocess.run(
+                  ["aws", "--endpoint-url", endpoint, *args],
+                  check=True,
+                  capture_output=True,
+                  text=True,
+              ).stdout
+
+          expired = []
+          token = None
+          while True:
+              cmd = ["s3api", "list-objects-v2", "--bucket", bucket, "--output", "json"]
+              if token:
+                  cmd += ["--continuation-token", token]
+              out = aws(*cmd)
+              data = json.loads(out) if out.strip() else {}
+              for obj in data.get("Contents", []):
+                  key = obj["Key"]
+                  if key == "nix-cache-info":
+                      continue
+                  if not (key.endswith(".narinfo") or key.startswith("nar/")):
+                      continue
+                  modified = datetime.datetime.fromisoformat(obj["LastModified"].replace("Z", "+00:00"))
+                  if modified < cutoff:
+                      expired.append(key)
+              if data.get("IsTruncated"):
+                  token = data.get("NextContinuationToken")
+              else:
+                  break
+
+          print(f"cache objects older than {days} days: {len(expired)}")
+          for start in range(0, len(expired), 1000):
+              batch = expired[start : start + 1000]
+              with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as payload:
+                  json.dump({"Objects": [{"Key": key} for key in batch], "Quiet": True}, payload)
+                  payload_path = payload.name
+              aws("s3api", "delete-objects", "--bucket", bucket, "--delete", f"file://{payload_path}")
+              os.unlink(payload_path)
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a") as handle:
+                  handle.write(f"Deleted {len(expired)} Nix cache objects older than {days} days.\n")
+          PY
