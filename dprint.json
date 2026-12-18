@@ -20,6 +20,7 @@
     "**/etc/*.api.md",
     "vendor/**",
     "repos/**",
+    "CODING_STANDARDS.md",
     "packages/stryker-js/stryker-js-typescript-checker/testResources/errors/invalid-tsconfig/tsconfig.json",
     "**/snapshots/*.md"
   ],
