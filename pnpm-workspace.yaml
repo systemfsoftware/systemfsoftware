@@ -36,7 +36,7 @@ catalog:
   vite: ^8.4.1
   tsdown: ^0.23.8
   rimraf: ^6.1.4
-  "@types/node": ^26.6.11
+  "@types/node": ^26.6.12
   tstyche: ^7.2.5
   "@microsoft/api-extractor": ^7.60.2
   oxc-parser: ^0.161.0
