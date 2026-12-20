@@ -33,6 +33,8 @@ const notify = (options: CellCompilerViteOptions, result: CompileResult): void =
   options.onResult?.(result)
 }
 
+const errorText = (cause: Error): string => cause.stack ?? cause.message
+
 export const cellCompiler = (options: CellCompilerViteOptions): Plugin => {
   const tsconfigPath = toRootedFilePath(options.tsconfigPath, undefined)
   const root = toRootedDirectoryPath(tsconfigPath.slice(0, tsconfigPath.lastIndexOf('/')), undefined)
@@ -52,6 +54,7 @@ export const cellCompiler = (options: CellCompilerViteOptions): Plugin => {
     )
   const compiledCache = new Map<string, Compiled>()
   let trackedWatchPaths: ReadonlySet<string> = new Set([tsconfigPath])
+  let generation = 0
   const throwFailed = (result: CompileResult): void => {
     const diagnostics = failedDiagnostics(result)
     if (diagnostics !== undefined) throw new Error(diagnostics.map(formatDiagnostic).join('\n'))
@@ -64,34 +67,62 @@ export const cellCompiler = (options: CellCompilerViteOptions): Plugin => {
     publish(result)
     throwFailed(result)
   }
+  const consumeResult = (result: CompileResult, consume: (result: CompileResult) => void): void => {
+    const current = Match.value(result).pipe(
+      Match.tag('Compiled', (compiled) => {
+        const cached = compiledCache.get(compiled.manifest.inputHash)
+        if (cached !== undefined) return cached
+        compiledCache.clear()
+        compiledCache.set(compiled.manifest.inputHash, compiled)
+        return compiled
+      }),
+      Match.tag('Failed', (failed) => {
+        compiledCache.clear()
+        return failed
+      }),
+      Match.exhaustive,
+    )
+    if (current !== result) return
+    consume(current)
+  }
   const execute = (consume: (result: CompileResult) => void): Promise<void> => {
     const { onResult: _onResult, ...compilerOptions } = options
+    const currentGeneration = ++generation
     return Effect.runPromise(compileProject(compilerOptions)).then((result) => {
-      const current = Match.value(result).pipe(
-        Match.tag('Compiled', (compiled) => {
-          const cached = compiledCache.get(compiled.manifest.inputHash)
-          if (cached !== undefined) return cached
-          compiledCache.clear()
-          compiledCache.set(compiled.manifest.inputHash, compiled)
-          return compiled
-        }),
-        Match.tag('Failed', (failed) => {
-          compiledCache.clear()
-          return failed
-        }),
-        Match.exhaustive,
-      )
-      if (current !== result) return
-      consume(current)
+      if (currentGeneration !== generation) return
+      consumeResult(result, consume)
     })
   }
   const run = (): Promise<void> => execute(publishOrThrow)
-  const runWatch = (): Promise<void> => execute(publish)
+  let initial: Promise<void> | undefined
+  const runInitial = (): Promise<void> => {
+    initial ??= run()
+    return initial
+  }
   return {
     name: '@systemfsoftware/cell-compiler',
     configureServer: (server) => {
+      const watchTargets = (): ReadonlyArray<string> =>
+        [...trackedWatchPaths].flatMap((path) => [path, path.slice(0, path.lastIndexOf('/'))])
+      const publishWatched = (result: CompileResult): void => {
+        publish(result)
+        server.watcher.add(watchTargets())
+      }
+      const runWatch = (): Promise<void> =>
+        execute((result) => {
+          publishWatched(result)
+          const diagnostics = failedDiagnostics(result)
+          if (diagnostics !== undefined) {
+            server.config.logger.error(diagnostics.map(formatDiagnostic).join('\n'))
+          }
+        })
+      server.watcher.add([tsconfigPath, root])
       const onChange = (file: string): void => {
-        if (trackedWatchPaths.has(rooted(file))) void runWatch()
+        if (trackedWatchPaths.has(rooted(file))) {
+          void runWatch().catch((cause: Error) => {
+            server.config.logger.error(errorText(cause))
+          })
+        }
       }
       server.watcher.on('change', onChange)
       server.watcher.on('add', onChange)
@@ -101,8 +132,12 @@ export const cellCompiler = (options: CellCompilerViteOptions): Plugin => {
         server.watcher.off('add', onChange)
         server.watcher.off('unlink', onChange)
       })
-      return run()
+      initial ??= execute((result) => {
+        publishWatched(result)
+        throwFailed(result)
+      })
+      return initial
     },
-    buildStart: () => run(),
+    buildStart: runInitial,
   }
 }

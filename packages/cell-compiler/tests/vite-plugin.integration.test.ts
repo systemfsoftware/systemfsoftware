@@ -4,7 +4,7 @@ import { cellCompiler } from '@systemfsoftware/cell-compiler/vite'
 import { Gherkin, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, FileSystem, Layer, Match } from 'effect'
 import type { PlatformError } from 'effect/PlatformError'
-import { build, createServer } from 'vite'
+import { build, createLogger, createServer } from 'vite'
 import { ViteTestError } from './__fixtures__/vite-plugin.fixture.js'
 
 const Feature = makeFeature({ it })
@@ -27,6 +27,13 @@ const seenResult = (seen: CompileResult | undefined): Effect.Effect<CompileResul
   seen === undefined
     ? Effect.fail(ViteTestError.make({ message: 'Vite produced no compiler result' }))
     : Effect.succeed(seen)
+
+const isCompiled = (result: CompileResult): boolean =>
+  Match.value(result).pipe(
+    Match.tag('Compiled', () => true),
+    Match.tag('Failed', () => false),
+    Match.exhaustive,
+  )
 
 const viteFailure = <A>(message: string, cause: A): ViteTestError =>
   ViteTestError.make({
@@ -83,12 +90,13 @@ const viaWatch = (): Effect.Effect<
     readonly initial: CompileResult
     readonly unrelatedPreserved: boolean
     readonly changed: CompileResult
+    readonly linked: CompileResult
     readonly failed: CompileResult
     readonly recovered: CompileResult
     readonly barrelChanged: CompileResult
     readonly deleted: CompileResult
     readonly restored: CompileResult
-    readonly resultCount: number
+    readonly failureLogged: boolean
   },
   ViteTestError,
   FileSystem.FileSystem
@@ -117,28 +125,41 @@ const viaWatch = (): Effect.Effect<
       `${root}/tsconfig.json`,
       config.replace('../../../tsconfig.app.json', projectPath('../tsconfig.app.json')),
     )
+    const results: Array<CompileResult> = []
     const pending: Array<(result: CompileResult) => void> = []
+    const loggedErrors: Array<string> = []
+    const logger = createLogger('silent')
+    logger.error = (message) => {
+      loggedErrors.push(message)
+    }
     let resultCount = 0
     const nextResult = (): Effect.Effect<CompileResult> => {
+      const queued = results.shift()
+      if (queued !== undefined) return Effect.succeed(queued)
       const { promise, resolve } = Promise.withResolvers<CompileResult>()
       pending.push(resolve)
       return Effect.promise(() => promise)
     }
+    const nextCompiled = (): Effect.Effect<CompileResult> =>
+      nextResult().pipe(Effect.filterOrElse(isCompiled, () => nextCompiled()))
     const work = Effect.gen(function*() {
-      const initialResult = nextResult()
+      const initialResult = nextCompiled()
       const server = yield* Effect.acquireRelease(
         Effect.tryPromise({
           try: () =>
             createServer({
               root,
               configFile: false,
+              customLogger: logger,
               logLevel: 'silent',
-              server: { watch: { ignored: ['**/*'] } },
+              server: { watch: { usePolling: true, interval: 10 } },
               plugins: [cellCompiler({
                 tsconfigPath: `${root}/tsconfig.json`,
                 onResult: (result) => {
                   resultCount += 1
-                  pending.shift()?.(result)
+                  const resolve = pending.shift()
+                  if (resolve === undefined) results.push(result)
+                  else resolve(result)
                 },
               })],
             }),
@@ -146,58 +167,56 @@ const viaWatch = (): Effect.Effect<
         }),
         (server) => Effect.promise(() => server.close()),
       )
+      yield* Effect.tryPromise({
+        try: () => server.listen(),
+        catch: (cause) => viteFailure('Vite watch listen failed', cause),
+      })
       const initial = yield* initialResult
       const beforeUnrelated = resultCount
-      yield* Effect.sync(() => {
-        server.watcher.emit('change', `${root}/other.ts`)
-      })
+      yield* fileSystem.writeFileString(`${root}/other.ts`, 'export const other = "unrelated edit"\n')
       yield* Effect.sleep('100 millis')
       const unrelatedPreserved = resultCount === beforeUnrelated
-      const changedResult = nextResult()
+      const changedResult = nextCompiled()
       yield* fileSystem.writeFileString(`${root}/helper.ts`, `${original}\n// reachable edit\n`)
-      yield* Effect.sync(() => {
-        server.watcher.emit('change', `${root}/helper.ts`)
-      })
       const changed = yield* changedResult
-      const failedResult = nextResult()
+      const linkedResult = nextCompiled()
       yield* fileSystem.writeFileString(
         `${root}/helper.ts`,
         "import { late } from './late.js'\nexport const normalize = (value: string): string => late(value.trim())\n",
       )
+      const linked = yield* linkedResult
+      const failedResult = nextResult()
       yield* fileSystem.writeFileString(
         `${root}/late.ts`,
         'export const late = (value: string): string => `${value}:${Date.now()}`\n',
       )
-      yield* Effect.sync(() => {
-        server.watcher.emit('change', `${root}/helper.ts`)
-      })
       const failed = yield* failedResult
-      const recoveredResult = nextResult()
+      const failureLogged = loggedErrors.some((message) => message.includes('ambient-clock'))
+      const recoveredResult = nextCompiled()
       yield* fileSystem.writeFileString(`${root}/late.ts`, 'export const late = (value: string): string => value\n')
-      yield* Effect.sync(() => {
-        server.watcher.emit('change', `${root}/late.ts`)
-      })
       const recovered = yield* recoveredResult
-      const barrelResult = nextResult()
+      const barrelResult = nextCompiled()
       const barrel = yield* fileSystem.readFileString(`${twoRoots}/workflow-barrel.ts`)
       yield* fileSystem.writeFileString(`${twoRoots}/workflow-barrel.ts`, `${barrel}\n// reachable barrel edit\n`)
-      yield* Effect.sync(() => {
-        server.watcher.emit('change', `${twoRoots}/workflow-barrel.ts`)
-      })
       const barrelChanged = yield* barrelResult
       const deletedResult = nextResult()
       yield* fileSystem.remove(`${twoRoots}/workflow-barrel.ts`)
-      yield* Effect.sync(() => {
-        server.watcher.emit('unlink', `${twoRoots}/workflow-barrel.ts`)
-      })
       const deleted = yield* deletedResult
-      const restoredResult = nextResult()
+      const restoredResult = nextCompiled()
       yield* fileSystem.writeFileString(`${twoRoots}/workflow-barrel.ts`, `${barrel}\n// reachable barrel edit\n`)
-      yield* Effect.sync(() => {
-        server.watcher.emit('add', `${twoRoots}/workflow-barrel.ts`)
-      })
       const restored = yield* restoredResult
-      return { initial, unrelatedPreserved, changed, failed, recovered, barrelChanged, deleted, restored, resultCount }
+      return {
+        initial,
+        unrelatedPreserved,
+        changed,
+        linked,
+        failed,
+        recovered,
+        barrelChanged,
+        deleted,
+        restored,
+        failureLogged,
+      }
     })
     return yield* work.pipe(
       Effect.scoped,
@@ -323,6 +342,7 @@ Feature('The Vite adapter delegates whole-project compilation to the public comp
             )
           const initial = compiled(s.run.initial, 'initial')
           const changed = compiled(s.run.changed, 'changed')
+          const linked = compiled(s.run.linked, 'linked')
           const recovered = compiled(s.run.recovered, 'recovered')
           const barrelChanged = compiled(s.run.barrelChanged, 'barrel')
           const restored = compiled(s.run.restored, 'restored')
@@ -340,25 +360,27 @@ Feature('The Vite adapter delegates whole-project compilation to the public comp
             Match.exhaustive,
           )
           return expect({
-            resultCount: s.run.resultCount,
             unrelatedPreserved: s.run.unrelatedPreserved,
             reachableChanged: initial.manifest.inputHash !== changed.manifest.inputHash,
+            linked: linked.manifest.inputHash !== changed.manifest.inputHash,
             failed: failure.failed,
             failureNamesLateFile: failure.namesLateFile,
             recovered: recovered.manifest.inputHash !== changed.manifest.inputHash,
             barrelChanged: barrelChanged.manifest.inputHash !== recovered.manifest.inputHash,
             deletedFailed,
             restored: restored.manifest.inputHash === barrelChanged.manifest.inputHash,
+            failureLogged: s.run.failureLogged,
           }).toEqual({
-            resultCount: 7,
             unrelatedPreserved: true,
             reachableChanged: true,
+            linked: true,
             failed: true,
             failureNamesLateFile: true,
             recovered: true,
             barrelChanged: true,
             deletedFailed: true,
             restored: true,
+            failureLogged: true,
           })
         }),
       ),
