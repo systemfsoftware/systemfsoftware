@@ -173,8 +173,15 @@ const viaWatch = (): Effect.Effect<
       })
       const initial = yield* initialResult
       const beforeUnrelated = resultCount
+      const unrelatedObserved = Promise.withResolvers<void>()
+      const onUnrelated = (file: string): void => {
+        if (file === `${root}/other.ts`) unrelatedObserved.resolve()
+      }
+      server.watcher.on('change', onUnrelated)
       yield* fileSystem.writeFileString(`${root}/other.ts`, 'export const other = "unrelated edit"\n')
-      yield* Effect.sleep('100 millis')
+      yield* Effect.promise(() => unrelatedObserved.promise)
+      server.watcher.off('change', onUnrelated)
+      yield* Effect.yieldNow
       const unrelatedPreserved = resultCount === beforeUnrelated
       const changedResult = nextCompiled()
       yield* fileSystem.writeFileString(`${root}/helper.ts`, `${original}\n// reachable edit\n`)
