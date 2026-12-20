@@ -17,6 +17,14 @@ export const SourceSpan = Schema.Struct({
 }).check(sourceSpanOrder)
 export type SourceSpan = typeof SourceSpan.Type
 
+export const SymbolReference = Schema.Struct({
+  symbol: MarkerSymbol,
+  sourcePath: Schema.String,
+  sourceSpan: SourceSpan,
+  emittedPath: Schema.String,
+})
+export type SymbolReference = typeof SymbolReference.Type
+
 export const DecisionMarker = Schema.Struct({
   role: Schema.Literal('decision'),
   name: Schema.String,
@@ -25,6 +33,8 @@ export const DecisionMarker = Schema.Struct({
   sourcePath: Schema.String,
   sourceSpan: SourceSpan,
   emittedPath: Schema.String,
+  schemaReferences: Schema.Array(SymbolReference),
+  reachablePureSymbols: Schema.Array(SymbolReference),
 })
 export type DecisionMarker = typeof DecisionMarker.Type
 
@@ -37,6 +47,7 @@ export type CompilerInput = typeof CompilerInput.Type
 export const CompilerManifest = Schema.Struct({
   version: Schema.Literal('cell-compiler/v1'),
   sourcePaths: Schema.Array(Schema.String),
+  watchPaths: Schema.Array(Schema.String),
   emittedPaths: Schema.Array(Schema.String),
   inputs: Schema.Array(CompilerInput),
   inputHash: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
@@ -48,6 +59,11 @@ export const CompilerDiagnostic = Schema.Struct({
   filePath: Schema.Union([Schema.String, Schema.Undefined]),
   start: Schema.Union([Schema.Int, Schema.Undefined]),
   message: Schema.String,
+  root: Schema.optional(Schema.String),
+  chain: Schema.optional(Schema.Array(Schema.String)),
+  span: Schema.optional(SourceSpan),
+  rule: Schema.optional(Schema.String),
+  replacement: Schema.optional(Schema.String),
 })
 export type CompilerDiagnostic = typeof CompilerDiagnostic.Type
 
