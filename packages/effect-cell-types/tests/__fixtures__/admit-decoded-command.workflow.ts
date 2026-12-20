@@ -45,11 +45,11 @@ export const admitDecodedCommand = Workflow.make({
   error: Malformed,
   decide: (decoded: Decoded): Result.Result<Admitted | Rejected, Malformed> =>
     Match.value(decoded.length < 0).pipe(
-      Match.when(true, () => Result.fail(new Malformed({ length: decoded.length }))),
+      Match.when(true, () => Result.fail(Malformed.make({ length: decoded.length }))),
       Match.when(false, () =>
         Match.value(decoded.length > 3).pipe(
-          Match.when(true, () => Result.succeed(new Admitted({ length: decoded.length }))),
-          Match.when(false, () => Result.succeed(new Rejected({ why: 'too short' }))),
+          Match.when(true, () => Result.succeed(Admitted.make({ length: decoded.length }))),
+          Match.when(false, () => Result.succeed(Rejected.make({ why: 'too short' }))),
           Match.exhaustive,
         )),
       Match.exhaustive,

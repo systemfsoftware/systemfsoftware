@@ -15,7 +15,7 @@ const decidingOf =
   (placed: ReadonlyArray<string>, reached: ReadonlyArray<string>): JudgeEdgePlacementDecision =>
     Result.match(
       workflow(
-        new JudgeEdgePlacement({ conjunct: 'placement(x)', placed, reached, detail: 'a span is not placed' }),
+        JudgeEdgePlacement.make({ conjunct: 'placement(x)', placed, reached, detail: 'a span is not placed' }),
       ),
       {
         onFailure: (unreachable: never): JudgeEdgePlacementDecision => absurd(unreachable),

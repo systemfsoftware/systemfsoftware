@@ -31,7 +31,7 @@ const SLOW: Windows = { settleMillis: 500, timeoutMillis: 100 }
 const stepOf = (workflow: typeof settleRemoteRead): SettleStep => (settlement, read, elapsedMillis, windows) =>
   Result.match(
     workflow(
-      new SettleRemoteRead({
+      SettleRemoteRead.make({
         observed: settlement,
         read,
         elapsedMillis,

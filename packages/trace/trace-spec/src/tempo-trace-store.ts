@@ -36,12 +36,12 @@ const spansOf = (response: TempoV2TraceResponse): ReadonlyArray<SpanRecord> =>
 
 const bodyOf = (decoded: Result.Result<TempoV2TraceResponse, Schema.SchemaError>): TempoBody =>
   Result.match(decoded, {
-    onFailure: (error) => new TempoBodyUndecodable({ detail: error.message }),
-    onSuccess: (response) => new TempoBodyDecoded({ spans: spansOf(response), status: response.status }),
+    onFailure: (error) => TempoBodyUndecodable.make({ detail: error.message }),
+    onSuccess: (response) => TempoBodyDecoded.make({ spans: spansOf(response), status: response.status }),
   })
 
 const transportFailureOf = (traceId: string, url: string, cause: string): TransportObservationError =>
-  new TransportObservationError({ traceId, source: url, detail: cause })
+  TransportObservationError.make({ traceId, source: url, detail: cause })
 
 const refusedOf = (traceId: string, url: string, error: HttpClientError): TransportObservationError =>
   transportFailureOf(traceId, url, error.message)
@@ -50,7 +50,7 @@ const undecodableOf = (traceId: string, url: string, detail: string): TransportO
   transportFailureOf(traceId, url, `undecodable trace body: ${detail}`)
 
 const incompleteOf = (traceId: string, status: string, spanCount: number): IncompleteObservationError =>
-  new IncompleteObservationError({
+  IncompleteObservationError.make({
     traceId,
     spanCount,
     detail: `the store answered ${status}: waiting cannot complete the trace`,
@@ -62,7 +62,7 @@ const readTrace = (
   body: string,
 ): Effect.Effect<ReadonlyArray<SpanRecord>, IncompleteObservationError | TransportObservationError> =>
   Effect.flatMap(
-    Effect.fromResult(judgeTempoAnswer(new JudgeTempoAnswer({ body: bodyOf(parseBody(body)) }))),
+    Effect.fromResult(judgeTempoAnswer(JudgeTempoAnswer.make({ body: bodyOf(parseBody(body)) }))),
     (decision) =>
       Match.value(decision).pipe(
         Match.tag('TempoAnswerComplete', (complete) => Effect.succeed(complete.spans)),

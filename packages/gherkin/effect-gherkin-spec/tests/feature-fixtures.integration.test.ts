@@ -10,7 +10,7 @@ class WorkspaceDirectory extends Context.Service<
     readonly write: (name: string, data: string) => Effect.Effect<void>
     readonly files: Effect.Effect<readonly string[]>
   }
->()('@systemfsoftware/effect-gherkin-spec/tests/feature-fixtures/WorkspaceDirectory') {}
+>()('@systemfsoftware/effect-gherkin-spec/tests/feature-fixtures.integration.test/WorkspaceDirectory') {}
 
 const makeInMemoryWorkspace = (initialPath: string) =>
   Effect.sync(() => {

@@ -37,12 +37,7 @@ const notEnforced = async (
   rules: Readonly<Record<string, unknown>>,
 ): Promise<readonly string[]> => (await errorRulesOf(preset)).filter((rule) => rules[rule] !== 'error').toSorted()
 
-const printedButNotYetGated = [
-  'effecttsgo/async-function',
-  'effecttsgo/deterministic-keys',
-  'effecttsgo/new-schema-class',
-  'effecttsgo/unstable-api-usage',
-]
+const printedButNotYetGated = ['effecttsgo/unstable-api-usage']
 
 it.each([
   ['effect', libraryRules],

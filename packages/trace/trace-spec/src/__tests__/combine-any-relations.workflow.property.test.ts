@@ -13,7 +13,7 @@ import { Hold, Verdict } from '../Verdict.schema.js'
 
 const decidingOf =
   (workflow: typeof combineAnyRelations) => (verdicts: ReadonlyArray<Verdict>): CombineAnyRelationsDecision =>
-    Result.match(workflow(new CombineAnyRelations({ conjunct: 'any(x)', verdicts })), {
+    Result.match(workflow(CombineAnyRelations.make({ conjunct: 'any(x)', verdicts })), {
       onFailure: (unreachable: never): CombineAnyRelationsDecision => absurd(unreachable),
       onSuccess: (decision): CombineAnyRelationsDecision => decision,
     })

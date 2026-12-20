@@ -11,11 +11,11 @@ interface ScenarioWorkspace {
 }
 
 class Lifecycle extends Context.Service<Lifecycle, Ref.Ref<LifecycleCounters>>()(
-  '@systemfsoftware/effect-gherkin-spec/tests/fixtures/ScenarioLifecycle',
+  '@systemfsoftware/effect-gherkin-spec/tests/scenario-layer-lifecycle.integration.test/Lifecycle',
 ) {}
 
 class Workspace extends Context.Service<Workspace, ScenarioWorkspace>()(
-  '@systemfsoftware/effect-gherkin-spec/tests/fixtures/ScenarioWorkspace',
+  '@systemfsoftware/effect-gherkin-spec/tests/scenario-layer-lifecycle.integration.test/Workspace',
 ) {}
 
 const lifecycleLayer = Layer.effect(Lifecycle, Ref.make<LifecycleCounters>({ opened: 0, closed: 0 }))

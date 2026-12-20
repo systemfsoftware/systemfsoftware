@@ -11,7 +11,7 @@ const evaluateTreatingConnectedAsUnsatisfied = Workflow.make({
   command: EvaluateProbe,
   decision: Verdict,
   error: Schema.Never,
-  decide: (): Result.Result<Verdict, never> => Result.succeed(new NotYet({})),
+  decide: (): Result.Result<Verdict, never> => Result.succeed(NotYet.make({})),
 })
 
 const evaluateCell = Sandwich.named('probe_condition')((command: EvaluateProbe) => Effect.succeed(command))
@@ -19,13 +19,13 @@ const evaluateCell = Sandwich.named('probe_condition')((command: EvaluateProbe) 
   .write({
     Satisfied: (verdict) => Effect.succeed(verdict),
     NotYet: (verdict) => Effect.succeed(verdict),
-    CommandRejected: (rejected) => Effect.die(new CorpusDefect({ defectFile, detail: rejected.issue })),
+    CommandRejected: (rejected) => Effect.die(CorpusDefect.make({ defectFile, detail: rejected.issue })),
   })
 
 const program = Effect.gen(function*() {
   const settled = yield* Deferred.make<void>()
   const worker = yield* Effect.forkChild(Effect.gen(function*() {
-    const verdict = yield* evaluateCell.run(new EvaluateProbe({ evidence: new Connected({}) }))
+    const verdict = yield* evaluateCell.run(EvaluateProbe.make({ evidence: Connected.make({}) }))
     yield* Match.value(verdict).pipe(
       Match.tag('Satisfied', () => Deferred.succeed(settled, undefined)),
       Match.orElse(() => Effect.void),

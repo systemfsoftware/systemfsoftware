@@ -25,7 +25,7 @@ interface Submission {
 class Ledger extends Context.Service<Ledger, {
   readonly lines: Effect.Effect<ReadonlyArray<string>>
   readonly append: (line: string) => Effect.Effect<void>
-}>()('Ledger') {}
+}>()('@systemfsoftware/effect-cell-types/tests/pipeline-execution.integration.test/Ledger') {}
 
 const LedgerRecording = Layer.provideMerge(
   Layer.sync(Ledger, () => {

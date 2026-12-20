@@ -71,7 +71,7 @@ export interface RemoteStoreHandle {
 }
 
 export class RemoteStore extends Context.Service<RemoteStore, RemoteStoreHandle>()(
-  '@systemfsoftware/trace-spec/tests/RemoteStore',
+  '@systemfsoftware/trace-spec/tests/__fixtures__/remote-store/RemoteStore',
 ) {}
 
 const OPTIONS: RemoteObservation.Options = {

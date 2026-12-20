@@ -80,16 +80,16 @@ const classify = (
   timeoutMillis: number,
 ): SettleRemoteReadDecision =>
   Match.value(quietForLongEnough(observation, elapsedMillis, settleMillis)).pipe(
-    Match.when(true, () => new ReadSettled({ observation })),
+    Match.when(true, () => ReadSettled.make({ observation })),
     Match.when(false, () =>
       Match.value(elapsedMillis >= timeoutMillis).pipe(
         Match.when(true, () =>
           Match.value(observation.spans.length === 0).pipe(
-            Match.when(true, () => new ReadAbsent({ observation })),
-            Match.when(false, () => new ReadUnfinished({ observation })),
+            Match.when(true, () => ReadAbsent.make({ observation })),
+            Match.when(false, () => ReadUnfinished.make({ observation })),
             Match.exhaustive,
           )),
-        Match.when(false, () => new ReadStillGrowing({ observation })),
+        Match.when(false, () => ReadStillGrowing.make({ observation })),
         Match.exhaustive,
       )),
     Match.exhaustive,
