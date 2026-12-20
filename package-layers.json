@@ -15,11 +15,7 @@
     "@systemfsoftware/oxlint-plugin-effect-schema",
     "@systemfsoftware/oxlint-plugin-test-discipline",
     "@systemfsoftware/oxlint-import-origin",
-    "@systemfsoftware/oxlint-make-boundary",
-    "@systemfsoftware/effect-schema-law",
-    "@systemfsoftware/effect-schema-vite",
-    "@systemfsoftware/effect-schema-discovery",
-    "@systemfsoftware/effect-schema-recursion-budget"
+    "@systemfsoftware/oxlint-make-boundary"
   ],
   "harness": [
     "@systemfsoftware/vitest",
@@ -55,7 +51,11 @@
     "@systemfsoftware/discern",
     "@systemfsoftware/effect-memfs",
     "@systemfsoftware/npm-package",
-    "@systemfsoftware/rx-effect"
+    "@systemfsoftware/rx-effect",
+    "@systemfsoftware/effect-schema-law",
+    "@systemfsoftware/effect-schema-vite",
+    "@systemfsoftware/effect-schema-discovery",
+    "@systemfsoftware/effect-schema-recursion-budget"
   ],
   "frontend": [
     "@systemfsoftware/effect-atom",
