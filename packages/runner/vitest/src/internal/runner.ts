@@ -518,7 +518,7 @@ const takeLedger = (filepath: string): FileLedger | undefined => {
 }
 
 const throwIfVacuous = (refused: VacuousProperty | undefined): void => {
-  if (refused !== undefined) throw VacuousProperty.make(refused)
+  if (refused !== undefined) throw refused
 }
 
 const finaliseFile = (filepath: string): void => throwIfVacuous(takeLedger(filepath)?.finalise())
