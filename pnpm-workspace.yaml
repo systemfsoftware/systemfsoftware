@@ -79,6 +79,8 @@ minimumReleaseAgeExclude:
   - "@systemfsoftware/*"
   - effect
   - "@effect/*"
+  - tsrs
+  - "@tsrs/*"
 overrides:
   fast-check: "catalog:"
   vite: "catalog:"
