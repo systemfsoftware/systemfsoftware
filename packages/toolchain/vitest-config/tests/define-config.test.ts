@@ -54,7 +54,7 @@ const outputIn = (env: Readonly<Record<string, string>>, test: string): unknown 
         '-e',
         `const { defineConfig } = await import(${
           JSON.stringify(entry)
-        }); const c = await defineConfig({ test: ${test} }); console.log(JSON.stringify({ silent: c.test.silent ?? null, reporters: c.test.reporters ?? null }))`,
+        }); const c = await defineConfig({ test: ${test} }); console.log(JSON.stringify({ silent: c.test.silent ?? null, reporters: c.test.reporters ?? null, sinceLastRun: c.test.sinceLastRun ?? null }))`,
       ],
       {
         cwd: `${workspace}exempt`,
@@ -66,26 +66,42 @@ const outputIn = (env: Readonly<Record<string, string>>, test: string): unknown 
   )
 
 it("prints only a failing test's console output on an agent run", () => {
-  expect(outputIn({ AGENT: '1' }, '{}')).toEqual({ silent: 'passed-only', reporters: null })
+  expect(outputIn({ AGENT: '1' }, '{}')).toMatchObject({ silent: 'passed-only', reporters: null })
+})
+
+it('reruns only the tests whose loaded files changed since their last run on an agent run', () => {
+  expect(outputIn({ AGENT: '1' }, '{}')).toMatchObject({ sinceLastRun: true })
+})
+
+it('runs every test on a CI or local run', () => {
+  expect(outputIn({ CI: 'true' }, '{}')).toMatchObject({ sinceLastRun: null })
+  expect(outputIn({}, '{}')).toMatchObject({ sinceLastRun: null })
+})
+
+it('keeps a sinceLastRun the config sets itself', () => {
+  expect(outputIn({ AGENT: '1' }, '{ sinceLastRun: false }')).toMatchObject({ sinceLastRun: false })
 })
 
 it('adds the failures-only reporter and the annotations on a CI run', () => {
-  expect(outputIn({ CI: 'true' }, '{}')).toEqual({ silent: 'passed-only', reporters: ['agent', 'github-actions'] })
+  expect(outputIn({ CI: 'true' }, '{}')).toMatchObject({
+    silent: 'passed-only',
+    reporters: ['agent', 'github-actions'],
+  })
 })
 
 it('sets the output on the root block of a config that declares projects', () => {
-  expect(outputIn({ CI: 'true' }, '{ projects: [{ test: { name: "unit" } }] }')).toEqual({
+  expect(outputIn({ CI: 'true' }, '{ projects: [{ test: { name: "unit" } }] }')).toMatchObject({
     silent: 'passed-only',
     reporters: ['agent', 'github-actions'],
   })
 })
 
 it("leaves a local run's output alone", () => {
-  expect(outputIn({}, '{}')).toEqual({ silent: null, reporters: null })
+  expect(outputIn({}, '{}')).toMatchObject({ silent: null, reporters: null })
 })
 
 it('keeps the output a config sets itself', () => {
-  expect(outputIn({ CI: 'true' }, '{ silent: false, reporters: ["dot"] }')).toEqual({
+  expect(outputIn({ CI: 'true' }, '{ silent: false, reporters: ["dot"] }')).toMatchObject({
     silent: false,
     reporters: ['dot'],
   })
