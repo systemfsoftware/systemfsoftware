@@ -24,6 +24,11 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.mjs"
     },
+    "./vite": {
+      "@systemfsoftware/source": "./src/vite.ts",
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -44,6 +49,7 @@
     "tsrs": "catalog:"
   },
   "devDependencies": {
+    "@effect/platform-node": "catalog:",
     "@microsoft/api-extractor": "catalog:",
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
     "@systemfsoftware/effect-cell-types": "workspace:^",
@@ -55,6 +61,7 @@
     "@systemfsoftware/vitest-config": "workspace:^",
     "@types/node": "catalog:",
     "effect": "catalog:",
+    "vite": "catalog:",
     "oxlint": "catalog:oxlint",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
@@ -62,7 +69,8 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "effect": "catalog:peers"
+    "effect": "catalog:peers",
+    "vite": "catalog:"
   },
   "publishConfig": {
     "access": "public",
@@ -70,6 +78,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.mjs"
+      },
+      "./vite": {
+        "types": "./dist/vite.d.ts",
+        "default": "./dist/vite.mjs"
       },
       "./package.json": "./package.json"
     },

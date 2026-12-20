@@ -29,8 +29,10 @@ import {
   type CompilerInput,
   type DecisionMarker,
   MarkerSymbol,
+  type SymbolReference,
   WorkflowId,
 } from './Manifest.schema.js'
+import { type PureRoot, pureRootKey, type PureSymbol, schemaReferences, validatePureGraph } from './PureIR.js'
 
 export interface CompileProjectOptions {
   readonly tsconfigPath: string
@@ -342,32 +344,73 @@ const artifactsOf = (
     text: output.text,
   })).sort((left, right) => compareText(left.path, right.path))
 
-const markerOf = (
+const referencesOf = (
+  symbols: ReadonlyArray<PureSymbol>,
+  artifacts: ReadonlyMap<string, CompiledArtifact>,
+): Result.Result<ReadonlyArray<SymbolReference>, CompilerDiagnostic> =>
+  Result.all(symbols.map((symbol) => {
+    const artifact = artifacts.get(symbol.sourcePath)
+    return artifact === undefined
+      ? Result.fail({
+        filePath: symbol.sourcePath,
+        start: symbol.sourceSpan.start,
+        message: `No JavaScript artifact was emitted for ${symbol.symbol}`,
+      })
+      : Result.succeed({
+        symbol: MarkerSymbol.make(symbol.symbol),
+        sourcePath: symbol.sourcePath,
+        sourceSpan: symbol.sourceSpan,
+        emittedPath: artifact.path,
+      })
+  }))
+
+const markerWithRoot = (
   candidate: Candidate,
   artifacts: ReadonlyMap<string, CompiledArtifact>,
+  root: PureRoot,
 ): Result.Result<DecisionMarker, CompilerDiagnostic> => {
   const { call, sourceFile, name, sourcePath: candidatePath } = candidate
   const start = call.getStart(sourceFile)
-  return Option.fromNullishOr(artifacts.get(candidatePath)).pipe(
-    Option.map((emitted): DecisionMarker => ({
-      role: 'decision',
-      name,
-      workflowId: WorkflowId.make(`${candidatePath}#${name}@${start}`),
-      symbol: MarkerSymbol.make(name),
-      sourcePath: candidatePath,
-      sourceSpan: { start, end: call.getEnd() },
-      emittedPath: emitted.path,
-    })),
-    Option.match({
-      onSome: Result.succeed,
-      onNone: () =>
-        Result.fail({
-          filePath: candidatePath,
-          start,
-          message: `No JavaScript artifact was emitted for ${candidatePath}`,
-        }),
-    }),
+  const emitted = artifacts.get(candidatePath)
+  if (emitted === undefined) {
+    return Result.fail({
+      filePath: candidatePath,
+      start,
+      message: `No JavaScript artifact was emitted for ${candidatePath}`,
+    })
+  }
+  return Result.flatMap(
+    referencesOf(root.symbols, artifacts),
+    (reachablePureSymbols) =>
+      Result.map(referencesOf(schemaReferences(root), artifacts), (schemaReferences): DecisionMarker => ({
+        role: 'decision',
+        name,
+        workflowId: WorkflowId.make(`${candidatePath}#${name}@${start}`),
+        symbol: MarkerSymbol.make(name),
+        sourcePath: candidatePath,
+        sourceSpan: { start, end: call.getEnd() },
+        emittedPath: emitted.path,
+        schemaReferences,
+        reachablePureSymbols,
+      })),
   )
+}
+
+const markerOf = (
+  candidate: Candidate,
+  artifacts: ReadonlyMap<string, CompiledArtifact>,
+  roots: ReadonlyMap<string, PureRoot>,
+): Result.Result<DecisionMarker, CompilerDiagnostic> => {
+  const { call, sourceFile, name, sourcePath: candidatePath } = candidate
+  const root = roots.get(pureRootKey(candidate))
+  if (root === undefined) {
+    return Result.fail({
+      filePath: candidatePath,
+      start: call.getStart(sourceFile),
+      message: `No pure graph was recorded for ${name}`,
+    })
+  }
+  return markerWithRoot(candidate, artifacts, root)
 }
 
 const artifactIndex = (artifacts: ReadonlyArray<CompiledArtifact>): ReadonlyMap<string, CompiledArtifact> =>
@@ -391,11 +434,12 @@ const finishCompilation = (
   inputFiles: ReadonlyArray<SourceFile>,
   candidates: ReadonlyArray<Candidate>,
   outputFiles: ReadonlyMap<string, { readonly text: string; readonly sourceFileName?: string | undefined }>,
+  pureRoots: ReadonlyMap<string, PureRoot>,
 ): Effect.Effect<CompileResult, never, Digest.Digest> => {
   const root = projectRoot(tsconfigPath)
   const artifacts = artifactsOf(outputFiles, root)
   const indexed = artifactIndex(artifacts)
-  const markers = Result.all(candidates.map((candidate) => markerOf(candidate, indexed)))
+  const markers = Result.all(candidates.map((candidate) => markerOf(candidate, indexed, pureRoots)))
   return Effect.map(
     hashInputs(project, tsconfigPath, inputFiles, root),
     ({ inputs, inputHash }): CompileResult =>
@@ -463,10 +507,11 @@ const finishEmit = (
   inputFiles: ReadonlyArray<SourceFile>,
   candidates: ReadonlyArray<Candidate>,
   emit: ReturnType<Project['program']['getJavaScriptEmit']>,
+  pureRoots: ReadonlyMap<string, PureRoot>,
 ): Effect.Effect<CompileResult, never, Digest.Digest> =>
   isNonEmpty(emit.diagnostics)
     ? Effect.succeed(diagnosticsFailure(emit.diagnostics, projectRoot(tsconfigPath)))
-    : finishCompilation(project, tsconfigPath, sourceFiles, inputFiles, candidates, emit.outputFiles)
+    : finishCompilation(project, tsconfigPath, sourceFiles, inputFiles, candidates, emit.outputFiles, pureRoots)
 
 const emitCandidates = (
   project: Project,
@@ -474,9 +519,10 @@ const emitCandidates = (
   sourceFiles: ReadonlyArray<SourceFile>,
   inputFiles: ReadonlyArray<SourceFile>,
   candidates: ReadonlyArray<Candidate>,
+  pureRoots: ReadonlyMap<string, PureRoot>,
 ): Effect.Effect<CompileResult, never, Digest.Digest> => {
   if (candidates.length === 0) {
-    return finishCompilation(project, tsconfigPath, sourceFiles, inputFiles, candidates, new Map())
+    return finishCompilation(project, tsconfigPath, sourceFiles, inputFiles, candidates, new Map(), pureRoots)
   }
   return finishEmit(
     project,
@@ -485,6 +531,7 @@ const emitCandidates = (
     inputFiles,
     candidates,
     project.program.getJavaScriptEmit(emitClosure(project, candidates, sourceFiles)),
+    pureRoots,
   )
 }
 
@@ -493,14 +540,14 @@ const discoverCandidates = (
   tsconfigPath: string,
   sourceFiles: ReadonlyArray<SourceFile>,
   inputFiles: ReadonlyArray<SourceFile>,
-): Effect.Effect<CompileResult, never, Digest.Digest> =>
-  emitCandidates(
-    project,
-    tsconfigPath,
-    sourceFiles,
-    inputFiles,
-    candidatesOf(project, sourceFiles.map((sourceFile) => sourceFile.fileName), projectRoot(tsconfigPath)),
-  )
+): Effect.Effect<CompileResult, never, Digest.Digest> => {
+  const root = projectRoot(tsconfigPath)
+  const candidates = candidatesOf(project, sourceFiles.map((sourceFile) => sourceFile.fileName), root)
+  const pure = validatePureGraph(project, candidates, root)
+  return isNonEmpty(pure.diagnostics)
+    ? Effect.succeed({ _tag: 'Failed', diagnostics: pure.diagnostics })
+    : emitCandidates(project, tsconfigPath, sourceFiles, inputFiles, candidates, pure.roots)
+}
 
 const checkSemantics = (
   project: Project,

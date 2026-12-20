@@ -12,3 +12,5 @@
 ---
 
 Compile project-wide workflow roots into deterministic ESM and a versioned manifest with stable workflow identities and input hashes.
+
+Validate the complete reachable decision graph, including transitive helpers, local schema construction, schema provenance, and rejection diagnostics with source spans, symbol chains, rule identifiers, and replacements. Add the `@systemfsoftware/cell-compiler/vite` adapter for direct/build/development manifest parity and watch invalidation.

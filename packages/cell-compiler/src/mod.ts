@@ -10,5 +10,6 @@ export {
   Failed,
   MarkerSymbol,
   SourceSpan,
+  SymbolReference,
   WorkflowId,
 } from './Manifest.schema.js'
