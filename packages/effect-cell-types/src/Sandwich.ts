@@ -191,6 +191,9 @@ const withCellSpan = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> => tracing === 'metrics-only' ? effect : Effect.withSpan(effect, name)
 
+const annotateCell = (tracing: NamedCellTracing, effect: Effect.Effect<void>): Effect.Effect<void> =>
+  tracing === 'metrics-only' ? Effect.void : effect
+
 /** Runs the shell inside the parent span, records duration on every exit, and closes the span. */
 const monitoredRun = <A, E, R>(
   name: string,
@@ -211,7 +214,7 @@ const monitoredRun = <A, E, R>(
     return yield* withCellSpan(
       tracing,
       name,
-      Effect.andThen(annotateCellIdentity(name, stacktrace, decideStacktrace), timed),
+      Effect.andThen(annotateCell(tracing, annotateCellIdentity(name, stacktrace, decideStacktrace)), timed),
     )
   })
 
@@ -414,7 +417,7 @@ const rejectedRun = <Raw, A, WE, WR>(
 ): Effect.Effect<A | ReadonlyArray<A>, WE, WR> =>
   Effect.gen(function*() {
     yield* settle('failure')
-    yield* Effect.annotateCurrentSpan('cell.outcome', 'CommandRejected')
+    yield* annotateCell(tracing, Effect.annotateCurrentSpan('cell.outcome', 'CommandRejected'))
     return yield* writeValue<Raw, CommandRejected, A, WE, WR>(
       tracing,
       name,
@@ -448,11 +451,11 @@ const outcomeRun = <
   settle: Settle,
 ): Effect.Effect<A | ReadonlyArray<A>, WE, WR> =>
   Effect.gen(function*() {
-    yield* annotateFields(schemas.command, decoded)
-    yield* annotateCommand(schemas.command, decoded)
+    yield* annotateCell(tracing, annotateFields(schemas.command, decoded))
+    yield* annotateCell(tracing, annotateCommand(schemas.command, decoded))
     const outcome = workflow(decoded)
-    yield* annotateOutcome(name, outcome)
-    yield* annotateCellOutcome(outcome)
+    yield* annotateCell(tracing, annotateOutcome(name, outcome))
+    yield* annotateCell(tracing, annotateCellOutcome(outcome))
     yield* settle(okOrRefusal(outcome))
     return yield* Result.match(outcome, {
       onFailure: (refusal) =>
@@ -649,8 +652,8 @@ const writerImpl = <N extends string>(
         assertShape<(decoded: Command['Type'], raw: Raw) => Effect.Effect<A, WE, WR>>(onDecoded)
         const decodedRun = (decoded: Command['Type'], raw: Raw, settle: Settle): Effect.Effect<A, WE, WR> =>
           Effect.gen(function*() {
-            yield* annotateFields(command, decoded)
-            yield* annotateCommand(command, decoded)
+            yield* annotateCell(tracing, annotateFields(command, decoded))
+            yield* annotateCell(tracing, annotateCommand(command, decoded))
             yield* settle('success')
             return yield* withCellSpan(tracing, `${name}.write`, onDecoded(decoded, raw))
           })
@@ -843,6 +846,7 @@ if (import.meta.vitest !== void 0) {
     {
       readonly outcome: Result.Result<A, E>
       readonly spans: ReadonlyArray<string>
+      readonly spanAttributes: ReadonlyArray<ReadonlyArray<string>>
       readonly classes: ReadonlyArray<string>
     },
     never,
@@ -855,7 +859,12 @@ if (import.meta.vitest !== void 0) {
       const outcome = yield* Effect.provide(Effect.result(Effect.withTracer(program, recorder.tracer)), layer)
       const snapshots = yield* Effect.provide(Metric.snapshot, layer)
       const classes = snapshots.map((snapshot) => String(Reflect.get(Object(snapshot.attributes), 'result_class')))
-      return { outcome, spans: recorder.spans.map((span) => span.name), classes }
+      return {
+        outcome,
+        spans: recorder.spans.map((span) => span.name),
+        spanAttributes: recorder.spans.map((span) => [...span.attributes.keys()]),
+        classes,
+      }
     })
 
   const AnswerSchema = Schema.Union([LawCommand, LawAdmitted, LawRefused, LawMalformed, CommandRejected])
@@ -889,6 +898,7 @@ if (import.meta.vitest !== void 0) {
           result.spans[0] === Operation,
           result.spans[1] === `${Operation}.read`,
           result.spans[2] === `${Operation}.write`,
+          result.spanAttributes.flat().includes('cell.name'),
           result.classes.length === 1,
           result.classes[0] === 'success',
         ])
@@ -907,6 +917,7 @@ if (import.meta.vitest !== void 0) {
           result.spans[0] === tracingName,
           result.spans[1] === `${tracingName}.read`,
           result.spans[2] === `${tracingName}.write`,
+          result.spanAttributes.flat().includes('cell.name'),
           result.classes.length === 1,
           result.classes[0] === 'success',
         ])
@@ -1019,6 +1030,7 @@ if (import.meta.vitest !== void 0) {
           Result.getOrThrow(result.outcome) === `admitted:${length}`,
           result.spans.length === 1,
           result.spans[0] === 'ambient.parent',
+          result.spanAttributes.flat().length === 0,
           names.length === 2,
           names[0] === 'read:ambient.parent',
           names[1] === 'write:ambient.parent',

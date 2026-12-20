@@ -33,6 +33,7 @@ describe('the named cell tracing option', () => {
       boundaries: [0.001, 1],
       tracing: 'metrics-only',
     })
+    expect(Sandwich.named).type.toBeCallableWith('cell.tracing', {})
     expect(Sandwich.named).type.not.toBeCallableWith('cell.tracing', { tracing: 'sampled' })
     expect<Sandwich.NamedCellTracing>().type.toBe<'full' | 'metrics-only'>()
   })
@@ -45,7 +46,13 @@ describe('the named cell tracing option', () => {
   })
 
   it('Should_AcceptTheTracingOption_When_TheWriterIsConstructed', () => {
+    expect(Sandwich.writer).type.toBeCallableWith('cell.tracing', { tracing: 'full' })
     expect(Sandwich.writer).type.toBeCallableWith('cell.tracing', { tracing: 'metrics-only' })
+    expect(Sandwich.writer).type.toBeCallableWith('cell.tracing', {
+      boundaries: [0.001, 1],
+      tracing: 'metrics-only',
+    })
+    expect(Sandwich.writer).type.toBeCallableWith('cell.tracing', {})
     expect(Sandwich.writer).type.not.toBeCallableWith('cell.tracing', { tracing: 'sampled' })
   })
 })
