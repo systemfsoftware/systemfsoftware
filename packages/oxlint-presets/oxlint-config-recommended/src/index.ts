@@ -169,7 +169,7 @@ const adoptedTsgoRules = Object.fromEntries(
   Object.entries(everyTsgoRule).filter(([rule]) => !tsgoRulesPendingAdoption.includes(rule)),
 )
 
-const libraryRules: NonNullable<OxlintConfig['rules']> = {
+export const libraryRules: NonNullable<OxlintConfig['rules']> = {
   ...adoptedTsgoRules,
   ...effectNativeRules,
   ...effectPlatform.configs.recommended.rules,
@@ -187,7 +187,7 @@ const libraryRules: NonNullable<OxlintConfig['rules']> = {
   'effecttsgo/node-builtin-import': 'error',
 }
 
-const entryRules: NonNullable<OxlintConfig['rules']> = {
+export const entryRules: NonNullable<OxlintConfig['rules']> = {
   ...libraryRules,
   'effecttsgo/node-builtin-import': 'off',
 }
