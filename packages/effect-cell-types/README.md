@@ -271,6 +271,8 @@ The name given to `Sandwich.named` must be a string literal without a unit suffi
 
 The histogram uses `Sandwich.DEFAULT_DURATION_BOUNDARIES` unless you pass `{ boundaries }` as the second argument to `Sandwich.named`. The buckets belong to the name: two cells sharing a name share one histogram, and the boundaries declared first win.
 
+Both `Sandwich.named` and `Sandwich.writer` accept `{ tracing: 'metrics-only' }` alongside any `{ boundaries }`. The default `'full'` mode emits the parent, read, and write spans described above. `'metrics-only'` emits none of those spans while still recording the duration histogram and preserving ambient trace context, decisions, results, and failures.
+
 ## Contributing
 
 The package lives in the [systemfsoftware monorepo](https://github.com/systemfsoftware/systemfsoftware/tree/main/packages/effect-cell-types). Issues and pull requests are welcome there; see [CONTRIBUTING.md](../../CONTRIBUTING.md) for how changes are checked and released.
