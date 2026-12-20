@@ -3,7 +3,7 @@ import { FirstDecision, FirstDecisionError, TwoRootsCommand } from '../two-roots
 import { Workflow } from '../two-roots/workflow-barrel.js'
 
 const decide = (command: TwoRootsCommand): Result.Result<FirstDecision, FirstDecisionError> =>
-  Result.succeed(new FirstDecision({ value: command.value }))
+  Result.succeed(FirstDecision.make({ value: command.value }))
 
 const input = {
   command: TwoRootsCommand,

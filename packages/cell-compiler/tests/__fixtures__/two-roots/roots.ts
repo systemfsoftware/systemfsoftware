@@ -9,7 +9,7 @@ export const first = CellWorkflow.make({
   decision: FirstDecision,
   error: FirstDecisionError,
   decide: (command): Result.Result<FirstDecision, FirstDecisionError> =>
-    Result.succeed(new FirstDecision({ value: uppercase(command.value) })),
+    Result.succeed(FirstDecision.make({ value: uppercase(command.value) })),
 })
 
 export const second = CellWorkflow.make({
@@ -17,5 +17,5 @@ export const second = CellWorkflow.make({
   decision: SecondDecision,
   error: SecondDecisionError,
   decide: (command): Result.Result<SecondDecision, SecondDecisionError> =>
-    Result.succeed(new SecondDecision({ value: command.value })),
+    Result.succeed(SecondDecision.make({ value: command.value })),
 })
