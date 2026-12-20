@@ -17,6 +17,7 @@ export const Compiled: Schema.TaggedStruct<"Compiled", {
     readonly manifest: Schema.Struct<{
         readonly version: Schema.Literal<"cell-compiler/v1">;
         readonly sourcePaths: Schema.$Array<Schema.String>;
+        readonly watchPaths: Schema.$Array<Schema.String>;
         readonly emittedPaths: Schema.$Array<Schema.String>;
         readonly inputs: Schema.$Array<Schema.Struct<{
             readonly sourcePath: Schema.String;
@@ -107,6 +108,7 @@ export const CompileResult: Schema.Union<readonly [Schema.TaggedStruct<"Compiled
     readonly manifest: Schema.Struct<{
         readonly version: Schema.Literal<"cell-compiler/v1">;
         readonly sourcePaths: Schema.$Array<Schema.String>;
+        readonly watchPaths: Schema.$Array<Schema.String>;
         readonly emittedPaths: Schema.$Array<Schema.String>;
         readonly inputs: Schema.$Array<Schema.Struct<{
             readonly sourcePath: Schema.String;
@@ -179,6 +181,7 @@ export type CompilerInput = typeof CompilerInput.Type;
 export const CompilerManifest: Schema.Struct<{
     readonly version: Schema.Literal<"cell-compiler/v1">;
     readonly sourcePaths: Schema.$Array<Schema.String>;
+    readonly watchPaths: Schema.$Array<Schema.String>;
     readonly emittedPaths: Schema.$Array<Schema.String>;
     readonly inputs: Schema.$Array<Schema.Struct<{
         readonly sourcePath: Schema.String;

@@ -440,6 +440,7 @@ const finishCompilation = (
   candidates: ReadonlyArray<Candidate>,
   outputFiles: ReadonlyMap<string, { readonly text: string; readonly sourceFileName?: string | undefined }>,
   pureRoots: ReadonlyMap<string, PureRoot>,
+  watchPaths: ReadonlyArray<string>,
 ): Effect.Effect<CompileResult, never, Digest.Digest> => {
   const root = projectRoot(tsconfigPath)
   const artifacts = artifactsOf(outputFiles, root)
@@ -456,6 +457,12 @@ const finishCompilation = (
           manifest: {
             version: 'cell-compiler/v1',
             sourcePaths: sourceFiles.map((sourceFile) => sourcePath(root, sourceFile.fileName)),
+            watchPaths: [
+              ...new Set([
+                sourcePath(root, tsconfigPath),
+                ...watchPaths.map((path) => sourcePath(root, path)),
+              ]),
+            ].sort(compareText),
             emittedPaths: artifacts.map((artifact) => artifact.path),
             inputs,
             inputHash,
@@ -513,10 +520,20 @@ const finishEmit = (
   candidates: ReadonlyArray<Candidate>,
   emit: ReturnType<Project['program']['getJavaScriptEmit']>,
   pureRoots: ReadonlyMap<string, PureRoot>,
+  watchPaths: ReadonlyArray<string>,
 ): Effect.Effect<CompileResult, never, Digest.Digest> =>
   isNonEmpty(emit.diagnostics)
     ? Effect.succeed(diagnosticsFailure(emit.diagnostics, projectRoot(tsconfigPath)))
-    : finishCompilation(project, tsconfigPath, sourceFiles, inputFiles, candidates, emit.outputFiles, pureRoots)
+    : finishCompilation(
+      project,
+      tsconfigPath,
+      sourceFiles,
+      inputFiles,
+      candidates,
+      emit.outputFiles,
+      pureRoots,
+      watchPaths,
+    )
 
 const emitCandidates = (
   project: Project,
@@ -526,8 +543,9 @@ const emitCandidates = (
   candidates: ReadonlyArray<Candidate>,
   pureRoots: ReadonlyMap<string, PureRoot>,
 ): Effect.Effect<CompileResult, never, Digest.Digest> => {
+  const closure = emitClosure(project, candidates, sourceFiles)
   if (candidates.length === 0) {
-    return finishCompilation(project, tsconfigPath, sourceFiles, inputFiles, candidates, new Map(), pureRoots)
+    return finishCompilation(project, tsconfigPath, sourceFiles, inputFiles, candidates, new Map(), pureRoots, closure)
   }
   return finishEmit(
     project,
@@ -535,8 +553,9 @@ const emitCandidates = (
     sourceFiles,
     inputFiles,
     candidates,
-    project.program.getJavaScriptEmit(emitClosure(project, candidates, sourceFiles)),
+    project.program.getJavaScriptEmit(closure),
     pureRoots,
+    closure,
   )
 }
 
