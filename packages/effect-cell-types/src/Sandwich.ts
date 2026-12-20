@@ -55,8 +55,12 @@ export const DEFAULT_DURATION_BOUNDARIES = [
   10,
 ] as const
 
+export type NamedCellTracing = 'full' | 'metrics-only'
+
 export interface NamedCellOptions {
-  readonly boundaries: ReadonlyArray<number>
+  /** Duration histogram buckets; defaults to {@link DEFAULT_DURATION_BOUNDARIES}. */
+  readonly boundaries?: ReadonlyArray<number>
+  readonly tracing?: NamedCellTracing
 }
 
 /**
@@ -181,11 +185,18 @@ const recordDuration = (
     yield* Metric.update(Metric.withAttributes(histogram, { result_class: resultClass }), seconds)
   })
 
+const withCellSpan = <A, E, R>(
+  tracing: NamedCellTracing,
+  name: string,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> => tracing === 'metrics-only' ? effect : Effect.withSpan(effect, name)
+
 /** Runs the shell inside the parent span, records duration on every exit, and closes the span. */
 const monitoredRun = <A, E, R>(
   name: string,
   stacktrace: string,
   decideStacktrace: string | undefined,
+  tracing: NamedCellTracing,
   histogram: Metric.Metric<number, Metric.HistogramState>,
   core: (settle: Settle) => Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> =>
@@ -197,11 +208,21 @@ const monitoredRun = <A, E, R>(
         const resultClass = yield* Ref.get(settled)
         yield* recordDuration(histogram, startNanos, recordedClass(Exit.isSuccess(exit), resultClass))
       }))
-    return yield* Effect.withSpan(Effect.andThen(annotateCellIdentity(name, stacktrace, decideStacktrace), timed), name)
+    return yield* withCellSpan(
+      tracing,
+      name,
+      Effect.andThen(annotateCellIdentity(name, stacktrace, decideStacktrace), timed),
+    )
   })
 
+const boundariesOf = (options: NamedCellOptions | undefined): ReadonlyArray<number> | undefined => options?.boundaries
+
 const boundariesFor = (options: NamedCellOptions | undefined): ReadonlyArray<number> =>
-  options === undefined ? DEFAULT_DURATION_BOUNDARIES : options.boundaries
+  boundariesOf(options) ?? DEFAULT_DURATION_BOUNDARIES
+
+const tracingOptionOf = (options: NamedCellOptions | undefined): NamedCellTracing | undefined => options?.tracing
+
+const tracingOf = (options: NamedCellOptions | undefined): NamedCellTracing => tracingOptionOf(options) ?? 'full'
 
 const histogramFor = (
   name: string,
@@ -375,14 +396,16 @@ const dispatchEncoded = <Raw, Value, A, WE, WR>(
     : dispatchOne<Raw, Value, A, WE, WR>(handlers, encoded, raw)
 
 const writeValue = <Raw, Value, A, WE, WR>(
+  tracing: NamedCellTracing,
   name: string,
   handlers: object,
   value: Value | ReadonlyArray<Value>,
   raw: Raw,
 ): Effect.Effect<A | ReadonlyArray<A>, WE, WR> =>
-  Effect.withSpan(dispatchEncoded<Raw, Value, A, WE, WR>(handlers, value, raw), `${name}.write`)
+  withCellSpan(tracing, `${name}.write`, dispatchEncoded<Raw, Value, A, WE, WR>(handlers, value, raw))
 
 const rejectedRun = <Raw, A, WE, WR>(
+  tracing: NamedCellTracing,
   name: string,
   handlers: object,
   raw: Raw,
@@ -392,7 +415,13 @@ const rejectedRun = <Raw, A, WE, WR>(
   Effect.gen(function*() {
     yield* settle('failure')
     yield* Effect.annotateCurrentSpan('cell.outcome', 'CommandRejected')
-    return yield* writeValue<Raw, CommandRejected, A, WE, WR>(name, handlers, CommandRejected.make({ issue }), raw)
+    return yield* writeValue<Raw, CommandRejected, A, WE, WR>(
+      tracing,
+      name,
+      handlers,
+      CommandRejected.make({ issue }),
+      raw,
+    )
   })
 
 const encodeValue = <S extends Schema.Constraint & { readonly EncodingServices: never }>(
@@ -409,6 +438,7 @@ const outcomeRun = <
   Decision extends DecisionSchema,
   Error extends DecisionSchema,
 >(
+  tracing: NamedCellTracing,
   name: string,
   schemas: WorkflowSchemas<Command, Decision, Error>,
   workflow: (decoded: Command['Type']) => Result.Result<Decision['Type'], Error['Type']>,
@@ -426,9 +456,16 @@ const outcomeRun = <
     yield* settle(okOrRefusal(outcome))
     return yield* Result.match(outcome, {
       onFailure: (refusal) =>
-        writeValue<Raw, Error['Encoded'], A, WE, WR>(name, handlers, encodeValue(schemas.error, refusal), raw),
+        writeValue<Raw, Error['Encoded'], A, WE, WR>(
+          tracing,
+          name,
+          handlers,
+          encodeValue(schemas.error, refusal),
+          raw,
+        ),
       onSuccess: (decision) =>
         writeValue<Raw, Decision['Encoded'], A, WE, WR>(
+          tracing,
           name,
           handlers,
           encodeValue(schemas.decision, decision),
@@ -446,6 +483,7 @@ const runOnce = <
   Decision extends DecisionSchema,
   Error extends DecisionSchema,
 >(
+  tracing: NamedCellTracing,
   name: string,
   schemas: WorkflowSchemas<Command, Decision, Error>,
   workflow: (decoded: Command['Type']) => Result.Result<Decision['Type'], Error['Type']>,
@@ -454,9 +492,18 @@ const runOnce = <
   settle: Settle,
 ): Effect.Effect<A | ReadonlyArray<A>, WE, WR> =>
   Result.match(Schema.decodeUnknownResult(schemas.command)(raw), {
-    onFailure: (issue) => rejectedRun<Raw, A, WE, WR>(name, handlers, raw, issue.message, settle),
+    onFailure: (issue) => rejectedRun<Raw, A, WE, WR>(tracing, name, handlers, raw, issue.message, settle),
     onSuccess: (decoded) =>
-      outcomeRun<Raw, A, WE, WR, Command, Decision, Error>(name, schemas, workflow, handlers, decoded, raw, settle),
+      outcomeRun<Raw, A, WE, WR, Command, Decision, Error>(
+        tracing,
+        name,
+        schemas,
+        workflow,
+        handlers,
+        decoded,
+        raw,
+        settle,
+      ),
   })
 
 /**
@@ -474,6 +521,7 @@ const namedImpl = <N extends string>(
   options?: NamedCellOptions,
 ): <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>) => ReadChain<I, Raw, RE, RR> => {
   const histogram = histogramFor(name, options)
+  const tracing = tracingOf(options)
 
   return <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>): ReadChain<I, Raw, RE, RR> => {
     const stacktrace = String(new Error().stack)
@@ -494,20 +542,28 @@ const namedImpl = <N extends string>(
         type WE = Effect.Error<HandlerOutput<H>>
         type WR = Effect.Services<HandlerOutput<H>>
         const run = (input: I): Effect.Effect<CellResponse<Decision, A>, RE | WE, RR | WR> =>
-          monitoredRun(name, stacktrace, schemas.decideStacktrace, histogram, (settle) =>
-            Effect.gen(function*() {
-              const raw = yield* Effect.withSpan(read(input), `${name}.read`)
-              const settled = yield* runOnce<Raw, A, WE, WR, Command, Decision, Error>(
-                name,
-                schemas,
-                workflow,
-                handlers,
-                raw,
-                settle,
-              )
-              assertShape<CellResponse<Decision, A>>(settled)
-              return settled
-            }))
+          monitoredRun(
+            name,
+            stacktrace,
+            schemas.decideStacktrace,
+            tracing,
+            histogram,
+            (settle) =>
+              Effect.gen(function*() {
+                const raw = yield* withCellSpan(tracing, `${name}.read`, read(input))
+                const settled = yield* runOnce<Raw, A, WE, WR, Command, Decision, Error>(
+                  tracing,
+                  name,
+                  schemas,
+                  workflow,
+                  handlers,
+                  raw,
+                  settle,
+                )
+                assertShape<CellResponse<Decision, A>>(settled)
+                return settled
+              }),
+          )
         const cell = {
           [CellTypeId]: CellTypeId,
           run,
@@ -578,6 +634,7 @@ const writerImpl = <N extends string>(
   options?: NamedCellOptions,
 ): <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>) => WriterReadChain<I, Raw, RE, RR> => {
   const histogram = histogramFor(name, options)
+  const tracing = tracingOf(options)
 
   return <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>): WriterReadChain<I, Raw, RE, RR> => {
     const stacktrace = String(new Error().stack)
@@ -595,14 +652,14 @@ const writerImpl = <N extends string>(
             yield* annotateFields(command, decoded)
             yield* annotateCommand(command, decoded)
             yield* settle('success')
-            return yield* Effect.withSpan(onDecoded(decoded, raw), `${name}.write`)
+            return yield* withCellSpan(tracing, `${name}.write`, onDecoded(decoded, raw))
           })
         const run = (input: I): Effect.Effect<A, RE | WE, RR | WR> =>
-          monitoredRun(name, stacktrace, undefined, histogram, (settle) =>
+          monitoredRun(name, stacktrace, undefined, tracing, histogram, (settle) =>
             Effect.gen(function*() {
-              const raw = yield* Effect.withSpan(read(input), `${name}.read`)
+              const raw = yield* withCellSpan(tracing, `${name}.read`, read(input))
               const written = yield* Result.match(Schema.decodeUnknownResult(command)(raw), {
-                onFailure: (issue) => rejectedRun<Raw, A, WE, WR>(name, handlers, raw, issue.message, settle),
+                onFailure: (issue) => rejectedRun<Raw, A, WE, WR>(tracing, name, handlers, raw, issue.message, settle),
                 onSuccess: (decoded) => decodedRun(decoded, raw, settle),
               })
               assertShape<A>(written)
@@ -653,7 +710,8 @@ export const writer: {
 if (import.meta.vitest !== void 0) {
   // Dynamic: tsdown defines `import.meta.vitest` as `undefined`, so a static import would enter the published module graph.
   const { it } = await import('@systemfsoftware/vitest')
-  const { Array: Arr, Effect, Match, Option, Predicate, Result, Schema } = await import('effect')
+  const { SpanRecorder } = await import('@systemfsoftware/effect-spec-runtime')
+  const { Array: Arr, Layer, Match, Option, Predicate } = await import('effect')
   const { make } = await import('./Workflow.js')
 
   const Operation = 'span.command.law'
@@ -682,6 +740,9 @@ if (import.meta.vitest !== void 0) {
     length: Schema.Int,
   }) {
     readonly [LawDecisionTypeId] = LawDecisionTypeId
+    override get message(): string {
+      return `law length ${this.length} is malformed`
+    }
   }
 
   const decideLawCommand = make({
@@ -767,6 +828,200 @@ if (import.meta.vitest !== void 0) {
         return holds([
           attributes.get('app.span.command.law.failure') === 'LawMalformed',
           !attributes.has('failure'),
+          LawMalformed.make({ length }).message === `law length ${length} is malformed`,
+        ])
+      }),
+  )
+
+  const tracingName = 'span.command.tracing'
+
+  const failureOf = <A, E>(outcome: Result.Result<A, E>): E => outcome.pipe(Result.flip, Result.getOrThrow)
+
+  const captureRun = <A, E>(
+    program: Effect.Effect<A, E, never>,
+  ): Effect.Effect<
+    {
+      readonly outcome: Result.Result<A, E>
+      readonly spans: ReadonlyArray<string>
+      readonly classes: ReadonlyArray<string>
+    },
+    never,
+    never
+  > =>
+    Effect.gen(function*() {
+      const recorder = SpanRecorder.make()
+      const registry = Metric.MetricRegistry.defaultValue()
+      const layer = Layer.succeed(Metric.MetricRegistry, registry)
+      const outcome = yield* Effect.provide(Effect.result(Effect.withTracer(program, recorder.tracer)), layer)
+      const snapshots = yield* Effect.provide(Metric.snapshot, layer)
+      const classes = snapshots.map((snapshot) => String(Reflect.get(Object(snapshot.attributes), 'result_class')))
+      return { outcome, spans: recorder.spans.map((span) => span.name), classes }
+    })
+
+  const AnswerSchema = Schema.Union([LawCommand, LawAdmitted, LawRefused, LawMalformed, CommandRejected])
+  type AnswerValue = Schema.Codec.Encoded<typeof AnswerSchema>
+
+  const tracingAnswer = (value: AnswerValue): Effect.Effect<string> =>
+    Effect.succeed(`admitted:${Reflect.get(Object(value), 'length')}`)
+
+  const tracingCell = (tracing: NamedCellTracing) =>
+    named(tracingName, { tracing })((command: LawCommand) => Effect.succeed(command))
+      .decide(decideLawCommand)
+      .write({
+        LawAdmitted: tracingAnswer,
+        LawRefused: tracingAnswer,
+        LawMalformed: tracingAnswer,
+        CommandRejected: tracingAnswer,
+      })
+
+  const fullCell = tracingCell('full')
+  const metricsOnlyCell = tracingCell('metrics-only')
+
+  it.effect.prop(
+    '∀c_Tracing_=Default',
+    { of: [AdmittedLength], subject: cell.run },
+    (run, [length]) =>
+      Effect.gen(function*() {
+        const result = yield* captureRun(run(LawCommand.make({ length })))
+        return holds([
+          Result.isSuccess(result.outcome),
+          result.spans.length === 3,
+          result.spans[0] === Operation,
+          result.spans[1] === `${Operation}.read`,
+          result.spans[2] === `${Operation}.write`,
+          result.classes.length === 1,
+          result.classes[0] === 'success',
+        ])
+      }),
+  )
+
+  it.effect.prop(
+    '∀c_Tracing_=Full',
+    { of: [AdmittedLength], subject: fullCell.run },
+    (run, [length]) =>
+      Effect.gen(function*() {
+        const result = yield* captureRun(run(LawCommand.make({ length })))
+        return holds([
+          Result.getOrThrow(result.outcome) === `admitted:${length}`,
+          result.spans.length === 3,
+          result.spans[0] === tracingName,
+          result.spans[1] === `${tracingName}.read`,
+          result.spans[2] === `${tracingName}.write`,
+          result.classes.length === 1,
+          result.classes[0] === 'success',
+        ])
+      }),
+  )
+
+  it.effect.prop(
+    '∀c_Tracing_=MetricsOnly',
+    { of: [AdmittedLength], subject: metricsOnlyCell.run },
+    (run, [length]) =>
+      Effect.gen(function*() {
+        const result = yield* captureRun(run(LawCommand.make({ length })))
+        return holds([
+          Result.getOrThrow(result.outcome) === `admitted:${length}`,
+          result.spans.length === 0,
+          result.classes.length === 1,
+          result.classes[0] === 'success',
+        ])
+      }),
+  )
+
+  const writerAnswer = (value: AnswerValue): Effect.Effect<string> =>
+    Effect.succeed(`decoded:${Reflect.get(Object(value), 'length')}`)
+
+  const writerCell = writer(tracingName, { tracing: 'metrics-only' })((input: LawCommand) =>
+    Effect.succeed({ _tag: 'LawCommand' as const, length: input.length })
+  )
+    .decode(LawCommand)
+    .write({ Decoded: writerAnswer, CommandRejected: writerAnswer })
+
+  it.effect.prop(
+    '∀c_Tracing_=Writer',
+    { of: [AdmittedLength], subject: writerCell.run },
+    (run, [length]) =>
+      Effect.gen(function*() {
+        const result = yield* captureRun(run(LawCommand.make({ length })))
+        return holds([
+          Result.getOrThrow(result.outcome) === `decoded:${length}`,
+          result.spans.length === 0,
+          result.classes.length === 1,
+          result.classes[0] === 'success',
+        ])
+      }),
+  )
+
+  const writeFailureAnswer = (value: AnswerValue): Effect.Effect<never, string> =>
+    Effect.fail(`terminal closed:${Reflect.get(Object(value), 'length')}`)
+
+  const FailureLength = Schema.Union([RefusedLength, AdmittedLength])
+
+  const failureCell = named(tracingName, { tracing: 'metrics-only' })((command: LawCommand) =>
+    command.length < 0
+      ? Effect.fail(`store offline:${command.length}`)
+      : Effect.succeed(command)
+  )
+    .decide(decideLawCommand)
+    .write({
+      LawAdmitted: writeFailureAnswer,
+      LawRefused: writeFailureAnswer,
+      LawMalformed: writeFailureAnswer,
+      CommandRejected: writeFailureAnswer,
+    })
+
+  it.effect.prop(
+    '∀c_Tracing_=Failures',
+    { of: [FailureLength], subject: failureCell.run },
+    (run, [length]) =>
+      Effect.gen(function*() {
+        const result = yield* captureRun(run(LawCommand.make({ length })))
+        const expected = length < 0 ? `store offline:${length}` : `terminal closed:${length}`
+        return holds([
+          failureOf(result.outcome) === expected,
+          result.spans.length === 0,
+          result.classes.length === 1,
+          result.classes[0] === 'infrastructure',
+        ])
+      }),
+  )
+
+  const ambientObserved: Array<string> = []
+  const ambientCell = named(tracingName, { tracing: 'metrics-only' })((command: LawCommand) =>
+    Effect.gen(function*() {
+      const span = yield* Effect.orDie(Effect.currentSpan)
+      ambientObserved.push(`read:${span.name}`)
+      return command
+    })
+  )
+    .decide(decideLawCommand)
+    .write({
+      LawAdmitted: (decision) =>
+        Effect.gen(function*() {
+          const span = yield* Effect.orDie(Effect.currentSpan)
+          ambientObserved.push(`write:${span.name}`)
+          return `admitted:${decision.length}`
+        }),
+      LawRefused: tracingAnswer,
+      LawMalformed: tracingAnswer,
+      CommandRejected: tracingAnswer,
+    })
+
+  it.effect.prop(
+    '∀c_Tracing_=Ambient',
+    { of: [AdmittedLength], subject: ambientCell.run },
+    (run, [length]) =>
+      Effect.gen(function*() {
+        ambientObserved.length = 0
+        const result = yield* captureRun(Effect.withSpan(run(LawCommand.make({ length })), 'ambient.parent'))
+        const names = [...ambientObserved]
+        return holds([
+          Result.getOrThrow(result.outcome) === `admitted:${length}`,
+          result.spans.length === 1,
+          result.spans[0] === 'ambient.parent',
+          names.length === 2,
+          names[0] === 'read:ambient.parent',
+          names[1] === 'write:ambient.parent',
         ])
       }),
   )
