@@ -1,0 +1,5 @@
+{
+  "extends": "../../../tsconfig.app.json",
+  "compilerOptions": { "rootDir": ".." },
+  "include": ["../two-roots/*.ts"]
+}
