@@ -8,17 +8,52 @@ import { Effect } from 'effect';
 import { Schema } from 'effect';
 
 // @public (undocumented)
-export interface CompiledArtifact {
-    // (undocumented)
-    readonly path: string;
-    // (undocumented)
-    readonly sourcePath: string | undefined;
-    // (undocumented)
-    readonly text: string;
-}
+export const Compiled: Schema.TaggedStruct<"Compiled", {
+    readonly artifacts: Schema.$Array<Schema.Struct<{
+        readonly path: Schema.String;
+        readonly sourcePath: Schema.Union<readonly [Schema.String, Schema.Undefined]>;
+        readonly text: Schema.String;
+    }>>;
+    readonly manifest: Schema.Struct<{
+        readonly version: Schema.Literal<"cell-compiler/v1">;
+        readonly sourcePaths: Schema.$Array<Schema.String>;
+        readonly emittedPaths: Schema.$Array<Schema.String>;
+        readonly inputs: Schema.$Array<Schema.Struct<{
+            readonly sourcePath: Schema.String;
+            readonly sha256: Schema.String;
+        }>>;
+        readonly inputHash: Schema.String;
+        readonly markers: Schema.$Array<Schema.Struct<{
+            readonly role: Schema.Literal<"decision">;
+            readonly name: Schema.String;
+            readonly workflowId: Schema.brand<Schema.String, "CellCompilerWorkflowId">;
+            readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+            readonly sourcePath: Schema.String;
+            readonly sourceSpan: Schema.Struct<{
+                readonly start: Schema.Int;
+                readonly end: Schema.Int;
+            }>;
+            readonly emittedPath: Schema.String;
+        }>>;
+    }>;
+    readonly diagnostics: Schema.optional<Schema.Never>;
+}>;
 
 // @public (undocumented)
-export const compileProject: (options: CompileProjectOptions) => Effect.Effect<CompileResult, Schema.SchemaError>;
+export type Compiled = typeof Compiled.Type;
+
+// @public (undocumented)
+export const CompiledArtifact: Schema.Struct<{
+    readonly path: Schema.String;
+    readonly sourcePath: Schema.Union<readonly [Schema.String, Schema.Undefined]>;
+    readonly text: Schema.String;
+}>;
+
+// @public (undocumented)
+export type CompiledArtifact = typeof CompiledArtifact.Type;
+
+// @public (undocumented)
+export const compileProject: (options: CompileProjectOptions) => Effect.Effect<CompileResult>;
 
 // @public (undocumented)
 export interface CompileProjectOptions {
@@ -27,24 +62,57 @@ export interface CompileProjectOptions {
 }
 
 // @public (undocumented)
-export interface CompilerDiagnostic {
-    // (undocumented)
-    readonly filePath: string | undefined;
-    // (undocumented)
-    readonly message: string;
-    // (undocumented)
-    readonly start: number | undefined;
-}
+export const CompilerDiagnostic: Schema.Struct<{
+    readonly filePath: Schema.Union<readonly [Schema.String, Schema.Undefined]>;
+    readonly start: Schema.Union<readonly [Schema.Int, Schema.Undefined]>;
+    readonly message: Schema.String;
+}>;
 
 // @public (undocumented)
-export interface CompileResult {
-    // (undocumented)
-    readonly artifacts: ReadonlyArray<CompiledArtifact>;
-    // (undocumented)
-    readonly diagnostics: ReadonlyArray<CompilerDiagnostic>;
-    // (undocumented)
-    readonly manifest: CompilerManifest | undefined;
-}
+export type CompilerDiagnostic = typeof CompilerDiagnostic.Type;
+
+// @public (undocumented)
+export const CompileResult: Schema.Union<readonly [Schema.TaggedStruct<"Compiled", {
+    readonly artifacts: Schema.$Array<Schema.Struct<{
+        readonly path: Schema.String;
+        readonly sourcePath: Schema.Union<readonly [Schema.String, Schema.Undefined]>;
+        readonly text: Schema.String;
+    }>>;
+    readonly manifest: Schema.Struct<{
+        readonly version: Schema.Literal<"cell-compiler/v1">;
+        readonly sourcePaths: Schema.$Array<Schema.String>;
+        readonly emittedPaths: Schema.$Array<Schema.String>;
+        readonly inputs: Schema.$Array<Schema.Struct<{
+            readonly sourcePath: Schema.String;
+            readonly sha256: Schema.String;
+        }>>;
+        readonly inputHash: Schema.String;
+        readonly markers: Schema.$Array<Schema.Struct<{
+            readonly role: Schema.Literal<"decision">;
+            readonly name: Schema.String;
+            readonly workflowId: Schema.brand<Schema.String, "CellCompilerWorkflowId">;
+            readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+            readonly sourcePath: Schema.String;
+            readonly sourceSpan: Schema.Struct<{
+                readonly start: Schema.Int;
+                readonly end: Schema.Int;
+            }>;
+            readonly emittedPath: Schema.String;
+        }>>;
+    }>;
+    readonly diagnostics: Schema.optional<Schema.Never>;
+}>, Schema.TaggedStruct<"Failed", {
+    readonly diagnostics: Schema.NonEmptyArray<Schema.Struct<{
+        readonly filePath: Schema.Union<readonly [Schema.String, Schema.Undefined]>;
+        readonly start: Schema.Union<readonly [Schema.Int, Schema.Undefined]>;
+        readonly message: Schema.String;
+    }>>;
+    readonly artifacts: Schema.optional<Schema.Never>;
+    readonly manifest: Schema.optional<Schema.Never>;
+}>]>;
+
+// @public (undocumented)
+export type CompileResult = typeof CompileResult.Type;
 
 // @public (undocumented)
 export const CompilerInput: Schema.Struct<{
@@ -98,6 +166,20 @@ export const DecisionMarker: Schema.Struct<{
 
 // @public (undocumented)
 export type DecisionMarker = typeof DecisionMarker.Type;
+
+// @public (undocumented)
+export const Failed: Schema.TaggedStruct<"Failed", {
+    readonly diagnostics: Schema.NonEmptyArray<Schema.Struct<{
+        readonly filePath: Schema.Union<readonly [Schema.String, Schema.Undefined]>;
+        readonly start: Schema.Union<readonly [Schema.Int, Schema.Undefined]>;
+        readonly message: Schema.String;
+    }>>;
+    readonly artifacts: Schema.optional<Schema.Never>;
+    readonly manifest: Schema.optional<Schema.Never>;
+}>;
+
+// @public (undocumented)
+export type Failed = typeof Failed.Type;
 
 // @public (undocumented)
 export const MarkerSymbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;

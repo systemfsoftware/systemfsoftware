@@ -1,14 +1,13 @@
+export { compileProject, type CompileProjectOptions } from './Compiler.js'
 export {
-  type CompiledArtifact,
-  compileProject,
-  type CompileProjectOptions,
-  type CompilerDiagnostic,
+  Compiled,
+  CompiledArtifact,
+  CompilerDiagnostic,
   type CompileResult,
-} from './Compiler.js'
-export {
   CompilerInput,
   CompilerManifest,
   DecisionMarker,
+  Failed,
   MarkerSymbol,
   SourceSpan,
   WorkflowId,

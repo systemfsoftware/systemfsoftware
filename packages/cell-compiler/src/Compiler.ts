@@ -1,19 +1,32 @@
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { Digest } from 'effect/crypto'
 import {
+  type BindingElement,
   type CallExpression,
+  type ElementAccessExpression,
+  isBindingElement,
   isCallExpression,
+  isElementAccessExpression,
+  isExportAssignment,
+  isIdentifier,
+  isParenthesizedExpression,
   isPropertyAccessExpression,
+  isSatisfiesExpression,
+  isStringLiteral,
   isVariableDeclaration,
   type Node,
   type PropertyAccessExpression,
+  type RootedFilePath,
   type SourceFile,
   type VariableDeclaration,
 } from 'tsrs/ast'
+import { toRootedFilePath } from 'tsrs/path'
 import { API, type Diagnostic, type Project, type Symbol, SymbolFlags } from 'tsrs/sync'
 import {
+  type CompiledArtifact,
+  type CompilerDiagnostic,
+  type CompileResult,
   type CompilerInput,
-  type CompilerManifest,
   type DecisionMarker,
   MarkerSymbol,
   WorkflowId,
@@ -23,23 +36,7 @@ export interface CompileProjectOptions {
   readonly tsconfigPath: string
 }
 
-export interface CompilerDiagnostic {
-  readonly filePath: string | undefined
-  readonly start: number | undefined
-  readonly message: string
-}
-
-export interface CompiledArtifact {
-  readonly path: string
-  readonly sourcePath: string | undefined
-  readonly text: string
-}
-
-export interface CompileResult {
-  readonly diagnostics: ReadonlyArray<CompilerDiagnostic>
-  readonly artifacts: ReadonlyArray<CompiledArtifact>
-  readonly manifest: CompilerManifest | undefined
-}
+type NonEmpty<A> = readonly [A, ...A[]]
 
 interface Candidate {
   readonly call: CallExpression
@@ -50,24 +47,33 @@ interface Candidate {
 
 const encoder = new TextEncoder()
 const portablePath = (path: string): string => path.split('\\').join('/')
-const projectRoot = (tsconfigPath: string): string => tsconfigPath.slice(0, tsconfigPath.lastIndexOf('/'))
+const projectRoot = (tsconfigPath: string): string => {
+  const root = tsconfigPath.slice(0, tsconfigPath.lastIndexOf('/'))
+  return root === '' ? '/' : root
+}
 const sharedPrefixLength = (left: ReadonlyArray<string>, right: ReadonlyArray<string>): number => {
   const divergence = left.findIndex((segment, index) => segment !== right[index])
   return divergence === -1 ? Math.min(left.length, right.length) : divergence
 }
+const withTrailingSeparator = (path: string): string => path.endsWith('/') ? path : `${path}/`
+
 const relativeTo = (rootInput: string, pathInput: string): string => {
-  const root = portablePath(rootInput)
-  const path = portablePath(pathInput)
-  if (path.startsWith(`${root}/`)) return path.slice(root.length + 1)
+  const root = toRootedFilePath(portablePath(rootInput), undefined)
+  const path = toRootedFilePath(portablePath(pathInput), undefined)
+  const rootWithSeparator = withTrailingSeparator(root)
+  if (path.startsWith(rootWithSeparator)) return path.slice(rootWithSeparator.length)
   const rootSegments = root.split('/')
   const pathSegments = path.split('/')
   const shared = sharedPrefixLength(rootSegments, pathSegments)
   return [...rootSegments.slice(shared).map(() => '..'), ...pathSegments.slice(shared)].join('/')
 }
 const sourcePath = (root: string, path: string): string => relativeTo(root, path)
-const isSourceFile = (path: string): boolean => /\.(?:cts|mts|tsx?)$/.test(path) && !path.endsWith('.d.ts')
-const isProjectSource = (root: string, path: string): boolean =>
-  [isSourceFile(path), path.startsWith(`${root}/`), !path.includes('node_modules')].every(Boolean)
+const isDeclarationFile = (path: string): boolean => /\.d\.(?:ts|cts|mts)$/.test(path)
+const isSourceFile = (path: string): boolean => /\.(?:cts|mts|tsx?)$/.test(path) && !isDeclarationFile(path)
+const isProjectSource = (path: string): boolean =>
+  isSourceFile(path) && !/(?:^|\/)node_modules(?:\/|$)/.test(portablePath(path))
+const isNonEmpty = <A>(values: ReadonlyArray<A>): values is NonEmpty<A> => values.length > 0
+const compareText = (left: string, right: string): number => left < right ? -1 : Number(left > right)
 
 const diagnosticOf = (diagnostic: Diagnostic, root: string): CompilerDiagnostic => ({
   filePath: diagnostic.fileName === undefined ? undefined : sourcePath(root, diagnostic.fileName),
@@ -76,144 +82,183 @@ const diagnosticOf = (diagnostic: Diagnostic, root: string): CompilerDiagnostic 
 })
 
 const failure = (message: string): CompileResult => ({
+  _tag: 'Failed',
   diagnostics: [{ filePath: undefined, start: undefined, message }],
-  artifacts: [],
-  manifest: undefined,
 })
 
-const diagnosticsFailure = (diagnostics: ReadonlyArray<Diagnostic>, root: string): CompileResult => ({
-  diagnostics: diagnostics.map((diagnostic) => diagnosticOf(diagnostic, root)),
-  artifacts: [],
-  manifest: undefined,
+const failed = (diagnostic: CompilerDiagnostic): CompileResult => ({ _tag: 'Failed', diagnostics: [diagnostic] })
+
+const diagnosticsFailure = (diagnostics: NonEmpty<Diagnostic>, root: string): CompileResult => ({
+  _tag: 'Failed',
+  diagnostics: [
+    diagnosticOf(diagnostics[0], root),
+    ...diagnostics.slice(1).map((diagnostic) => diagnosticOf(diagnostic, root)),
+  ],
 })
 
 const resolveSymbol = (project: Project, symbol: Symbol): Symbol =>
   (symbol.flags & SymbolFlags.Alias) === 0 ? symbol : project.checker.getAliasedSymbol(symbol)
 
 const isCellTypesDeclaration = (symbol: Symbol): boolean =>
-  symbol.declarations.some((declaration) => portablePath(declaration.path).includes('/effect-cell-types/'))
+  symbol.declarations.some((declaration) =>
+    /(?:^|\/)(?:packages\/effect-cell-types|node_modules\/@systemfsoftware\/effect-cell-types)\//.test(
+      portablePath(declaration.path),
+    )
+  )
 
-const isMakeSymbol = (symbol: Symbol): boolean => symbol.name === 'make' && isCellTypesDeclaration(symbol)
+const isWorkflowDeclaration = (symbol: Symbol): boolean =>
+  symbol.declarations.some((declaration) =>
+    /\/(?:Workflow(?:\.d)?\.[cm]?ts|dist\/index\.d\.[cm]?ts)$/.test(portablePath(declaration.path))
+  )
 
-const declaresWorkflowModule = (symbol: Symbol): boolean =>
-  symbol.declarations.some((declaration) => portablePath(declaration.path).endsWith('/Workflow.ts'))
+const isCellTypesWorkflowDeclaration = (symbol: Symbol): boolean =>
+  isCellTypesDeclaration(symbol) && isWorkflowDeclaration(symbol)
 
-const isWorkflowReceiver = (receiver: Symbol, resolved: Symbol): boolean =>
-  [receiver.name === 'Workflow', resolved.name === 'Workflow_d_exports', declaresWorkflowModule(resolved)].some(
-    Boolean,
-  ) &&
-  isCellTypesDeclaration(resolved)
+const isMakeSymbol = (symbol: Symbol): boolean => symbol.name === 'make' && isCellTypesWorkflowDeclaration(symbol)
 
-const asCall = (node: Node): CallExpression | undefined => isCallExpression(node) ? node : undefined
-const asProperty = (node: Node): PropertyAccessExpression | undefined =>
-  isPropertyAccessExpression(node) ? node : undefined
-const asMakeProperty = (property: PropertyAccessExpression): PropertyAccessExpression | undefined =>
-  property.name.text === 'make' ? property : undefined
+const isWorkflowModuleSymbol = (symbol: Symbol): boolean => isCellTypesWorkflowDeclaration(symbol)
 
-const areWorkflowSymbols = (project: Project, make: Symbol | undefined, receiver: Symbol | undefined): boolean =>
-  Option.all([Option.fromNullishOr(make), Option.fromNullishOr(receiver)]).pipe(
-    Option.map(([makeSymbol, receiverSymbol]) =>
-      [
-        isMakeSymbol(resolveSymbol(project, makeSymbol)),
-        isWorkflowReceiver(receiverSymbol, resolveSymbol(project, receiverSymbol)),
-      ].every(Boolean)
-    ),
+const unwrapParentheses = (node: Node): Node =>
+  isParenthesizedExpression(node) ? unwrapParentheses(node.expression) : node
+
+const unwrap = (node: Node): Node => {
+  const unwrapped = unwrapParentheses(node)
+  return isSatisfiesExpression(unwrapped) ? unwrap(unwrapped.expression) : unwrapped
+}
+
+const isWorkflowReceiverNode = (project: Project, node: Node): boolean =>
+  Option.fromNullishOr(project.checker.getSymbolAtLocation(unwrap(node))).pipe(
+    Option.map((symbol) => isWorkflowModuleSymbol(resolveSymbol(project, symbol))),
     Option.getOrElse(() => false),
   )
 
-const workflowSymbols = (
-  project: Project,
-  call: CallExpression,
-  property: PropertyAccessExpression,
-): CallExpression | undefined =>
-  areWorkflowSymbols(
-      project,
-      project.checker.getSymbolAtLocation(property),
-      project.checker.getSymbolAtLocation(property.expression),
+const variableInitializer = (declaration: Node): Node | undefined =>
+  isVariableDeclaration(declaration) ? declaration.initializer : undefined
+
+const hasMakeBindingName = (declaration: BindingElement): boolean =>
+  Option.fromNullishOr(declaration.name).pipe(
+    Option.map((name) => isIdentifier(name) && name.text === 'make'),
+    Option.getOrElse(() => false),
+  )
+
+const isMakeBinding = (declaration: Node): declaration is BindingElement =>
+  isBindingElement(declaration) && hasMakeBindingName(declaration)
+
+const asVariableDeclaration = (node: Node): VariableDeclaration | undefined =>
+  isVariableDeclaration(node) ? node : undefined
+
+const bindingReceiver = (declaration: Node): Node | undefined => {
+  if (!isMakeBinding(declaration)) return undefined
+  return Option.fromNullishOr(asVariableDeclaration(declaration.parent.parent)).pipe(
+    Option.map((variable) => variable.initializer),
+    Option.getOrUndefined,
+  )
+}
+
+const isVariableAlias = (project: Project, declaration: Node): boolean =>
+  Option.fromNullishOr(variableInitializer(declaration)).pipe(
+    Option.map((expression) => isWorkflowCallee(project, expression)),
+    Option.getOrElse(() => false),
+  )
+
+const isBindingAlias = (project: Project, declaration: Node): boolean =>
+  Option.fromNullishOr(bindingReceiver(declaration)).pipe(
+    Option.map((expression) => isWorkflowReceiverNode(project, expression)),
+    Option.getOrElse(() => false),
+  )
+
+const isWorkflowAliasSymbol = (project: Project, symbol: Symbol): boolean =>
+  symbol.declarations.some((handle) =>
+    Option.fromNullishOr(handle.resolve(project)).pipe(
+      Option.map((declaration) => isVariableAlias(project, declaration) || isBindingAlias(project, declaration)),
+      Option.getOrElse(() => false),
     )
-    ? call
-    : undefined
+  )
 
-const workflowMake = (
-  project: Project,
-  call: CallExpression,
-  property: PropertyAccessExpression,
-): CallExpression | undefined => {
-  const make = asMakeProperty(property)
-  return make === undefined ? undefined : workflowSymbols(project, call, make)
+const isMemberAccess = (node: Node): node is PropertyAccessExpression | ElementAccessExpression =>
+  isPropertyAccessExpression(node) || isElementAccessExpression(node)
+
+const memberReceiver = (node: Node): Node | undefined => isMemberAccess(node) ? node.expression : undefined
+
+const isDirectWorkflowSymbol = (project: Project, symbol: Symbol, receiver: Node | undefined): boolean =>
+  Option.fromNullishOr(receiver).pipe(
+    Option.map((node) => isMakeSymbol(resolveSymbol(project, symbol)) && isWorkflowReceiverNode(project, node)),
+    Option.getOrElse(() => isMakeSymbol(resolveSymbol(project, symbol))),
+  )
+
+const calleeSymbol = (project: Project, expression: Node): Option.Option<Symbol> =>
+  Option.fromNullishOr(project.checker.getSymbolAtLocation(expression)).pipe(
+    Option.orElse(() =>
+      isElementAccessExpression(expression)
+        ? Option.fromNullishOr(project.checker.getSymbolAtLocation(expression.argumentExpression))
+        : Option.none()
+    ),
+  )
+
+const isWorkflowCallee = (project: Project, expression: Node): boolean => {
+  const unwrapped = unwrap(expression)
+  return calleeSymbol(project, unwrapped).pipe(
+    Option.map((symbol) =>
+      isDirectWorkflowSymbol(project, symbol, memberReceiver(unwrapped)) || isWorkflowAliasSymbol(project, symbol)
+    ),
+    Option.getOrElse(() => false),
+  )
 }
 
-const workflowProperty = (
-  project: Project,
-  call: CallExpression,
-): CallExpression | undefined => {
-  const property = asProperty(call.expression)
-  return property === undefined ? undefined : workflowMake(project, call, property)
-}
-
-const workflowCall = (project: Project, node: Node): CallExpression | undefined => {
-  const call = asCall(node)
-  return call === undefined ? undefined : workflowProperty(project, call)
-}
+const isWorkflowCall = (project: Project, node: Node): node is CallExpression =>
+  isCallExpression(node) && isWorkflowCallee(project, node.expression)
 
 const collectWorkflowCalls = (project: Project, sourceFile: SourceFile): ReadonlyArray<CallExpression> => {
   const calls: Array<CallExpression> = []
   const visit = (node: Node): void => {
-    const call = workflowCall(project, node)
-    if (call !== undefined) calls.push(call)
+    if (isWorkflowCall(project, node)) calls.push(node)
     node.forEachChild(visit)
   }
   visit(sourceFile)
   return calls
 }
 
-const directDeclaration = (call: CallExpression, declaration: VariableDeclaration): VariableDeclaration | undefined =>
-  declaration.initializer === call ? declaration : undefined
+const isExpressionWrapper = (node: Node): boolean => isParenthesizedExpression(node) || isSatisfiesExpression(node)
+
+const outsideWrappers = (node: Node): Node => {
+  let current = node
+  while (isExpressionWrapper(current.parent)) current = current.parent
+  return current.parent
+}
 
 const declarationOf = (call: CallExpression): VariableDeclaration | undefined =>
-  isVariableDeclaration(call.parent) ? directDeclaration(call, call.parent) : undefined
+  asVariableDeclaration(outsideWrappers(call))
 
-const declarationName = (call: CallExpression, sourceFile: SourceFile): string | undefined => {
-  const declaration = declarationOf(call)
-  return declaration === undefined ? undefined : declaration.name.getText(sourceFile)
-}
+const declarationName = (call: CallExpression): string | undefined =>
+  Option.fromNullishOr(declarationOf(call)).pipe(
+    Option.map((declaration) => declaration.name),
+    Option.filter(isIdentifier),
+    Option.map((name) => name.text),
+    Option.getOrUndefined,
+  )
 
-interface CandidateCollection {
-  readonly candidates: ReadonlyArray<Candidate>
-  readonly diagnostics: ReadonlyArray<CompilerDiagnostic>
-}
+const defaultExportName = (call: CallExpression): string | undefined =>
+  isExportAssignment(outsideWrappers(call)) ? 'default' : undefined
 
-const emptyCandidates: CandidateCollection = { candidates: [], diagnostics: [] }
-
-const candidateOf = (call: CallExpression, sourceFile: SourceFile, root: string): CandidateCollection => {
-  const name = declarationName(call, sourceFile)
-  const sourcePath = relativeTo(root, sourceFile.fileName)
-  return name === undefined
-    ? {
-      candidates: [],
-      diagnostics: [{
-        filePath: sourcePath,
-        start: call.getStart(sourceFile),
-        message: 'Workflow.make decision root must be a named variable declaration',
-      }],
-    }
-    : { candidates: [{ call, sourceFile, name, sourcePath }], diagnostics: [] }
-}
-
-const combineCandidates = (collections: ReadonlyArray<CandidateCollection>): CandidateCollection => ({
-  candidates: collections.flatMap((collection) => collection.candidates),
-  diagnostics: collections.flatMap((collection) => collection.diagnostics),
+const candidateOf = (call: CallExpression, sourceFile: SourceFile, root: string): Candidate => ({
+  call,
+  sourceFile,
+  name: Option.fromNullishOr(declarationName(call)).pipe(
+    Option.orElse(() => Option.fromNullishOr(defaultExportName(call))),
+    Option.getOrElse(() => 'anonymous'),
+  ),
+  sourcePath: relativeTo(root, sourceFile.fileName),
 })
 
-const candidatesInFile = (project: Project, file: string, root: string): CandidateCollection => {
+const candidatesInFile = (project: Project, file: string, root: string): ReadonlyArray<Candidate> => {
   const sourceFile = project.program.getSourceFile(file)
   return sourceFile === undefined
-    ? emptyCandidates
-    : combineCandidates(collectWorkflowCalls(project, sourceFile).map((call) => candidateOf(call, sourceFile, root)))
+    ? []
+    : collectWorkflowCalls(project, sourceFile).map((call) => candidateOf(call, sourceFile, root))
 }
 
-const candidatesOf = (project: Project, files: ReadonlyArray<string>, root: string): CandidateCollection =>
-  combineCandidates(files.map((file) => candidatesInFile(project, file, root)))
+const candidatesOf = (project: Project, files: ReadonlyArray<string>, root: string): ReadonlyArray<Candidate> =>
+  files.flatMap((file) => candidatesInFile(project, file, root))
 
 const sha256 = (text: string): Effect.Effect<string, never, Digest.Digest> =>
   Effect.flatMap(Digest.Digest, (digest) => digest.digestHex(Digest.sha256, encoder.encode(text)))
@@ -229,7 +274,11 @@ const isObject = (value: Schema.Json): value is Record<string, Schema.Json> => O
 
 const portableObject = (root: string, value: Schema.Json): Schema.Json => {
   if (!isObject(value)) return value
-  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, portableConfig(root, entry)]))
+  return Object.fromEntries(
+    Object.entries(value)
+      .sort(([left], [right]) => compareText(left, right))
+      .map(([key, entry]) => [key, portableConfig(root, entry)]),
+  )
 }
 
 const portableNonArray = (root: string, value: Schema.Json): Schema.Json =>
@@ -287,43 +336,53 @@ const artifactsOf = (
   outputFiles: ReadonlyMap<string, { readonly text: string; readonly sourceFileName?: string | undefined }>,
   root: string,
 ): ReadonlyArray<CompiledArtifact> =>
-  [...outputFiles.entries()].map(([path, output]) => ({
+  [...outputFiles.entries()].filter(([path]) => /\.(?:mjs|cjs|js)$/.test(path)).map(([path, output]) => ({
     path: sourcePath(root, path),
     sourcePath: output.sourceFileName === undefined ? undefined : sourcePath(root, output.sourceFileName),
     text: output.text,
-  })).sort((left, right) => left.path.localeCompare(right.path))
+  })).sort((left, right) => compareText(left.path, right.path))
 
-const markerOf = (candidate: Candidate, artifacts: ReadonlyArray<CompiledArtifact>): DecisionMarker => {
+const markerOf = (
+  candidate: Candidate,
+  artifacts: ReadonlyMap<string, CompiledArtifact>,
+): Result.Result<DecisionMarker, CompilerDiagnostic> => {
   const { call, sourceFile, name, sourcePath: candidatePath } = candidate
-  const emitted = artifacts.find((artifact) => artifact.sourcePath === candidatePath)
-  if (emitted === undefined) throw new Error(`No JavaScript artifact was emitted for ${candidatePath}`)
-  return {
-    role: 'decision',
-    name,
-    workflowId: WorkflowId.make(`${candidatePath}#${name}`),
-    symbol: MarkerSymbol.make(name),
-    sourcePath: candidatePath,
-    sourceSpan: { start: call.getStart(sourceFile), end: call.getEnd() },
-    emittedPath: emitted.path,
-  }
+  const start = call.getStart(sourceFile)
+  return Option.fromNullishOr(artifacts.get(candidatePath)).pipe(
+    Option.map((emitted): DecisionMarker => ({
+      role: 'decision',
+      name,
+      workflowId: WorkflowId.make(`${candidatePath}#${name}@${start}`),
+      symbol: MarkerSymbol.make(name),
+      sourcePath: candidatePath,
+      sourceSpan: { start, end: call.getEnd() },
+      emittedPath: emitted.path,
+    })),
+    Option.match({
+      onSome: Result.succeed,
+      onNone: () =>
+        Result.fail({
+          filePath: candidatePath,
+          start,
+          message: `No JavaScript artifact was emitted for ${candidatePath}`,
+        }),
+    }),
+  )
 }
 
-const duplicateIdentityDiagnostics = (candidates: ReadonlyArray<Candidate>): ReadonlyArray<CompilerDiagnostic> => {
-  const firstById = new Map<string, Candidate>()
-  return candidates.flatMap((candidate) => {
-    const id = `${candidate.sourcePath}#${candidate.name}`
-    const first = firstById.get(id)
-    if (first === undefined) {
-      firstById.set(id, candidate)
-      return []
-    }
-    return [{
-      filePath: candidate.sourcePath,
-      start: candidate.call.getStart(candidate.sourceFile),
-      message: `Duplicate workflow identity ${id}`,
-    }]
-  })
-}
+const artifactIndex = (artifacts: ReadonlyArray<CompiledArtifact>): ReadonlyMap<string, CompiledArtifact> =>
+  new Map(artifacts.flatMap((artifact) =>
+    Option.fromNullishOr(artifact.sourcePath).pipe(
+      Option.map((path) => [[path, artifact] as const]),
+      Option.getOrElse((): ReadonlyArray<readonly [string, CompiledArtifact]> => []),
+    )
+  ))
+
+const compareMarkerPaths = (left: DecisionMarker, right: DecisionMarker): number =>
+  compareText(left.name, right.name) || compareText(left.sourcePath, right.sourcePath)
+
+const compareMarkers = (left: DecisionMarker, right: DecisionMarker): number =>
+  compareMarkerPaths(left, right) || left.sourceSpan.start - right.sourceSpan.start
 
 const finishCompilation = (
   project: Project,
@@ -332,24 +391,82 @@ const finishCompilation = (
   inputFiles: ReadonlyArray<SourceFile>,
   candidates: ReadonlyArray<Candidate>,
   outputFiles: ReadonlyMap<string, { readonly text: string; readonly sourceFileName?: string | undefined }>,
-): Effect.Effect<CompileResult, Schema.SchemaError, Digest.Digest> => {
+): Effect.Effect<CompileResult, never, Digest.Digest> => {
   const root = projectRoot(tsconfigPath)
   const artifacts = artifactsOf(outputFiles, root)
-  const markers = candidates.map((candidate) => markerOf(candidate, artifacts))
-    .sort((left, right) => left.name.localeCompare(right.name) || left.sourcePath.localeCompare(right.sourcePath))
-  return Effect.map(hashInputs(project, tsconfigPath, inputFiles, root), ({ inputs, inputHash }) => ({
-    diagnostics: [],
-    artifacts,
-    manifest: {
-      version: 'cell-compiler/v1',
-      sourcePaths: sourceFiles.map((sourceFile) => sourcePath(root, sourceFile.fileName)),
-      emittedPaths: artifacts.map((artifact) => artifact.path),
-      inputs,
-      inputHash,
-      markers,
-    },
-  }))
+  const indexed = artifactIndex(artifacts)
+  const markers = Result.all(candidates.map((candidate) => markerOf(candidate, indexed)))
+  return Effect.map(
+    hashInputs(project, tsconfigPath, inputFiles, root),
+    ({ inputs, inputHash }): CompileResult =>
+      Result.match(markers, {
+        onFailure: failed,
+        onSuccess: (resolved) => ({
+          _tag: 'Compiled',
+          artifacts,
+          manifest: {
+            version: 'cell-compiler/v1',
+            sourcePaths: sourceFiles.map((sourceFile) => sourcePath(root, sourceFile.fileName)),
+            emittedPaths: artifacts.map((artifact) => artifact.path),
+            inputs,
+            inputHash,
+            markers: [...resolved].sort(compareMarkers),
+          },
+        }),
+      }),
+  ).pipe(
+    Effect.catch((error) => Effect.succeed(failure(`Unable to encode TypeScript configuration: ${error.message}`))),
+  )
 }
+
+const dependencyPaths = (project: Project, sourceFile: SourceFile): ReadonlyArray<string> => {
+  const paths: Array<string> = []
+  const visit = (node: Node): void => {
+    if (isStringLiteral(node)) {
+      Option.fromNullishOr(project.checker.getSymbolAtLocation(node)).pipe(
+        Option.map((symbol) => resolveSymbol(project, symbol)),
+        Option.map((symbol) => paths.push(...symbol.declarations.map((declaration) => declaration.path))),
+      )
+    }
+    node.forEachChild(visit)
+  }
+  visit(sourceFile)
+  return paths
+}
+
+const emitClosure = (
+  project: Project,
+  candidates: ReadonlyArray<Candidate>,
+  sourceFiles: ReadonlyArray<SourceFile>,
+): ReadonlyArray<RootedFilePath> => {
+  const byPath = new Map<string, SourceFile>(
+    sourceFiles.map((sourceFile) => [sourceFile.fileName, sourceFile] as const),
+  )
+  const seen = new Set<string>()
+  const visit = (file: string): void => {
+    if (seen.has(file)) return
+    seen.add(file)
+    Option.fromNullishOr(byPath.get(file)).pipe(
+      Option.map((sourceFile) =>
+        dependencyPaths(project, sourceFile).filter(isProjectSource).forEach((dependency) => visit(dependency))
+      ),
+    )
+  }
+  candidates.forEach((candidate) => visit(candidate.sourceFile.fileName))
+  return [...seen].sort().map((path) => toRootedFilePath(path, project.currentDirectory))
+}
+
+const finishEmit = (
+  project: Project,
+  tsconfigPath: string,
+  sourceFiles: ReadonlyArray<SourceFile>,
+  inputFiles: ReadonlyArray<SourceFile>,
+  candidates: ReadonlyArray<Candidate>,
+  emit: ReturnType<Project['program']['getJavaScriptEmit']>,
+): Effect.Effect<CompileResult, never, Digest.Digest> =>
+  isNonEmpty(emit.diagnostics)
+    ? Effect.succeed(diagnosticsFailure(emit.diagnostics, projectRoot(tsconfigPath)))
+    : finishCompilation(project, tsconfigPath, sourceFiles, inputFiles, candidates, emit.outputFiles)
 
 const emitCandidates = (
   project: Project,
@@ -357,14 +474,18 @@ const emitCandidates = (
   sourceFiles: ReadonlyArray<SourceFile>,
   inputFiles: ReadonlyArray<SourceFile>,
   candidates: ReadonlyArray<Candidate>,
-): Effect.Effect<CompileResult, Schema.SchemaError, Digest.Digest> => {
-  const root = projectRoot(tsconfigPath)
-  const emit = project.program.getJavaScriptEmit([
-    ...new Set(candidates.map((candidate) => candidate.sourceFile.fileName)),
-  ])
-  return emit.diagnostics.length > 0
-    ? Effect.succeed(diagnosticsFailure(emit.diagnostics, root))
-    : finishCompilation(project, tsconfigPath, sourceFiles, inputFiles, candidates, emit.outputFiles)
+): Effect.Effect<CompileResult, never, Digest.Digest> => {
+  if (candidates.length === 0) {
+    return finishCompilation(project, tsconfigPath, sourceFiles, inputFiles, candidates, new Map())
+  }
+  return finishEmit(
+    project,
+    tsconfigPath,
+    sourceFiles,
+    inputFiles,
+    candidates,
+    project.program.getJavaScriptEmit(emitClosure(project, candidates, sourceFiles)),
+  )
 }
 
 const discoverCandidates = (
@@ -372,45 +493,30 @@ const discoverCandidates = (
   tsconfigPath: string,
   sourceFiles: ReadonlyArray<SourceFile>,
   inputFiles: ReadonlyArray<SourceFile>,
-): Effect.Effect<CompileResult, Schema.SchemaError, Digest.Digest> => {
-  const root = projectRoot(tsconfigPath)
-  const discovered = candidatesOf(project, sourceFiles.map((sourceFile) => sourceFile.fileName), root)
-  const diagnostics = [...discovered.diagnostics, ...duplicateIdentityDiagnostics(discovered.candidates)]
-  return diagnostics.length > 0
-    ? Effect.succeed({ diagnostics, artifacts: [], manifest: undefined })
-    : emitDiscovered(project, tsconfigPath, sourceFiles, inputFiles, discovered.candidates)
-}
-
-const emitDiscovered = (
-  project: Project,
-  tsconfigPath: string,
-  sourceFiles: ReadonlyArray<SourceFile>,
-  inputFiles: ReadonlyArray<SourceFile>,
-  candidates: ReadonlyArray<Candidate>,
-): Effect.Effect<CompileResult, Schema.SchemaError, Digest.Digest> =>
-  candidates.length === 0
-    ? Effect.succeed(failure('No Workflow.make decision roots were discovered'))
-    : emitCandidates(project, tsconfigPath, sourceFiles, inputFiles, candidates)
+): Effect.Effect<CompileResult, never, Digest.Digest> =>
+  emitCandidates(
+    project,
+    tsconfigPath,
+    sourceFiles,
+    inputFiles,
+    candidatesOf(project, sourceFiles.map((sourceFile) => sourceFile.fileName), projectRoot(tsconfigPath)),
+  )
 
 const checkSemantics = (
   project: Project,
   tsconfigPath: string,
   sourceFiles: ReadonlyArray<SourceFile>,
   inputFiles: ReadonlyArray<SourceFile>,
-): Effect.Effect<CompileResult, Schema.SchemaError, Digest.Digest> => {
+): Effect.Effect<CompileResult, never, Digest.Digest> => {
   const diagnostics = project.program.getSemanticDiagnostics(sourceFiles.map((sourceFile) => sourceFile.fileName))
-  return diagnostics.length > 0
+  return isNonEmpty(diagnostics)
     ? Effect.succeed(diagnosticsFailure(diagnostics, projectRoot(tsconfigPath)))
     : discoverCandidates(project, tsconfigPath, sourceFiles, inputFiles)
 }
 
-const compileSources = (
-  project: Project,
-  tsconfigPath: string,
-): Effect.Effect<CompileResult, Schema.SchemaError, Digest.Digest> => {
-  const root = projectRoot(tsconfigPath)
+const compileSources = (project: Project, tsconfigPath: string): Effect.Effect<CompileResult, never, Digest.Digest> => {
   const allNames = [...project.program.getSourceFileNames()].sort()
-  const names = allNames.filter((file) => isProjectSource(root, file))
+  const names = [...project.program.getRootFileNames()].filter(isProjectSource).sort()
   if (names.length === 0) return Effect.succeed(failure('The TypeScript project contains no source files'))
   const sourceFiles = names.map((file) => project.program.getSourceFile(file))
     .filter((sourceFile): sourceFile is SourceFile => sourceFile !== undefined)
@@ -419,17 +525,17 @@ const compileSources = (
   return checkSemantics(project, tsconfigPath, sourceFiles, inputFiles)
 }
 
-export const compileProject = (options: CompileProjectOptions): Effect.Effect<CompileResult, Schema.SchemaError> =>
-  Effect.gen(function*() {
-    const tsconfigPath = portablePath(options.tsconfigPath)
-    const api = new API({ cwd: projectRoot(tsconfigPath) })
-    try {
-      const snapshot = api.createSnapshot({ openProjects: [tsconfigPath] })
-      const project = snapshot.getConfiguredProject(tsconfigPath)
-      return project === undefined
-        ? failure('No configured TypeScript project was discovered')
-        : yield* compileSources(project, tsconfigPath)
-    } finally {
-      api.close()
-    }
-  }).pipe(Effect.provide(Digest.layerWebCrypto))
+export const compileProject = (options: CompileProjectOptions): Effect.Effect<CompileResult> =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => new API()),
+    (api) =>
+      Effect.gen(function*() {
+        const snapshot = api.createSnapshot({ openProjects: [options.tsconfigPath] })
+        const tsconfigPath = portablePath(toRootedFilePath(options.tsconfigPath, api.getCurrentDirectory()))
+        const project = snapshot.getConfiguredProject(tsconfigPath)
+        return project === undefined
+          ? failure('No configured TypeScript project was discovered')
+          : yield* compileSources(project, tsconfigPath)
+      }),
+    (api) => Effect.sync(() => api.close()),
+  ).pipe(Effect.provide(Digest.layerWebCrypto))

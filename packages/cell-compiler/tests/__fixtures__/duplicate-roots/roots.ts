@@ -1,5 +1,5 @@
 import { Result } from 'effect'
-import { FirstDecision, FirstDecisionError, TwoRootsCommand } from '../two-roots/roots.js'
+import { FirstDecision, FirstDecisionError, TwoRootsCommand } from '../two-roots/schema.js'
 import { Workflow } from '../two-roots/workflow-barrel.js'
 
 const decide = (command: TwoRootsCommand): Result.Result<FirstDecision, FirstDecisionError> =>

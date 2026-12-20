@@ -1,5 +1,5 @@
 {
   "extends": "../../../tsconfig.app.json",
   "compilerOptions": { "rootDir": ".." },
-  "include": ["./*.ts", "../two-roots/*.ts"]
+  "include": ["./*.ts", "../two-roots/schema.ts", "../two-roots/workflow-barrel.ts"]
 }
