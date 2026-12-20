@@ -249,15 +249,6 @@ pnpm add 'effect@^4'
 | :----------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | [`@systemfsoftware/effect-cell-types`](packages/effect-cell-types) | Type contracts for the cell taxonomy: branded `Workflow` types, the `Sandwich` stage builder, and `Cell`. |
 
-### Schema and property laws
-
-| Package                                                                                             | What it is                                                                                              |
-| :-------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------ |
-| [`@systemfsoftware/effect-schema-law`](packages/schema/effect-schema-law)                           | Turns an Effect Schema's codec laws (round-trip identity, encode stability) into Vitest property tests. |
-| [`@systemfsoftware/effect-schema-vite`](packages/schema/effect-schema-vite)                         | Vite plugin that discovers Schema exports and injects the law tests.                                    |
-| [`@systemfsoftware/effect-schema-discovery`](packages/schema/effect-schema-discovery)               | Source-discovery walk for the Vite law plugin.                                                          |
-| [`@systemfsoftware/effect-schema-recursion-budget`](packages/schema/effect-schema-recursion-budget) | `recursionBudget` annotations for recursive Schema unions.                                              |
-
 ### Specs and simulation
 
 | Package                                                                        | What it is                                                                          |
@@ -299,17 +290,18 @@ pnpm add 'effect@^4'
 
 These packages left this repository. Each one is built, tested and versioned in its own `systemfsoftware/<repo>`:
 
-| Repository         | Packages                                                                                 |
-| :----------------- | :--------------------------------------------------------------------------------------- |
-| `effect-readiness` | `@systemfsoftware/effect-readiness`                                                      |
-| `effect-daemon`    | `@systemfsoftware/effect-daemon-spec`, `-conformance`, `-process`, `-socket`, `-cluster` |
-| `effect-microvm`   | `@systemfsoftware/effect-microsandbox`, `@systemfsoftware/effect-daemon-microvm`         |
-| `effect-e2e`       | `@systemfsoftware/effect-e2e`, `-web`, `-cli`                                            |
-| `hex-schema`       | `@systemfsoftware/hex-schema`, `@systemfsoftware/effect-schema-extensions`               |
-| `discern`          | `@systemfsoftware/discern`                                                               |
-| `effect-memfs`     | `@systemfsoftware/effect-memfs`                                                          |
-| `npm-package`      | `@systemfsoftware/npm-package`                                                           |
-| `rx-effect`        | `@systemfsoftware/rx-effect`                                                             |
+| Repository          | Packages                                                                                 |
+| :------------------ | :--------------------------------------------------------------------------------------- |
+| `effect-readiness`  | `@systemfsoftware/effect-readiness`                                                      |
+| `effect-daemon`     | `@systemfsoftware/effect-daemon-spec`, `-conformance`, `-process`, `-socket`, `-cluster` |
+| `effect-microvm`    | `@systemfsoftware/effect-microsandbox`, `@systemfsoftware/effect-daemon-microvm`         |
+| `effect-e2e`        | `@systemfsoftware/effect-e2e`, `-web`, `-cli`                                            |
+| `hex-schema`        | `@systemfsoftware/hex-schema`, `@systemfsoftware/effect-schema-extensions`               |
+| `discern`           | `@systemfsoftware/discern`                                                               |
+| `effect-memfs`      | `@systemfsoftware/effect-memfs`                                                          |
+| `npm-package`       | `@systemfsoftware/npm-package`                                                           |
+| `rx-effect`         | `@systemfsoftware/rx-effect`                                                             |
+| `effect-schema-law` | `@systemfsoftware/effect-schema-law`, `-vite`, `-discovery`, `-recursion-budget`         |
 
 ## Roadmap: Non-Autoregressive Decisions (Jev)
 
