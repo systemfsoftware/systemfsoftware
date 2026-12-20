@@ -92,7 +92,7 @@ const saltOf = (): string => {
 const caseFailureOf = (stimulus: string, salt: string) => <E>(failure: E | CaseFailure): CaseFailure =>
   isHarnessFailure(failure)
     ? failure
-    : new StimulusFailure({ stimulus, detail: `${Cause.pretty(Cause.fail(failure))}\nrandom salt: ${salt}` })
+    : StimulusFailure.make({ stimulus, detail: `${Cause.pretty(Cause.fail(failure))}\nrandom salt: ${salt}` })
 
 const caseBody = <Input, Output, E, Provided>(
   expect: Expect,

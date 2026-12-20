@@ -6,7 +6,7 @@ import type { CorpusFixture } from './record.js'
 const defectFile = 'packages/gherkin/effect-gherkin-spec/tests/__fixtures__/failure-corpus/layer-build.ts'
 
 export class MissingLedger extends Context.Service<MissingLedger, string>()(
-  '@systemfsoftware/effect-gherkin-spec/tests/failure-corpus/MissingLedger',
+  '@systemfsoftware/effect-gherkin-spec/tests/__fixtures__/failure-corpus/layer-build/MissingLedger',
 ) {}
 
 export const layerBuildFixture: CorpusFixture = {
@@ -17,7 +17,7 @@ export const layerBuildFixture: CorpusFixture = {
 
 export const failingLayer: Layer.Layer<MissingLedger, never, never> = Layer.effect(
   MissingLedger,
-  Effect.die(new LayerDefect({ defectFile, layer: 'the ledger layer' })),
+  Effect.die(LayerDefect.make({ defectFile, layer: 'the ledger layer' })),
 )
 
 export const layerSpec = Gherkin.Do.pipe(

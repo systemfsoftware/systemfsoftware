@@ -6,15 +6,15 @@ const Feature = makeFeature({ it })
 const counters = { aBuilt: 0, aReleased: 0, bBuilt: 0, bReleased: 0 }
 
 class ServiceA extends Context.Service<ServiceA, { readonly n: number }>()(
-  '@systemfsoftware/effect-gherkin-spec/tests/ChainedServiceA',
+  '@systemfsoftware/effect-gherkin-spec/tests/layer-chaining.integration.test/ServiceA',
 ) {}
 
 class ServiceB extends Context.Service<ServiceB, { readonly fromA: number }>()(
-  '@systemfsoftware/effect-gherkin-spec/tests/ChainedServiceB',
+  '@systemfsoftware/effect-gherkin-spec/tests/layer-chaining.integration.test/ServiceB',
 ) {}
 
 class Scratch extends Context.Service<Scratch, { readonly ready: true }>()(
-  '@systemfsoftware/effect-gherkin-spec/tests/ChainedScratch',
+  '@systemfsoftware/effect-gherkin-spec/tests/layer-chaining.integration.test/Scratch',
 ) {}
 
 const layerA = Layer.effect(

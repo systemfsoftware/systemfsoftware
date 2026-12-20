@@ -12,7 +12,7 @@ import {
 import { Break, Hold, Verdict } from '../Verdict.schema.js'
 
 const negatingOf = (workflow: typeof negateRelationVerdict) => (verdict: Verdict): NegateRelationVerdictDecision =>
-  Result.match(workflow(new NegateRelationVerdict({ conjunct: 'not(x)', verdict })), {
+  Result.match(workflow(NegateRelationVerdict.make({ conjunct: 'not(x)', verdict })), {
     onFailure: (unreachable: never): NegateRelationVerdictDecision => absurd(unreachable),
     onSuccess: (decision): NegateRelationVerdictDecision => decision,
   })

@@ -63,11 +63,11 @@ const isComplete = (status: Option.Option<string>): boolean =>
 
 const classify = (spans: ReadonlyArray<SpanRecord>, status: Option.Option<string>): TempoAnswerDecision =>
   Match.value(isComplete(status)).pipe(
-    Match.when(true, () => new TempoAnswerComplete({ spans })),
+    Match.when(true, () => TempoAnswerComplete.make({ spans })),
     Match.when(
       false,
       () =>
-        new TempoAnswerIncomplete({ status: Option.getOrElse(status, () => 'INCOMPLETE'), spanCount: spans.length }),
+        TempoAnswerIncomplete.make({ status: Option.getOrElse(status, () => 'INCOMPLETE'), spanCount: spans.length }),
     ),
     Match.exhaustive,
   )
@@ -76,7 +76,7 @@ const decide = (command: JudgeTempoAnswer): Result.Result<TempoAnswerDecision, n
   Result.succeed(
     Match.value(command.body).pipe(
       Match.tag('TempoBodyDecoded', (decoded) => classify(decoded.spans, Option.fromUndefinedOr(decoded.status))),
-      Match.tag('TempoBodyUndecodable', (undecodable) => new TempoAnswerUndecodable({ detail: undecodable.detail })),
+      Match.tag('TempoBodyUndecodable', (undecodable) => TempoAnswerUndecodable.make({ detail: undecodable.detail })),
       Match.exhaustive,
     ),
   )

@@ -36,8 +36,8 @@ export const evaluateProbe = Workflow.make({
   decide: (command): Result.Result<Verdict, never> =>
     Result.succeed(
       Match.value(command.evidence).pipe(
-        Match.tag('Connected', (): Verdict => new Satisfied({})),
-        Match.tag('Absent', (): Verdict => new NotYet({})),
+        Match.tag('Connected', (): Verdict => Satisfied.make({})),
+        Match.tag('Absent', (): Verdict => NotYet.make({})),
         Match.exhaustive,
       ),
     ),

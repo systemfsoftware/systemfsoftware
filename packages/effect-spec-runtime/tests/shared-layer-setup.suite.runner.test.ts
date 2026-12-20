@@ -13,7 +13,7 @@ const slow: { built: number; released: number; phases: Array<string> } = {
 }
 
 class Slow extends Context.Service<Slow, { readonly build: number }>()(
-  '@systemfsoftware/effect-spec-runtime/tests/SlowFixture',
+  '@systemfsoftware/effect-spec-runtime/tests/shared-layer-setup.suite.runner.test/Slow',
 ) {}
 
 const slowLayer = Layer.effect(
@@ -67,7 +67,7 @@ Suite.openShared(
 const skipped = { built: 0 }
 
 class SkippedFixture extends Context.Service<SkippedFixture, { readonly build: number }>()(
-  '@systemfsoftware/effect-spec-runtime/tests/SkippedFixture',
+  '@systemfsoftware/effect-spec-runtime/tests/shared-layer-setup.suite.runner.test/SkippedFixture',
 ) {}
 
 const skippedLayer = Layer.effect(
@@ -94,7 +94,7 @@ it('Should_LeaveASkippedSuiteLayerUnbuilt_When_ItsSuiteIsSkipped', function*({ e
 const shared: { built: number; released: number } = { built: 0, released: 0 }
 
 class SharedFixture extends Context.Service<SharedFixture, { readonly build: number }>()(
-  '@systemfsoftware/effect-spec-runtime/tests/SharedFixture',
+  '@systemfsoftware/effect-spec-runtime/tests/shared-layer-setup.suite.runner.test/SharedFixture',
 ) {}
 
 const Shared = Suite.sharedLayer(

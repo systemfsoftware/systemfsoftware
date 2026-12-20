@@ -4,7 +4,7 @@ import type { CorpusFixture } from './record.js'
 
 const defectFile = 'packages/effect-spec-runtime/tests/__fixtures__/failure-corpus/raised-in-user-code.ts'
 
-const cause = new CorpusDefect({ defectFile, detail: 'the clerk dropped the basket' })
+const cause = CorpusDefect.make({ defectFile, detail: 'the clerk dropped the basket' })
 
 export const raisedInUserCode: CorpusFixture = {
   name: 'a failure raised in user code',

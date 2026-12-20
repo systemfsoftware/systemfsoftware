@@ -15,16 +15,20 @@ interface Probe {
   readonly record: (line: string) => Effect.Effect<void>
 }
 
-class ProbeService extends Context.Service<ProbeService, Probe>()('ProbeService') {}
+class ProbeService extends Context.Service<ProbeService, Probe>()(
+  '@systemfsoftware/effect-cell-types/tests/cell-context.integration.test/ProbeService',
+) {}
 
 interface Vault {
   readonly use: Effect.Effect<string>
 }
 
-class VaultService extends Context.Service<VaultService, Vault>()('VaultService') {}
+class VaultService extends Context.Service<VaultService, Vault>()(
+  '@systemfsoftware/effect-cell-types/tests/cell-context.integration.test/VaultService',
+) {}
 
 const readingCell = Sandwich.named('cell.vault.reading')((request: { readonly kind: string }) =>
-  Effect.succeed(new TaggedCmd({ value: request.kind.length }))
+  Effect.succeed(TaggedCmd.make({ value: request.kind.length }))
 ).decide(acceptTaggedCommand).write({
   DecisionOne: (decision) => Effect.flatMap(VaultService, (vault) => Effect.as(vault.use, `ok:${decision.value}`)),
   DecisionTwo: (decision) => Effect.flatMap(VaultService, (vault) => Effect.as(vault.use, `no:${decision.reason}`)),

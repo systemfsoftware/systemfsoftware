@@ -104,7 +104,7 @@ Feature('Deciding what to do with a change from the questions asked about it')
           ])),
         Then('the bare question is refused and the others settle')((s, expect) =>
           expect([s.outcomes[0]._tag, s.outcomes[0].question, s.outcomes[1], s.outcomes[2]]).toEqual([
-            'Unsure',
+            '@systemfsoftware/effect-cell-types/tests/__fixtures__/question.blueprint/Unsure',
             'owner',
             'escalate',
             'breaking',

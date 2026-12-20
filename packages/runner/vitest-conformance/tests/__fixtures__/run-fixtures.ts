@@ -218,8 +218,8 @@ export interface ProbeRunOptions {
 }
 
 export class ModuleIdSequencer extends BaseSequencer {
-  override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
-    return [...files].sort((a, b) => a.moduleId.localeCompare(b.moduleId))
+  override sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    return Promise.resolve().then(() => [...files].sort((a, b) => a.moduleId.localeCompare(b.moduleId)))
   }
 }
 
@@ -247,7 +247,7 @@ export const fileOf: {
 } = Function.dual(2, (report: JsonReport, suffix: string): JsonTestFile => {
   const found = report.testResults.find((file) => file.name.endsWith(suffix))
   if (found !== undefined) return found
-  throw new ProbeFailure({
+  throw ProbeFailure.make({
     stage: 'locate file',
     detail: `the nested run reported no file ending in ${jsonTextOf(suffix)}; it reported ${
       fileNamesOf(report).length
@@ -263,7 +263,7 @@ export const assertionOf: {
     .testResults.flatMap((file) => file.assertionResults)
     .find((assertion) => assertion.fullName === fullName)
   if (found !== undefined) return found
-  throw new ProbeFailure({
+  throw ProbeFailure.make({
     stage: 'locate assertion',
     detail: `the nested run reported no test named ${jsonTextOf(fullName)}; it reported ${
       namesOf(report).length
@@ -278,7 +278,7 @@ export const errorOf: {
 } = Function.dual(2, (run: ProbeRun, fullName: string): CapturedError => {
   const found = run.errors.find((error) => error.testName === fullName)
   if (found !== undefined) return found
-  throw new ProbeFailure({
+  throw ProbeFailure.make({
     stage: 'locate error',
     detail: `the nested run captured no error for ${
       jsonTextOf(fullName)
@@ -335,7 +335,7 @@ export const readSeedStore = (glob: string): Effect.Effect<ReadonlyArray<SeedSto
     const text = yield* Effect.tryPromise({
       try: () => readFile(seedStoreFileOf(glob), 'utf8'),
       catch: (cause) =>
-        new ProbeFailure({ stage: 'store', detail: `the seed store beside ${glob} could not be read`, cause }),
+        ProbeFailure.make({ stage: 'store', detail: `the seed store beside ${glob} could not be read`, cause }),
     })
     const lines = text.split('\n').filter((line) => line.length > 0)
     return yield* Effect.forEach(
@@ -343,7 +343,7 @@ export const readSeedStore = (glob: string): Effect.Effect<ReadonlyArray<SeedSto
       (line) =>
         Schema.decodeEffect(SeedStoreLine)(line).pipe(
           Effect.mapError(() =>
-            new ProbeFailure({ stage: 'store', detail: `the seed store beside ${glob} holds an undecodable line` })
+            ProbeFailure.make({ stage: 'store', detail: `the seed store beside ${glob} holds an undecodable line` })
           ),
         ),
       { concurrency: 1 },
@@ -383,7 +383,7 @@ const recordingBudgetOf = (
 export const runProbes = (options: ProbeRunOptions): Effect.Effect<ProbeRun, ProbeFailure> =>
   Effect.gen(function*() {
     if (options.globs.length === 0) {
-      return yield* new ProbeFailure({ stage: 'prepare', detail: 'probes: name at least one fixture glob' })
+      return yield* ProbeFailure.make({ stage: 'prepare', detail: 'probes: name at least one fixture glob' })
     }
     const evidenceFiles = options.globs.map(evidenceFilePath)
     const consoleLines: Array<ConsoleLine> = []
@@ -393,7 +393,7 @@ export const runProbes = (options: ProbeRunOptions): Effect.Effect<ProbeRun, Pro
       Effect.gen(function*() {
         const workdir = yield* Effect.tryPromise({
           try: () => mkdtemp(join(tmpdir(), 'vitest-conformance-')),
-          catch: (cause) => new ProbeFailure({ stage: 'prepare', detail: 'probes: no report directory', cause }),
+          catch: (cause) => ProbeFailure.make({ stage: 'prepare', detail: 'probes: no report directory', cause }),
         })
         const outputFile = join(workdir, 'report.json')
         evidenceFiles.forEach((file) => rmSync(file, { force: true }))
@@ -467,12 +467,12 @@ export const runProbes = (options: ProbeRunOptions): Effect.Effect<ProbeRun, Pro
                 },
               },
             ),
-          catch: (cause) => new ProbeFailure({ stage: 'start', detail: 'nested run failed to start', cause }),
+          catch: (cause) => ProbeFailure.make({ stage: 'start', detail: 'nested run failed to start', cause }),
         })
         const seed = vitest.getSeed()
         yield* Effect.tryPromise({
           try: () => vitest.close(),
-          catch: (cause) => new ProbeFailure({ stage: 'close', detail: 'nested run failed to close', cause }),
+          catch: (cause) => ProbeFailure.make({ stage: 'close', detail: 'nested run failed to close', cause }),
         })
         return {
           cleanup: Effect.promise(() =>
@@ -489,11 +489,11 @@ export const runProbes = (options: ProbeRunOptions): Effect.Effect<ProbeRun, Pro
         Effect.gen(function*() {
           const json = yield* Effect.tryPromise({
             try: () => readFile(run.outputFile, 'utf8'),
-            catch: (cause) => new ProbeFailure({ stage: 'report', detail: 'nested run wrote no JSON report', cause }),
+            catch: (cause) => ProbeFailure.make({ stage: 'report', detail: 'nested run wrote no JSON report', cause }),
           })
           const decoded = yield* Schema.decodeEffect(Schema.fromJsonString(ReportShape))(json).pipe(
             Effect.mapError(() =>
-              new ProbeFailure({ stage: 'report', detail: 'nested report has an unexpected shape' })
+              ProbeFailure.make({ stage: 'report', detail: 'nested report has an unexpected shape' })
             ),
           )
           const evidence = evidenceIn(run.evidenceFiles)

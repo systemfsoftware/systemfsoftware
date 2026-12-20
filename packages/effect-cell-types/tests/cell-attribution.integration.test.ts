@@ -29,7 +29,7 @@ const attributesOf = <A, E, R>(name: string, program: Effect.Effect<A, E, R>): E
 const inFixture = (attributes: SpanAttributes, key: string): boolean =>
   String(attributes.get(key)).includes(fixtureFile)
 
-const command = new AttributedCommand({ evidence: new Connected({}), length: 3, secret: 7 })
+const command = AttributedCommand.make({ evidence: Connected.make({}), length: 3, secret: 7 })
 
 Feature('A cell span carries where the cell and its workflow were made')
   .withScenarioLayer(Layer.empty)

@@ -18,9 +18,9 @@ const secondBatch = `{"resourceSpans":[{"scopeSpans":[{"spans":[
 {"traceId":"${TRACE_UPPER}","spanId":"${ROOT}","parentSpanId":"","name":"order","kind":2,"startTimeUnixNano":"1716235200000000000","endTimeUnixNano":"1716235200500000000","status":{"code":1}}]}]}]}`
 
 /** The bodies a collector the test runs has received, in arrival order. */
-class Received
-  extends Context.Service<Received, Ref.Ref<ReadonlyArray<string>>>()('tests/otlp-export-source/Received')
-{}
+class Received extends Context.Service<Received, Ref.Ref<ReadonlyArray<string>>>()(
+  '@systemfsoftware/trace-spec/tests/otlp-export-source.trace.test/Received',
+) {}
 
 const collector = Layer.effect(Received, Ref.make<ReadonlyArray<string>>([]))
 
