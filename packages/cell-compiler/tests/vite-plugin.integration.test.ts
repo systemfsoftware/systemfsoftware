@@ -81,11 +81,13 @@ const viaDevelopment = (fixture: string): Effect.Effect<CompileResult, ViteTestE
 const viaWatch = (): Effect.Effect<
   {
     readonly initial: CompileResult
-    readonly unrelated: CompileResult
+    readonly unrelatedPreserved: boolean
     readonly changed: CompileResult
     readonly failed: CompileResult
     readonly recovered: CompileResult
     readonly barrelChanged: CompileResult
+    readonly deleted: CompileResult
+    readonly restored: CompileResult
     readonly resultCount: number
   },
   ViteTestError,
@@ -145,11 +147,12 @@ const viaWatch = (): Effect.Effect<
         (server) => Effect.promise(() => server.close()),
       )
       const initial = yield* initialResult
-      const unrelatedResult = nextResult()
+      const beforeUnrelated = resultCount
       yield* Effect.sync(() => {
         server.watcher.emit('change', `${root}/other.ts`)
       })
-      const unrelated = yield* unrelatedResult
+      yield* Effect.sleep('100 millis')
+      const unrelatedPreserved = resultCount === beforeUnrelated
       const changedResult = nextResult()
       yield* fileSystem.writeFileString(`${root}/helper.ts`, `${original}\n// reachable edit\n`)
       yield* Effect.sync(() => {
@@ -182,7 +185,19 @@ const viaWatch = (): Effect.Effect<
         server.watcher.emit('change', `${twoRoots}/workflow-barrel.ts`)
       })
       const barrelChanged = yield* barrelResult
-      return { initial, unrelated, changed, failed, recovered, barrelChanged, resultCount }
+      const deletedResult = nextResult()
+      yield* fileSystem.remove(`${twoRoots}/workflow-barrel.ts`)
+      yield* Effect.sync(() => {
+        server.watcher.emit('unlink', `${twoRoots}/workflow-barrel.ts`)
+      })
+      const deleted = yield* deletedResult
+      const restoredResult = nextResult()
+      yield* fileSystem.writeFileString(`${twoRoots}/workflow-barrel.ts`, `${barrel}\n// reachable barrel edit\n`)
+      yield* Effect.sync(() => {
+        server.watcher.emit('add', `${twoRoots}/workflow-barrel.ts`)
+      })
+      const restored = yield* restoredResult
+      return { initial, unrelatedPreserved, changed, failed, recovered, barrelChanged, deleted, restored, resultCount }
     })
     return yield* work.pipe(
       Effect.scoped,
@@ -307,10 +322,15 @@ Feature('The Vite adapter delegates whole-project compilation to the public comp
               Match.exhaustive,
             )
           const initial = compiled(s.run.initial, 'initial')
-          const unrelated = compiled(s.run.unrelated, 'unrelated')
           const changed = compiled(s.run.changed, 'changed')
           const recovered = compiled(s.run.recovered, 'recovered')
           const barrelChanged = compiled(s.run.barrelChanged, 'barrel')
+          const restored = compiled(s.run.restored, 'restored')
+          const deletedFailed = Match.value(s.run.deleted).pipe(
+            Match.tag('Failed', () => true),
+            Match.tag('Compiled', () => false),
+            Match.exhaustive,
+          )
           const failure = Match.value(s.run.failed).pipe(
             Match.tag('Failed', (failed) => ({
               failed: true,
@@ -321,20 +341,24 @@ Feature('The Vite adapter delegates whole-project compilation to the public comp
           )
           return expect({
             resultCount: s.run.resultCount,
-            unrelatedPreserved: initial.manifest.inputHash === unrelated.manifest.inputHash,
+            unrelatedPreserved: s.run.unrelatedPreserved,
             reachableChanged: initial.manifest.inputHash !== changed.manifest.inputHash,
             failed: failure.failed,
             failureNamesLateFile: failure.namesLateFile,
             recovered: recovered.manifest.inputHash !== changed.manifest.inputHash,
             barrelChanged: barrelChanged.manifest.inputHash !== recovered.manifest.inputHash,
+            deletedFailed,
+            restored: restored.manifest.inputHash === barrelChanged.manifest.inputHash,
           }).toEqual({
-            resultCount: 6,
+            resultCount: 7,
             unrelatedPreserved: true,
             reachableChanged: true,
             failed: true,
             failureNamesLateFile: true,
             recovered: true,
             barrelChanged: true,
+            deletedFailed: true,
+            restored: true,
           })
         }),
       ),

@@ -1,7 +1,8 @@
 import { Effect, Match } from 'effect'
+import { toRootedDirectoryPath, toRootedFilePath } from 'tsrs/path'
 import type { Plugin } from 'vite'
 import { compileProject, type CompileProjectOptions } from './Compiler.js'
-import type { CompilerDiagnostic, CompileResult } from './Manifest.schema.js'
+import type { Compiled, CompilerDiagnostic, CompileResult } from './Manifest.schema.js'
 
 export interface CellCompilerViteOptions extends CompileProjectOptions {
   readonly onResult?: ((result: CompileResult) => void) | undefined
@@ -33,18 +34,75 @@ const notify = (options: CellCompilerViteOptions, result: CompileResult): void =
 }
 
 export const cellCompiler = (options: CellCompilerViteOptions): Plugin => {
-  const run = (): Promise<void> => {
+  const tsconfigPath = toRootedFilePath(options.tsconfigPath, undefined)
+  const root = toRootedDirectoryPath(tsconfigPath.slice(0, tsconfigPath.lastIndexOf('/')), undefined)
+  const rooted = (filePath: string) => toRootedFilePath(filePath, root)
+  const watchPaths = (result: CompileResult, previous: ReadonlySet<string>): ReadonlySet<string> =>
+    Match.value(result).pipe(
+      Match.tag('Compiled', (compiled) => new Set(compiled.manifest.watchPaths.map(rooted))),
+      Match.tag('Failed', (failed) =>
+        new Set([
+          tsconfigPath,
+          ...previous,
+          ...failed.diagnostics.flatMap((diagnostic) =>
+            diagnostic.filePath === undefined ? [] : [rooted(diagnostic.filePath)]
+          ),
+        ])),
+      Match.exhaustive,
+    )
+  const compiledCache = new Map<string, Compiled>()
+  let trackedWatchPaths: ReadonlySet<string> = new Set([tsconfigPath])
+  const throwFailed = (result: CompileResult): void => {
+    const diagnostics = failedDiagnostics(result)
+    if (diagnostics !== undefined) throw new Error(diagnostics.map(formatDiagnostic).join('\n'))
+  }
+  const publish = (result: CompileResult): void => {
+    notify(options, result)
+    trackedWatchPaths = watchPaths(result, trackedWatchPaths)
+  }
+  const publishOrThrow = (result: CompileResult): void => {
+    publish(result)
+    throwFailed(result)
+  }
+  const execute = (consume: (result: CompileResult) => void): Promise<void> => {
     const { onResult: _onResult, ...compilerOptions } = options
     return Effect.runPromise(compileProject(compilerOptions)).then((result) => {
-      notify(options, result)
-      const diagnostics = failedDiagnostics(result)
-      if (diagnostics !== undefined) throw new Error(diagnostics.map(formatDiagnostic).join('\n'))
+      const current = Match.value(result).pipe(
+        Match.tag('Compiled', (compiled) => {
+          const cached = compiledCache.get(compiled.manifest.inputHash)
+          if (cached !== undefined) return cached
+          compiledCache.clear()
+          compiledCache.set(compiled.manifest.inputHash, compiled)
+          return compiled
+        }),
+        Match.tag('Failed', (failed) => {
+          compiledCache.clear()
+          return failed
+        }),
+        Match.exhaustive,
+      )
+      if (current !== result) return
+      consume(current)
     })
   }
+  const run = (): Promise<void> => execute(publishOrThrow)
+  const runWatch = (): Promise<void> => execute(publish)
   return {
     name: '@systemfsoftware/cell-compiler',
-    configureServer: run,
-    buildStart: run,
-    handleHotUpdate: run,
+    configureServer: (server) => {
+      const onChange = (file: string): void => {
+        if (trackedWatchPaths.has(rooted(file))) void runWatch()
+      }
+      server.watcher.on('change', onChange)
+      server.watcher.on('add', onChange)
+      server.watcher.on('unlink', onChange)
+      server.watcher.once('close', () => {
+        server.watcher.off('change', onChange)
+        server.watcher.off('add', onChange)
+        server.watcher.off('unlink', onChange)
+      })
+      return run()
+    },
+    buildStart: () => run(),
   }
 }
