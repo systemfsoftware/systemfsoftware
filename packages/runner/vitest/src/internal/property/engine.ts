@@ -246,11 +246,11 @@ const isInvalidSeed = (seed: string | number | undefined): seed is number =>
   typeof seed === 'number' && isInvalidSeedNumber(seed)
 
 const requireOwnSeed = (name: string, seed: string | number | undefined): void => {
-  if (isInvalidSeed(seed)) throw new InvalidBudget({ detail: invalidPropertySeed(name, seed) })
+  if (isInvalidSeed(seed)) throw InvalidBudget.make({ detail: invalidPropertySeed(name, seed) })
 }
 
 const requirePositiveRuns = (message: (runs: number) => string, runs: number | undefined): void => {
-  if (isInvalidRuns(runs)) throw new InvalidBudget({ detail: message(runs) })
+  if (isInvalidRuns(runs)) throw InvalidBudget.make({ detail: message(runs) })
 }
 
 const isInvalidRuns = (runs: number | undefined): runs is number =>
@@ -474,7 +474,7 @@ const outOfTimeOf = <G extends Gens, S extends PropertySubject, E, R>(
   metered: MeteredRun,
 ): PropertyOutOfTime => {
   const facts = outOfTimeFactsOf(meter, metered)
-  return new PropertyOutOfTime({
+  return PropertyOutOfTime.make({
     property: meteredPropertyOf(run, metered),
     tier: facts.tier,
     draws: runCounted(facts.draws),
@@ -595,7 +595,7 @@ const replayEntryOf = (
     onNone: () => Effect.succeed(Option.none<PropertyReplay>()),
     onSome: (value) =>
       Option.match(Schema.decodeOption(ReplayChannelFromText)(value), {
-        onNone: () => dieWithSite(new ReplayUnreadable({ text: value }), site),
+        onNone: () => dieWithSite(ReplayUnreadable.make({ text: value }), site),
         onSome: (channel) => Effect.succeed(Option.fromNullishOr(selectReplayEntry({ channel, hash }))),
       }),
   })
@@ -648,7 +648,7 @@ const violationOf = <G extends Gens, S extends PropertySubject, E, R>(
   budget: Budget,
   checked: Checked<G>,
 ): NonBooleanVerdict | undefined =>
-  checked.violations.kinds.length === 0 ? undefined : new NonBooleanVerdict({
+  checked.violations.kinds.length === 0 ? undefined : NonBooleanVerdict.make({
     property: propertyRunOf(run, budget),
     drawn: witnessOf(checked.violations.drawn),
     returned: [...checked.violations.kinds],
@@ -674,7 +674,7 @@ const refutedOf = (
   falsified: Arbitrary.Falsified<Opaque, Opaque>,
   replay: string,
 ): PropertyRefuted =>
-  new PropertyRefuted({
+  PropertyRefuted.make({
     property,
     counterexample: witnessOf(falsified.shrunkInput),
     shrinks: shrinkCounted(falsified.shrinks),
@@ -697,7 +697,7 @@ const dieExhausted = <G extends Gens, S extends PropertySubject, E, R>(
   site: string | undefined,
 ): Effect.Effect<never, never, never> =>
   dieWithSite(
-    new PropertyExhausted({
+    PropertyExhausted.make({
       property: propertyRunOf(run, budget),
       discards: runCounted(exhausted.discards),
       budget: { runs: runCounted(budget.runs), maxDiscards: countOrNull(budget.options.maxDiscards) },
@@ -713,7 +713,7 @@ const dieUncovered = <G extends Gens, S extends PropertySubject, E, R>(
   site: string | undefined,
 ): Effect.Effect<never, never, never> =>
   dieWithSite(
-    new CoverageBelowMinimum({
+    CoverageBelowMinimum.make({
       property: propertyRunOf(run, budget),
       classes,
       replay: plainFailureReplay(run, budget),
@@ -977,7 +977,7 @@ const replayRun = <G extends Gens, S extends PropertySubject, E, R>(
   return Effect.flatMap(runCheck(run), (checked) =>
     isReplayMismatch(checked.result)
       ? dieWithSite(
-        new ReplayNoLongerReproduces({ property: propertyRunOf(run, budget), replay: text }),
+        ReplayNoLongerReproduces.make({ property: propertyRunOf(run, budget), replay: text }),
         registration.site,
       )
       : settle(registration, run, budget, coverage, checked, noStore(registration.name)))
@@ -1010,13 +1010,12 @@ const storeRun = <G extends Gens, S extends PropertySubject, E, R>(
 // Loaded on first use: the Node file system module reads `process` when it evaluates, so a
 // static import would break every browser test that merely imports the runner.
 const propertyPlatform = Layer.unwrap(
-  Effect.promise(async () => {
-    const [fileSystem, path] = await Promise.all([
+  Effect.promise(() =>
+    Promise.all([
       import('@effect/platform-node/NodeFileSystem'),
       import('@effect/platform-node/NodePath'),
     ])
-    return Layer.merge(fileSystem.layer, path.layer)
-  }),
+  ).pipe(Effect.map(([fileSystem, path]) => Layer.merge(fileSystem.layer, path.layer))),
 )
 
 // A test that provides `PropertyConfig` itself runs under its settings; every other run reads its environment.
@@ -1124,7 +1123,7 @@ export const makeProperty = <R>(runtime: PropertyRuntime<R>): PropApi<R> => {
 
   const refuseSelfModel = (name: string): void => {
     const site = callFrame()
-    runtime.register(name, (_task) => dieWithSite(new SelfModelLaw({ law: name, site: site ?? null }), site))
+    runtime.register(name, (_task) => dieWithSite(SelfModelLaw.make({ law: name, site: site ?? null }), site))
   }
 
   const judged = <G extends Gens, S extends PropertySubject, N extends number>(

@@ -15,7 +15,9 @@ interface Journal {
   readonly record: (line: string) => Effect.Effect<void>
 }
 
-class JournalService extends Context.Service<JournalService, Journal>()('JournalService') {}
+class JournalService extends Context.Service<JournalService, Journal>()(
+  '@systemfsoftware/effect-cell-types/tests/event-dispatch.integration.test/JournalService',
+) {}
 
 const JournalMemory = Layer.sync(JournalService, () => {
   const entries: string[] = []

@@ -8,7 +8,7 @@ interface WalletService {
 }
 
 class Wallet extends Context.Service<Wallet, WalletService>()(
-  '@systemfsoftware/effect-gherkin-spec/tests/fixtures/Wallet',
+  '@systemfsoftware/effect-gherkin-spec/tests/order-fulfillment-lifecycle.integration.test/Wallet',
 ) {}
 
 interface InventoryService {
@@ -18,7 +18,7 @@ interface InventoryService {
 }
 
 class Inventory extends Context.Service<Inventory, InventoryService>()(
-  '@systemfsoftware/effect-gherkin-spec/tests/fixtures/Inventory',
+  '@systemfsoftware/effect-gherkin-spec/tests/order-fulfillment-lifecycle.integration.test/Inventory',
 ) {}
 
 interface OrderAuditService {
@@ -27,7 +27,7 @@ interface OrderAuditService {
 }
 
 class OrderAudit extends Context.Service<OrderAudit, OrderAuditService>()(
-  '@systemfsoftware/effect-gherkin-spec/tests/fixtures/OrderAudit',
+  '@systemfsoftware/effect-gherkin-spec/tests/order-fulfillment-lifecycle.integration.test/OrderAudit',
 ) {}
 
 const makeOrderFulfillmentLayer = (initialBalance: number, initialStock: number) =>
@@ -42,7 +42,7 @@ const makeOrderFulfillmentLayer = (initialBalance: number, initialStock: number)
             Ref.get(funds).pipe(
               Effect.flatMap((current) => {
                 if (current < amount) {
-                  return Effect.fail(new InsufficientFundsError({ required: amount, available: current }))
+                  return Effect.fail(InsufficientFundsError.make({ required: amount, available: current }))
                 }
                 return Ref.set(funds, current - amount).pipe(Effect.as(current - amount))
               }),
@@ -60,7 +60,7 @@ const makeOrderFulfillmentLayer = (initialBalance: number, initialStock: number)
             Ref.get(items).pipe(
               Effect.flatMap((current) => {
                 if (current < qty) {
-                  return Effect.fail(new OutOfStockError({ sku }))
+                  return Effect.fail(OutOfStockError.make({ sku }))
                 }
                 return Ref.set(items, current - qty).pipe(Effect.asVoid)
               }),

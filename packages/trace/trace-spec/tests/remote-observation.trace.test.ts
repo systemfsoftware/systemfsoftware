@@ -39,7 +39,7 @@ const payment: Graph.SpanRecord = {
   links: [],
 }
 
-const outage = new Observation.TransportObservationError({
+const outage = Observation.TransportObservationError.make({
   traceId: TRACE_ID,
   source: 'the scripted store',
   detail: 'the store refused the read',

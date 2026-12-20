@@ -44,9 +44,9 @@ const everyPlaced = (placed: ReadonlyArray<string>, reached: ReadonlyArray<strin
 const decide = (command: JudgeEdgePlacement): Result.Result<JudgeEdgePlacementDecision, never> =>
   Result.succeed(
     Match.value(everyPlaced(command.placed, command.reached)).pipe(
-      Match.when(true, () => new EdgePlacementHeld({ conjunct: command.conjunct, inspected: command.placed })),
+      Match.when(true, () => EdgePlacementHeld.make({ conjunct: command.conjunct, inspected: command.placed })),
       Match.when(false, () =>
-        new EdgePlacementBroken({
+        EdgePlacementBroken.make({
           conjunct: command.conjunct,
           inspected: command.placed,
           detail: command.detail,

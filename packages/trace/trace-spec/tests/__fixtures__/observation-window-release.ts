@@ -2,7 +2,9 @@ import { Observation, ObservationWindow } from '@systemfsoftware/trace-spec'
 import { Context, Data, Effect, Layer, Option, Ref, Result, Schema } from 'effect'
 import type * as Scope from 'effect/Scope'
 
-export class ExporterStillHolding extends Data.TaggedError('ExporterStillHolding')<{ readonly reason: string }> {}
+export class ExporterStillHolding extends Data.TaggedError(
+  '@systemfsoftware/trace-spec/tests/__fixtures__/observation-window-release/ExporterStillHolding',
+)<{ readonly reason: string }> {}
 
 interface Opened {
   readonly collector: Observation.Collector

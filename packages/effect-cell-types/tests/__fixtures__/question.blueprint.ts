@@ -26,7 +26,11 @@ export interface Check<Input> {
   readonly holds: (input: Input) => boolean
 }
 
-export class Unsure extends Data.TaggedError('Unsure')<{ readonly question: string }> {}
+export class Unsure
+  extends Data.TaggedError('@systemfsoftware/effect-cell-types/tests/__fixtures__/question.blueprint/Unsure')<
+    { readonly question: string }
+  >
+{}
 
 type InputOf<X> = (X & QuestionIndex)['Input']
 type LabelOf<X> = (X & QuestionIndex)['Label']

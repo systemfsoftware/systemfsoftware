@@ -23,7 +23,7 @@ const shelveBoth = Effect.gen(function*() {
 const program = Effect.flatMap(shelveBoth, (top) =>
   top === TOP_CLERK
     ? Effect.void
-    : Effect.fail(new CorpusDefect({ defectFile, detail: `the shelf kept ${top} on top` })))
+    : Effect.fail(CorpusDefect.make({ defectFile, detail: `the shelf kept ${top} on top` })))
 
 export const seededSchedule: CorpusFixture = {
   name: 'a failure that occurs only under one seeded schedule',

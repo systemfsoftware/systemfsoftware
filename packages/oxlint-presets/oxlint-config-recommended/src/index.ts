@@ -131,15 +131,12 @@ const entryFilePatterns = [...testFilePatterns, '**/test-types/**', '**/examples
 const tsgoRulesPendingAdoption: ReadonlyArray<string> = [
   'effecttsgo/prefer-effect-array', // 609
   'effecttsgo/prefer-effect-string', // 177
-  'effecttsgo/new-schema-class', // 158
   'effecttsgo/prefer-effect-record', // 63
   'effecttsgo/api-stability-leak', // 50
-  'effecttsgo/deterministic-keys', // 40
   'effecttsgo/missing-concurrency-option', // 37
   'effecttsgo/strict-effect-provide', // 24
   'effecttsgo/yield-in-call-argument', // 15
   'effecttsgo/prefer-schema-type-property', // 12
-  'effecttsgo/async-function', // 2
   'effecttsgo/prefer-schema-tagged-error', // 2
   'effecttsgo/map-map-error-to-map-both', // 1
 ]

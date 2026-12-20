@@ -9,7 +9,7 @@ interface SessionStoreService {
 }
 
 class SessionStore extends Context.Service<SessionStore, SessionStoreService>()(
-  '@systemfsoftware/effect-gherkin-spec/tests/fixtures/SessionStore',
+  '@systemfsoftware/effect-gherkin-spec/tests/background-lifecycle.integration.test/SessionStore',
 ) {}
 
 const sessionStoreLayer = Layer.effect(

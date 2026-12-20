@@ -163,8 +163,8 @@ const pairwiseRun = Gherkin.Do.pipe(
 type CauseKind = 'an error with a message' | 'a tagged error with no message' | 'a plain value'
 
 const causes: Record<CauseKind, Effect.Effect<never, TestDomainError | AccessDenied | string>> = {
-  'an error with a message': Effect.fail(new TestDomainError({ message: 'boom' })),
-  'a tagged error with no message': Effect.fail(new AccessDenied({ user: 'bob' })),
+  'an error with a message': Effect.fail(TestDomainError.make({ message: 'boom' })),
+  'a tagged error with no message': Effect.fail(AccessDenied.make({ user: 'bob' })),
   'a plain value': Effect.fail('unauthorized_access'),
 }
 

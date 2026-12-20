@@ -10,7 +10,7 @@ Feature('Failing step record')
     scenario(
       'A Given step fails with a message-less error',
       Gherkin.Do.pipe(
-        Given('a user logs in')('login', () => Effect.fail(new Unauthorized({ user: 'bob' }))),
+        Given('a user logs in')('login', () => Effect.fail(Unauthorized.make({ user: 'bob' }))),
         Then('the login is accepted')((s, expect) => expect(s.login).toEqual('ok')),
       ),
     )
