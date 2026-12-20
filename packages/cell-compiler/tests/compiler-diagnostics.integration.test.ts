@@ -82,6 +82,16 @@ Feature('The pure graph rejects impurity before emitting a workflow')
             { root: 'nonLocalConstruction', rule: 'dynamic-construction', complete: true },
             { root: 'aliasedRandomness', rule: 'ambient-randomness', complete: true },
             { root: 'aliasedClock', rule: 'ambient-clock', complete: true },
+            { root: 'singleConstructor', rule: 'reflective-construction', complete: true },
+            { root: 'computedConstructor', rule: 'reflective-construction', complete: true },
+            { root: 'computedRandomness', rule: 'ambient-randomness', complete: true },
+            { root: 'computedMutation', rule: 'mutation', complete: true },
+            { root: 'objectAssign', rule: 'mutation', complete: true },
+            { root: 'spacedRandomness', rule: 'ambient-randomness', complete: true },
+            { root: 'nonNull', rule: 'unchecked-assertion', complete: true },
+            { root: 'loop', rule: 'unsupported-syntax', complete: true },
+            { root: 'lookalike', rule: 'unapproved-import', complete: true },
+            { root: 'schemaMethod', rule: 'ambient-clock', complete: true },
           ])
         }),
       ),
@@ -91,12 +101,20 @@ Feature('The pure graph rejects impurity before emitting a workflow')
       'The adapted suffix and unapproved-import corpus fails for semantic reasons',
       Gherkin.Do.pipe(
         When('the old-rule corpus is compiled')('run', () => compile('./__fixtures__/dmmf-corpus/tsconfig.json')),
-        Then('suffix-free location is irrelevant and the Node import is denied')((s, expect) =>
-          expect(failedDiagnostics(s.run).map((diagnostic) => [diagnostic.root, diagnostic.rule])).toEqual([
-            ['externalRead', 'unapproved-import'],
-            ['suffixFree', 'ambient-clock'],
+        Then('suffix-free location is irrelevant and the Node import is denied')((s, expect) => {
+          const actual = failedDiagnostics(s.run).map((diagnostic) => ({
+            root: diagnostic.root,
+            rule: diagnostic.rule,
+            filePath: diagnostic.filePath,
+            complete: (diagnostic.chain?.length ?? 0) > 0 && diagnostic.hasSpan &&
+              (diagnostic.replacement?.length ?? 0) > 0 &&
+              !diagnostic.hasArtifacts && !diagnostic.hasManifest,
+          }))
+          return expect(actual).toEqual([
+            { root: 'externalRead', rule: 'unapproved-import', filePath: 'io.ts', complete: true },
+            { root: 'suffixFree', rule: 'ambient-clock', filePath: 'helper.ts', complete: true },
           ])
-        ),
+        }),
       ),
     )
 

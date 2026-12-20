@@ -1,4 +1,4 @@
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, Match, Option, Result, Schema } from 'effect'
 import { Digest } from 'effect/crypto'
 import {
   type BindingElement,
@@ -23,6 +23,7 @@ import {
 import { toRootedFilePath } from 'tsrs/path'
 import { API, type Diagnostic, type Project, type Symbol, SymbolFlags } from 'tsrs/sync'
 import {
+  type Compiled,
   type CompiledArtifact,
   type CompilerDiagnostic,
   type CompileResult,
@@ -48,6 +49,10 @@ interface Candidate {
 }
 
 const encoder = new TextEncoder()
+const compiledCache = new Map<string, {
+  readonly inputHash: string
+  readonly result: Compiled
+}>()
 const portablePath = (path: string): string => path.split('\\').join('/')
 const projectRoot = (tsconfigPath: string): string => {
   const root = tsconfigPath.slice(0, tsconfigPath.lastIndexOf('/'))
@@ -535,6 +540,38 @@ const emitCandidates = (
   )
 }
 
+const emitCached = (
+  project: Project,
+  tsconfigPath: string,
+  sourceFiles: ReadonlyArray<SourceFile>,
+  inputFiles: ReadonlyArray<SourceFile>,
+  candidates: ReadonlyArray<Candidate>,
+  pureRoots: ReadonlyMap<string, PureRoot>,
+  inputHash: string,
+): Effect.Effect<CompileResult, never, Digest.Digest> => {
+  const cached = Option.fromNullishOr(compiledCache.get(tsconfigPath)).pipe(
+    Option.filter((entry) => entry.inputHash === inputHash),
+    Option.map((entry) => entry.result),
+  )
+  return cached.pipe(
+    Option.map(Effect.succeed),
+    Option.getOrElse(() =>
+      Effect.map(
+        emitCandidates(project, tsconfigPath, sourceFiles, inputFiles, candidates, pureRoots),
+        (result): CompileResult =>
+          Match.value(result).pipe(
+            Match.tag('Compiled', (compiled): CompileResult => {
+              compiledCache.set(tsconfigPath, { inputHash, result: compiled })
+              return compiled
+            }),
+            Match.tag('Failed', (failed): CompileResult => failed),
+            Match.exhaustive,
+          ),
+      )
+    ),
+  )
+}
+
 const discoverCandidates = (
   project: Project,
   tsconfigPath: string,
@@ -546,7 +583,21 @@ const discoverCandidates = (
   const pure = validatePureGraph(project, candidates, root)
   return isNonEmpty(pure.diagnostics)
     ? Effect.succeed({ _tag: 'Failed', diagnostics: pure.diagnostics })
-    : emitCandidates(project, tsconfigPath, sourceFiles, inputFiles, candidates, pure.roots)
+    : Effect.flatMap(
+      Effect.match(
+        hashInputs(project, tsconfigPath, inputFiles, root),
+        {
+          onFailure: (error) => Result.fail(failure(`Unable to fingerprint compiler inputs: ${error.message}`)),
+          onSuccess: Result.succeed,
+        },
+      ),
+      (hashed) =>
+        Result.match(hashed, {
+          onFailure: Effect.succeed,
+          onSuccess: ({ inputHash }) =>
+            emitCached(project, tsconfigPath, sourceFiles, inputFiles, candidates, pure.roots, inputHash),
+        }),
+    )
 }
 
 const checkSemantics = (

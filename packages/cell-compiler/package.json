@@ -72,6 +72,11 @@
     "effect": "catalog:peers",
     "vite": "catalog:"
   },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  },
   "publishConfig": {
     "access": "public",
     "exports": {

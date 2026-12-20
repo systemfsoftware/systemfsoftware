@@ -4,7 +4,6 @@ import { defineConfig } from 'oxlint'
 export default defineConfig({
   extends: [recommended],
   overrides: [
-    { files: ['src/PureIR.ts'], rules: { complexity: 'off' } },
     {
       files: ['tests/__fixtures__/transitive-clock/**', 'tests/__fixtures__/dmmf-corpus/**'],
       rules: { 'effecttsgo/global-date': 'off' },
@@ -20,6 +19,7 @@ export default defineConfig({
         'effecttsgo/global-date': 'off',
         'effecttsgo/global-fetch': 'off',
         'effecttsgo/global-random': 'off',
+        'effecttsgo/new-schema-class': 'off',
         'effecttsgo/unnecessary-arrow-block': 'off',
         'no-eval': 'off',
         'typescript/no-implied-eval': 'off',

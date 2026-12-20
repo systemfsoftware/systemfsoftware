@@ -1,17 +1,21 @@
 import { dual } from 'effect/Function'
 import {
   type ArrowFunction,
+  type AsExpression,
   type CallExpression,
   type ClassDeclaration,
+  type DeclarationBase,
+  type ElementAccessExpression,
   type FunctionDeclaration,
   type FunctionExpression,
+  type Identifier,
   isArrowFunction,
   isAsExpression,
-  isAwaitExpression,
   isBinaryExpression,
   isCallExpression,
-  isClassDeclaration,
-  isDeleteExpression,
+  isConstructorDeclaration,
+  isElementAccessExpression,
+  isExpressionWithTypeArguments,
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
@@ -19,21 +23,25 @@ import {
   isNewExpression,
   isObjectLiteralExpression,
   isParenthesizedExpression,
-  isPostfixUnaryExpression,
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
   isPropertyAssignment,
+  isPropertyDeclaration,
   isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
-  isTypeAssertion,
-  isVariableDeclaration,
+  isStringLiteral,
+  isTypeReferenceNode,
   type MethodDeclaration,
   type NewExpression,
   type Node,
   type ObjectLiteralExpression,
+  type PrefixUnaryExpression,
+  type PropertyAccessExpression,
+  type PropertyAssignment,
   type SourceFile,
   SyntaxKind,
+  type VariableDeclaration,
 } from 'tsrs/ast'
 import { toRootedFilePath } from 'tsrs/path'
 import { type Project, type Symbol, SymbolFlags } from 'tsrs/sync'
@@ -67,6 +75,10 @@ export const pureRootKey = (candidate: PureCandidate): string =>
   `${candidate.sourcePath}:${candidate.call.getStart(candidate.sourceFile)}`
 
 type FunctionNode = ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration
+type Chain = ReadonlyArray<string>
+type ObjectProperty = ObjectLiteralExpression['properties'][number]
+type Declaration = Symbol['declarations'][number]
+type AstNode = Node | DeclarationBase
 
 const benignGlobals: ReadonlySet<string> = new Set([
   'Array',
@@ -121,6 +133,13 @@ const mutatingMethods: ReadonlySet<string> = new Set([
   'sort',
   'splice',
   'unshift',
+  'add',
+  'apply',
+  'assign',
+  'call',
+  'clear',
+  'defineProperty',
+  'setPrototypeOf',
 ])
 const assignmentOperators: ReadonlySet<number> = new Set([
   SyntaxKind.EqualsToken,
@@ -140,171 +159,304 @@ const assignmentOperators: ReadonlySet<number> = new Set([
   SyntaxKind.AmpersandAmpersandEqualsToken,
   SyntaxKind.QuestionQuestionEqualsToken,
 ])
+const typeOnlyDeclarations: ReadonlySet<number> = new Set([
+  SyntaxKind.InterfaceDeclaration,
+  SyntaxKind.Parameter,
+  SyntaxKind.PropertySignature,
+  SyntaxKind.TypeAliasDeclaration,
+  SyntaxKind.TypeParameter,
+])
+const traversablePureNodes: ReadonlySet<number> = new Set([
+  SyntaxKind.ArrayLiteralExpression,
+  SyntaxKind.BigIntLiteral,
+  SyntaxKind.Block,
+  SyntaxKind.CallExpression,
+  SyntaxKind.ComputedPropertyName,
+  SyntaxKind.ConditionalExpression,
+  SyntaxKind.Constructor,
+  SyntaxKind.ExpressionStatement,
+  SyntaxKind.FalseKeyword,
+  SyntaxKind.IfStatement,
+  SyntaxKind.NoSubstitutionTemplateLiteral,
+  SyntaxKind.NullKeyword,
+  SyntaxKind.NumericLiteral,
+  SyntaxKind.ObjectLiteralExpression,
+  SyntaxKind.ParenthesizedExpression,
+  SyntaxKind.PrefixUnaryExpression,
+  SyntaxKind.PropertyAccessExpression,
+  SyntaxKind.PropertyAssignment,
+  SyntaxKind.PropertyDeclaration,
+  SyntaxKind.RegularExpressionLiteral,
+  SyntaxKind.ReturnStatement,
+  SyntaxKind.ShorthandPropertyAssignment,
+  SyntaxKind.SpreadAssignment,
+  SyntaxKind.SpreadElement,
+  SyntaxKind.StringLiteral,
+  SyntaxKind.TemplateExpression,
+  SyntaxKind.TemplateHead,
+  SyntaxKind.TemplateMiddle,
+  SyntaxKind.TemplateSpan,
+  SyntaxKind.TemplateTail,
+  SyntaxKind.TrueKeyword,
+  SyntaxKind.TypeOfExpression,
+  SyntaxKind.VariableDeclaration,
+  SyntaxKind.VariableDeclarationList,
+  SyntaxKind.VariableStatement,
+  SyntaxKind.VoidExpression,
+])
+const schemaConfigurationNames: ReadonlySet<string> = new Set(['command', 'decision', 'error'])
+const schemaConstructorNames: ReadonlySet<string> = new Set(['TaggedClass', 'TaggedError'])
 
 const portablePath = (path: string): string => path.split('\\').join('/')
 const localPath = (path: string): boolean =>
-  /\.(?:cts|mts|tsx?)$/.test(path) && !/(?:^|\/)node_modules(?:\/|$)/.test(portablePath(path)) &&
-  !/\.d\.(?:cts|mts|ts)$/.test(path)
-const effectPath = (path: string): boolean =>
-  /(?:^|\/)(?:node_modules\/(?:effect|@effect\/|@systemfsoftware\/effect-cell-types\/)|packages\/effect-cell-types\/)/
-    .test(
-      portablePath(path),
-    )
-const schemaPath = (path: string): boolean => /\.schema\.[cm]?ts$/.test(portablePath(path))
-const compareText = (left: string, right: string): number => left < right ? -1 : Number(left > right)
+  [
+    /\.(?:cts|mts|tsx?)$/.test(path),
+    !/(?:^|\/)node_modules(?:\/|$)/.test(portablePath(path)),
+    !/\.d\.(?:cts|mts|ts)$/.test(path),
+    !effectPath(path),
+  ].every(Boolean)
+const effectPath = (path: string): boolean => {
+  const normalized = portablePath(path)
+  const workspacePackage = [
+    /(?:^|\/)packages\/effect-cell-types\//.test(normalized),
+    !normalized.includes('/node_modules/'),
+  ].every(Boolean)
+  return [
+    /(?:^|\/)node_modules\/effect\//.test(normalized),
+    /(?:^|\/)node_modules\/@systemfsoftware\/effect-cell-types\//.test(normalized),
+    workspacePackage,
+  ].some(Boolean)
+}
+const compareText = (left: string, right: string): number => left.localeCompare(right)
 
 const resolveSymbol = (project: Project, symbol: Symbol): Symbol =>
   (symbol.flags & SymbolFlags.Alias) === 0 ? symbol : project.checker.getAliasedSymbol(symbol)
 
-const symbolAt = (project: Project, node: Node): Symbol | undefined => {
-  const symbol = isIdentifier(node) && isShorthandPropertyAssignment(node.parent)
+const shorthandIdentifierSymbol = (project: Project, node: Identifier): Symbol | undefined =>
+  isShorthandPropertyAssignment(node.parent)
     ? project.checker.getShorthandAssignmentValueSymbol(node.parent)
     : project.checker.getSymbolAtLocation(node)
-  return symbol === undefined ? undefined : resolveSymbol(project, symbol)
-}
-
+const identifierSymbol = (project: Project, node: Node): Symbol | undefined =>
+  isIdentifier(node) ? shorthandIdentifierSymbol(project, node) : project.checker.getSymbolAtLocation(node)
+const resolveOptionalSymbol = (project: Project, symbol: Symbol | undefined): Symbol | undefined =>
+  symbol === undefined ? undefined : resolveSymbol(project, symbol)
+const symbolAt = (project: Project, node: Node): Symbol | undefined =>
+  resolveOptionalSymbol(project, identifierSymbol(project, node))
 const declarationsOf = (project: Project, node: Node): ReadonlyArray<Symbol> => {
   const symbol = symbolAt(project, node)
   return symbol === undefined ? [] : [symbol]
 }
-
-const localDeclarations = (project: Project, node: Node) =>
+const localDeclarations = (project: Project, node: Node): ReadonlyArray<Declaration> =>
   declarationsOf(project, node).flatMap((symbol) =>
     symbol.declarations.filter((declaration) => localPath(declaration.path))
   )
 
-const isSchemaClass = (node: Node): node is ClassDeclaration =>
-  isClassDeclaration(node) && (
-    schemaPath(node.getSourceFile().fileName) ||
-    node.heritageClauses?.some((clause) => /TaggedClass|TaggedError/.test(clause.getText(node.getSourceFile()))) ===
-      true
-  )
+const expressionSymbol = (project: Project, node: Node): Symbol | undefined => {
+  if (isCallExpression(node)) return expressionSymbol(project, node.expression)
+  return symbolAt(project, node)
+}
+const typeReferenceSymbol = (project: Project, node: Node): Symbol | undefined =>
+  isTypeReferenceNode(node) ? symbolAt(project, node.typeName) : symbolAt(project, node)
+const heritageSymbol = (project: Project, node: Node): Symbol | undefined =>
+  isExpressionWithTypeArguments(node) ? expressionSymbol(project, node.expression) : typeReferenceSymbol(project, node)
+const isSchemaSymbol = (symbol: Symbol): boolean =>
+  [
+    schemaConstructorNames.has(symbol.name),
+    symbol.declarations.some((declaration) => effectPath(declaration.path)),
+  ].every(Boolean)
+const isSchemaHeritage = (project: Project, type: Node): boolean => {
+  const symbol = heritageSymbol(project, type)
+  return symbol !== undefined && isSchemaSymbol(symbol)
+}
+const heritageTypes = (node: ClassDeclaration): ReadonlyArray<Node> =>
+  (node.heritageClauses ?? []).flatMap((clause) => clause.types)
+const isClassDeclarationBase = (node: AstNode): node is ClassDeclaration => node.kind === SyntaxKind.ClassDeclaration
+const isSchemaClass = (project: Project, node: AstNode): node is ClassDeclaration =>
+  isClassDeclarationBase(node) && heritageTypes(node).some((type) => isSchemaHeritage(project, type))
 
-const hasSchemaClassAncestor = (node: Node): boolean => {
-  if (node.kind === SyntaxKind.SourceFile) return false
-  return isClassDeclaration(node) ? isSchemaClass(node) : hasSchemaClassAncestor(node.parent)
+const stringElementName = (node: ElementAccessExpression): string | undefined =>
+  isStringLiteral(node.argumentExpression) ? node.argumentExpression.text : undefined
+const elementStringName = (node: Node): string | undefined =>
+  isElementAccessExpression(node) ? stringElementName(node) : undefined
+const memberName = (node: Node): string | undefined =>
+  isPropertyAccessExpression(node) ? node.name.text : elementStringName(node)
+const isMathRandom = (symbol: string, member: string | undefined): boolean => symbol === 'Math' && member === 'random'
+const isDateNow = (symbol: string, member: string | undefined): boolean => symbol === 'Date' && member === 'now'
+const mathAmbient = (symbol: string, member: string | undefined): string | undefined =>
+  isMathRandom(symbol, member) ? 'ambient-randomness' : undefined
+const dateAmbient = (symbol: string, member: string | undefined): string | undefined =>
+  isDateNow(symbol, member) ? 'ambient-clock' : undefined
+const ambientForSymbol = (symbol: string, member: string | undefined): string | undefined =>
+  mathAmbient(symbol, member) ?? dateAmbient(symbol, member)
+
+const unwrapParentheses = (node: Node): Node => isParenthesizedExpression(node) ? node.expression : node
+const unwrapSatisfies = (node: Node): Node => isSatisfiesExpression(node) ? unwrap(node.expression) : node
+const unwrap = (node: Node): Node => unwrapSatisfies(unwrapParentheses(node))
+const nonLocalAmbientRule = (
+  project: Project,
+  expression: Node,
+  symbol: Symbol,
+  member: string | undefined,
+): string | undefined =>
+  localDeclarations(project, expression).length === 0 ? ambientForSymbol(symbol.name, member) : undefined
+const ambientMemberRule = (project: Project, expression: Node, member: string | undefined): string | undefined => {
+  const resolved = unwrap(expression)
+  const symbol = symbolAt(project, resolved)
+  if (symbol === undefined) return undefined
+  return nonLocalAmbientRule(project, resolved, symbol, member)
 }
 
-const unwrap = (node: Node): Node => {
-  if (isParenthesizedExpression(node)) return unwrap(node.expression)
-  if (isSatisfiesExpression(node)) return unwrap(node.expression)
-  return node
+const isVariableDeclarationBase = (node: DeclarationBase): node is VariableDeclaration =>
+  node.kind === SyntaxKind.VariableDeclaration
+const isPropertyAssignmentBase = (node: DeclarationBase): node is PropertyAssignment =>
+  node.kind === SyntaxKind.PropertyAssignment
+const isFunctionNodeBase = (node: DeclarationBase): node is FunctionNode =>
+  [
+    SyntaxKind.FunctionDeclaration,
+    SyntaxKind.FunctionExpression,
+    SyntaxKind.ArrowFunction,
+    SyntaxKind.MethodDeclaration,
+  ].includes(node.kind)
+const propertyInitializer = (node: DeclarationBase): Node | undefined =>
+  isPropertyAssignmentBase(node) ? node.initializer : undefined
+const declarationInitializer = (node: DeclarationBase): Node | undefined =>
+  isVariableDeclarationBase(node) ? node.initializer : propertyInitializer(node)
+const resolveLocalDeclaration = (project: Project, declaration: Declaration | undefined): DeclarationBase | undefined =>
+  declaration?.resolve(project)
+const initializerOfResolved = (resolved: DeclarationBase | undefined): Node | undefined =>
+  resolved === undefined ? undefined : declarationInitializer(resolved)
+const resolveIdentifierInitializer = (project: Project, identifier: Node): Node => {
+  const declaration = localDeclarations(project, identifier)[0]
+  const initializer = initializerOfResolved(resolveLocalDeclaration(project, declaration))
+  return initializer === undefined ? identifier : resolveLocalExpression(project, initializer)
 }
-
-const declarationInitializer = (node: Node): Node | undefined => {
-  if (isVariableDeclaration(node) || isPropertyAssignment(node)) return node.initializer
-  return undefined
-}
-
 const resolveLocalExpression = (project: Project, expression: Node): Node => {
   const unwrapped = unwrap(expression)
   if (!isIdentifier(unwrapped)) return unwrapped
-  const declaration = localDeclarations(project, unwrapped)[0]
-  const resolved = declaration?.resolve(project)
-  const initializer = resolved === undefined ? undefined : declarationInitializer(resolved)
-  return initializer === undefined ? unwrapped : resolveLocalExpression(project, initializer)
+  return resolveIdentifierInitializer(project, unwrapped)
 }
-
+const asObjectLiteral = (node: Node): ObjectLiteralExpression | undefined =>
+  isObjectLiteralExpression(node) ? node : undefined
 const configurationObject = (project: Project, call: CallExpression): ObjectLiteralExpression | undefined => {
   const argument = call.arguments[0]
   if (argument === undefined) return undefined
-  const resolved = resolveLocalExpression(project, argument)
-  return isObjectLiteralExpression(resolved) ? resolved : undefined
+  return asObjectLiteral(resolveLocalExpression(project, argument))
 }
-
-const propertyName = (node: ObjectLiteralExpression['properties'][number]): string | undefined =>
-  !isSpreadAssignment(node) && isIdentifier(node.name) ? node.name.text : undefined
-
-const decideExpression = (project: Project, call: CallExpression): Node | undefined => {
+const nonSpreadName = (node: ObjectProperty) => isSpreadAssignment(node) ? undefined : node.name
+const presentIdentifierName = (node: Node): string | undefined => isIdentifier(node) ? node.text : undefined
+const namedProperty = (node: ObjectProperty): string | undefined => {
+  const name = nonSpreadName(node)
+  if (name === undefined) return undefined
+  return presentIdentifierName(name)
+}
+const propertyName = namedProperty
+const methodRuntimeValue = (node: ObjectProperty): Node | undefined => isMethodDeclaration(node) ? node : undefined
+const shorthandRuntimeValue = (node: ObjectProperty): Node | undefined =>
+  isShorthandPropertyAssignment(node) ? node.name : methodRuntimeValue(node)
+const propertyRuntimeValue = (node: ObjectProperty): Node | undefined =>
+  isPropertyAssignment(node) ? node.initializer : shorthandRuntimeValue(node)
+const optionalPropertyRuntimeValue = (node: ObjectProperty | undefined): Node | undefined =>
+  node === undefined ? undefined : propertyRuntimeValue(node)
+const configurationProperties = (project: Project, call: CallExpression): ReadonlyArray<ObjectProperty> => {
   const configuration = configurationObject(project, call)
-  if (configuration === undefined) return undefined
-  for (const property of configuration.properties) {
-    if (propertyName(property) !== 'decide') continue
-    if (isPropertyAssignment(property)) return property.initializer
-    if (isShorthandPropertyAssignment(property)) return property.name
-    if (isMethodDeclaration(property)) return property
-  }
-  return undefined
+  return configuration === undefined ? [] : configuration.properties
 }
-
+const decideExpression = (project: Project, call: CallExpression): Node | undefined => {
+  const properties = configurationProperties(project, call)
+  return optionalPropertyRuntimeValue(properties.find((property) => propertyName(property) === 'decide'))
+}
 const isFunctionNode = (node: Node): node is FunctionNode =>
-  isArrowFunction(node) || isFunctionExpression(node) || isMethodDeclaration(node)
+  [isArrowFunction, isFunctionDeclaration, isFunctionExpression, isMethodDeclaration].some((predicate) =>
+    predicate(node)
+  )
+const propertyAccessNamePosition = (parent: Node, node: Node): boolean =>
+  isPropertyAccessExpression(parent) && parent.name === node
+const parentNamePosition = (parent: Node, node: Node): boolean => 'name' in parent && parent.name === node
+const declarationNamePosition = (parent: Node, node: Node): boolean =>
+  parentNamePosition(parent, node) && !isShorthandPropertyAssignment(parent)
+const isReferenceName = (node: Node): boolean =>
+  [
+    !isTypeReferenceNode(node.parent),
+    !propertyAccessNamePosition(node.parent, node),
+    !declarationNamePosition(node.parent, node),
+  ].every(Boolean)
 
-const isReferenceName = (node: Node): boolean => {
-  const parent = node.parent
-  if (isPropertyAccessExpression(parent) && parent.name === node) return false
-  if ('name' in parent && parent.name === node && !isShorthandPropertyAssignment(parent)) return false
-  return true
+const replacements: Readonly<Record<string, string>> = {
+  'ambient-clock': 'Move the clock into the Effect shell and pass its value into the decision.',
+  'ambient-randomness': 'Move randomness into the Effect shell and pass its value into the decision.',
+  io: 'Perform I/O in the Effect shell and pass its result into the decision.',
+  'unapproved-import': 'Pass the external capability result into the decision; only Effect primitives stay opaque.',
+  'dynamic-import': 'Use a static approved import, or load the module in the Effect shell.',
+  'dynamic-code': 'Replace dynamic code with a closed pure function.',
+  'reflective-construction': 'Construct a known local schema class directly, without constructor traversal.',
+  'dynamic-construction': 'Construct only a known local Schema.TaggedClass in decision code.',
+  'unchecked-assertion': 'Decode at the boundary or use a checked Schema constructor; only as const is allowed.',
+  suppression: 'Remove the suppression and make the decision typecheck without it.',
+  async: 'Perform asynchronous work in the Effect shell and pass its result into the decision.',
+  mutation: 'Return a new value instead of mutating shared or local containers.',
 }
-
-const replacementFor = (rule: string): string => {
-  switch (rule) {
-    case 'ambient-clock':
-      return 'Move the clock into the Effect shell and pass its value into the decision.'
-    case 'ambient-randomness':
-      return 'Move randomness into the Effect shell and pass its value into the decision.'
-    case 'io':
-      return 'Perform I/O in the Effect shell and pass its result into the decision.'
-    case 'unapproved-import':
-      return 'Pass the external capability result into the decision; only Effect primitives stay opaque.'
-    case 'dynamic-import':
-      return 'Use a static approved import, or load the module in the Effect shell.'
-    case 'dynamic-code':
-      return 'Replace dynamic code with a closed pure function.'
-    case 'reflective-construction':
-      return 'Construct a known local schema class directly, without constructor traversal.'
-    case 'dynamic-construction':
-      return 'Construct only a known local Schema.TaggedClass in decision code.'
-    case 'unchecked-assertion':
-      return 'Decode at the boundary or use a checked Schema constructor; only as const is allowed.'
-    case 'suppression':
-      return 'Remove the suppression and make the decision typecheck without it.'
-    case 'async':
-      return 'Perform asynchronous work in the Effect shell and pass its result into the decision.'
-    case 'mutation':
-      return 'Return a new value instead of mutating shared or local containers.'
-    default:
-      return 'Bind the value to a pure local declaration or pass it into the decision.'
-  }
-}
-
-const spanOf = (node: Node): SourceSpan => ({
+const replacementFor = (rule: string): string =>
+  replacements[rule] ?? 'Bind the value to a pure local declaration or pass it into the decision.'
+const spanOf = (node: AstNode): SourceSpan => ({
   start: node.getStart(node.getSourceFile()),
   end: node.getEnd(),
 })
-
-const relativeSourcePath = (rootDirectory: string, pathInput: string): string => {
-  const root = toRootedFilePath(portablePath(rootDirectory), undefined)
-  const path = toRootedFilePath(portablePath(pathInput), undefined)
-  const prefix = root.endsWith('/') ? root : `${root}/`
-  if (path.startsWith(prefix)) return path.slice(prefix.length)
+const directoryPrefix = (root: string): string => root.endsWith('/') ? root : `${root}/`
+const relativeSegments = (root: string, path: string): string => {
   const rootSegments = root.split('/')
   const pathSegments = path.split('/')
   const divergence = rootSegments.findIndex((segment, index) => segment !== pathSegments[index])
   const shared = divergence === -1 ? Math.min(rootSegments.length, pathSegments.length) : divergence
   return [...rootSegments.slice(shared).map(() => '..'), ...pathSegments.slice(shared)].join('/')
 }
-
+const relativeSourcePath = (rootDirectory: string, pathInput: string): string => {
+  const root = toRootedFilePath(portablePath(rootDirectory), undefined)
+  const path = toRootedFilePath(portablePath(pathInput), undefined)
+  const prefix = directoryPrefix(root)
+  if (path.startsWith(prefix)) return path.slice(prefix.length)
+  return relativeSegments(root, path)
+}
 const makeDiagnostic = (
   candidate: PureCandidate,
-  node: Node,
-  chain: ReadonlyArray<string>,
+  node: AstNode,
+  chain: Chain,
   rule: string,
   message: string,
   rootDirectory: string,
 ): CompilerDiagnostic => {
   const replacement = replacementFor(rule)
+  const filePath = relativeSourcePath(rootDirectory, node.getSourceFile().fileName)
+  const span = spanOf(node)
   return {
-    filePath: relativeSourcePath(rootDirectory, node.getSourceFile().fileName),
-    start: spanOf(node).start,
-    message: `${candidate.name}: ${message}. ${replacement}`,
+    filePath,
+    start: span.start,
+    message: `${candidate.name} [${rule}] at ${filePath}:${span.start}-${span.end}: ${message}. Chain: ${
+      chain.join(' -> ')
+    }. ${replacement}`,
     root: candidate.name,
     chain,
-    span: spanOf(node),
+    span,
     rule,
     replacement,
   }
 }
+const isMutatingMember = (member: string | undefined): boolean => member !== undefined && mutatingMethods.has(member)
+const isNonLocalMutatingAccess = (local: boolean, member: string | undefined): boolean =>
+  [!local, isMutatingMember(member)].every(Boolean)
+const isDynamicElementAccess = (node: Node, member: string | undefined): boolean =>
+  [
+    member === undefined,
+    isElementAccessExpression(node) && node.argumentExpression.kind !== SyntaxKind.NumericLiteral,
+  ].every(Boolean)
+const isDynamicNamedCall = (local: boolean, text: string): boolean =>
+  [!local, ['eval', 'Function'].includes(text)].every(Boolean)
+const isReflectiveCall = (local: boolean, text: string): boolean =>
+  [!local, text === 'Reflect.construct'].every(Boolean)
+const isTokenNode = (node: Node): boolean =>
+  [
+    node.kind >= SyntaxKind.FirstToken,
+    node.kind <= SyntaxKind.LastToken,
+  ].every(Boolean)
 
 const validateRoot = (
   project: Project,
@@ -315,254 +467,404 @@ const validateRoot = (
   const schemas: Array<PureSymbol> = []
   const diagnostics: Array<CompilerDiagnostic> = []
   const visited = new Set<string>()
+  let recordReachable = true
 
-  const reject = (node: Node, chain: ReadonlyArray<string>, rule: string, message: string): void => {
+  const reject = (node: AstNode, chain: Chain, rule: string, message: string): void => {
     if (diagnostics.length === 0) {
       diagnostics.push(makeDiagnostic(candidate, node, chain, rule, message, rootDirectory))
     }
   }
-
-  const record = (name: string, node: Node, schema = false, reachable = true): void => {
+  const record = (name: string, node: AstNode, schema: boolean, reachable: boolean): void => {
     const sourceSpan = spanOf(node)
     const sourcePath = relativeSourcePath(rootDirectory, node.getSourceFile().fileName)
     const reference = { symbol: name, sourcePath, sourceSpan, schema }
+    const sameReference = (symbol: PureSymbol): boolean =>
+      [
+        symbol.symbol === name,
+        symbol.sourcePath === sourcePath,
+        symbol.sourceSpan.start === sourceSpan.start,
+      ].every(Boolean)
     const addUnique = (target: Array<PureSymbol>): void => {
-      if (
-        !target.some((symbol) =>
-          symbol.symbol === name && symbol.sourcePath === sourcePath && symbol.sourceSpan.start === sourceSpan.start
-        )
-      ) target.push(reference)
+      if (target.some(sameReference)) return
+      target.push(reference)
     }
-    if (schema) addUnique(schemas)
-    if (reachable) addUnique(symbols)
+    const targets = [
+      { allowed: schema, target: schemas },
+      { allowed: [reachable, recordReachable].every(Boolean), target: symbols },
+    ]
+    targets.filter(({ allowed }) => allowed).forEach(({ target }) => addUnique(target))
   }
 
-  const visitDeclaration = (name: string, declaration: Node, chain: ReadonlyArray<string>): void => {
-    const key = `${declaration.getSourceFile().fileName}:${declaration.pos}`
-    if (visited.has(key) || diagnostics.length > 0) return
+  const visitDeclaration = (name: string, declaration: DeclarationBase, chain: Chain): void => {
+    const key = `${declaration.getSourceFile().fileName}:${declaration.pos}:${recordReachable}`
+    const skip = [visited.has(key), diagnostics.length > 0, typeOnlyDeclarations.has(declaration.kind)].some(Boolean)
+    if (skip) return
     visited.add(key)
-    if (
-      [SyntaxKind.Parameter, SyntaxKind.PropertyDeclaration, SyntaxKind.PropertySignature].includes(declaration.kind)
-    ) {
-      return
-    }
-    if (hasSchemaClassAncestor(declaration.parent)) return
-    if (isSchemaClass(declaration)) {
-      record(name, declaration, true)
-      return
-    }
-    if (isVariableDeclaration(declaration)) {
-      record(name, declaration)
-      if (declaration.initializer === undefined) {
-        reject(declaration, chain, 'unresolved-symbol', `${name} has no runtime initializer`)
-      } else {
-        visit(declaration.initializer, chain)
-      }
-      return
-    }
-    if (isFunctionDeclaration(declaration) || isFunctionNode(declaration)) {
-      record(name, declaration)
-      visitFunction(declaration, chain)
-      return
-    }
-    if (isPropertyAssignment(declaration)) {
-      record(name, declaration)
-      return
-    }
-    if (isClassDeclaration(declaration)) {
-      reject(declaration, chain, 'dynamic-construction', `${name} is not a local Schema.TaggedClass`)
-      return
-    }
-    const initializer = declarationInitializer(declaration)
-    if (initializer !== undefined) {
-      record(name, declaration)
-      visit(initializer, chain)
-      return
-    }
-    reject(declaration, chain, 'unresolved-symbol', `${name} has no supported pure declaration`)
+    runDeclarationVisitor(name, declaration, chain)
   }
-
-  const visitReference = (node: Node, chain: ReadonlyArray<string>): void => {
-    const symbol = symbolAt(project, node)
-    const name = symbol?.name ?? (isIdentifier(node) ? node.text : node.getText(node.getSourceFile()))
-    if (symbol === undefined) {
-      if (benignGlobals.has(name)) return
-      reject(node, [...chain, name], 'unresolved-symbol', `${name} has no canonical symbol`)
+  const visitLocalDeclaration = (node: AstNode, name: string, declaration: Declaration, chain: Chain): void => {
+    const resolved = declaration.resolve(project)
+    if (resolved === undefined) {
+      reject(node, chain, 'unresolved-symbol', `${name} has no resolvable declaration`)
       return
     }
-    const declarations = symbol.declarations
-    const local = declarations.filter((declaration) => localPath(declaration.path))
+    visitDeclaration(name, resolved, chain)
+  }
+  const externalDiagnosticRule = (name: string): string => ioGlobals.has(name) ? 'io' : 'unapproved-import'
+  const visitExternalReference = (
+    node: Node,
+    chain: Chain,
+    name: string,
+    declarations: ReadonlyArray<Declaration>,
+  ): void => {
+    const approved = [declarations.some((declaration) => effectPath(declaration.path)), benignGlobals.has(name)].some(
+      Boolean,
+    )
+    if (approved) return
+    const rule = externalDiagnosticRule(name)
+    reject(node, [...chain, name], rule, `${name} resolves outside the approved pure surface`)
+  }
+  const visitResolvedReference = (node: Node, chain: Chain, symbol: Symbol, name: string): void => {
+    const local = symbol.declarations.filter((declaration) => localPath(declaration.path))
     if (local.length > 0) {
-      for (const declaration of local) {
-        const resolved = declaration.resolve(project)
-        if (resolved === undefined) {
-          reject(node, [...chain, name], 'unresolved-symbol', `${name} has no resolvable declaration`)
-        } else {
-          visitDeclaration(name, resolved, [...chain, name])
-        }
-      }
+      local.forEach((declaration) => visitLocalDeclaration(node, name, declaration, [...chain, name]))
       return
     }
-    if (declarations.some((declaration) => effectPath(declaration.path))) return
+    visitExternalReference(node, chain, name, symbol.declarations)
+  }
+  const visitUnresolvedReference = (node: Node, chain: Chain, name: string): void => {
     if (benignGlobals.has(name)) return
-    if (ioGlobals.has(name)) {
-      reject(node, [...chain, name], 'io', `${name} performs I/O`)
+    reject(node, [...chain, name], 'unresolved-symbol', `${name} has no canonical symbol`)
+  }
+  const nodeReferenceName = (node: Node): string => isIdentifier(node) ? node.text : node.getText(node.getSourceFile())
+  const symbolReferenceName = (node: Node, symbol: Symbol | undefined): string =>
+    symbol === undefined ? nodeReferenceName(node) : symbol.name
+  const visitReference = (node: Node, chain: Chain): void => {
+    const symbol = symbolAt(project, node)
+    const name = symbolReferenceName(node, symbol)
+    if (symbol === undefined) {
+      visitUnresolvedReference(node, chain, name)
       return
     }
-    reject(node, [...chain, name], 'unapproved-import', `${name} resolves outside the approved pure surface`)
+    visitResolvedReference(node, chain, symbol, name)
   }
 
-  const visitFunction = (node: FunctionNode, chain: ReadonlyArray<string>): void => {
-    if (node.modifiers?.some((modifier) => modifier.kind === SyntaxKind.AsyncKeyword) === true) {
+  const visitParameter = (parameter: FunctionNode['parameters'][number], chain: Chain): void => {
+    if (parameter.initializer !== undefined) visit(parameter.initializer, chain)
+  }
+  const visitBody = (body: Node | undefined, chain: Chain): void => {
+    if (body !== undefined) visit(body, chain)
+  }
+  const isAsyncFunction = (node: FunctionNode): boolean =>
+    node.modifiers?.some((modifier) => modifier.kind === SyntaxKind.AsyncKeyword) === true
+  const visitFunction = (node: FunctionNode, chain: Chain): void => {
+    if (isAsyncFunction(node)) {
       reject(node, chain, 'async', 'Async functions execute outside the pure decision')
       return
     }
-    const sourceText = node.getSourceFile().text.slice(node.pos, node.end)
-    const suppression = /@ts-(?:expect-error|ignore|nocheck)/.exec(sourceText)
-    if (suppression !== null) {
-      reject(node, chain, 'suppression', `Type suppression ${suppression[0]} hides a decision error`)
+    node.parameters.forEach((parameter) => visitParameter(parameter, chain))
+    visitBody(node.body, chain)
+  }
+  const visitArguments = (node: NewExpression, chain: Chain): void => {
+    node.arguments?.forEach((argument) => visit(argument, chain))
+  }
+  const isResolvedSchema = (declaration: DeclarationBase | undefined): declaration is ClassDeclaration =>
+    declaration !== undefined && isSchemaClass(project, declaration)
+  const expressionName = (node: Node): string => nodeReferenceName(node)
+  const visitAllowed = (
+    node: AstNode,
+    chain: Chain,
+    violation: { readonly rule: string } | undefined,
+    message: string,
+    allowed: () => void,
+  ): void => {
+    if (violation === undefined) {
+      allowed()
       return
     }
-    for (const parameter of node.parameters) {
-      if (parameter.initializer !== undefined) visit(parameter.initializer, chain)
-    }
-    if (node.body !== undefined) visit(node.body, chain)
+    reject(node, chain, violation.rule, message)
   }
-
-  const visitNew = (node: NewExpression, chain: ReadonlyArray<string>): void => {
+  const visitNew = (node: NewExpression, chain: Chain): void => {
     const expression = node.expression
     const declarations = localDeclarations(project, expression)
     const resolved = declarations.map((declaration) => declaration.resolve(project))
-    const schema = resolved.find((declaration) => declaration !== undefined && isSchemaClass(declaration))
-    if (schema !== undefined) {
-      const name = isIdentifier(expression) ? expression.text : expression.getText(expression.getSourceFile())
-      record(name, schema, true)
-      node.arguments?.forEach((argument) => visit(argument, chain))
-      return
-    }
-    reject(node, chain, 'dynamic-construction', 'Only a known local Schema.TaggedClass may be constructed')
+    const schema = resolved.find(isResolvedSchema)
+    visitAllowed(
+      node,
+      chain,
+      schema === undefined ? { rule: 'dynamic-construction' } : undefined,
+      'Only a known local Schema.TaggedClass may be constructed',
+      () => {
+        if (schema === undefined) return
+        record(expressionName(expression), schema, true, true)
+        visitArguments(node, chain)
+      },
+    )
   }
 
-  const visit = (node: Node, chain: ReadonlyArray<string>): void => {
-    if (diagnostics.length > 0) return
-    if (isAsExpression(node)) {
-      if (node.type.getText(node.getSourceFile()) !== 'const') {
-        reject(node, chain, 'unchecked-assertion', 'Only as const is a checked assertion')
-        return
-      }
-      visit(node.expression, chain)
-      return
-    }
-    if (isTypeAssertion(node)) {
-      reject(node, chain, 'unchecked-assertion', 'Angle-bracket assertions are unchecked')
-      return
-    }
-    if (isAwaitExpression(node)) {
-      reject(node, chain, 'async', 'Await executes asynchronous work')
-      return
-    }
-    if (
-      isDeleteExpression(node) || isPostfixUnaryExpression(node) ||
-      (isPrefixUnaryExpression(node) &&
-        [SyntaxKind.PlusPlusToken, SyntaxKind.MinusMinusToken].includes(node.operator))
-    ) {
-      reject(node, chain, 'mutation', 'Update and delete expressions mutate state')
-      return
-    }
-    if (isBinaryExpression(node) && assignmentOperators.has(node.operatorToken.kind)) {
-      reject(node, chain, 'mutation', 'Assignment expressions mutate state')
-      return
-    }
-    if (isNewExpression(node)) {
-      visitNew(node, chain)
-      return
-    }
-    if (isPropertyAccessExpression(node)) {
-      if (node.name.text === 'constructor') {
-        reject(node, chain, 'reflective-construction', 'Constructor traversal escapes the closed pure graph')
-        return
-      }
-      const text = node.getText(node.getSourceFile())
-      const local = localDeclarations(project, node).length > 0
-      if (!local && (text === 'Math.random' || text === 'Date.now')) {
-        const rule = text === 'Math.random' ? 'ambient-randomness' : 'ambient-clock'
-        reject(node, [...chain, text], rule, `${text} reads ambient process state`)
-        return
-      }
-      if (local) {
-        visitReference(node, chain)
-        visit(node.expression, chain)
-        return
-      }
-    }
-    if (isCallExpression(node)) {
-      const callee = node.expression
-      const text = callee.getText(node.getSourceFile())
-      const local = localDeclarations(project, callee).length > 0
-      if (callee.kind === SyntaxKind.ImportKeyword) {
-        reject(node, [...chain, 'import()'], 'dynamic-import', 'Dynamic imports perform runtime module loading')
-        return
-      }
-      if (!local && ['eval', 'Function'].includes(text)) {
-        reject(node, [...chain, text], 'dynamic-code', `${text} executes dynamic code`)
-        return
-      }
-      if (!local && text === 'Reflect.construct') {
-        reject(
-          node,
-          [...chain, text],
-          'reflective-construction',
-          'Reflect.construct bypasses direct schema construction',
-        )
-        return
-      }
-      if (!local && text === 'Date.now') {
-        reject(node, [...chain, text], 'ambient-clock', 'Date.now reads the ambient clock')
-        return
-      }
-      if (!local && text === 'Math.random') {
-        reject(node, [...chain, text], 'ambient-randomness', 'Math.random reads ambient randomness')
-        return
-      }
-      if (!local && isPropertyAccessExpression(callee) && mutatingMethods.has(callee.name.text)) {
-        reject(node, [...chain, text], 'mutation', `${callee.name.text} mutates its receiver`)
-        return
-      }
-    }
-    if (isIdentifier(node)) {
-      if (isReferenceName(node)) visitReference(node, chain)
-      return
-    }
-    if (isFunctionNode(node)) {
-      visitFunction(node, chain)
-      return
-    }
-    if (isSatisfiesExpression(node)) {
-      visit(node.expression, chain)
-      return
-    }
+  const visitChildren = (node: Node, chain: Chain): void => {
     node.forEachChild((child) => visit(child, chain))
   }
-
-  record(candidate.name, candidate.call)
-  const configuration = configurationObject(project, candidate.call)
-  const collectSchemas = (node: Node): void => {
-    if (isIdentifier(node)) {
-      for (const declaration of localDeclarations(project, node)) {
-        const resolved = declaration.resolve(project)
-        if (resolved !== undefined && isSchemaClass(resolved)) record(node.text, resolved, true, false)
-      }
+  const visitConstAssertion = (node: AsExpression, chain: Chain): void => {
+    const checked = node.type.getText(node.getSourceFile()) === 'const'
+    visitAllowed(
+      node,
+      chain,
+      checked ? undefined : { rule: 'unchecked-assertion' },
+      'Only as const is a checked assertion',
+      () => visit(node.expression, chain),
+    )
+  }
+  const visitAssertion = (node: Node, chain: Chain): void => {
+    if (isAsExpression(node)) {
+      visitConstAssertion(node, chain)
+      return
     }
+    reject(node, chain, 'unchecked-assertion', 'Only as const is a checked assertion')
+  }
+  const visitUpdate = (node: Node, chain: Chain): void => {
+    reject(node, chain, 'mutation', 'Update and delete expressions mutate state')
+  }
+  const isAssignment = (node: Node): boolean =>
+    isBinaryExpression(node) && assignmentOperators.has(node.operatorToken.kind)
+  const visitBinary = (node: Node, chain: Chain): void => {
+    visitAllowed(
+      node,
+      chain,
+      isAssignment(node) ? { rule: 'mutation' } : undefined,
+      'Assignment expressions mutate state',
+      () => visitChildren(node, chain),
+    )
+  }
+  const elementExpression = (node: Node): Node => isElementAccessExpression(node) ? node.expression : node
+  const propertyExpression = (node: Node): Node => isPropertyAccessExpression(node) ? node.expression : node
+  const callCallee = (node: Node): Node => isCallExpression(node) ? node.expression : node
+  const ambientViolationRule = (ambient: string | undefined): string => ambient ?? 'ambient-access'
+  const memberLabel = (member: string | undefined): string => member ?? 'Member'
+  const visitElementAccess = (node: Node, chain: Chain): void => {
+    const expression = elementExpression(node)
+    const member = memberName(node)
+    const ambient = ambientMemberRule(project, expression, member)
+    const local = localDeclarations(project, node).length > 0
+    const violations = [
+      { rule: 'reflective-construction', applies: member === 'constructor' },
+      { rule: ambientViolationRule(ambient), applies: ambient !== undefined },
+      { rule: 'mutation', applies: isNonLocalMutatingAccess(local, member) },
+      { rule: 'reflective-construction', applies: isDynamicElementAccess(node, member) },
+    ]
+    const violation = violations.find((entry) => entry.applies)
+    visitAllowed(
+      node,
+      chain,
+      violation,
+      'Computed member access escapes the closed pure graph',
+      () => visitChildren(node, chain),
+    )
+  }
+  const isLocalPropertyAccess = (node: Node, local: boolean): node is PropertyAccessExpression =>
+    local && isPropertyAccessExpression(node)
+  const visitLocalPropertyAccess = (node: PropertyAccessExpression, chain: Chain): void => {
+    visitReference(node, chain)
+    visit(node.expression, chain)
+  }
+  const continuePropertyAccess = (node: Node, chain: Chain, local: boolean): void => {
+    if (isLocalPropertyAccess(node, local)) {
+      visitLocalPropertyAccess(node, chain)
+      return
+    }
+    visitChildren(node, chain)
+  }
+  const visitPropertyAccess = (node: Node, chain: Chain): void => {
+    const expression = propertyExpression(node)
+    const member = memberName(node)
+    const ambient = ambientMemberRule(project, expression, member)
+    const local = localDeclarations(project, node).length > 0
+    const violations = [
+      { rule: 'reflective-construction', applies: member === 'constructor' },
+      { rule: ambientViolationRule(ambient), applies: ambient !== undefined },
+      { rule: 'mutation', applies: isNonLocalMutatingAccess(local, member) },
+    ]
+    const violation = violations.find((entry) => entry.applies)
+    visitAllowed(
+      node,
+      [...chain, node.getText(node.getSourceFile())],
+      violation,
+      `${memberLabel(member)} escapes the closed pure graph`,
+      () => continuePropertyAccess(node, chain, local),
+    )
+  }
+  const visitCall = (node: Node, chain: Chain): void => {
+    const callee = callCallee(node)
+    const text = callee.getText(node.getSourceFile())
+    const local = localDeclarations(project, callee).length > 0
+    const member = memberName(callee)
+    const violations = [
+      { rule: 'dynamic-import', applies: callee.kind === SyntaxKind.ImportKeyword },
+      { rule: 'dynamic-code', applies: isDynamicNamedCall(local, text) },
+      { rule: 'reflective-construction', applies: isReflectiveCall(local, text) },
+      { rule: 'mutation', applies: isNonLocalMutatingAccess(local, member) },
+    ]
+    const violation = violations.find((entry) => entry.applies)
+    visitAllowed(
+      node,
+      [...chain, text],
+      violation,
+      `${text} escapes the closed pure graph`,
+      () => visitChildren(node, chain),
+    )
+  }
+  const visitIdentifier = (node: Node, chain: Chain): void => {
+    if (isReferenceName(node)) visitReference(node, chain)
+  }
+  const visitPropertyDeclaration = (node: Node, chain: Chain): void => {
+    if (isPropertyDeclaration(node)) visitBody(node.initializer, chain)
+  }
+  const visitConstructor = (node: Node, chain: Chain): void => {
+    if (!isConstructorDeclaration(node)) return
+    node.parameters.forEach((parameter) => visitParameter(parameter, chain))
+    visitBody(node.body, chain)
+  }
+  const visitUnknown = (node: Node, chain: Chain): void => {
+    if (isTokenNode(node)) return
+    reject(node, chain, 'unsupported-syntax', `${SyntaxKind[node.kind]} is outside the closed pure-IR surface`)
+  }
+  const visitSuppression = (node: Node, chain: Chain): boolean => {
+    const sourceFile = node.getSourceFile()
+    const trivia = sourceFile.text.slice(node.pos, node.getStart(sourceFile))
+    const suppression = /@ts-(?:expect-error|ignore|nocheck)/.exec(trivia)
+    if (suppression === null) return false
+    reject(node, chain, 'suppression', `Type suppression ${suppression[0]} hides a decision error`)
+    return true
+  }
+  const dispatchExpression = (node: Node, chain: Chain): void => {
+    const visitor = expressionVisitors.get(node.kind) ?? visitUnknown
+    visitor(node, chain)
+  }
+  const visit = (node: Node, chain: Chain): void => {
+    const skip = [diagnostics.length > 0, isTypeReferenceNode(node), visitSuppression(node, chain)].some(Boolean)
+    if (skip) return
+    dispatchExpression(node, chain)
+  }
+
+  const visitVariableDeclaration = (name: string, declaration: DeclarationBase, chain: Chain): void => {
+    record(name, declaration, false, true)
+    const initializer = declarationInitializer(declaration)
+    if (initializer === undefined) {
+      reject(declaration, chain, 'unresolved-symbol', `${name} has no runtime initializer`)
+      return
+    }
+    visit(initializer, chain)
+  }
+  const visitFunctionDeclaration = (name: string, declaration: DeclarationBase, chain: Chain): void => {
+    record(name, declaration, false, true)
+    if (isFunctionNodeBase(declaration)) visitFunction(declaration, chain)
+  }
+  const isFunctionInitializer = (node: Node | undefined): node is FunctionNode =>
+    node !== undefined && isFunctionNode(node)
+  const visitPropertyAssignmentDeclaration = (name: string, declaration: DeclarationBase, chain: Chain): void => {
+    const initializer = declarationInitializer(declaration)
+    if (isFunctionInitializer(initializer)) record(name, declaration, false, true)
+    visitBody(initializer, chain)
+  }
+  const visitClassDeclaration = (name: string, declaration: DeclarationBase, chain: Chain): void => {
+    if (isSchemaClass(project, declaration)) {
+      record(name, declaration, true, true)
+      declaration.members.forEach((member) => visit(member, chain))
+      return
+    }
+    reject(declaration, chain, 'dynamic-construction', `${name} is not a local Schema.TaggedClass`)
+  }
+  const runDeclarationVisitor = (name: string, declaration: DeclarationBase, chain: Chain): void => {
+    const visitor = declarationVisitors.get(declaration.kind)
+    if (visitor === undefined) {
+      reject(declaration, chain, 'unresolved-symbol', `${name} has no supported pure declaration`)
+      return
+    }
+    visitor(name, declaration, chain)
+  }
+
+  const declarationVisitors = new Map<number, (name: string, declaration: DeclarationBase, chain: Chain) => void>([
+    [SyntaxKind.VariableDeclaration, visitVariableDeclaration],
+    [SyntaxKind.FunctionDeclaration, visitFunctionDeclaration],
+    [SyntaxKind.FunctionExpression, visitFunctionDeclaration],
+    [SyntaxKind.ArrowFunction, visitFunctionDeclaration],
+    [SyntaxKind.MethodDeclaration, visitFunctionDeclaration],
+    [SyntaxKind.PropertyAssignment, visitPropertyAssignmentDeclaration],
+    [SyntaxKind.ClassDeclaration, visitClassDeclaration],
+  ])
+  const isUpdatePrefix = (node: Node): node is PrefixUnaryExpression =>
+    isPrefixUnaryExpression(node) && [SyntaxKind.PlusPlusToken, SyntaxKind.MinusMinusToken].includes(node.operator)
+  const visitKnownFunction = (node: Node, chain: Chain): void => {
+    if (isFunctionNode(node)) visitFunction(node, chain)
+  }
+  const expressionVisitors = new Map<number, (node: Node, chain: Chain) => void>([
+    ...[...traversablePureNodes].map((kind): [number, (node: Node, chain: Chain) => void] => [kind, visitChildren]),
+    [SyntaxKind.AsExpression, visitAssertion],
+    [SyntaxKind.TypeAssertionExpression, visitAssertion],
+    [SyntaxKind.NonNullExpression, visitAssertion],
+    [SyntaxKind.AwaitExpression, (node, chain) => reject(node, chain, 'async', 'Await executes asynchronous work')],
+    [SyntaxKind.DeleteExpression, visitUpdate],
+    [SyntaxKind.PostfixUnaryExpression, visitUpdate],
+    [
+      SyntaxKind.PrefixUnaryExpression,
+      (node, chain) => isUpdatePrefix(node) ? visitUpdate(node, chain) : visitChildren(node, chain),
+    ],
+    [SyntaxKind.BinaryExpression, visitBinary],
+    [SyntaxKind.NewExpression, (node, chain) => {
+      if (isNewExpression(node)) visitNew(node, chain)
+    }],
+    [SyntaxKind.ElementAccessExpression, visitElementAccess],
+    [SyntaxKind.PropertyAccessExpression, visitPropertyAccess],
+    [SyntaxKind.CallExpression, visitCall],
+    [SyntaxKind.Identifier, visitIdentifier],
+    [SyntaxKind.FunctionDeclaration, visitKnownFunction],
+    [SyntaxKind.FunctionExpression, visitKnownFunction],
+    [SyntaxKind.ArrowFunction, visitKnownFunction],
+    [SyntaxKind.MethodDeclaration, visitKnownFunction],
+    [
+      SyntaxKind.SatisfiesExpression,
+      (node, chain) => isSatisfiesExpression(node) ? visit(node.expression, chain) : undefined,
+    ],
+    [SyntaxKind.PropertyDeclaration, visitPropertyDeclaration],
+    [SyntaxKind.Constructor, visitConstructor],
+  ])
+
+  const recordSchemaDeclaration = (name: string, declaration: DeclarationBase): void => {
+    if (isSchemaClass(project, declaration)) record(name, declaration, true, false)
+  }
+  const resolveSchemaDeclaration = (name: string, declaration: Declaration): void => {
+    const resolved = declaration.resolve(project)
+    if (resolved !== undefined) recordSchemaDeclaration(name, resolved)
+  }
+  const collectSchemaIdentifier = (node: Node): void => {
+    if (!isIdentifier(node)) return
+    localDeclarations(project, node).forEach((declaration) => resolveSchemaDeclaration(node.text, declaration))
+  }
+  const collectSchemas = (node: Node): void => {
+    collectSchemaIdentifier(node)
     node.forEachChild(collectSchemas)
   }
-  if (configuration !== undefined) collectSchemas(configuration)
-  const decide = decideExpression(project, candidate.call)
-  if (decide === undefined) {
-    reject(candidate.call, [candidate.name], 'unresolved-symbol', 'The decide function cannot be resolved')
-  } else {
-    visit(decide, [candidate.name])
+  const visitConfigurationProperty = (property: ObjectProperty): void => {
+    const previous: boolean = recordReachable
+    recordReachable = !schemaConfigurationNames.has(propertyName(property) ?? '')
+    visit(property, [candidate.name])
+    recordReachable = previous
+  }
+  const validateConfiguration = (): void => {
+    const configuration = configurationObject(project, candidate.call)
+    if (configuration === undefined) return
+    collectSchemas(configuration)
+    configuration.properties.forEach(visitConfigurationProperty)
+  }
+  const ensureDecide = (): void => {
+    if (decideExpression(project, candidate.call) === undefined) {
+      reject(candidate.call, [candidate.name], 'unresolved-symbol', 'The decide function cannot be resolved')
+    }
   }
 
+  record(candidate.name, candidate.call, false, true)
+  validateConfiguration()
+  ensureDecide()
   return { root: { symbols, schemas }, diagnostics }
 }
 
@@ -593,8 +895,13 @@ export const validatePureGraph: {
   ): PureValidation
 } = dual(3, validatePureGraphImpl)
 
+const firstNonZero = (values: ReadonlyArray<number>): number => values.find((value) => value !== 0) ?? 0
+
 export const schemaReferences = (root: PureRoot): ReadonlyArray<PureSymbol> =>
   root.schemas.slice().sort((left, right) =>
-    compareText(left.symbol, right.symbol) || compareText(left.sourcePath, right.sourcePath) ||
-    left.sourceSpan.start - right.sourceSpan.start
+    firstNonZero([
+      compareText(left.symbol, right.symbol),
+      compareText(left.sourcePath, right.sourcePath),
+      left.sourceSpan.start - right.sourceSpan.start,
+    ])
   )
