@@ -54,9 +54,12 @@ export const propertyRunFacts = (): Plugin => {
     configResolved: (config) =>
       Effect.runPromise(
         publishedFactsOf({ root: config.root, configFile: config.configFile }).pipe(
-          Effect.map((facts) => {
-            factsByConfig.set(config, facts)
-          }),
+          Effect.tap((facts) =>
+            Effect.sync(() => {
+              factsByConfig.set(config, facts)
+            })
+          ),
+          Effect.asVoid,
           Effect.provide(liveLayer),
         ),
       ),

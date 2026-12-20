@@ -15,9 +15,8 @@ const failuresOf = (tasks: ReadonlyArray<RunnerTask>, into: Array<string>): void
 }
 
 const runFailingFixture = (): Effect.Effect<string> =>
-  Effect.gen(function*() {
-    const errors: Array<string> = []
-    const vitest = yield* Effect.promise(() =>
+  Effect.acquireUseRelease(
+    Effect.promise(() =>
       startVitest('test', [], {
         root: packageRoot,
         config: false,
@@ -34,14 +33,18 @@ const runFailingFixture = (): Effect.Effect<string> =>
         resolve: { conditions: ['@systemfsoftware/source'] },
         ssr: { resolve: { conditions: ['@systemfsoftware/source'] } },
       })
-    )
-    for (const file of vitest.state.getFiles()) {
-      failuresOf([file], errors)
-    }
-    const failedTests = vitest.state.getCountOfFailedTests()
-    yield* Effect.promise(() => vitest.close())
-    return `failedTests=${failedTests}\n${errors.join('\n')}`
-  })
+    ),
+    (vitest) =>
+      Effect.sync(() => {
+        const errors: Array<string> = []
+        for (const file of vitest.state.getFiles()) {
+          failuresOf([file], errors)
+        }
+        const failedTests = vitest.state.getCountOfFailedTests()
+        return `failedTests=${failedTests}\n${errors.join('\n')}`
+      }),
+    (vitest) => Effect.promise(() => vitest.close()),
+  )
 
 it('Should_FailTheSuiteWithTheBuildCauseAndRunNoScenario_When_SharedLayerBuildFails', function*({ expect }) {
   const report = yield* runFailingFixture()

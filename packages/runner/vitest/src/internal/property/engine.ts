@@ -1010,11 +1010,12 @@ const storeRun = <G extends Gens, S extends PropertySubject, E, R>(
 // Loaded on first use: the Node file system module reads `process` when it evaluates, so a
 // static import would break every browser test that merely imports the runner.
 const propertyPlatform = Layer.unwrap(
-  Effect.gen(function*() {
-    const fileSystem = yield* Effect.promise(() => import('@effect/platform-node/NodeFileSystem'))
-    const path = yield* Effect.promise(() => import('@effect/platform-node/NodePath'))
-    return Layer.merge(fileSystem.layer, path.layer)
-  }),
+  Effect.promise(() =>
+    Promise.all([
+      import('@effect/platform-node/NodeFileSystem'),
+      import('@effect/platform-node/NodePath'),
+    ])
+  ).pipe(Effect.map(([fileSystem, path]) => Layer.merge(fileSystem.layer, path.layer))),
 )
 
 // A test that provides `PropertyConfig` itself runs under its settings; every other run reads its environment.

@@ -219,7 +219,7 @@ export interface ProbeRunOptions {
 
 export class ModuleIdSequencer extends BaseSequencer {
   override sort(files: TestSpecification[]): Promise<TestSpecification[]> {
-    return Promise.resolve([...files].sort((a, b) => a.moduleId.localeCompare(b.moduleId)))
+    return Promise.resolve().then(() => [...files].sort((a, b) => a.moduleId.localeCompare(b.moduleId)))
   }
 }
 
