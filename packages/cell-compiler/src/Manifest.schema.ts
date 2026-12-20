@@ -6,10 +6,15 @@ export type WorkflowId = typeof WorkflowId.Type
 export const MarkerSymbol = Schema.String.pipe(Schema.brand('CellCompilerMarkerSymbol'))
 export type MarkerSymbol = typeof MarkerSymbol.Type
 
+const sourceSpanOrder = Schema.makeFilter(
+  (span: { readonly start: number; readonly end: number }) => span.start <= span.end,
+  { expected: 'source span with start <= end', arbitrary: { residual: true } },
+)
+
 export const SourceSpan = Schema.Struct({
   start: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   end: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-})
+}).check(sourceSpanOrder)
 export type SourceSpan = typeof SourceSpan.Type
 
 export const DecisionMarker = Schema.Struct({
@@ -69,3 +74,22 @@ export type Failed = typeof Failed.Type
 
 export const CompileResult = Schema.Union([Compiled, Failed])
 export type CompileResult = typeof CompileResult.Type
+
+const decodeSourceSpan = (span: { readonly start: number; readonly end: number }) =>
+  Schema.decodeResult(SourceSpan)(span)
+
+if (import.meta.vitest !== void 0) {
+  const { isSuccess } = await import('effect/Result')
+  const { it } = await import('@systemfsoftware/vitest')
+
+  it.prop(
+    '∀span_DecodeSourceSpan_=OrderedNonNegative',
+    {
+      of: [Schema.Struct({ start: Schema.Int, end: Schema.Int })],
+      subject: decodeSourceSpan,
+    },
+    (subject, [span]) =>
+      isSuccess(subject(span)) ===
+        [span.start >= 0, span.end >= 0, span.start <= span.end].every(Boolean),
+  )
+}
