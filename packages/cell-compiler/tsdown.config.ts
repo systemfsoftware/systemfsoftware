@@ -4,23 +4,26 @@ import { defineConfig } from 'tsdown'
 type ExportEntry = string | Record<string, string | undefined>
 
 const injectTypes = (exports: Record<string, ExportEntry>): Record<string, ExportEntry> => {
-  const entry = exports['.']
-  if (typeof entry === 'string') {
-    exports['.'] = { types: './dist/index.d.ts', default: entry }
-  } else if (typeof entry === 'object' && Boolean(entry)) {
-    const { default: defaultEntry, types: _existingTypes, ...rest } = entry
-    let withDefault: Record<string, string> = {}
-    if (typeof defaultEntry === 'string') {
-      withDefault = { default: defaultEntry }
+  for (const [key, entry] of Object.entries(exports)) {
+    if (key === './package.json') continue
+    const types = `./dist/${key === '.' ? 'index' : key.slice(2)}.d.ts`
+    if (typeof entry === 'string') {
+      exports[key] = { types, default: entry }
+    } else if (typeof entry === 'object' && Boolean(entry)) {
+      const { default: defaultEntry, types: _existingTypes, ...rest } = entry
+      let withDefault: Record<string, string> = {}
+      if (typeof defaultEntry === 'string') {
+        withDefault = { default: defaultEntry }
+      }
+      exports[key] = { ...rest, types, ...withDefault }
     }
-    exports['.'] = { ...rest, types: './dist/index.d.ts', ...withDefault }
   }
   return exports
 }
 
 export default defineConfig({
   ...quietBuild,
-  entry: { index: './src/mod.ts' },
+  entry: { index: './src/mod.ts', vite: './src/vite.ts' },
   format: 'esm',
   dts: true,
   exports: { devExports: '@systemfsoftware/source', customExports: injectTypes },
