@@ -36,6 +36,7 @@ const specTrace = [
 
 const packageScope = (folders) => `^(?:${folders.join('|')})/`
 const productionSource = (folders) => `^(?:${folders.join('|')})/(?:src|lib)/`
+const strykerTestConfigs = '^packages/(?:sim/differential-spec|trace/trace-spec)/stryker\\.config\\.ts$'
 
 const forbidden = [
   {
@@ -85,7 +86,7 @@ module.exports = {
         '^packages/[^/]+/[^/]+/(?:dist|build|coverage)/',
         '^packages/.*/(?:tests|test-types|__tests__|__fixtures__)/',
         '^packages/oxlint-presets/oxlint-config-recommended/(?:ui-state-fixture|outside-src-fixture)/',
-        '^packages/(?:sim/differential-spec|trace/trace-spec)/stryker\\.config\\.ts$',
+        strykerTestConfigs,
         '^packages/.*\\.(?:test|spec)\\.[cm]?[jt]sx?$',
       ],
     },
