@@ -15,7 +15,8 @@
     ]
   },
   "include": [
-    "tests"
+    "tests",
+    "src/__tests__"
   ],
   "references": [
     {

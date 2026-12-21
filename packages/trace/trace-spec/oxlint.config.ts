@@ -5,6 +5,12 @@ export default defineConfig({
   extends: [recommended],
   overrides: [
     {
+      files: ['src/__tests__/*.workflow.property.test.ts'],
+      rules: {
+        '@systemfsoftware/test-discipline/workflow-property-subject': 'off',
+      },
+    },
+    {
       files: ['tests/**'],
       rules: {
         'vitest/expect-expect': [

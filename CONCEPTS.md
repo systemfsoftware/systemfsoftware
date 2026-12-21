@@ -26,7 +26,7 @@ _Gate:_ Typecheck via `pnpm --filter @systemfsoftware/effect-cell-types typechec
 
 ### Workflow
 
-A pure decision function with cyclomatic complexity 1: typed command in, `Result<Decision, Error>` out. Zero I/O, zero services, zero ambient clocks or random generators.
+A pure decision function: typed command in, `Result<Decision, Error>` out. Zero I/O, zero services, zero ambient clocks or random generators.
 
 Created exclusively via `Workflow.make({ command, decision, error, decide })`:
 
@@ -37,7 +37,13 @@ Created exclusively via `Workflow.make({ command, decision, error, decide })`:
 
 The `WorkflowBrand` phantom type guarantees that only values produced by `Workflow.make` are accepted by `Sandwich.decide`.
 
-_Gate:_ `@systemfsoftware/oxlint-plugin-dmmf-workflow` rules (`make-body-purity`, `make-command-schema`, `workflow-match-exhaustive`).
+_Gate:_ `@systemfsoftware/effect-cell-types` type contracts plus `@systemfsoftware/cell-compiler` semantic purity validation and deterministic emission.
+
+### Decision Marker
+
+A `cell-compiler/v2` manifest entry derived from a resolved `Workflow.make`, `Sandwich.named`/`Sandwich.writer`, or `Process.make` symbol. Its role is `decision`, `shell`, or `process`; only decision markers carry an `emittedPath`. Source filenames and suffixes do not determine membership, and one file may contain all three roles.
+
+_Gate:_ `pnpm --filter @systemfsoftware/cell-compiler test` proves symbol discovery, pure dependency closure, shell/process exclusion, and deterministic emitted artifacts.
 
 ### Decision Family Brand
 
@@ -198,9 +204,9 @@ _Gate:_ Turbo task cache configuration in `turbo.json`.
 
 ### Mutated Set
 
-The files mutation testing mutates: every workflow file (a file named `*.workflow.ts` that holds a [Workflow](#workflow)) under a package's `src/` directory, outside its test directories (`__tests__`, `__fixtures__`, `__mocks__`), and nothing else (no schema or shell file). It is defined once and inherited untouched by every package's mutation config. A package with no such file carries no mutation script and is not mutated.
+The emitted ESM files named by decision markers in the package's compiler manifest. Shell, process, CommonJS, unreachable, and test-only files are excluded. `sharedConfig(manifest)` derives the frozen, deduplicated target set; no source filename glob can add or remove a decision.
 
-_Gate:_ `review`. No check refuses a package's mutation config; a config Stryker cannot run fails in the Mutation workflow, as Stryker reports it.
+_Gate:_ `@systemfsoftware/stryker-config` manifest projection tests and the advisory CI Mutation workflow.
 
 ---
 

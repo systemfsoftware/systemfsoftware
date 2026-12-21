@@ -39,7 +39,7 @@
   "scripts": {
     "clean": "rimraf dist",
     "build": "tsdown -l warn",
-    "typecheck": "tsc -b",
+    "typecheck": "pnpm compile:workflows && tsc -b",
     "compile:workflows": "node --experimental-strip-types --experimental-loader ./tests/__fixtures__/source-loader.ts --conditions @systemfsoftware/source tests/__fixtures__/compile-workflows.ts",
     "test": "pnpm compile:workflows && vitest run",
     "mutation": "stryker run",

@@ -4,6 +4,8 @@ Build [Effect](https://effect.website) services as cells: a pure decision with I
 
 A cell reads what it needs, decides, and writes the result. This package owns everything in between. It validates what was read against the workflow's command schema before the decision runs. It serializes the decision with the workflow's own schemas before any writing starts. And it only compiles the cell when the writer answers every outcome the decision can produce, plus malformed input. You write the reading, the pure decision, and one handler per outcome.
 
+`@systemfsoftware/cell-compiler` discovers `Workflow.make` decisions and `Sandwich.named` or `Sandwich.writer` shells by resolved symbols. A decision, its schemas, pure helpers, and its shell may share one file; no filename suffix determines membership. The emitted manifest records that membership and the exact pure artifacts used by tests and mutation tooling.
+
 ## Install
 
 ```bash

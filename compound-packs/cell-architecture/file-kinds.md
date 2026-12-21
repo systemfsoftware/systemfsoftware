@@ -1,25 +1,14 @@
 ---
-title: A file under src/ carries a cell-architecture kind suffix, a test, story or declaration suffix, or no dotted suffix at all
+title: Compiler markers, not filename suffixes, determine decision, shell, and process membership
 applies_when:
-  - creating or renaming a file under src/
-  - choosing the file name for a new service, schema, cell, workflow, blueprint or handle module
-tags: [file-kinds, taxonomy, naming]
+  - adding or moving a workflow, cell, process, schema, or pure helper
+  - choosing which declarations belong in emitted pure artifacts or mutation targets
+  - colocating a decision with its shell, schemas, or helpers
+tags: [semantic-markers, decision-code, compiler, emitted-esm]
 ---
 
-The kind suffixes, and what a file carrying each holds:
+Declare decisions with `Workflow.make`, shells with `Sandwich.named` or `Sandwich.writer`, and processes with `Process.make`. `@systemfsoftware/cell-compiler` resolves those symbols through the TypeScript project. No filename suffix grants or removes membership.
 
-- `*.service.ts`: a `Context.Service` contract
-- `*.workflow.ts`: one `Workflow.make` decision
-- `*.schema.ts`: schemas and the operations on the types it declares
-- `*.cell.ts`: one Sandwich cell
-- `*.blueprint.ts`: a `Blueprint.make` kind
-- `*.handle.ts`: a `Handle.make` kind
+A source file may contain a decision, its command and outcome schemas, pure helpers, and its shell. The manifest preserves each role and stable source identity. Emitted pure artifacts contain only validated decisions and their transitive pure dependency closure; shell and process implementations remain outside.
 
-The only other dotted suffixes under src/ are a test suffix ending in `.test.ts`, `*.stories.ts(x)`, and the declarations `*.d.ts` and `*.d.mts`. Every other file under src/ has no dotted suffix, and its name says what it does (`postgres-ledger.ts`, `price-rounding.ts`). A feature's settings live in src/config.ts (configuration pack), not in a kind-suffixed file. A tool's own config file (a test runner's or bundler's) sits outside src/.
-
-Never invent a role suffix (`ledger.store.ts`, `ledger.layer.ts`, `ledger.port.ts`, `ledger.api.ts`), and never put in a kind file anything but what its suffix names (a `*.schema.ts` that builds a Layer, a `*.service.ts` that holds an adapter). Name one contract and its implementations, not one capability split across technical tiers.
-
-```
-WRONG  src/ledger.layer.ts, src/ledger.memory.ts, src/vitest.config.ts
-RIGHT  src/ledger.service.ts (contract), src/postgres-ledger.ts (implementation)
-```
+Import emitted decisions directly in workflow tests. Derive mutation targets from the same manifest with `sharedConfig(manifest)`. Never maintain a parallel source glob or rename a module to change its architectural classification.

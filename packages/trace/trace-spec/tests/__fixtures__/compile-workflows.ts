@@ -14,7 +14,7 @@ for (const artifact of result.artifacts) {
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, artifact.text)
   if (artifact.sourcePath === undefined) continue
-  const source = relative(dirname(path), resolve(artifact.sourcePath)).replaceAll('.ts', '.js')
+  const source = relative(dirname(path), resolve(artifact.sourcePath)).replace(/\.ts$/, '.js')
   await writeFile(
     `${path.slice(0, -'.js'.length)}.d.ts`,
     `export * from '${source.startsWith('.') ? source : `./${source}`}'\n`,

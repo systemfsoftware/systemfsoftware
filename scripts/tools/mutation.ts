@@ -420,6 +420,15 @@ const strykerPackage = async (dir: string, opts: Options): Promise<MutationRepor
   console.log('::endgroup::')
   if (build.code !== 0) return report({ outcome: 'crash', reason: `upstream build exited ${build.code}` })
 
+  console.log(`::group::${pkg}: compile emitted workflow artifacts`)
+  const compile = await run(
+    'corepack',
+    ['pnpm', '--dir', pkgDir, 'run', '--if-present', 'compile:workflows'],
+    Deno.cwd(),
+  )
+  console.log('::endgroup::')
+  if (compile.code !== 0) return report({ outcome: 'crash', reason: `workflow compilation exited ${compile.code}` })
+
   const planFile = join(outDir, 'plan.json')
   const planArgs = ['plan', '--target-seconds', String(opts.budgetSeconds), '--max-shards', '1', '--out', planFile]
   if (scope === 'diff') planArgs.push('--since', base!)
