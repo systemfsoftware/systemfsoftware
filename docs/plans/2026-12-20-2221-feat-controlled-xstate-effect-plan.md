@@ -316,7 +316,7 @@ This matrix is an index to the owning requirements, not a second statement of th
 
 - U3. **Implement actor execution, restoration and runners**
   - **Depends on:** U2.
-  - **Files:** `packages/effect-machine/src/ControlledActor.ts`; `packages/effect-machine/src/Snapshot.ts`; `packages/effect-machine/src/Runner.ts`; `packages/effect-machine/src/internal/vendor-bridge.ts`; `packages/effect-machine/tests/`.
+  - **Files:** `packages/effect-machine/src/ControlledActor.ts`; `packages/effect-machine/src/Snapshot.ts`; `packages/effect-machine/src/Runner.ts`; `packages/effect-machine/src/internal/vendor-bridge.ts`; `packages/effect-machine/src/Machine.test.ts`.
   - **Approach:** Implement event decoding and inspector correlation, `awaitFinal`, scope ownership, native snapshot restoration with both identity checks, replay keys, late-outcome handling, `spawn`, `restore`, `runUntilFinal` and `runMain` against the real vendored runtime.
   - **Verification:** Real-runtime tests cover AE1–AE5, AE8, AE12 and AE20, including competing events/timers, first-error ordering, late success/failure, corrupt snapshots and scope disposal. `test:types`, `test`, `build`, API Extractor and `attw` pass.
 
