@@ -41,9 +41,7 @@ export interface AssertedShape {
 }
 
 /** @internal */
-export class Asserted
-  extends Context.Service<Asserted, AssertedShape>()('@systemfsoftware/vitest/internal/checks/Asserted')
-{}
+export class Asserted extends Context.Service<Asserted, AssertedShape>()('@systemfsoftware/vitest/Asserted') {}
 
 /**
  * An Effect that performs one check. Only the runner can provide what it needs.

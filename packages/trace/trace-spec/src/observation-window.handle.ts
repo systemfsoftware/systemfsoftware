@@ -144,7 +144,7 @@ const spanRecordOf = (span: ReadableSpan): SpanRecord => {
 }
 
 const emptyObservation = (traceId: string): EmptyObservationError =>
-  EmptyObservationError.make({
+  new EmptyObservationError({
     traceId,
     detail: 'the observation window closed with no span carrying the stimulated trace id',
   })

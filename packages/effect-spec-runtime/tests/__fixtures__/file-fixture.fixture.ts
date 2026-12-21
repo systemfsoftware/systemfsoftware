@@ -2,7 +2,7 @@ import { TestFile, type TestFileInfo } from '@systemfsoftware/effect-spec-runtim
 import { Context, Effect, Layer, Option } from 'effect'
 
 export class FileFixture extends Context.Service<FileFixture, { readonly file: Option.Option<TestFileInfo> }>()(
-  '@systemfsoftware/effect-spec-runtime/tests/__fixtures__/file-fixture.fixture/FileFixture',
+  '@systemfsoftware/effect-spec-runtime/tests/FileFixture',
 ) {}
 
 export const fileLayer = Layer.effect(FileFixture, Effect.map(TestFile, (file) => ({ file })))

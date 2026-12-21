@@ -131,12 +131,15 @@ const entryFilePatterns = [...testFilePatterns, '**/test-types/**', '**/examples
 const tsgoRulesPendingAdoption: ReadonlyArray<string> = [
   'effecttsgo/prefer-effect-array', // 609
   'effecttsgo/prefer-effect-string', // 177
+  'effecttsgo/new-schema-class', // 158
   'effecttsgo/prefer-effect-record', // 63
   'effecttsgo/api-stability-leak', // 50
+  'effecttsgo/deterministic-keys', // 40
   'effecttsgo/missing-concurrency-option', // 37
   'effecttsgo/strict-effect-provide', // 24
   'effecttsgo/yield-in-call-argument', // 15
   'effecttsgo/prefer-schema-type-property', // 12
+  'effecttsgo/async-function', // 2
   'effecttsgo/prefer-schema-tagged-error', // 2
   'effecttsgo/map-map-error-to-map-both', // 1
 ]
@@ -166,7 +169,7 @@ const adoptedTsgoRules = Object.fromEntries(
   Object.entries(everyTsgoRule).filter(([rule]) => !tsgoRulesPendingAdoption.includes(rule)),
 )
 
-export const libraryRules: NonNullable<OxlintConfig['rules']> = {
+const libraryRules: NonNullable<OxlintConfig['rules']> = {
   ...adoptedTsgoRules,
   ...effectNativeRules,
   ...effectPlatform.configs.recommended.rules,
@@ -184,7 +187,7 @@ export const libraryRules: NonNullable<OxlintConfig['rules']> = {
   'effecttsgo/node-builtin-import': 'error',
 }
 
-export const entryRules: NonNullable<OxlintConfig['rules']> = {
+const entryRules: NonNullable<OxlintConfig['rules']> = {
   ...libraryRules,
   'effecttsgo/node-builtin-import': 'off',
 }

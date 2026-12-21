@@ -2,9 +2,7 @@ import { Graph, Observation, RemoteObservation } from '@systemfsoftware/trace-sp
 import { Context, Effect, type Layer, pipe, Schema as S } from 'effect'
 import { describe, expect, it } from 'tstyche'
 
-class Guest extends Context.Service<Guest, { readonly handshake: Effect.Effect<string> }>()(
-  '@systemfsoftware/trace-spec/test-types/remote-observation.tst/Guest',
-) {}
+class Guest extends Context.Service<Guest, { readonly handshake: Effect.Effect<string> }>()('test/Guest') {}
 
 class Outage extends S.TaggedError<Outage, { readonly brand: unique symbol }>()('Outage', {
   detail: S.String,

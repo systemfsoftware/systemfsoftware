@@ -140,8 +140,8 @@ type AcceptSchemas = typeof acceptTaggedCommand[Workflow.WorkflowSchemasKey]
 
 describe('the workflow the constructor publishes', () => {
   it('Should_BrandTheWorkflow_When_TheCommandDecisionErrorSchemasAreDeclared', () => {
-    expect(acceptTaggedCommand).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
-    expect(acceptTaggedCommand(TaggedCmd.make({ value: 1 }))).type.toBe<
+    expect(acceptTaggedCommand).type.toBeCallableWith(new TaggedCmd({ value: 1 }))
+    expect(acceptTaggedCommand(new TaggedCmd({ value: 1 }))).type.toBe<
       Result.Result<DecisionOne | DecisionTwo, CommandRefused>
     >()
   })
@@ -431,12 +431,12 @@ describe('the channels the declared schemas pin', () => {
 
 describe('the command channel the widened decider keeps', () => {
   it('Should_KeepTheClassCommand_When_TheDeciderWidensItsParameter', () => {
-    expect(refuseWidenedCommand).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
-    expect(refuseWidenedCommand).type.not.toBeCallableWith(UntaggedCmd.make({ value: 1 }))
+    expect(refuseWidenedCommand).type.toBeCallableWith(new TaggedCmd({ value: 1 }))
+    expect(refuseWidenedCommand).type.not.toBeCallableWith(new UntaggedCmd({ value: 1 }))
   })
 
   it('Should_PublishTheWidenedDecision_When_TheCommandChannelStaysTheClass', () => {
-    expect(refuseWidenedCommand(TaggedCmd.make({ value: 1 }))).type.toBe<
+    expect(refuseWidenedCommand(new TaggedCmd({ value: 1 }))).type.toBe<
       Result.Result<WidenedOne | WidenedTwo, CommandRefused>
     >()
   })
@@ -522,7 +522,7 @@ describe('the decision-shape markers as measured', () => {
 
 describe('the decoded-command workflow the fixtures publish', () => {
   it('Should_BrandTheAdmissionWorkflow_When_TheDecisionAndErrorSchemasAreDeclared', () => {
-    expect(admitDecodedCommand).type.toBeCallableWith(Decoded.make({ length: 4 }))
-    expect(admitDecodedCommand).type.not.toBeCallableWith(TaggedCmd.make({ value: 0 }))
+    expect(admitDecodedCommand).type.toBeCallableWith(new Decoded({ length: 4 }))
+    expect(admitDecodedCommand).type.not.toBeCallableWith(new TaggedCmd({ value: 0 }))
   })
 })

@@ -17,7 +17,7 @@ export const stepSpec = Gherkin.Do.pipe(
   Given('a step that raises a message-less error')(
     'raised',
     () =>
-      Effect.flatMap(Ledger, () => Effect.fail(StepDefect.make({ defectFile, detail: 'the ledger never balanced' }))),
+      Effect.flatMap(Ledger, () => Effect.fail(new StepDefect({ defectFile, detail: 'the ledger never balanced' }))),
   ),
   Then('the step never asserts on the ledger')((s, expect) => expect(s.raised).toEqual('the value that never arrived')),
 )

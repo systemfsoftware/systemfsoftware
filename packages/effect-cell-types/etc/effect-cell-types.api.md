@@ -21,7 +21,7 @@ export namespace Handle {
 
 // @public (undocumented)
 export namespace Sandwich {
-    export { Cell, CommandRejected, DEFAULT_DURATION_BOUNDARIES, DecidedChain, ExcessHandlers, HandlerForNoVariant, HandlerRecord, Handlers, NamedCellOptions, NamedCellTracing, Phases, ReadChain, ReadNotEncoded, ValidOperationName, WriterCell, WriterDecodedChain, WriterHandlerRecord, WriterPhases, WriterReadChain, WrittenCell, WrittenFrom, named, writer };
+    export { Cell, CommandRejected, DEFAULT_DURATION_BOUNDARIES, DecidedChain, ExcessHandlers, HandlerForNoVariant, HandlerRecord, Handlers, NamedCellOptions, Phases, ReadChain, ReadNotEncoded, ValidOperationName, WriterCell, WriterDecodedChain, WriterHandlerRecord, WriterPhases, WriterReadChain, WrittenCell, WrittenFrom, named, writer };
 }
 
 // @public (undocumented)

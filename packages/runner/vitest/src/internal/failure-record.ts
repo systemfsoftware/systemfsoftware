@@ -1051,7 +1051,7 @@ const isRefusalFailure = (value: Opaque): value is FailureRecordRefused => Schem
  * record text and is never read back, so a refusal cannot recurse.
  */
 const refusalError = (failure: Opaque, record: FailureRecord): Error => {
-  const refusal = FailureRecordRefused.make({ breaches: record.breaches, cause: failure })
+  const refusal = new FailureRecordRefused({ breaches: record.breaches, cause: failure })
   refusal.stack = `${refusal.name}: ${refusal.message}\n${failureRecordError(record).stack ?? ''}`
   return refusal
 }

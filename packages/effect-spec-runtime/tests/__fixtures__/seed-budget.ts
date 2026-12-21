@@ -18,7 +18,7 @@ export const interruptedChildWrite: Effect.Effect<void, CorpusDefect> = Effect.g
   const child = yield* Effect.forkChild(Effect.andThen(Ref.set(written, true), Effect.never))
   yield* Fiber.interrupt(child)
   if (yield* Ref.get(written)) {
-    return yield* CorpusDefect.make({ defectFile, detail: 'the child wrote before it was interrupted' })
+    return yield* new CorpusDefect({ defectFile, detail: 'the child wrote before it was interrupted' })
   }
 })
 
@@ -30,7 +30,7 @@ export const lostUpdate: Effect.Effect<void, CorpusDefect> = Effect.gen(function
   yield* Fiber.join(left)
   yield* Fiber.join(right)
   const total = yield* Ref.get(counter)
-  if (total !== 2) return yield* CorpusDefect.make({ defectFile, detail: `lost update: ${total}` })
+  if (total !== 2) return yield* new CorpusDefect({ defectFile, detail: `lost update: ${total}` })
 })
 
 export const exploredRecord = <E>(program: Effect.Effect<void, E>): Promise<string> =>

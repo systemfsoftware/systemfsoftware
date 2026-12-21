@@ -39,12 +39,12 @@ const decide = (command: NegateRelationVerdict): Result.Result<NegateRelationVer
   Result.succeed(
     Match.value(command.verdict).pipe(
       Match.tag('Hold', (held) =>
-        HoldNegated.make({
+        new HoldNegated({
           conjunct: command.conjunct,
           inspected: held.inspected,
           detail: `${held.conjunct} held`,
         })),
-      Match.tag('Break', (breach) => BreakNegated.make({ conjunct: command.conjunct, inspected: breach.inspected })),
+      Match.tag('Break', (breach) => new BreakNegated({ conjunct: command.conjunct, inspected: breach.inspected })),
       Match.exhaustive,
     ),
   )

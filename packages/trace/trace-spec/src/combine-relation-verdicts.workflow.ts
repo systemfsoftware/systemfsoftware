@@ -86,9 +86,9 @@ const softBreaks = (verdicts: ReadonlyArray<EvaluatedRelation>): ReadonlyArray<B
 const aggregateSoft = (command: CombineRelationVerdicts): CombineRelationVerdictsDecision => {
   const breaks = softBreaks(command.verdicts)
   return Option.match(Arr.head(breaks), {
-    onNone: () => EveryRelationHeld.make({ conjunct: command.conjunct, inspected: [] }),
+    onNone: () => new EveryRelationHeld({ conjunct: command.conjunct, inspected: [] }),
     onSome: () =>
-      AggregatedSoftBreak.make({
+      new AggregatedSoftBreak({
         conjunct: command.conjunct,
         inspected: Arr.flatMap(breaks, (breach) => breach.inspected),
         detail: Arr.join(Arr.map(breaks, (breach) => breach.conjunct), ', '),
@@ -101,7 +101,7 @@ const decide = (command: CombineRelationVerdicts): Result.Result<CombineRelation
     Option.match(firstHardBreak(command.verdicts), {
       onNone: () => aggregateSoft(command),
       onSome: (winner) =>
-        FirstHardBreak.make({ conjunct: winner.conjunct, inspected: winner.inspected, detail: winner.detail }),
+        new FirstHardBreak({ conjunct: winner.conjunct, inspected: winner.inspected, detail: winner.detail }),
     }),
   )
 

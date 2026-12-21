@@ -112,7 +112,7 @@ const settings: Effect.Effect<PropertySettings, Config.ConfigError> = Effect.gen
 })
 
 export class PropertyConfig extends Context.Service<PropertyConfig, PropertySettings>()(
-  '@systemfsoftware/vitest/config/PropertyConfig',
+  '@systemfsoftware/vitest/PropertyConfig',
 ) {
   static readonly layer = Layer.effect(this, settings)
 }

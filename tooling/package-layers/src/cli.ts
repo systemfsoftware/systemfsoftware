@@ -36,7 +36,7 @@ const printRefusal = (refused: LayersRefused) =>
   Console.error(failureLines(refused.findings).join('\n')).pipe(Effect.andThen(Effect.fail(refused)))
 
 const refuseAt = (at: string) => (error: { readonly message: string }) =>
-  Effect.fail(PrintedRefusal.make({ findings: [MapRefused.make({ path: at, reason: error.message })] }))
+  Effect.fail(new PrintedRefusal({ findings: [MapRefused.make({ path: at, reason: error.message })] }))
 
 const decodeMapText = Schema.decodeUnknownEffect(Schema.fromJsonString(LayerMap))
 const decodeManifestText = Schema.decodeUnknownEffect(Schema.fromJsonString(ManifestDoc))
@@ -109,7 +109,7 @@ export const runCheck = (root: string): Effect.Effect<Decision, LayersRefused, C
     const decision = decide({ map, manifests, refused })
     return decision.findings.length === 0
       ? decision
-      : yield* PrintedRefusal.make({ findings: decision.findings })
+      : yield* new PrintedRefusal({ findings: decision.findings })
   })
 
 const resolveRoot = (root: Option.Option<string>) =>
@@ -162,7 +162,7 @@ export const cli = Command.make('package-layers').pipe(
 
 const usageExit = (help: CliError.ShowHelp) =>
   Effect.fail(
-    help.errors.length === 0 ? help : UsageRefused.make({ commandPath: help.commandPath, errors: help.errors }),
+    help.errors.length === 0 ? help : new UsageRefused({ commandPath: help.commandPath, errors: help.errors }),
   )
 
 export const main = Command.run(cli, { version: '0.0.0' }).pipe(Effect.catchTag('ShowHelp', usageExit))

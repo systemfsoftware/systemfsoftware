@@ -10,7 +10,7 @@ export interface ClerkShelf {
 }
 
 export class Shelf extends Context.Service<Shelf, ClerkShelf>()(
-  '@systemfsoftware/effect-gherkin-spec/tests/__fixtures__/clerk-shelf.fixture/Shelf',
+  '@systemfsoftware/effect-gherkin-spec/tests/kernel/Shelf',
 ) {}
 
 export const shelfLayer: Layer.Layer<Shelf> = Layer.effect(

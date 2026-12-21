@@ -4,7 +4,7 @@ import type { CorpusFixture } from './record.js'
 
 const defectFile = 'packages/effect-spec-runtime/tests/__fixtures__/failure-corpus/baseline-failure.ts'
 
-const cause = CorpusDefect.make({ defectFile, detail: 'the opening count never matched the ledger' })
+const cause = new CorpusDefect({ defectFile, detail: 'the opening count never matched the ledger' })
 
 export const baselineFailure: CorpusFixture = {
   name: 'a failure on the baseline run',

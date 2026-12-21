@@ -170,26 +170,20 @@ const sharedLayerOf = <RShared, EShared>(shared: Shared<RShared, EShared>): Laye
   const scope = Scope.makeUnsafe()
   const testFile = Option.some(testFileInfo(TestRunner.getCurrentSuite().file))
   let built: Context.Context<RShared> | undefined
-  beforeAll(
-    () =>
-      Effect.runPromise(
-        Effect.gen(function*() {
-          const exit = yield* Effect.exit(
-            Layer.buildWithScope(shared.layer, scope).pipe(Effect.provideService(TestFile, testFile)),
-          )
-          if (Exit.isFailure(exit)) {
-            yield* Scope.close(scope, Exit.void).pipe(Effect.ignore)
-            return yield* Effect.die(Cause.squash(exit.cause))
-          }
-          built = exit.value
-        }),
-      ),
-    Register.UNTIMED.timeout,
-  )
+  beforeAll(async () => {
+    const exit = await Effect.runPromiseExit(
+      Layer.buildWithScope(shared.layer, scope).pipe(Effect.provideService(TestFile, testFile)),
+    )
+    if (Exit.isFailure(exit)) {
+      await Effect.runPromise(Scope.close(scope, Exit.void).pipe(Effect.ignore))
+      throw Cause.squash(exit.cause)
+    }
+    built = exit.value
+  }, Register.UNTIMED.timeout)
   afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)), Register.UNTIMED.timeout)
   return Layer.unwrap(
     Effect.suspend(() =>
-      built === undefined ? Effect.die(SharedLayerNotBuilt.make()) : Effect.succeed(Layer.succeedContext(built))
+      built === undefined ? Effect.die(new SharedLayerNotBuilt()) : Effect.succeed(Layer.succeedContext(built))
     ),
   )
 }

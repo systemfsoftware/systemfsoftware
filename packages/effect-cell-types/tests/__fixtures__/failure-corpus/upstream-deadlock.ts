@@ -38,15 +38,15 @@ export const resolveProbe = Workflow.make({
   decision: ProbePlan,
   error: Schema.Never,
   decide: (command): Result.Result<ProbePlan, never> =>
-    Result.succeed(ProbeAbsent.make({ guestPort: command.guestPort })),
+    Result.succeed(new ProbeAbsent({ guestPort: command.guestPort })),
 })
 
 const resolveCell = Sandwich.named('probe_condition_resolve')((command: ResolveProbe) => Effect.succeed(command))
   .decide(resolveProbe)
   .write({
-    ProbeAbsent: (_plan, _command) => Effect.succeed(EvaluateProbe.make({ evidence: Absent.make({}) })),
-    ProbeTcp: (_plan, _command) => Effect.succeed(EvaluateProbe.make({ evidence: Connected.make({}) })),
-    CommandRejected: (rejected) => Effect.die(CorpusDefect.make({ defectFile, detail: rejected.issue })),
+    ProbeAbsent: (_plan, _command) => Effect.succeed(new EvaluateProbe({ evidence: new Absent({}) })),
+    ProbeTcp: (_plan, _command) => Effect.succeed(new EvaluateProbe({ evidence: new Connected({}) })),
+    CommandRejected: (rejected) => Effect.die(new CorpusDefect({ defectFile, detail: rejected.issue })),
   })
 
 const evaluateCell = Sandwich.named('probe_condition')((command: EvaluateProbe) => Effect.succeed(command))
@@ -54,13 +54,13 @@ const evaluateCell = Sandwich.named('probe_condition')((command: EvaluateProbe) 
   .write({
     Satisfied: (verdict) => Effect.succeed(verdict),
     NotYet: (verdict) => Effect.succeed(verdict),
-    CommandRejected: (rejected) => Effect.die(CorpusDefect.make({ defectFile, detail: rejected.issue })),
+    CommandRejected: (rejected) => Effect.die(new CorpusDefect({ defectFile, detail: rejected.issue })),
   })
 
 const program = Effect.gen(function*() {
   const settled = yield* Deferred.make<void>()
   const worker = yield* Effect.forkChild(Effect.gen(function*() {
-    const evidence = yield* resolveCell.run(ResolveProbe.make({ guestPort: 8080 }))
+    const evidence = yield* resolveCell.run(new ResolveProbe({ guestPort: 8080 }))
     const verdict = yield* evaluateCell.run(evidence)
     yield* Match.value(verdict).pipe(
       Match.tag('Satisfied', () => Deferred.succeed(settled, undefined)),

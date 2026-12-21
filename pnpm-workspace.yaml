@@ -62,7 +62,6 @@ catalog:
   "@pnpm/workspace.projects-reader": ^1101.1.9
   "@pnpm/workspace.root-finder": ^1100.1.8
   "@pnpm/workspace.workspace-manifest-reader": ^1100.3.4
-  tsrs: 7.1.0
 catalogMode: prefer
 catalogs:
   peers:
@@ -80,8 +79,6 @@ minimumReleaseAgeExclude:
   - "@systemfsoftware/*"
   - effect
   - "@effect/*"
-  - tsrs
-  - "@tsrs/*"
 overrides:
   fast-check: "catalog:"
   vite: "catalog:"
@@ -95,6 +92,7 @@ packages:
   - packages/oxlint-plugin/*
   - packages/oxlint-presets/*
   - packages/runner/*
+  - packages/schema/*
   - packages/sim/*
   - packages/toolchain/*
   - packages/trace/*

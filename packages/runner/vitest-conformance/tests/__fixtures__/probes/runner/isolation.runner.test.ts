@@ -3,7 +3,7 @@ import { Context } from 'effect'
 import { Layer } from 'effect'
 
 class Store extends Context.Service<Store, { readonly values: Array<number> }>()(
-  '@systemfsoftware/vitest-conformance/tests/__fixtures__/probes/runner/isolation.runner.test/Store',
+  'vitest-conformance/probes/runner/isolation/Store',
 ) {
   static layer = Layer.sync(Store, () => ({ values: [] }))
 }

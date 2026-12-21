@@ -46,10 +46,10 @@ const inEngine = <E>(call: EngineCall<E>) => <A, EIn>(effect: StackEffect<A, EIn
   )
 
 const deployFailure = (engine: Engine, stack: string) => (reason: string) =>
-  StackDeployFailed.make({ stack, stage: engine.stage, reason })
+  new StackDeployFailed({ stack, stage: engine.stage, reason })
 
 const destroyFailure = (engine: Engine, stack: string) => (reason: string) =>
-  StackDestroyFailed.make({ stack, stage: engine.stage, reason })
+  new StackDestroyFailed({ stack, stage: engine.stage, reason })
 
 const storeIdOf = <A>(engine: Engine, stack: StackProgram<A>): Effect.Effect<string, StackDeployFailed> => {
   const built = buildStack({ name: stack.stackName, state: stack.state, providers: stack.providers }).pipe(
@@ -71,7 +71,7 @@ const requireDurable = <A>(
 ): Effect.Effect<void, DurableStateRequired | StackDeployFailed> =>
   Effect.flatMap(storeIdOf(engine, stack), (store) =>
     NON_DURABLE_STORES.includes(store)
-      ? Effect.fail(DurableStateRequired.make({ stack: stack.stackName, stage: engine.stage, store }))
+      ? Effect.fail(new DurableStateRequired({ stack: stack.stackName, stage: engine.stage, store }))
       : Effect.void)
 
 const checkDurability = <A>(engine: Engine, stack: StackProgram<A>) =>

@@ -56,9 +56,9 @@ const decide = (command: CombineAnyRelations): Result.Result<CombineAnyRelations
   Result.succeed(
     Match.value(Arr.some(command.verdicts, holds)).pipe(
       Match.when(true, () =>
-        AnyRelationHeld.make({ conjunct: command.conjunct, inspected: inspectedOf(command.verdicts) })),
+        new AnyRelationHeld({ conjunct: command.conjunct, inspected: inspectedOf(command.verdicts) })),
       Match.when(false, () =>
-        NoRelationHeld.make({
+        new NoRelationHeld({
           conjunct: command.conjunct,
           inspected: inspectedOf(command.verdicts),
           detail: namedConjuncts(command.verdicts),

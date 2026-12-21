@@ -4,7 +4,7 @@ import { Effect } from 'effect'
 import { Layer } from 'effect'
 
 class BuildCount extends Context.Service<BuildCount, { readonly count: number }>()(
-  '@systemfsoftware/vitest-conformance/tests/__fixtures__/probes/runner/nested-shared.runner.test/BuildCount',
+  'vitest-conformance/probes/runner/nested-shared/BuildCount',
 ) {}
 
 let outerBuilds = 0
@@ -18,7 +18,7 @@ const countingOuter = Layer.effect(
 )
 
 class Inner extends Context.Service<Inner, { readonly tag: string }>()(
-  '@systemfsoftware/vitest-conformance/tests/__fixtures__/probes/runner/nested-shared.runner.test/Inner',
+  'vitest-conformance/probes/runner/nested-shared/Inner',
 ) {
   static layer = Layer.succeed(Inner, { tag: 'inner' })
 }

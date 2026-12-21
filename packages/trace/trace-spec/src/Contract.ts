@@ -185,7 +185,7 @@ export interface Report {
 /** What a hold answers: nothing to report. */
 const held: Report = { verdict: 'Hold', report: '' }
 
-const failureOfReport = (report: Report): BreakFailure => BreakFailure.make({ report: report.report })
+const failureOfReport = (report: Report): BreakFailure => new BreakFailure({ report: report.report })
 
 const reportOf = <Input, Output>(relationId: string, judgment: Judgment<Input, Output>): Report =>
   Match.value(judgment.verdict).pipe(
