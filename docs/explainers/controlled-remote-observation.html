@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RemoteObservation: from a polling loop to a controlled state machine</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f7f5ef;
+      --surface: #fffdf8;
+      --ink: #202421;
+      --muted: #5f665f;
+      --line: #d5d8cf;
+      --accent: #166b5b;
+      --accent-soft: #dcece6;
+      --warn: #8a5a12;
+      --warn-soft: #f5ead2;
+      --code: #eef0e9;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #171b19;
+        --surface: #202622;
+        --ink: #edf0e9;
+        --muted: #b2bbb1;
+        --line: #3d4840;
+        --accent: #74c7ae;
+        --accent-soft: #243e35;
+        --warn: #e2b967;
+        --warn-soft: #41351f;
+        --code: #293029;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.58;
+    }
+    main { max-width: 1120px; margin: 0 auto; padding: 32px 22px 56px; }
+    article, section, .text { max-width: 70ch; }
+    header { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 30px; }
+    h1 { font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.08; letter-spacing: -0.035em; margin: 0 0 20px; max-width: 18ch; }
+    h2 { font-size: 1.45rem; line-height: 1.25; margin: 38px 0 12px; }
+    h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+    p, li { font-size: 1rem; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 5px 18px; margin: 0; color: var(--muted); }
+    dt { font-weight: 700; }
+    dd { margin: 0; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    code { background: var(--code); border-radius: 4px; padding: 0.08em 0.28em; }
+    pre { max-width: 100%; overflow: auto; background: var(--code); border: 1px solid var(--line); border-radius: 12px; padding: 16px; line-height: 1.5; }
+    pre code { background: transparent; padding: 0; }
+    .notice { max-width: 75ch; border-left: 4px solid var(--warn); background: var(--warn-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; margin: 22px 0; }
+    .notice strong { color: var(--warn); }
+    .flow { max-width: 100%; margin: 20px 0; }
+    .flow svg { display: block; width: 100%; height: auto; }
+    .box { fill: var(--surface); stroke: var(--line); }
+    .box-accent { fill: var(--accent-soft); stroke: var(--accent); }
+    .svg-text { fill: var(--ink); font: 600 14px ui-sans-serif, system-ui, sans-serif; }
+    .svg-small { fill: var(--muted); font: 12px ui-sans-serif, system-ui, sans-serif; }
+    .svg-arrow { stroke: var(--accent); stroke-width: 2; fill: none; marker-end: url(#arrow); }
+    .svg-label { fill: var(--accent); font: 12px ui-sans-serif, system-ui, sans-serif; }
+    table { border-collapse: collapse; width: 100%; max-width: 100%; margin: 16px 0; }
+    th, td { text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); padding: 11px 12px 11px 0; }
+    th { color: var(--muted); font-size: 0.85rem; }
+    td:first-child { font-weight: 650; }
+    .tag { display: inline-block; border-radius: 999px; background: var(--accent-soft); color: var(--accent); padding: 2px 8px; font-size: 0.78rem; font-weight: 750; }
+    .questions { border-top: 1px solid var(--line); margin-top: 40px; }
+    .answers { border-top: 1px dashed var(--line); margin-top: 22px; padding-top: 12px; }
+    footer { margin-top: 42px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+    a { color: var(--accent); }
+    @media (max-width: 640px) {
+      main { padding: 22px 16px 40px; }
+      th, td { display: block; padding-right: 0; }
+      th { border-bottom: 0; padding-bottom: 0; }
+      td { padding-top: 4px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>RemoteObservation: from a polling loop to a controlled state machine</h1>
+    <dl>
+      <dt>Date</dt><dd>2026-12-21</dd>
+      <dt>Input shape</dt><dd>concept</dd>
+      <dt>Subject</dt><dd>The current RemoteObservation behavior and its planned controlled-XState migration</dd>
+    </dl>
+  </header>
+
+  <div class="notice">
+    <strong>Target design, not shipped behavior.</strong> The polling loop and pure decision described first exist now. <code>@systemfsoftware/effect-machine</code>, its sealed construction chain and its controlled runner are requirements under design, not packages available on main.
+  </div>
+
+  <article>
+    <h2>1. The behavior that must survive</h2>
+    <p>A caller gives <code>RemoteObservation.layer</code> a trace source and three durations: a polling interval, a quiet window and an overall timeout. The resulting collector reads one trace repeatedly until its accumulated span set stays unchanged for the quiet window.</p>
+    <p>The published result is one of four outcomes:</p>
+    <ul>
+      <li><span class="tag">Settled</span> — return the accumulated spans after a complete quiet window.</li>
+      <li><span class="tag">Absent</span> — the deadline arrived before any span appeared, producing <code>EmptyObservationError</code>.</li>
+      <li><span class="tag">Unfinished</span> — spans existed but never stayed quiet long enough, producing <code>IncompleteObservationError</code>.</li>
+      <li><span class="tag">Source failure</span> — the source's transport or incomplete-read error ends the operation unchanged.</li>
+    </ul>
+    <p>The migration is allowed to change who owns polling, waiting and restoration. It is not allowed to change these published answers.</p>
+
+    <h2>2. How the current loop works</h2>
+    <p>The current shell creates a <code>Ref</code> containing the observed spans and their last-change timestamp, plus the start time read from Effect's <code>Clock</code>. Each recursive step does the following:</p>
+    <ol>
+      <li>Check whether the deadline has already passed.</li>
+      <li>Read the source once, bounded by the remaining timeout.</li>
+      <li>Pass the previous observation, new spans, elapsed time and windows to <code>settleRemoteRead</code>.</li>
+      <li>Finish when that decision returns <code>ReadSettled</code>, <code>ReadAbsent</code> or <code>ReadUnfinished</code>.</li>
+      <li>On <code>ReadStillGrowing</code>, update the <code>Ref</code>, sleep for the interval and recurse.</li>
+    </ol>
+    <pre><code>Ref + Clock.currentTimeMillis
+          |
+          v
+source read -> settleRemoteRead -> terminal answer
+                     |
+                     +-> Ref.set -> Effect.sleep -> recursive poll</code></pre>
+    <p>The important problem is not recursion by itself. The legal states, transitions, remaining deadlines and restoration behavior are distributed across shell functions. The pure decision is already separate; the orchestration is what needs a new owner.</p>
+
+    <h2>3. The pure decision stays</h2>
+    <p><code>settleRemoteRead</code> receives already fetched spans and numeric timing facts. It performs no I/O. It first deduplicates the new read by span id, removes previously observed ids, and merges the survivors into the accumulated observation. It then classifies the result:</p>
+    <table>
+      <thead><tr><th>Pure condition</th><th>Decision</th><th>Machine consequence</th></tr></thead>
+      <tbody>
+        <tr><td>At least one span exists and the quiet window elapsed</td><td><code>ReadSettled</code></td><td>Finish successfully</td></tr>
+        <tr><td>Timeout elapsed and no spans exist</td><td><code>ReadAbsent</code></td><td>Finish with EmptyObservationError</td></tr>
+        <tr><td>Timeout elapsed and spans exist</td><td><code>ReadUnfinished</code></td><td>Finish with IncompleteObservationError</td></tr>
+        <tr><td>Neither settlement nor timeout applies</td><td><code>ReadStillGrowing</code></td><td>Wait, then poll again</td></tr>
+      </tbody>
+    </table>
+    <p>Its numeric comparisons, collection predicates and nested <code>Match.when</code> expressions are legitimate pure domain logic. The migration does not need to force them into a pipe-only shape or pretend a four-way decision has only one McCabe path.</p>
+
+    <h2>4. The target execution</h2>
+    <p>The target machine makes the current implicit states explicit. Each poll is a controlled interaction: an external task gathers raw facts, Schema decodes them, a branded pure decision returns a closed transition directive, and XState applies that directive.</p>
+
+    <div class="flow">
+      <svg viewBox="0 0 1040 330" role="img" aria-labelledby="machine-title machine-desc">
+        <title id="machine-title">Target RemoteObservation state machine</title>
+        <desc id="machine-desc">Polling can move to Waiting or Settled. Waiting returns to Polling after an interval or ends as Absent or Unfinished at the deadline. Source or decode failures end as Failed.</desc>
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"></path>
+          </marker>
+        </defs>
+        <rect class="box-accent" x="30" y="100" width="190" height="78" rx="12"></rect>
+        <text class="svg-text" x="125" y="130" text-anchor="middle">Polling</text>
+        <text class="svg-small" x="125" y="153" text-anchor="middle">raw read + decode + decide</text>
+        <rect class="box" x="360" y="100" width="190" height="78" rx="12"></rect>
+        <text class="svg-text" x="455" y="130" text-anchor="middle">Waiting</text>
+        <text class="svg-small" x="455" y="153" text-anchor="middle">remaining timer deadline</text>
+        <rect class="box-accent" x="710" y="20" width="220" height="66" rx="12"></rect>
+        <text class="svg-text" x="820" y="59" text-anchor="middle">Settled(spans)</text>
+        <rect class="box" x="710" y="125" width="220" height="66" rx="12"></rect>
+        <text class="svg-text" x="820" y="164" text-anchor="middle">Absent / Unfinished</text>
+        <rect class="box" x="360" y="240" width="190" height="66" rx="12"></rect>
+        <text class="svg-text" x="455" y="280" text-anchor="middle">Failed</text>
+        <path class="svg-arrow" d="M220 125 L360 125"></path>
+        <text class="svg-label" x="290" y="110" text-anchor="middle">still growing</text>
+        <path class="svg-arrow" d="M360 165 L220 165"></path>
+        <text class="svg-label" x="290" y="190" text-anchor="middle">interval elapsed</text>
+        <path class="svg-arrow" d="M220 105 C400 15 560 15 710 45"></path>
+        <text class="svg-label" x="455" y="25" text-anchor="middle">quiet window satisfied</text>
+        <path class="svg-arrow" d="M550 145 L710 150"></path>
+        <text class="svg-label" x="630" y="135" text-anchor="middle">deadline</text>
+        <path class="svg-arrow" d="M125 178 C150 260 250 275 360 273"></path>
+        <text class="svg-label" x="205" y="250" text-anchor="middle">source / decode failure</text>
+      </svg>
+    </div>
+
+    <p>A successful run might read three spans, wait, read five, wait again, then observe no new ids for the full quiet window. The pure decision chooses <code>Settled</code>; XState performs the transition and the terminal handler returns the five spans. There is no consumer-owned <code>Ref</code>, sleep or recursive polling function.</p>
+
+    <h2>5. Ownership after the migration</h2>
+    <table>
+      <thead><tr><th>Owner</th><th>Responsibility</th><th>Must not do</th></tr></thead>
+      <tbody>
+        <tr><td>XState</td><td>States, transitions, timers, actor lifetime and restoration</td><td>Invent domain settlement rules</td></tr>
+        <tr><td><code>settleRemoteRead</code></td><td>Classify decoded facts into a closed outcome</td><td>Read a clock, service or random source</td></tr>
+        <tr><td>Effect services</td><td>Fetch raw spans and expose infrastructure failures</td><td>Decode, call the decision or choose a state</td></tr>
+        <tr><td>Controlled boundary</td><td>Owned types, branded directives/snapshots, event receipts and service closure</td><td>Reimplement the XState runtime</td></tr>
+        <tr><td>Composition root</td><td>Provide every required service and own <code>Scope</code></td><td>Hide requirements through provisioning inside callbacks</td></tr>
+      </tbody>
+    </table>
+    <p>A read that decodes and invokes the pure decision internally still looks fused to structural lint even if its types are valid. Types cannot see that call sequence. This is why the design needs transitive call- and import-edge checks in addition to branded constructors.</p>
+
+    <h2>6. Missing services fail before execution</h2>
+    <p>Every invoked read, background notification and rejection handler contributes its Effect requirements to the machine. The design keeps that <code>R</code> parameter invariant so a machine requiring <code>HttpClient | Telemetry</code> cannot be widened into a machine requiring <code>unknown</code>.</p>
+    <p>There are two execution forms:</p>
+    <ul>
+      <li><strong>Ordinary Effect composition:</strong> <code>runUntilFinal</code> returns an Effect carrying <code>R | Scope</code>. <code>Effect.provide</code> and <code>Effect.scoped</code> must discharge those requirements before the runtime accepts it.</li>
+      <li><strong>Controlled production runner:</strong> its options include a layer typed directly against the machine's services, excluding <code>Scope</code>. Partial layers, residual layer inputs and construction errors are rejected. The runner owns the final scope.</li>
+    </ul>
+    <pre><code>machine R = HttpClient | Telemetry
+layer      = Layer&lt;HttpClient | Telemetry, never, never&gt;
+result     = no remaining service requirement</code></pre>
+    <p>A conditional rest-tuple is deliberately excluded: it turns a partial-layer mistake into an arity diagnostic instead of naming the missing service. The layer signature also excludes <code>Layer.Any</code>, <code>Layer&lt;unknown&gt;</code> and <code>Layer&lt;any&gt;</code>, which can over-claim services they do not provide.</p>
+
+    <h2>7. Restoration fails closed</h2>
+    <p>Restoration does not accept arbitrary JSON as a machine snapshot. The intended sequence is:</p>
+    <pre><code>external snapshot
+  -&gt; native XState codec validates envelope and machine identity
+  -&gt; controlled boundary checks snapshot machine version
+  -&gt; owned brand binds machine id + version + schema shape
+  -&gt; actor resumes state, context and timer deadlines</code></pre>
+    <p>Canonical Schema codecs may represent state and context payloads, but they do not prove snapshot identity, machine-version equality or directive brands. Those checks remain separate. Remote reads are declared read-only, so restoration may safely repeat them; no production snapshot migration is claimed for RemoteObservation because no existing persisted snapshots were evidenced.</p>
+
+    <h2>8. What is established and what is not</h2>
+    <table>
+      <thead><tr><th>Area</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>Current polling and settlement behavior</td><td>Read from the current <code>RemoteObservation</code> and <code>settleRemoteRead</code> implementations.</td></tr>
+        <tr><td>Sealed construction, service/Scope propagation and direct layer rejection</td><td>Explored in throwaway type-level pressure tests; not repository implementation.</td></tr>
+        <tr><td>Target requirements</td><td>Recorded in the controlled-XState plan, including positive and negative acceptance cases.</td></tr>
+        <tr><td>Real vendored beta behavior</td><td>Actors, inspection ordering, timers, restoration, codec behavior and scope interruption remain unproven.</td></tr>
+        <tr><td>Migration and tooling</td><td>The RemoteObservation Features, structural AST rules, packaging checks and structural mutation discovery still have to run on the implementation.</td></tr>
+      </tbody>
+    </table>
+    <p>The controlled design also does not require every Effect program to become a machine. A one-shot load → calculate → write workflow remains ordinary Effect code. XState is justified here because polling, deadlines and restoration are the behavior.</p>
+
+    <section class="questions">
+      <h2>Check yourself</h2>
+      <ol>
+        <li>A new source read returns spans while another timer fires. Which component decides whether those spans mean settlement, and which component performs the resulting state change?</li>
+        <li>A machine needs <code>HttpClient</code>, but its runner accepts <code>Layer.Any</code>. Why can a compiling program still be missing the service?</li>
+        <li>A snapshot decodes successfully through a canonical Schema codec. Why is that insufficient to restore the actor?</li>
+      </ol>
+      <div class="answers">
+        <h3>Answers</h3>
+        <ol>
+          <li><strong>Correct:</strong> the branded pure decision classifies the decoded facts; XState applies the returned transition. <strong>Gap exposed:</strong> putting tag guards in the shell moves domain routing out of the pure decision.</li>
+          <li><strong>Correct:</strong> <code>Layer.Any</code> erases the relationship between the machine's <code>R</code> and the layer's actual outputs, so the runner cannot prove coverage. <strong>Gap exposed:</strong> a runtime failure is not a substitute for preserving the service requirement in the type.</li>
+          <li><strong>Correct:</strong> payload validity does not establish native envelope validity, machine identity, machine-version equality or the owned snapshot brand. <strong>Gap exposed:</strong> a codec validates representation, not orchestration identity.</li>
+        </ol>
+      </div>
+    </section>
+  </article>
+
+  <footer>Composed 2026-12-21 by ce-explain</footer>
+</main>
+</body>
+</html>
