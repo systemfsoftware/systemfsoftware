@@ -2,11 +2,8 @@ import type { ESTree } from '@oxlint/plugins'
 import { type ImportOrigin, originMemberSequence, resolveImportOrigin } from '@systemfsoftware/oxlint-import-origin'
 
 /**
- * Machinery shared by the two kernel-boundary rules (`sandwich-shell-is-straight-line`,
- * `medium-owns-no-recovery`): the node walk with type regions pruned, the
- * same-file function resolution that lets a rule follow a boundary into a
- * helper, and the import-origin predicates both rules key on. The rules own
- * their policies; everything here is vocabulary-agnostic.
+ * Machinery for `medium-owns-no-recovery`: the node walk with type regions
+ * pruned, same-file function resolution, and import-origin predicates.
  */
 
 /** A same-file function a rule can enter and scan. */

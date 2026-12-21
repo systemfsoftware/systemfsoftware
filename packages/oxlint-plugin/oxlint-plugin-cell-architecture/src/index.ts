@@ -14,7 +14,6 @@ import { mediumOwnsNoRecovery } from './rules/medium-owns-no-recovery.js'
 import { noBodylessStatusAssertion } from './rules/no-bodyless-status-assertion.js'
 import { noDirectTagAccess } from './rules/no-direct-tag-access.js'
 import { noEitherTagAssertions } from './rules/no-either-tag-assertions.js'
-import { sandwichShellIsStraightLine } from './rules/sandwich-shell-is-straight-line.js'
 
 const PLUGIN_NAME = '@systemfsoftware/oxlint-plugin-cell-architecture'
 
@@ -36,7 +35,6 @@ const recommendedRules = {
   [rule('no-bodyless-status-assertion')]: 'error',
   [rule('no-direct-tag-access')]: 'error',
   [rule('no-either-tag-assertions')]: 'error',
-  [rule('sandwich-shell-is-straight-line')]: 'error',
   [rule('medium-owns-no-recovery')]: 'error',
 } as const
 
@@ -60,7 +58,6 @@ export default {
     'no-bodyless-status-assertion': noBodylessStatusAssertion,
     'no-direct-tag-access': noDirectTagAccess,
     'no-either-tag-assertions': noEitherTagAssertions,
-    'sandwich-shell-is-straight-line': sandwichShellIsStraightLine,
     'medium-owns-no-recovery': mediumOwnsNoRecovery,
   },
   configs: {

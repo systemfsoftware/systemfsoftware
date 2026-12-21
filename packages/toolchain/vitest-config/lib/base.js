@@ -62,10 +62,6 @@ const guardExemptions = {
     projects: '*',
     registrar: "oxlint's RuleTester registers every case with vitest's it",
   },
-  '@systemfsoftware/oxlint-plugin-dmmf-workflow': {
-    projects: '*',
-    registrar: "oxlint's RuleTester registers every case with vitest's it",
-  },
   '@systemfsoftware/oxlint-plugin-effect-platform': {
     projects: '*',
     registrar: "oxlint's RuleTester registers every case with vitest's it",

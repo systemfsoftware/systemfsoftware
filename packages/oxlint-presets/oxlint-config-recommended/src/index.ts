@@ -1,6 +1,5 @@
 import { presets as tsgoPresets } from '@effect/tsgo/oxlint-presets'
 import cellArchitectureConfig, { jsPlugins as cellJsPlugins } from '@systemfsoftware/oxlint-config-cell-architecture'
-import dmmfConfig, { jsPlugins as dmmfJsPlugins } from '@systemfsoftware/oxlint-config-dmmf'
 import { ignorePatterns } from '@systemfsoftware/oxlint-config-rule-authoring'
 import effectPlatform, { noNodeBuiltinImports } from '@systemfsoftware/oxlint-plugin-effect-platform'
 import testDiscipline from '@systemfsoftware/oxlint-plugin-test-discipline'
@@ -21,7 +20,6 @@ export const promoteWarnToError = (rules: Record<string, unknown> | undefined): 
 const effectPlatformJsPlugin = import.meta.resolve('@systemfsoftware/oxlint-plugin-effect-platform')
 
 export const jsPlugins: readonly string[] = [
-  ...dmmfJsPlugins,
   ...cellJsPlugins,
   import.meta.resolve('@systemfsoftware/oxlint-plugin-test-discipline'),
   effectPlatformJsPlugin,
@@ -263,7 +261,7 @@ const storyScreenshotOverrides: OxlintOverride[] = [
 ]
 
 const recommendedConfig: OxlintConfig = {
-  extends: [dmmfConfig, cellArchitectureConfig],
+  extends: [cellArchitectureConfig],
   plugins: [...plugins],
   jsPlugins: [...jsPlugins],
   options: { ...options },

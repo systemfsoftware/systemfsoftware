@@ -800,76 +800,6 @@ importers:
         specifier: 'catalog:'
         version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-istanbul@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
 
-  packages/oxlint-plugin/oxlint-plugin-dmmf-workflow:
-    dependencies:
-      '@oxc-project/types':
-        specifier: 'catalog:'
-        version: 0.161.0
-      '@oxlint/plugins':
-        specifier: catalog:oxlint
-        version: 1.93.0
-      '@pnpm/logger':
-        specifier: 'catalog:'
-        version: 1100.0.0
-      '@pnpm/workspace.projects-reader':
-        specifier: 'catalog:'
-        version: 1101.1.9(@pnpm/logger@1100.0.0)
-      '@pnpm/workspace.root-finder':
-        specifier: 'catalog:'
-        version: 1100.1.8
-      '@pnpm/workspace.workspace-manifest-reader':
-        specifier: 'catalog:'
-        version: 1100.3.4
-      oxlint:
-        specifier: catalog:oxlint
-        version: 1.93.0(oxlint-tsgolint@7.0.2007)
-    devDependencies:
-      '@microsoft/api-extractor':
-        specifier: 'catalog:'
-        version: 7.60.2(@types/node@26.6.11)
-      '@systemfsoftware/arethetypeswrong-cli':
-        specifier: 'catalog:'
-        version: 4.2.0
-      '@systemfsoftware/oxlint-config-rule-authoring':
-        specifier: workspace:^
-        version: link:../../oxlint-presets/oxlint-config-rule-authoring
-      '@systemfsoftware/oxlint-import-origin':
-        specifier: workspace:^
-        version: link:../import-origin
-      '@systemfsoftware/oxlint-make-boundary':
-        specifier: workspace:^
-        version: link:../make-boundary
-      '@systemfsoftware/tsconfig':
-        specifier: workspace:^
-        version: link:../../toolchain/tsconfig
-      '@systemfsoftware/tsdown-config':
-        specifier: workspace:^
-        version: link:../../toolchain/tsdown-config
-      '@systemfsoftware/vitest-config':
-        specifier: workspace:^
-        version: link:../../toolchain/vitest-config
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      '@vitest/coverage-v8':
-        specifier: 'catalog:'
-        version: 5.1.0(@vitest/browser@5.1.0)(vitest@5.1.0)
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.4
-      rimraf:
-        specifier: 'catalog:'
-        version: 6.1.4
-      tsdown:
-        specifier: 'catalog:'
-        version: 0.23.8(oxc-resolver@11.21.2)(tsrs@7.1.0)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.39)
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-istanbul@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
-
   packages/oxlint-plugin/oxlint-plugin-effect-platform:
     dependencies:
       '@oxc-project/types':
@@ -1102,58 +1032,6 @@ importers:
         specifier: 'catalog:'
         version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-istanbul@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
 
-  packages/oxlint-presets/oxlint-config-dmmf:
-    dependencies:
-      '@systemfsoftware/oxlint-config-rule-authoring':
-        specifier: workspace:^
-        version: link:../oxlint-config-rule-authoring
-      '@systemfsoftware/oxlint-plugin-dmmf-workflow':
-        specifier: workspace:^
-        version: link:../../oxlint-plugin/oxlint-plugin-dmmf-workflow
-      '@systemfsoftware/oxlint-plugin-effect-platform':
-        specifier: workspace:^
-        version: link:../../oxlint-plugin/oxlint-plugin-effect-platform
-      '@systemfsoftware/oxlint-plugin-effect-schema':
-        specifier: workspace:^
-        version: link:../../oxlint-plugin/oxlint-plugin-effect-schema
-      oxlint:
-        specifier: catalog:oxlint
-        version: 1.93.0(oxlint-tsgolint@7.0.2007)
-      oxlint-tsgolint:
-        specifier: catalog:oxlint
-        version: 7.0.2007
-    devDependencies:
-      '@systemfsoftware/arethetypeswrong-cli':
-        specifier: 'catalog:'
-        version: 4.2.0
-      '@systemfsoftware/tsconfig':
-        specifier: workspace:^
-        version: link:../../toolchain/tsconfig
-      '@systemfsoftware/tsdown-config':
-        specifier: workspace:^
-        version: link:../../toolchain/tsdown-config
-      '@systemfsoftware/vitest-config':
-        specifier: workspace:^
-        version: link:../../toolchain/vitest-config
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.4
-      rimraf:
-        specifier: 'catalog:'
-        version: 6.1.4
-      tsdown:
-        specifier: 'catalog:'
-        version: 0.23.8(oxc-resolver@11.21.2)(tsrs@7.1.0)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.39)
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.0)(@vitest/coverage-istanbul@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
-
   packages/oxlint-presets/oxlint-config-recommended:
     dependencies:
       '@effect/tsgo':
@@ -1162,9 +1040,6 @@ importers:
       '@systemfsoftware/oxlint-config-cell-architecture':
         specifier: workspace:^
         version: link:../oxlint-config-cell-architecture
-      '@systemfsoftware/oxlint-config-dmmf':
-        specifier: workspace:^
-        version: link:../oxlint-config-dmmf
       '@systemfsoftware/oxlint-config-rule-authoring':
         specifier: workspace:^
         version: link:../oxlint-config-rule-authoring

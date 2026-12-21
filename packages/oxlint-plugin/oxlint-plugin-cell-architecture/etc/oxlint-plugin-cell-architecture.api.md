@@ -27,7 +27,6 @@ const _default: {
         'no-bodyless-status-assertion': Rule;
         'no-direct-tag-access': Rule;
         'no-either-tag-assertions': Rule;
-        'sandwich-shell-is-straight-line': Rule;
         'medium-owns-no-recovery': Rule;
     };
     configs: {

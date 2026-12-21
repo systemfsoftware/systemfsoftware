@@ -24,10 +24,9 @@ Oxlint rules for module structure and export hygiene — classes must extend a s
 
 | `no-direct-tag-access` | Ban direct `_tag` access; the allowed expressions are configurable. |
 | `no-either-tag-assertions` | Ban Either `_tag` assertions in test files; use `expect().toEqual(Either.left/right(...))` instead. |
-| `sandwich-shell-is-straight-line` | Refuse control flow, `Match` pipelines, and clock reads inside the read and write phases of a Sandwich cell. |
 | `medium-owns-no-recovery` | Refuse `Effect.retry`, `Effect.retryOrElse`, `Effect.forever` and `Stream.retry` inside the ports of `Supervisor.Medium.make`. |
 
-Both kernel-boundary rules resolve their builders by import origin and are included in `configs.recommended`.
+`medium-owns-no-recovery` resolves its builder by import origin and is included in `configs.recommended`.
 
 `ban-classes` is included in `configs.recommended`.
 
