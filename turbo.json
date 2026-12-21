@@ -130,6 +130,12 @@
       "cache": true
     },
     "mutation": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "stryker.config.*",
+        "src/**",
+        "$TURBO_ROOT$/packages/toolchain/stryker-config/lib/**"
+      ],
       "dependsOn": [
         "^build"
       ],

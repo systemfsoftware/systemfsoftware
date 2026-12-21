@@ -1006,6 +1006,24 @@ if (import.meta.vitest !== void 0) {
       }),
   )
 
+  const plainWriter = writer('span.command.plain')((input: number) => Effect.succeed(input))
+    .decode(Schema.Int)
+    .write({
+      Decoded: (value) => Effect.succeed(value),
+      CommandRejected: () => Effect.succeed(-1),
+    })
+
+  it.effect.prop(
+    '∀n_PlainCommand_=Writer',
+    { of: [Schema.Int], subject: plainWriter.run },
+    (run, [value]) => Effect.map(run(value), (result) => result === value),
+  )
+
+  it('Should_RejectNonInteger_When_PlainWriterDecodes', function*({ expect }) {
+    const result = yield* plainWriter.run(1.5)
+    yield* expect(result).toEqual(-1)
+  })
+
   const writeFailureAnswer = (value: AnswerValue): Effect.Effect<never, string> =>
     Effect.fail(`terminal closed:${Reflect.get(Object(value), 'length')}`)
 

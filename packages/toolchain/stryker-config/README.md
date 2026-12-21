@@ -1,6 +1,6 @@
 # @systemfsoftware/stryker-config
 
-The StrykerJS settings System F Software packages share, including the one set of files mutation testing mutates: every `*.workflow.ts` under `src/`.
+The StrykerJS settings System F Software packages share, including structural mutation target discovery for `Workflow.make` and `Machine.define` constructor boundaries under `src/`.
 
 ## Install
 
@@ -20,13 +20,13 @@ export default {
 }
 ```
 
-A config spreads `sharedConfig` and sets no `mutate` of its own. A package with no `src/**/*.workflow.ts` carries no Stryker config and no `mutation` script.
+A config spreads `sharedConfig` and sets no `mutate` of its own. A package with no structural constructor boundary carries no Stryker config and no `mutation` script; an enrolled package whose discovery finds no targets fails instead of running an empty set.
 
 ## Exports
 
 | Export           | What it is                                                                                                                                                              |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workflowMutate` | the mutated set, frozen: `src/**/*.workflow.ts` minus the `__tests__`, `__fixtures__` and `__mocks__` directories                                                       |
+| `workflowMutate` | the mutated set, frozen: files under `src/` that call `Workflow.make` or `Machine.define` through resolved imports, excluding test, fixture and mock paths              |
 | `sharedConfig`   | pnpm package manager, per-test coverage analysis, incremental runs, `reports/mutation/` HTML and JSON reports, a break threshold of 100, and `mutate`: `workflowMutate` |
 
 `STRYKER_CONCURRENCY` overrides the worker count.
