@@ -249,11 +249,11 @@
         "tool-sandbox": "tool-sandbox_2"
       },
       "locked": {
-        "lastModified": 1797228298,
-        "narHash": "sha256-2zRbk/gRbMKnCokNJxLms39UO2eWE66UU/rE1kjnP64=",
+        "lastModified": 1797541187,
+        "narHash": "sha256-6V0aPtfwGnice2WpdTRnoW8bkSUaT4SNXJom/+uE1PY=",
         "owner": "systemfsoftware",
         "repo": "gritlint",
-        "rev": "699ab681c48c9e001fb3ee3527ad277080430ee2",
+        "rev": "4a050b8e763365d363d83908421ba277f2e76603",
         "type": "github"
       },
       "original": {
