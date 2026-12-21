@@ -322,3 +322,61 @@ export const make = <Spec, X = Spec>() => <T extends symbol>(typeId: T) => ({
     return define(typeId, operations, targets)
   },
 })
+
+if (import.meta.vitest !== void 0) {
+  const { it } = await import('@systemfsoftware/vitest')
+  const { Schema } = await import('effect')
+
+  interface ProbeSpec {
+    readonly count: number
+  }
+
+  interface ProbeOperation extends Operation {
+    readonly params: readonly [number]
+    readonly lastFirst: number
+    readonly lastRest: readonly []
+    readonly out: ProbeBlueprint
+  }
+
+  interface ProbeOps {
+    readonly add: ProbeOperation
+    readonly count: Get<number>
+  }
+
+  const ProbeId = Symbol.for('~systemfsoftware/effect-cell-types/tests/BlueprintProbe')
+  type ProbeId = typeof ProbeId
+  type ProbeBlueprint = Blueprint<ProbeId, ProbeSpec, ProbeOps, ProbeSpec>
+
+  const probeLaw = (makeFn: typeof make, start: number, amount: number): boolean => {
+    const firstBuilder = makeFn<ProbeSpec>()
+    const secondBuilder = makeFn<ProbeSpec>()
+    const Probe = firstBuilder(ProbeId).operations<ProbeOps>()({
+      operations: {
+        add: {
+          isDataFirst: (args) => args.length === 2,
+          run: (self: ProbeBlueprint, amountArg: number): ProbeBlueprint =>
+            Probe.of({ count: self.spec.count + amountArg }),
+        },
+      },
+      targets: {
+        count: (self: ProbeBlueprint): number => self.spec.count,
+      },
+    })
+    const base = Probe.of({ count: start })
+    const viaMethod = base.add(amount)
+    const viaDual = Probe.operations.add(base, amount)
+    return [
+      firstBuilder !== secondBuilder,
+      viaMethod.spec.count === start + amount,
+      viaDual.spec.count === start + amount,
+      base.count === start,
+      viaMethod.count === start + amount,
+    ].every((verdict) => verdict)
+  }
+
+  it.prop(
+    '∀sn_BlueprintOperations_=Spec',
+    { of: [Schema.Int, Schema.Int], subject: make },
+    (subject, [start, amount]) => probeLaw(subject, start, amount),
+  )
+}
