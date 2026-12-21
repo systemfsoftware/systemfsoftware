@@ -520,4 +520,8 @@ export const Gherkin = {
   But: _but,
 } as const
 
-export const { Given, When, Then, And, But } = Gherkin
+export const Given = Gherkin.Given
+export const When = Gherkin.When
+export const Then = Gherkin.Then
+export const And = Gherkin.And
+export const But = Gherkin.But
