@@ -78,6 +78,6 @@ Every row is load-bearing and names its runnable gate.
 # Local pre-delivery verification chain
 pnpm check:local
 
-# Queue-draft CI verification watch (ordinary PRs run no repository CI)
+# Queue-draft CI verification watch (ordinary PRs run only the changeset check)
 gh pr checks <draft> --watch --fail-fast
 ```
