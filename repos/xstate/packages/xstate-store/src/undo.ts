@@ -1,0 +1,386 @@
+import {
+  AnyStoreLogic,
+  EnqueueObject,
+  EventObject,
+  EventPayloadMap,
+  ExtractEvents,
+  StoreEffect,
+  StoreContext,
+  StoreExtension,
+  StoreLogic,
+  StoreSnapshot
+} from './types.ts';
+import { appendInternalEventTypes, createEnqueueObject } from './store.ts';
+
+interface UndoRedoEventOptions<
+  TContext extends StoreContext,
+  TEvent extends EventObject
+> {
+  /** A function that returns the transaction ID of an event. */
+  getTransactionId?: (
+    event: TEvent,
+    snapshot: StoreSnapshot<TContext>
+  ) => string | null | undefined;
+  /**
+   * A function that returns whether an event should be skipped during
+   * undo/redo. Skipped events are not stored in history and are not replayed
+   * during undo/redo.
+   */
+  skipEvent?: (event: TEvent, snapshot: StoreSnapshot<TContext>) => boolean;
+}
+
+interface UndoRedoSnapshotOptions<
+  TContext extends StoreContext,
+  TEvent extends EventObject,
+  TEmitted extends EventObject,
+  TEventPayloadMap extends EventPayloadMap
+> {
+  /** A function that returns the transaction ID of an event. */
+  getTransactionId?: (
+    event: TEvent,
+    snapshot: StoreSnapshot<TContext>
+  ) => string | null | undefined;
+  /**
+   * A function that returns whether a snapshot should be skipped during
+   * undo/redo. Skipped events don't save snapshots to history.
+   */
+  skipEvent?: (event: TEvent, snapshot: StoreSnapshot<TContext>) => boolean;
+  /** Maximum number of snapshots to keep in history. Defaults to Infinity. */
+  historyLimit?: number;
+  /**
+   * A function to compare snapshots for equality. When true, the new snapshot
+   * will not be added to history. Useful for avoiding duplicate snapshots.
+   */
+  compare?: (
+    pastSnapshot: StoreSnapshot<TContext>,
+    currentSnapshot: StoreSnapshot<TContext>
+  ) => boolean;
+  /** Customizes the context restored by snapshot-based undo/redo. */
+  restore?: (
+    args: {
+      current: TContext;
+      next: TContext;
+      direction: 'undo' | 'redo';
+    },
+    enqueue: EnqueueObject<TContext, TEmitted, TEventPayloadMap>
+  ) => TContext;
+}
+
+type UndoRedoStrategyOptions<
+  TContext extends StoreContext,
+  TEvent extends EventObject,
+  TEmitted extends EventObject,
+  TEventPayloadMap extends EventPayloadMap
+> =
+  | ({
+      strategy?: 'event';
+    } & UndoRedoEventOptions<TContext, TEvent>)
+  | ({
+      strategy: 'snapshot';
+    } & UndoRedoSnapshotOptions<TContext, TEvent, TEmitted, TEventPayloadMap>);
+
+function pickSnapshot(snapshot: any): any {
+  return {
+    status: snapshot.status,
+    context: snapshot.context,
+    output: snapshot.output,
+    error: snapshot.error
+  };
+}
+
+// Internal: create undo/redo logic from existing logic (for .with() pattern)
+function undoRedoFromLogic<
+  TContext extends StoreContext,
+  TEvent extends EventObject,
+  TEmitted extends EventObject,
+  TEventPayloadMap extends EventPayloadMap
+>(
+  logic: StoreLogic<StoreSnapshot<TContext>, TEvent, TEmitted>,
+  options?: UndoRedoStrategyOptions<
+    TContext,
+    TEvent,
+    TEmitted,
+    TEventPayloadMap
+  >
+): StoreLogic<
+  StoreSnapshot<TContext>,
+  TEvent | { type: 'undo' } | { type: 'redo' },
+  TEmitted
+> {
+  const eventTypes = appendInternalEventTypes(
+    logic.eventTypes,
+    ['undo', 'redo'],
+    'undoRedo'
+  );
+
+  if (options?.strategy === 'snapshot') {
+    const historyLimit = options.historyLimit ?? Infinity;
+    function trimHistory(past: unknown[]) {
+      const excess = past.length - historyLimit;
+      if (excess > 0) past.splice(0, excess);
+    }
+
+    const restore = (
+      snapshot: any,
+      historicalSnapshot: StoreSnapshot<TContext>,
+      direction: 'undo' | 'redo',
+      past: any[],
+      future: any[]
+    ): [any, StoreEffect<TEmitted>[]] => {
+      if (!options.restore) {
+        return [{ ...snapshot, ...historicalSnapshot, past, future }, []];
+      }
+
+      const effects: StoreEffect<TEmitted>[] = [];
+      const triggeredEvents: EventObject[] = [];
+      const enqueue = createEnqueueObject<TEmitted>(effects, (event) => {
+        triggeredEvents.push(event);
+      }) as EnqueueObject<TContext, TEmitted, TEventPayloadMap>;
+      let triggeredSnapshot = {
+        ...snapshot,
+        ...historicalSnapshot,
+        context: options.restore(
+          {
+            current: snapshot.context,
+            next: historicalSnapshot.context,
+            direction
+          },
+          enqueue
+        )
+      };
+
+      for (const triggeredEvent of triggeredEvents) {
+        const [nextTriggeredSnapshot, triggeredEffects] = logic.transition(
+          triggeredSnapshot,
+          triggeredEvent as TEvent
+        );
+        triggeredSnapshot = nextTriggeredSnapshot;
+        effects.push(...triggeredEffects);
+      }
+
+      return [
+        {
+          ...triggeredSnapshot,
+          past,
+          future
+        },
+        effects
+      ];
+    };
+
+    // Snapshot strategy
+    const enhancedLogic: AnyStoreLogic = {
+      ...logic,
+      eventTypes,
+      getInitialSnapshot: () => ({
+        ...logic.getInitialSnapshot(),
+        past: [],
+        future: []
+      }),
+      transition: (snapshot, event) => {
+        if (event.type === 'undo' || event.type === 'redo') {
+          const undo = event.type === 'undo';
+          const source = undo ? snapshot.past : snapshot.future;
+          if (!source.length) return [snapshot, []];
+
+          // Restore the far end of the transaction and save the current
+          // snapshot on the opposite stack. Only undefined means ungrouped.
+          let index = undo ? source.length - 1 : 0;
+          const { transactionId } = source[index];
+          const step = undo ? -1 : 1;
+          while (
+            transactionId !== undefined &&
+            source[index + step]?.transactionId === transactionId
+          ) {
+            index += step;
+          }
+          const past = snapshot.past.slice(0, undo ? index : undefined);
+          const future = snapshot.future.slice(undo ? 0 : index + 1);
+          const current = { snapshot: pickSnapshot(snapshot), transactionId };
+          if (undo) {
+            future.unshift(current);
+          } else {
+            past.push(current);
+            trimHistory(past);
+          }
+          return restore(
+            snapshot,
+            source[index].snapshot,
+            event.type,
+            past,
+            future
+          );
+        }
+
+        const [state, effects] = logic.transition(snapshot, event);
+        const isEventSkipped = options?.skipEvent?.(event as TEvent, snapshot);
+
+        if (isEventSkipped) {
+          return [
+            { ...state, past: snapshot.past, future: snapshot.future },
+            effects
+          ];
+        }
+
+        const currentSnapshot = pickSnapshot(snapshot);
+
+        const lastPastSnapshot =
+          snapshot.past[snapshot.past.length - 1]?.snapshot;
+        const isEqual =
+          lastPastSnapshot &&
+          options?.compare?.(lastPastSnapshot, currentSnapshot);
+
+        if (isEqual) {
+          return [{ ...state, past: snapshot.past, future: [] }, effects];
+        }
+
+        const past = snapshot.past.slice();
+        past.push({
+          snapshot: currentSnapshot,
+          transactionId: options?.getTransactionId?.(event as TEvent, snapshot)
+        });
+
+        trimHistory(past);
+        return [{ ...state, past, future: [] }, effects];
+      }
+    };
+    return enhancedLogic;
+  }
+
+  // Event strategy (default)
+  type UndoEventItem = { event: TEvent; transactionId?: string | null };
+  const enhancedLogic: AnyStoreLogic = {
+    ...logic,
+    eventTypes,
+    getInitialSnapshot: () => ({
+      ...logic.getInitialSnapshot(),
+      events: [] as UndoEventItem[],
+      undoStack: [] as UndoEventItem[]
+    }),
+    transition: (snapshot, event) => {
+      if (event.type === 'undo') {
+        if (!snapshot.events.length) {
+          return [snapshot, []];
+        }
+
+        const events = snapshot.events.slice();
+        const undoStack = snapshot.undoStack.slice();
+
+        const transactionId = events[events.length - 1].transactionId;
+        do {
+          undoStack.push(events.pop()!);
+        } while (
+          transactionId !== undefined &&
+          events[events.length - 1]?.transactionId === transactionId
+        );
+
+        let state = logic.getInitialSnapshot();
+        for (let i = 0; i < events.length; i++) {
+          state = logic.transition(state, events[i].event)[0];
+        }
+
+        return [{ ...state, events, undoStack }, []];
+      }
+
+      if (event.type === 'redo') {
+        if (!snapshot.undoStack.length) {
+          return [snapshot, []];
+        }
+
+        const events = snapshot.events.slice();
+        const undoStack = snapshot.undoStack.slice();
+
+        const transactionId = undoStack[undoStack.length - 1].transactionId;
+        let state = snapshot;
+        const allEffects: StoreEffect<TEmitted>[] = [];
+        do {
+          const item = undoStack.pop()!;
+          events.push(item);
+          const [next, effects] = logic.transition(state, item.event);
+          state = next;
+          allEffects.push(...effects);
+        } while (
+          transactionId !== undefined &&
+          undoStack[undoStack.length - 1]?.transactionId === transactionId
+        );
+
+        return [{ ...state, events, undoStack }, allEffects];
+      }
+
+      const [state, effects] = logic.transition(snapshot, event);
+      const isEventSkipped = options?.skipEvent?.(event as TEvent, snapshot);
+      const events = isEventSkipped
+        ? snapshot.events
+        : snapshot.events.concat({
+            event: event as TEvent,
+            transactionId: options?.getTransactionId?.(
+              event as TEvent,
+              snapshot
+            )
+          });
+
+      return [{ ...state, events, undoStack: [] }, effects];
+    }
+  };
+  return enhancedLogic;
+}
+
+/**
+ * Creates store logic with undo/redo functionality.
+ *
+ * Supports two strategies:
+ *
+ * - 'event' (default): Maintains event history and replays events
+ * - 'snapshot': Maintains snapshot history for faster undo/redo
+ *
+ * @example
+ *
+ * ```ts
+ * const store = createStore({
+ *   context: { count: 0 },
+ *   on: {
+ *     inc: (ctx) => ({ count: ctx.count + 1 })
+ *   }
+ * }).with(undoRedo());
+ *
+ * store.trigger.inc();
+ * store.trigger.undo(); // count = 0
+ * ```
+ *
+ * @example
+ *
+ * ```ts
+ * // Snapshot strategy
+ * const store = createStore({
+ *   context: { count: 0 },
+ *   on: { inc: (ctx) => ({ count: ctx.count + 1 }) }
+ * }).with(undoRedo({ strategy: 'snapshot', historyLimit: 10 }));
+ * ```
+ *
+ * @returns Store extension with additional `undo` and `redo` event handlers
+ */
+// Overload: extension pattern (no config, just options)
+export function undoRedo<
+  TContext extends StoreContext,
+  TEventPayloadMap extends EventPayloadMap,
+  TEmitted extends EventObject
+>(
+  options?: UndoRedoStrategyOptions<
+    TContext,
+    ExtractEvents<TEventPayloadMap>,
+    TEmitted,
+    TEventPayloadMap
+  >
+): StoreExtension<
+  TContext,
+  TEventPayloadMap,
+  {
+    undo: null;
+    redo: null;
+  },
+  TEmitted
+>;
+// Implementation
+export function undoRedo(options?: any): any {
+  return (logic: AnyStoreLogic) => undoRedoFromLogic(logic, options);
+}
