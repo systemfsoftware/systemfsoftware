@@ -2,6 +2,7 @@
 import * as Clock from 'effect/Clock'
 import * as Duration from 'effect/Duration'
 import * as Effect from 'effect/Effect'
+import * as Latch from 'effect/Latch'
 import * as Layer from 'effect/Layer'
 import * as Scheduler from 'effect/Scheduler'
 import * as TestClock from 'effect/testing/TestClock'
@@ -10,6 +11,7 @@ interface VirtualSleeper {
   readonly at: number
   readonly observer: boolean
   readonly sequence: number
+  readonly latch: Latch.Latch
   readonly wake: () => void
 }
 
@@ -33,6 +35,8 @@ export interface VirtualRuntime {
   readonly observe: Effect.Effect<void, never, never>
   /** @internal */
   readonly end: Effect.Effect<void, never, never>
+  /** @internal */
+  readonly stateUnsafe: () => ReturnType<TestClock.TestClock['stateUnsafe']>
 }
 
 const roundNanos = (millis: number): bigint => BigInt(Math.round(millis * 1_000_000))
@@ -127,11 +131,16 @@ const sleepUntil = (
   if (Duration.toMillis(duration) <= 0) return Effect.void
   return Effect.flatMap(Effect.fiberId, (fiberId) =>
     Effect.callback<void>((resume) => {
+      const latch = Latch.makeUnsafe()
       const sleeper: VirtualSleeper = {
         at: time.now() + Duration.toMillis(duration),
         observer: fiberId === observerOf(),
         sequence: time.claimSequence(),
-        wake: () => resume(Effect.void),
+        latch,
+        wake: () => {
+          latch.openUnsafe()
+          resume(Effect.void)
+        },
       }
       time.addSleeper(sleeper)
       advance()
@@ -190,7 +199,18 @@ export const makeVirtualRuntime = (): VirtualRuntime => {
   const end = Effect.sync((): void => {
     watching.frozen = true
   })
-  return { clock, scheduler, observe, end }
+  return {
+    clock,
+    scheduler,
+    observe,
+    end,
+    stateUnsafe: () => ({
+      timestamp: time.now(),
+      sleeps: [...time.sleepers()].sort(byWakeOrder).map((
+        sleeper,
+      ): [number, Latch.Latch] => [sleeper.at, sleeper.latch]),
+    }),
+  }
 }
 
 const wakeEarliest = (time: VirtualTime): void => {
@@ -228,5 +248,6 @@ const virtualClockOf = (runtime: VirtualRuntime): TestClock.TestClock => {
     setTime: (timestamp) =>
       Effect.suspend(() => Effect.sleep(Duration.millis(Math.max(0, timestamp - live.currentTimeMillisUnsafe())))),
     withLive: (effect) => Effect.provideService(effect, Clock.Clock, live),
+    stateUnsafe: () => runtime.stateUnsafe(),
   }
 }
