@@ -62,7 +62,7 @@ const readTrace = (
   body: string,
 ): Effect.Effect<ReadonlyArray<SpanRecord>, IncompleteObservationError | TransportObservationError> =>
   Effect.flatMap(
-    Effect.fromResult(judgeTempoAnswer(JudgeTempoAnswer.make({ body: bodyOf(parseBody(body)) }))),
+    Effect.fromResult(judgeTempoAnswer.decide(JudgeTempoAnswer.make({ body: bodyOf(parseBody(body)) }))),
     (decision) =>
       Match.value(decision).pipe(
         Match.tag('TempoAnswerComplete', (complete) => Effect.succeed(complete.spans)),

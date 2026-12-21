@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": [
+    "@systemfsoftware/tsconfig/tsc/dom/library-monorepo",
+    "@systemfsoftware/tsconfig/effect/entrypoint"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "../..",
+    "tsBuildInfoFile": "node_modules/.cache/tsconfig.app.tsbuildinfo",
+    "customConditions": [
+      "@systemfsoftware/source"
+    ],
+    "emitDeclarationOnly": true,
+    "allowImportingTsExtensions": true,
+    "outDir": "node_modules/.cache/tsc/app",
+    "paths": {}
+  },
+  "include": [
+    "src"
+  ]
+}

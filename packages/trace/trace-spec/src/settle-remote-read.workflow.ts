@@ -50,9 +50,9 @@ export class SettleRemoteRead
     elapsedMillis: Schema.Finite,
     settleMillis: Schema.Finite,
     timeoutMillis: Schema.Finite,
+    deadlineElapsed: Schema.optional(Schema.Boolean),
   })
 {
-  static readonly [Workflow.InstrumentationBrand] = {} as const
 }
 
 const sameId = (left: SpanRecord, right: SpanRecord): boolean => left.spanId === right.spanId
@@ -73,23 +73,27 @@ const absorbed = (observed: ObservedSpans, read: ReadonlyArray<SpanRecord>, elap
 const quietForLongEnough = (observed: ObservedSpans, elapsedMillis: number, settleMillis: number): boolean =>
   Arr.every([observed.spans.length > 0, elapsedMillis - observed.addedAtMillis >= settleMillis], Boolean)
 
+const refused = (observation: ObservedSpans): SettleRemoteReadDecision =>
+  observation.spans.length === 0 ? ReadAbsent.make({ observation }) : ReadUnfinished.make({ observation })
+
 const classify = (
   observation: ObservedSpans,
   elapsedMillis: number,
   settleMillis: number,
   timeoutMillis: number,
+  deadlineElapsed: boolean,
 ): SettleRemoteReadDecision =>
-  Match.value(quietForLongEnough(observation, elapsedMillis, settleMillis)).pipe(
-    Match.when(true, () => ReadSettled.make({ observation })),
+  Match.value(deadlineElapsed && elapsedMillis >= timeoutMillis).pipe(
+    Match.when(true, () => refused(observation)),
     Match.when(false, () =>
-      Match.value(elapsedMillis >= timeoutMillis).pipe(
-        Match.when(true, () =>
-          Match.value(observation.spans.length === 0).pipe(
-            Match.when(true, () => ReadAbsent.make({ observation })),
-            Match.when(false, () => ReadUnfinished.make({ observation })),
+      Match.value(quietForLongEnough(observation, elapsedMillis, settleMillis)).pipe(
+        Match.when(true, () => ReadSettled.make({ observation })),
+        Match.when(false, () =>
+          Match.value(elapsedMillis >= timeoutMillis).pipe(
+            Match.when(true, () => refused(observation)),
+            Match.when(false, () => ReadStillGrowing.make({ observation })),
             Match.exhaustive,
           )),
-        Match.when(false, () => ReadStillGrowing.make({ observation })),
         Match.exhaustive,
       )),
     Match.exhaustive,
@@ -102,6 +106,7 @@ const decide = (command: SettleRemoteRead): Result.Result<SettleRemoteReadDecisi
       command.elapsedMillis,
       command.settleMillis,
       command.timeoutMillis,
+      command.deadlineElapsed ?? false,
     ),
   )
 

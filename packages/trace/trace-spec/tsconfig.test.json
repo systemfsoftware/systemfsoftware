@@ -15,7 +15,8 @@
     ]
   },
   "include": [
-    "tests"
+    "tests",
+    "../../effect-machine/src/internal/vendor-shim.d.ts"
   ],
   "references": [
     {
