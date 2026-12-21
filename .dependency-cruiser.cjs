@@ -85,7 +85,7 @@ module.exports = {
         '^packages/[^/]+/[^/]+/(?:dist|build|coverage)/',
         '^packages/.*/(?:tests|test-types|__tests__|__fixtures__)/',
         '^packages/oxlint-presets/oxlint-config-recommended/(?:ui-state-fixture|outside-src-fixture)/',
-        '^packages/.*/stryker\\.config\\.ts$',
+        '^packages/(?:sim/differential-spec|trace/trace-spec)/stryker\\.config\\.ts$',
         '^packages/.*\\.(?:test|spec)\\.[cm]?[jt]sx?$',
       ],
     },
