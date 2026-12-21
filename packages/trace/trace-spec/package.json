@@ -39,7 +39,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "mutation": "stryker run",
-    "test:types": "TSTYCHE_TYPESCRIPT_MODULE=tstyche-typescript tstyche",
+    "test:types": "tstyche",
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
     "attw": "attw --pack ."
   },
@@ -49,7 +49,7 @@
     "@opentelemetry/resources": "catalog:",
     "@opentelemetry/sdk-trace-base": "catalog:",
     "@opentelemetry/semantic-conventions": "catalog:",
-    "@systemfsoftware/effect-cell-types": "^12.2.7",
+    "@systemfsoftware/effect-cell-types": "workspace:^",
     "@systemfsoftware/effect-spec-runtime": "workspace:^",
     "@systemfsoftware/trace-taxonomy": "workspace:^"
   },

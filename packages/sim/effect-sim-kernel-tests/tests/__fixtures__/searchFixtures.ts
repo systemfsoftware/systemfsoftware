@@ -14,6 +14,14 @@ export const checkThenSet: Effect.Effect<ReadonlyArray<boolean>> = Effect.gen(fu
   const second = yield* Effect.forkChild(tryAcquire('b'))
   const firstResult = yield* Fiber.join(first)
   const secondResult = yield* Fiber.join(second)
+  const stray = yield* Effect.forkChild(
+    Effect.gen(function*() {
+      yield* Effect.yieldNow
+      yield* Effect.yieldNow
+      return true
+    }),
+  )
+  yield* Fiber.join(stray)
   return [firstResult, secondResult]
 })
 

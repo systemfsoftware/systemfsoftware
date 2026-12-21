@@ -379,6 +379,45 @@ const restoreDefault = <A>(reference: Context.Reference<A>, captured: PropertyDe
   Reflect.defineProperty(reference, DEFAULT_VALUE, captured)
 }
 
+// Effect 4.2.1's fiber cache looks up SchedulerKey in the context directly and
+// falls back to the module's cached MixedScheduler, bypassing the reference
+// default that `pinDefault` replaces. Patch that cached instance too so nested
+// runtimes share the kernel's scheduler.
+const restoreOwn = (target: object, field: string, captured: PropertyDescriptor | undefined): void => {
+  if (captured === undefined) Reflect.deleteProperty(target, field)
+  else Reflect.defineProperty(target, field, captured)
+}
+
+const pinDefaultScheduler = (
+  defaultScheduler: Scheduler.Scheduler,
+  pinned: Scheduler.Scheduler,
+): () => void => {
+  const capturedExecutionMode = captureDescriptor(defaultScheduler, 'executionMode')
+  const capturedShouldYield = captureDescriptor(defaultScheduler, 'shouldYield')
+  const capturedMakeDispatcher = captureDescriptor(defaultScheduler, 'makeDispatcher')
+  Reflect.defineProperty(defaultScheduler, 'executionMode', {
+    configurable: true,
+    enumerable: true,
+    writable: true,
+    value: pinned.executionMode,
+  })
+  Reflect.defineProperty(defaultScheduler, 'shouldYield', {
+    configurable: true,
+    value: (fiber: AnyFiber): boolean => pinned.shouldYield(fiber),
+    writable: true,
+  })
+  Reflect.defineProperty(defaultScheduler, 'makeDispatcher', {
+    configurable: true,
+    value: (): Scheduler.SchedulerDispatcher => pinned.makeDispatcher(),
+    writable: true,
+  })
+  return () => {
+    restoreOwn(defaultScheduler, 'executionMode', capturedExecutionMode)
+    restoreOwn(defaultScheduler, 'shouldYield', capturedShouldYield)
+    restoreOwn(defaultScheduler, 'makeDispatcher', capturedMakeDispatcher)
+  }
+}
+
 /**
  * Claims the hooks for one run: the fiber methods and the `Ref` and `Deferred`
  * fields are patched with closures over this kernel, and the live run is
@@ -396,6 +435,7 @@ const acquireHooks = (kernel: Kernel): () => void => {
   const capturedDeferred = captureDescriptors(deferredProto, DEFERRED_FIELDS)
   const capturedScheduler = cachedDefaultOf(Scheduler.Scheduler)
   const capturedClock = cachedDefaultOf(Clock.Clock)
+  const defaultScheduler = Context.get(Context.empty(), Scheduler.Scheduler)
   const emptyRoot = emptyContextRoot()
   const guard = (target: object): void => {
     if (kernel.running) kernel.observeShared(target)
@@ -406,6 +446,7 @@ const acquireHooks = (kernel: Kernel): () => void => {
   interceptFields(deferredProto, DEFERRED_FIELDS, guard)
   pinDefault(Scheduler.Scheduler, kernel.scheduler)
   pinDefault(Clock.Clock, kernel.clocks.clock)
+  const restoreDefaultScheduler = pinDefaultScheduler(defaultScheduler, kernel.scheduler)
   const capturedFiberCache = setAsideFiberCache(emptyRoot)
   return () => {
     releaseRun()
@@ -414,6 +455,7 @@ const acquireHooks = (kernel: Kernel): () => void => {
     restoreFields(deferredProto, DEFERRED_FIELDS, capturedDeferred)
     restoreDefault(Scheduler.Scheduler, capturedScheduler)
     restoreDefault(Clock.Clock, capturedClock)
+    restoreDefaultScheduler()
     restoreFiberCache(emptyRoot, capturedFiberCache)
   }
 }
