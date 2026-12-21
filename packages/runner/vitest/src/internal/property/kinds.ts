@@ -79,7 +79,7 @@ export const spreadValues = <G extends Gens>(values: Values<G>): ReadonlyArray<E
   Array.isArray(values) ? values : refuseRecordOf()
 
 const refuseRecordOf = (): never => {
-  throw new NonTupleOf({
+  throw NonTupleOf.make({
     detail: 'a law kind spreads the generated values into its subject, so `of` must be a tuple; ' +
       'a record `of` holds functions of the record, which only it.prop reaches',
   })

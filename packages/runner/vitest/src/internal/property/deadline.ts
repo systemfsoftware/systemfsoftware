@@ -67,7 +67,7 @@ export interface DrawMeter {
 
 /** @internal */
 export class PropertyDrawMeter extends Context.Service<PropertyDrawMeter, DrawMeter>()(
-  '@systemfsoftware/vitest/PropertyDrawMeter',
+  '@systemfsoftware/vitest/internal/property/deadline/PropertyDrawMeter',
 ) {}
 
 const SHARE_OF_TIMEOUT_BEFORE_STOPPING = 0.9

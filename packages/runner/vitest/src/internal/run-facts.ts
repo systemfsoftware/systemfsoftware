@@ -9,7 +9,7 @@ import { HexCommitSha } from './property/budget.schema.js'
 /** @internal */
 export class GitHead extends Context.Service<GitHead, {
   readonly commitIn: (directory: string) => Effect.Effect<Option.Option<string>>
-}>()('@systemfsoftware/vitest/GitHead') {}
+}>()('@systemfsoftware/vitest/internal/run-facts/GitHead') {}
 
 const GIT_TIMEOUT = Duration.seconds(2)
 

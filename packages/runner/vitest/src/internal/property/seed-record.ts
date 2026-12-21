@@ -29,7 +29,7 @@ const decodeLine = (
 ): Result.Result<SeedStoreEntry, SeedStoreUnreadable> =>
   Result.mapError(
     Schema.decodeResult(SeedStoreLine)(text),
-    (error) => new SeedStoreUnreadable({ file, line: index + 1, detail: error.message }),
+    (error) => SeedStoreUnreadable.make({ file, line: index + 1, detail: error.message }),
   )
 
 /** @internal */

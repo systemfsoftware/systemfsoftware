@@ -3,6 +3,7 @@ name = "constitution"
 url = "https://github.com/systemfsoftware/constitution"
 description = "Shared engineering constitution: pure-core / imperative-shell design law"
 branch = "main"
+worktree_checkout = true
 
 [[repos]]
 name = "effect"
@@ -27,6 +28,7 @@ name = "worktrunk-scripts"
 url = "https://github.com/systemfsoftware/worktrunk-scripts"
 description = "Deno worktree hooks for worktrunk automating environment setup, warm-copy indexing, and path isolation"
 branch = "main"
+worktree_checkout = true
 
 [[repos]]
 name = "alchemy"
