@@ -55,6 +55,84 @@ const isVendoredSource = (source: string): boolean =>
 
 const isRelative = (source: string): boolean => source.startsWith('./') || source.startsWith('../')
 
+const isMachineSource = (source: string): boolean =>
+  source === '@systemfsoftware/effect-machine' || source.startsWith('@systemfsoftware/effect-machine/')
+
+type FunctionNode = ESTree.Function | ESTree.ArrowFunctionExpression
+
+const isFunctionNode = (node: ESTree.Node): node is FunctionNode =>
+  node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' ||
+  node.type === 'ArrowFunctionExpression'
+
+const localFunctions = (program: ESTree.Program): Map<string, FunctionNode> => {
+  const functions = new Map<string, FunctionNode>()
+  walk(program, (node) => {
+    if (node.type === 'FunctionDeclaration' && node.id?.type === 'Identifier') {
+      functions.set(node.id.name, node)
+    }
+    if (
+      node.type === 'VariableDeclarator' && node.id.type === 'Identifier' && node.init !== null &&
+      (node.init.type === 'ArrowFunctionExpression' || node.init.type === 'FunctionExpression')
+    ) {
+      functions.set(node.id.name, node.init)
+    }
+  })
+  return functions
+}
+
+const fileDefinesMachine = (from: string, source: string, seen = new Set<string>()): boolean => {
+  const file = resolveCandidate(from, source)
+  if (file === null || seen.has(file)) return false
+  seen.add(file)
+  let text: string
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch {
+    return false
+  }
+  if (/\bMachine\s*\.\s*(?:define|finalize|wire)\b/.test(text)) return true
+  for (const match of text.matchAll(/(?:import|export)[^'"]*from\s*['"]([^'"]+)['"]/g)) {
+    const specifier = match[1] ?? ''
+    if (isRelative(specifier) && fileDefinesMachine(file, specifier, seen)) return true
+  }
+  return false
+}
+
+const FUSED_MEMBERS = new Set(['decide', 'parse', 'stringify'])
+
+const reportsFusedRead = (
+  node: FunctionNode,
+  functions: Map<string, FunctionNode>,
+  seen = new Set<ESTree.Node>(),
+): boolean => {
+  if (seen.has(node) || node.body === null) return false
+  seen.add(node)
+  let found = false
+  walk(node.body, (inner) => {
+    if (found) return
+    if (inner.type !== 'CallExpression') return
+    const innerCallee = inner.callee
+    if (innerCallee.type === 'Identifier' && functions.has(innerCallee.name)) {
+      const target = functions.get(innerCallee.name)
+      if (target !== undefined && reportsFusedRead(target, functions, seen)) found = true
+      return
+    }
+    if (
+      innerCallee.type !== 'MemberExpression' || innerCallee.computed ||
+      innerCallee.property.type !== 'Identifier'
+    ) return
+    const member = innerCallee.property.name
+    const objectName = innerCallee.object.type === 'Identifier' ? innerCallee.object.name : ''
+    if (
+      FUSED_MEMBERS.has(member) || member.startsWith('decode') ||
+      (member === 'to' && objectName === 'Transition')
+    ) {
+      found = true
+    }
+  })
+  return found
+}
+
 const resolveCandidate = (from: string, source: string): string | null => {
   const base = resolve(dirname(from), source)
   const candidates = [
@@ -177,20 +255,27 @@ export const machineCallbackBoundary = defineRule({
   create(context: Context) {
     if (isTest(context.filename)) return {}
     let machineNames = new Set<string>()
+    let controlsMachine = false
     return {
-      Program() {
+      Program(program: ESTree.Program) {
         machineNames = new Set<string>()
-      },
-      ImportDeclaration(node: ESTree.ImportDeclaration) {
-        if (!node.source.value.includes('effect-machine')) return
-        for (const specifier of node.specifiers) {
-          if (
-            specifier.type === 'ImportSpecifier' && specifier.imported.type === 'Identifier' &&
-            specifier.imported.name === 'Machine'
-          ) {
-            machineNames.add(specifier.local.name)
+        controlsMachine = false
+        for (const node of program.body) {
+          if (node.type !== 'ImportDeclaration') continue
+          if (isMachineSource(node.source.value)) {
+            controlsMachine = true
+            for (const specifier of node.specifiers) {
+              if (
+                specifier.type === 'ImportSpecifier' && specifier.imported.type === 'Identifier' &&
+                specifier.imported.name === 'Machine'
+              ) machineNames.add(specifier.local.name)
+              if (specifier.type === 'ImportNamespaceSpecifier') machineNames.add(specifier.local.name)
+            }
+          } else if (isRelative(node.source.value) && fileDefinesMachine(context.filename, node.source.value)) {
+            controlsMachine = true
           }
         }
+        if (!controlsMachine) return
       },
       CallExpression(node: ESTree.CallExpression) {
         const callee = node.callee
@@ -207,36 +292,18 @@ export const machineCallbackBoundary = defineRule({
           )
           if (runProperty === undefined || runProperty.type !== 'Property') return
           const run = runProperty.value
-          if (run.type !== 'ArrowFunctionExpression' && run.type !== 'FunctionExpression') return
-          walk(run.body, (inner) => {
-            if (inner.type !== 'CallExpression') return
-            const innerCallee = inner.callee
-            if (
-              innerCallee.type === 'MemberExpression' && !innerCallee.computed &&
-              innerCallee.property.type === 'Identifier'
-            ) {
-              const member = innerCallee.property.name
-              if (
-                member === 'decide' || member === 'parse' || member === 'stringify' || member === 'to' ||
-                member.startsWith('decode')
-              ) {
-                const objectName = innerCallee.object.type === 'Identifier' ? innerCallee.object.name : ''
-                if (member === 'to' && objectName !== 'Transition') return
-                if (
-                  member === 'decide' || member.startsWith('decode') || member === 'parse' || member === 'stringify' ||
-                  objectName === 'Transition'
-                ) {
-                  context.report({ node: inner, messageId: 'fusedRead', data: {} })
-                }
-              }
-            }
-          })
+          if (!isFunctionNode(run)) return
+          const functions = localFunctions(context.sourceCode.ast)
+          if (reportsFusedRead(run, functions)) {
+            context.report({ node: run, messageId: 'fusedRead', data: {} })
+          }
+          return
         }
         if (
           callee.property.name === 'runPromise' || callee.property.name === 'runSync' ||
           callee.property.name === 'runFork'
         ) {
-          if (machineNames.size > 0) context.report({ node, messageId: 'directRun', data: {} })
+          if (controlsMachine) context.report({ node, messageId: 'directRun', data: {} })
         }
       },
     }
