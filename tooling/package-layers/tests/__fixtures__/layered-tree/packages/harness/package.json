@@ -1,8 +1,0 @@
-{
-  "name": "@f/harness",
-  "private": true,
-  "version": "0.0.0",
-  "dependencies": {
-    "@f/app": "workspace:^"
-  }
-}
