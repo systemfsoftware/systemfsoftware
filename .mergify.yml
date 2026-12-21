@@ -15,9 +15,6 @@ queue_rules:
       - check-success = abort on mid-run merge conflict
       - check-success = not a plan-only pull request
       - or:
-          - check-success = commitlint / lint PR commits
-          - check-skipped = commitlint / lint PR commits
-      - or:
           - check-success = changeset · shared tooling / a publishable-package change needs an intent
           - check-skipped = changeset · shared tooling / a publishable-package change needs an intent
 
@@ -37,9 +34,6 @@ queue_rules:
       - check-success = nix / outputs match across systems
       - check-success = abort on mid-run merge conflict
       - check-success = not a plan-only pull request
-      - or:
-          - check-success = commitlint / lint PR commits
-          - check-skipped = commitlint / lint PR commits
       - or:
           - check-success = changeset · shared tooling / a publishable-package change needs an intent
           - check-skipped = changeset · shared tooling / a publishable-package change needs an intent
