@@ -10,3 +10,5 @@ jobs:
   commitlint:
     name: commitlint
     uses: ./.github/workflows/reusable-commitlint.yml
+    with:
+      ignore-merge-commits: ${{ startsWith(github.head_ref, 'mergify/merge-queue/') }}
