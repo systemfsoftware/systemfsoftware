@@ -11,13 +11,7 @@ import * as Schema from 'effect/Schema'
 import type { AnySpan, Span, SpanOptionsNoTrace } from 'effect/Tracer'
 import { type Cell, CellTypeId } from './Cell.js'
 import { CommandRejected } from './CommandRejected.schema.js'
-import type {
-  DecisionSchema,
-  InstrumentationMap,
-  InstrumentedCommandSchema,
-  WorkflowBrand,
-  WorkflowSchemas,
-} from './Workflow.js'
+import type { CommandSchema, DecisionSchema, InstrumentationMap, WorkflowBrand, WorkflowSchemas } from './Workflow.js'
 import { InstrumentationBrand, WorkflowSchemasKey } from './Workflow.js'
 export type { Cell } from './Cell.js'
 export { CommandRejected } from './CommandRejected.schema.js'
@@ -81,12 +75,25 @@ const entriesOf = (map: InstrumentationMap): ReadonlyArray<readonly [string, str
 
 const isMapDeclaration = (value: unknown): value is InstrumentationMap => typeof value === 'object' && value !== null
 
-const annotateFields = <C>(schema: InstrumentedCommandSchema, command: C): Effect.Effect<void> =>
-  Effect.forEach(
-    entriesOf(schema[InstrumentationBrand]),
-    ([field, attribute]) => Effect.annotateCurrentSpan(attribute, Reflect.get(Object(command), field)),
-    { discard: true },
-  )
+type ReflectedValue = InstrumentationMap | Schema.Struct.Fields | undefined | null
+
+const reflectGet: (target: object, key: PropertyKey) => ReflectedValue = Reflect.get
+
+const instrumentationOf = (schema: CommandSchema): InstrumentationMap | undefined => {
+  const map = reflectGet(schema, InstrumentationBrand)
+  return isMapDeclaration(map) ? map : undefined
+}
+
+const annotateFields = <C>(schema: CommandSchema, command: C): Effect.Effect<void> => {
+  const map = instrumentationOf(schema)
+  return map === undefined
+    ? Effect.void
+    : Effect.forEach(
+      entriesOf(map),
+      ([field, attribute]) => Effect.annotateCurrentSpan(attribute, Reflect.get(Object(command), field)),
+      { discard: true },
+    )
+}
 
 const tagOf = <T>(value: T): string => String(Reflect.get(Object(value), '_tag'))
 
@@ -97,10 +104,14 @@ const tagIfPresent = <T>(value: T): string | undefined => {
   return typeof tag === 'string' ? tag : undefined
 }
 
-const declaredFields = <C>(schema: InstrumentedCommandSchema, command: C): Record<string, SpanAttribute> =>
-  Object.fromEntries(
-    entriesOf(schema[InstrumentationBrand]).map(([field]) => [field, Reflect.get(Object(command), field)] as const),
-  )
+const declaredFields = <C>(schema: CommandSchema, command: C): Record<string, SpanAttribute> => {
+  const map = instrumentationOf(schema)
+  return map === undefined
+    ? {}
+    : Object.fromEntries(
+      entriesOf(map).map(([field]) => [field, Reflect.get(Object(command), field)] as const),
+    )
+}
 
 const taggedMember = <C>(command: C, field: string): ReadonlyArray<readonly [string, string]> => {
   const tag = tagIfPresent(Reflect.get(Object(command), field))
@@ -130,11 +141,26 @@ const annotateCellIdentity = (
       : Effect.annotateCurrentSpan('cell.decide_stacktrace', decideStacktrace)
   })
 
-const annotateCommand = <C>(schema: InstrumentedCommandSchema, decoded: C): Effect.Effect<void> =>
+const isStructFields = (value: unknown): value is Schema.Struct.Fields => typeof value === 'object' && value !== null
+
+const commandTagAnnotation = (commandTag: string | undefined): Effect.Effect<void> =>
+  commandTag === undefined ? Effect.void : Effect.annotateCurrentSpan('cell.command_tag', commandTag)
+
+const tagsOfReflected = <C>(schema: CommandSchema, decoded: C): Record<string, string> => {
+  const fields = reflectGet(schema, 'fields')
+  return isStructFields(fields) ? memberTags(decoded, fields) : {}
+}
+
+const memberTagsAnnotation = <C>(schema: CommandSchema, decoded: C): Effect.Effect<void> =>
+  Effect.annotateCurrentSpan(
+    'cell.member_tags',
+    tagsOfReflected(schema, decoded),
+  )
+
+const annotateCommand = <C>(schema: CommandSchema, decoded: C): Effect.Effect<void> =>
   Effect.gen(function*() {
-    const commandTag = tagIfPresent(decoded)
-    yield* commandTag === undefined ? Effect.void : Effect.annotateCurrentSpan('cell.command_tag', commandTag)
-    yield* Effect.annotateCurrentSpan('cell.member_tags', memberTags(decoded, schema.fields))
+    yield* commandTagAnnotation(tagIfPresent(decoded))
+    yield* memberTagsAnnotation(schema, decoded)
     yield* Effect.annotateCurrentSpan('cell.declared', declaredFields(schema, decoded))
   })
 
@@ -345,13 +371,13 @@ export type WrittenCell<
 export interface ReadChain<I, Raw, RE, RR> {
   readonly 'sentence: must decide after read': true
   decide<
-    Command extends InstrumentedCommandSchema,
-    Decision extends DecisionSchema,
-    Error extends DecisionSchema,
+    Command extends CommandSchema & { readonly DecodingServices: never },
+    Decision extends DecisionSchema & { readonly EncodingServices: never },
+    Error extends DecisionSchema & { readonly EncodingServices: never },
   >(
     workflow:
       & WorkflowBrand<Command, Decision, Error>
-      & ((command: Command['Type']) => Result.Result<Decision['Type'], Error['Type']>),
+      & { readonly decide: (command: Command['Type']) => Result.Result<Decision['Type'], Error['Type']> },
   ): [Raw] extends [Command['Encoded']] ? DecidedChain<I, Raw, RE, RR, Decision, Error> : ReadNotEncoded
 }
 
@@ -437,14 +463,14 @@ const outcomeRun = <
   A,
   WE,
   WR,
-  Command extends InstrumentedCommandSchema,
-  Decision extends DecisionSchema,
-  Error extends DecisionSchema,
+  Command extends CommandSchema & { readonly DecodingServices: never },
+  Decision extends DecisionSchema & { readonly EncodingServices: never },
+  Error extends DecisionSchema & { readonly EncodingServices: never },
 >(
   tracing: NamedCellTracing,
   name: string,
   schemas: WorkflowSchemas<Command, Decision, Error>,
-  workflow: (decoded: Command['Type']) => Result.Result<Decision['Type'], Error['Type']>,
+  workflow: { readonly decide: (command: Command['Type']) => Result.Result<Decision['Type'], Error['Type']> },
   handlers: object,
   decoded: Command['Type'],
   raw: Raw,
@@ -453,7 +479,7 @@ const outcomeRun = <
   Effect.gen(function*() {
     yield* annotateCell(tracing, annotateFields(schemas.command, decoded))
     yield* annotateCell(tracing, annotateCommand(schemas.command, decoded))
-    const outcome = workflow(decoded)
+    const outcome = workflow.decide(decoded)
     yield* annotateCell(tracing, annotateOutcome(name, outcome))
     yield* annotateCell(tracing, annotateCellOutcome(outcome))
     yield* settle(okOrRefusal(outcome))
@@ -482,32 +508,35 @@ const runOnce = <
   A,
   WE,
   WR,
-  Command extends InstrumentedCommandSchema,
-  Decision extends DecisionSchema,
-  Error extends DecisionSchema,
+  Command extends CommandSchema & { readonly DecodingServices: never },
+  Decision extends DecisionSchema & { readonly EncodingServices: never },
+  Error extends DecisionSchema & { readonly EncodingServices: never },
 >(
   tracing: NamedCellTracing,
   name: string,
   schemas: WorkflowSchemas<Command, Decision, Error>,
-  workflow: (decoded: Command['Type']) => Result.Result<Decision['Type'], Error['Type']>,
+  workflow: { readonly decide: (command: Command['Type']) => Result.Result<Decision['Type'], Error['Type']> },
   handlers: object,
   raw: Raw,
   settle: Settle,
 ): Effect.Effect<A | ReadonlyArray<A>, WE, WR> =>
-  Result.match(Schema.decodeUnknownResult(schemas.command)(raw), {
-    onFailure: (issue) => rejectedRun<Raw, A, WE, WR>(tracing, name, handlers, raw, issue.message, settle),
-    onSuccess: (decoded) =>
-      outcomeRun<Raw, A, WE, WR, Command, Decision, Error>(
-        tracing,
-        name,
-        schemas,
-        workflow,
-        handlers,
-        decoded,
-        raw,
-        settle,
-      ),
-  })
+  Result.match(
+    Schema.decodeUnknownResult(schemas.command)(raw),
+    {
+      onFailure: (issue) => rejectedRun<Raw, A, WE, WR>(tracing, name, handlers, raw, issue.message, settle),
+      onSuccess: (decoded) =>
+        outcomeRun<Raw, A, WE, WR, Command, Decision, Error>(
+          tracing,
+          name,
+          schemas,
+          workflow,
+          handlers,
+          decoded,
+          raw,
+          settle,
+        ),
+    },
+  )
 
 /**
  * Starts a sandwich at a static operation name. The name is the parent span's name and the
@@ -529,13 +558,13 @@ const namedImpl = <N extends string>(
   return <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>): ReadChain<I, Raw, RE, RR> => {
     const stacktrace = String(new Error().stack)
     const decide = <
-      Command extends InstrumentedCommandSchema,
-      Decision extends DecisionSchema,
-      Error extends DecisionSchema,
+      Command extends CommandSchema & { readonly DecodingServices: never },
+      Decision extends DecisionSchema & { readonly EncodingServices: never },
+      Error extends DecisionSchema & { readonly EncodingServices: never },
     >(
       workflow:
         & WorkflowBrand<Command, Decision, Error>
-        & ((command: Command['Type']) => Result.Result<Decision['Type'], Error['Type']>),
+        & { readonly decide: (command: Command['Type']) => Result.Result<Decision['Type'], Error['Type']> },
     ): [Raw] extends [Command['Encoded']] ? DecidedChain<I, Raw, RE, RR, Decision, Error> : ReadNotEncoded => {
       const schemas: WorkflowSchemas<Command, Decision, Error> = workflow[WorkflowSchemasKey]
       const write = <H extends HandlerRecord<Decision, Error, Raw>>(
@@ -606,7 +635,11 @@ export const named: {
 
 export type WriterPhases = readonly ['read', 'decode', 'write']
 
-export interface WriterHandlerRecord<Command extends InstrumentedCommandSchema, Raw, Out = unknown> {
+export interface WriterHandlerRecord<
+  Command extends CommandSchema & { readonly DecodingServices: never },
+  Raw,
+  Out = unknown,
+> {
   readonly Decoded: (command: Command['Type'], raw: Raw) => Effect.Effect<Out, Out, Out>
   readonly CommandRejected: (rejected: CommandRejected, raw: Raw) => Effect.Effect<Out, Out, Out>
 }
@@ -620,14 +653,20 @@ export type WriterCell<I, RE, RR, H> =
   >
   & { readonly phases: WriterPhases }
 
-export interface WriterDecodedChain<I, Raw, RE, RR, Command extends InstrumentedCommandSchema> {
+export interface WriterDecodedChain<
+  I,
+  Raw,
+  RE,
+  RR,
+  Command extends CommandSchema & { readonly DecodingServices: never },
+> {
   readonly 'sentence: must write after decode': true
   write<H extends WriterHandlerRecord<Command, Raw>>(handlers: H): WriterCell<I, RE, RR, H>
 }
 
 export interface WriterReadChain<I, Raw, RE, RR> {
   readonly 'sentence: must decode after read': true
-  decode<Command extends InstrumentedCommandSchema>(
+  decode<Command extends CommandSchema & { readonly DecodingServices: never }>(
     command: Command,
   ): [Raw] extends [Command['Encoded']] ? WriterDecodedChain<I, Raw, RE, RR, Command> : ReadNotEncoded
 }
@@ -641,7 +680,7 @@ const writerImpl = <N extends string>(
 
   return <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>): WriterReadChain<I, Raw, RE, RR> => {
     const stacktrace = String(new Error().stack)
-    const decode = <Command extends InstrumentedCommandSchema>(
+    const decode = <Command extends CommandSchema & { readonly DecodingServices: never }>(
       command: Command,
     ): [Raw] extends [Command['Encoded']] ? WriterDecodedChain<I, Raw, RE, RR, Command> : ReadNotEncoded => {
       const write = <H extends WriterHandlerRecord<Command, Raw>>(handlers: H): WriterCell<I, RE, RR, H> => {
@@ -661,10 +700,14 @@ const writerImpl = <N extends string>(
           monitoredRun(name, stacktrace, undefined, tracing, histogram, (settle) =>
             Effect.gen(function*() {
               const raw = yield* withCellSpan(tracing, `${name}.read`, read(input))
-              const written = yield* Result.match(Schema.decodeUnknownResult(command)(raw), {
-                onFailure: (issue) => rejectedRun<Raw, A, WE, WR>(tracing, name, handlers, raw, issue.message, settle),
-                onSuccess: (decoded) => decodedRun(decoded, raw, settle),
-              })
+              const written = yield* Result.match(
+                Schema.decodeUnknownResult(command)(raw),
+                {
+                  onFailure: (issue) =>
+                    rejectedRun<Raw, A, WE, WR>(tracing, name, handlers, raw, issue.message, settle),
+                  onSuccess: (decoded) => decodedRun(decoded, raw, settle),
+                },
+              )
               assertShape<A>(written)
               return written
             }))

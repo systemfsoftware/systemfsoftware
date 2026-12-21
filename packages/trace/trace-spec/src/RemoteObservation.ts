@@ -1,4 +1,6 @@
-import { Clock, Context, Duration, Effect, Layer, Match, Option, Ref, Result } from 'effect'
+import { Workflow } from '@systemfsoftware/effect-cell-types'
+import { Machine, Transition, type TransitionDirective } from '@systemfsoftware/effect-machine'
+import { Clock, Context, Duration, Effect, Layer, Match, Option, Result, Schema } from 'effect'
 import { absurd, dual } from 'effect/Function'
 import type * as Scope from 'effect/Scope'
 import {
@@ -7,21 +9,23 @@ import {
   IncompleteObservationError,
   Observation,
   type ObservationFailure,
-  type TransportObservationError,
+  TransportObservationError,
 } from './Observation.service.js'
-import { SettleRemoteRead, settleRemoteRead, type SettleRemoteReadDecision } from './settle-remote-read.workflow.js'
-import type { SpanRecord } from './TraceGraph.schema.js'
+import {
+  ObservedSpans,
+  SettleRemoteRead,
+  settleRemoteRead,
+  type SettleRemoteReadDecision,
+} from './settle-remote-read.workflow.js'
+import { SpanRecord } from './TraceGraph.schema.js'
 
-/**
- * The cadence of the poll, the quiet window the observed span set must hold
- * before the read is trusted, and the deadline the whole poll runs under.
- * Durations are refused unless they are positive, at layer construction.
- */
 export interface Options {
   readonly interval: Duration.Input
   readonly settle: Duration.Input
   readonly timeout: Duration.Input
 }
+
+export type SourceError = IncompleteObservationError | TransportObservationError
 
 /**
  * One read against one store: the spans that store currently holds for a trace
@@ -30,89 +34,286 @@ export interface Options {
  */
 export type TraceSource<R> = (
   traceId: string,
-) => Effect.Effect<ReadonlyArray<SpanRecord>, IncompleteObservationError | TransportObservationError, R>
+) => Effect.Effect<ReadonlyArray<SpanRecord>, SourceError, R>
 
-interface Settlement {
-  readonly spans: ReadonlyArray<SpanRecord>
-  readonly addedAtMillis: number
+const FailureSchema = Schema.Union([
+  Schema.instanceOf(IncompleteObservationError),
+  Schema.instanceOf(TransportObservationError),
+  Schema.instanceOf(Schema.SchemaError),
+])
+
+const PollingContext = Schema.Struct({
+  traceId: Schema.String,
+  startedAtMillis: Schema.Finite,
+  deadlineAtMillis: Schema.Finite,
+  intervalMillis: Schema.Finite,
+  settleMillis: Schema.Finite,
+  timeoutMillis: Schema.Finite,
+  observed: ObservedSpans,
+})
+type PollingContext = typeof PollingContext.Type
+
+const WaitingContext = Schema.Struct({
+  traceId: Schema.String,
+  startedAtMillis: Schema.Finite,
+  deadlineAtMillis: Schema.Finite,
+  intervalMillis: Schema.Finite,
+  settleMillis: Schema.Finite,
+  timeoutMillis: Schema.Finite,
+  observed: ObservedSpans,
+  nextPollAtMillis: Schema.Finite,
+})
+type WaitingContext = typeof WaitingContext.Type
+
+const SettledContext = Schema.Struct({ spans: Schema.Array(SpanRecord) })
+type SettledContext = typeof SettledContext.Type
+
+const AbsentContext = Schema.Struct({
+  traceId: Schema.String,
+  timeoutMillis: Schema.Finite,
+})
+type AbsentContext = typeof AbsentContext.Type
+
+const UnfinishedContext = Schema.Struct({
+  traceId: Schema.String,
+  spanCount: Schema.Finite,
+  settleMillis: Schema.Finite,
+  timeoutMillis: Schema.Finite,
+})
+type UnfinishedContext = typeof UnfinishedContext.Type
+
+const FailedContext = Schema.Struct({ error: FailureSchema })
+type FailedContext = typeof FailedContext.Type
+
+const ReadFact = Schema.Union([
+  Schema.TaggedStruct('Response', {
+    payload: Schema.Array(SpanRecord),
+    startedAtMillis: Schema.Finite,
+    completedAtMillis: Schema.Finite,
+  }),
+  Schema.TaggedStruct('DeadlineElapsed', {
+    startedAtMillis: Schema.Finite,
+    completedAtMillis: Schema.Finite,
+  }),
+])
+type ReadFact = typeof ReadFact.Type
+
+const States = {
+  Polling: PollingContext,
+  Waiting: WaitingContext,
+  Settled: SettledContext,
+  Absent: AbsentContext,
+  Unfinished: UnfinishedContext,
+  Failed: FailedContext,
 }
 
-interface Windows {
-  readonly settleMillis: number
-  readonly timeoutMillis: number
-}
+type RemoteDirective =
+  | TransitionDirective<'Polling', PollingContext>
+  | TransitionDirective<'Waiting', WaitingContext>
+  | TransitionDirective<'Settled', SettledContext>
+  | TransitionDirective<'Absent', AbsentContext>
+  | TransitionDirective<'Unfinished', UnfinishedContext>
+  | TransitionDirective<'Failed', FailedContext>
 
-/**
- * How one read ended: the spans are the settled answer, or the store has no
- * such trace, or the spans it holds never stayed unchanged long enough to
- * trust. `none` keeps polling.
- */
-type Refusal = 'absent' | 'unfinished'
-
-type Verdict = Result.Result<ReadonlyArray<SpanRecord>, Refusal>
-
-interface Advance {
-  readonly settlement: Settlement
-  readonly verdict: Option.Option<Verdict>
-}
-
-interface Watch {
-  readonly settlement: Ref.Ref<Settlement>
-  readonly windows: Windows
-  readonly startedAtMillis: number
-}
-
-const NO_SPANS: ReadonlyArray<SpanRecord> = []
-
-const NEVER_READ: Settlement = { spans: NO_SPANS, addedAtMillis: 0 }
+const Input = Schema.Struct({
+  traceId: Schema.String,
+  startedAtMillis: Schema.Finite,
+  intervalMillis: Schema.Finite,
+  settleMillis: Schema.Finite,
+  timeoutMillis: Schema.Finite,
+})
 
 const settlementOf = (command: SettleRemoteRead): SettleRemoteReadDecision =>
-  Result.match(settleRemoteRead(command), {
+  Result.match(settleRemoteRead.decide(command), {
     onFailure: (unreachable: never): SettleRemoteReadDecision => absurd(unreachable),
     onSuccess: (decision): SettleRemoteReadDecision => decision,
   })
 
-const pastDeadline = (elapsedMillis: number, windows: Windows): boolean => elapsedMillis >= windows.timeoutMillis
+const pollingContextOf = (
+  context: PollingContext | WaitingContext,
+  observed: PollingContext['observed'],
+): PollingContext => ({
+  traceId: context.traceId,
+  startedAtMillis: context.startedAtMillis,
+  deadlineAtMillis: context.deadlineAtMillis,
+  intervalMillis: context.intervalMillis,
+  settleMillis: context.settleMillis,
+  timeoutMillis: context.timeoutMillis,
+  observed,
+})
 
-const settledVerdict = (spans: ReadonlyArray<SpanRecord>): Option.Option<Verdict> => Option.some(Result.succeed(spans))
+const waitingContextOf = (
+  context: PollingContext | WaitingContext,
+  observed: WaitingContext['observed'],
+  nextPollAtMillis: number,
+): WaitingContext => ({
+  ...pollingContextOf(context, observed),
+  nextPollAtMillis,
+})
 
-const refusedVerdict = (refusal: Refusal): Option.Option<Verdict> => Option.some(Result.fail(refusal))
-
-const verdictOfOutcome = (outcome: SettleRemoteReadDecision): Option.Option<Verdict> =>
+const transitionOf = (
+  outcome: SettleRemoteReadDecision,
+  context: PollingContext | WaitingContext,
+  completedAtMillis: number,
+): RemoteDirective =>
   Match.value(outcome).pipe(
-    Match.tag('ReadSettled', (settled) => settledVerdict(settled.observation.spans)),
-    Match.tag('ReadAbsent', () => refusedVerdict('absent')),
-    Match.tag('ReadUnfinished', () => refusedVerdict('unfinished')),
-    Match.tag('ReadStillGrowing', () => Option.none()),
-    Match.exhaustive,
-  )
-
-const settleStep = (
-  settlement: Settlement,
-  read: ReadonlyArray<SpanRecord>,
-  elapsedMillis: number,
-  windows: Windows,
-): Advance => {
-  const outcome = settlementOf(
-    SettleRemoteRead.make({
-      observed: settlement,
-      read,
-      elapsedMillis,
-      settleMillis: windows.settleMillis,
-      timeoutMillis: windows.timeoutMillis,
+    Match.tagsExhaustive({
+      ReadSettled: ({ observation }): RemoteDirective => Transition.to('Settled', { spans: observation.spans }),
+      ReadAbsent: (): RemoteDirective =>
+        Transition.to('Absent', {
+          traceId: context.traceId,
+          timeoutMillis: context.timeoutMillis,
+        }),
+      ReadUnfinished: ({ observation }): RemoteDirective =>
+        Transition.to('Unfinished', {
+          traceId: context.traceId,
+          spanCount: observation.spans.length,
+          settleMillis: context.settleMillis,
+          timeoutMillis: context.timeoutMillis,
+        }),
+      ReadStillGrowing: ({ observation }): RemoteDirective =>
+        Transition.to(
+          'Waiting',
+          waitingContextOf(
+            context,
+            observation,
+            completedAtMillis + context.intervalMillis,
+          ),
+        ),
     }),
   )
-  return { settlement: outcome.observation, verdict: verdictOfOutcome(outcome) }
+
+const PollDecision = Workflow.make({
+  command: Schema.Struct({ context: PollingContext, value: ReadFact }),
+  decision: Transition.directiveSchema(States),
+  error: Schema.Never,
+  decide: ({ context, value }) => {
+    const elapsedMillis = value._tag === 'DeadlineElapsed'
+      ? context.deadlineAtMillis - context.startedAtMillis
+      : value.completedAtMillis - context.startedAtMillis
+    const outcome = settlementOf(
+      SettleRemoteRead.make({
+        observed: context.observed,
+        read: value._tag === 'Response' ? value.payload : [],
+        elapsedMillis,
+        settleMillis: context.settleMillis,
+        timeoutMillis: context.timeoutMillis,
+        deadlineElapsed: value._tag === 'DeadlineElapsed',
+      }),
+    )
+    return Result.succeed(transitionOf(outcome, context, value.completedAtMillis))
+  },
+})
+
+const DeadlineDecision = Workflow.make({
+  command: WaitingContext,
+  decision: Transition.directiveSchema(States),
+  error: Schema.Never,
+  decide: (context) => {
+    const outcome = settlementOf(
+      SettleRemoteRead.make({
+        observed: context.observed,
+        read: [],
+        elapsedMillis: context.deadlineAtMillis - context.startedAtMillis,
+        settleMillis: context.settleMillis,
+        timeoutMillis: context.timeoutMillis,
+        deadlineElapsed: true,
+      }),
+    )
+    return Result.succeed(transitionOf(outcome, context, context.deadlineAtMillis))
+  },
+})
+
+const readFact = <R>(
+  source: TraceSource<R>,
+): (context: PollingContext) => Effect.Effect<ReadFact, SourceError, R> =>
+(context) =>
+  Effect.gen(function*() {
+    const startedAtMillis = yield* Clock.currentTimeMillis
+    const remainingMillis = context.deadlineAtMillis - startedAtMillis
+    if (remainingMillis <= 0) {
+      return { _tag: 'DeadlineElapsed' as const, startedAtMillis, completedAtMillis: startedAtMillis }
+    }
+    const attempted = yield* Effect.timeoutOption(source(context.traceId), remainingMillis)
+    const completedAtMillis = yield* Clock.currentTimeMillis
+    return Option.isNone(attempted)
+      ? { _tag: 'DeadlineElapsed' as const, startedAtMillis, completedAtMillis }
+      : {
+        _tag: 'Response' as const,
+        payload: attempted.value,
+        startedAtMillis,
+        completedAtMillis,
+      }
+  })
+
+const observationMachine = <R>(source: TraceSource<R>) => {
+  const draft = Machine.define({
+    id: 'remote-observation',
+    version: 1,
+    input: Input,
+    states: States,
+    initial: 'Polling',
+    final: ['Settled', 'Absent', 'Unfinished', 'Failed'],
+    events: {},
+    context: (input) => ({
+      traceId: input.traceId,
+      startedAtMillis: input.startedAtMillis,
+      deadlineAtMillis: input.startedAtMillis + input.timeoutMillis,
+      intervalMillis: input.intervalMillis,
+      settleMillis: input.settleMillis,
+      timeoutMillis: input.timeoutMillis,
+      observed: { spans: [], addedAtMillis: 0 },
+    }),
+    onRejected: () => Effect.void,
+  })
+  const wired = Machine.wire(draft, {
+    Polling: () =>
+      Machine.read({
+        run: readFact(source),
+        decode: ReadFact,
+        decide: PollDecision,
+        onTaskError: (error) =>
+          Transition.to('Failed', {
+            error: error as FailedContext['error'],
+          }),
+      }),
+    Waiting: () =>
+      Machine.entries(
+        Machine.after({
+          name: 'interval',
+          at: (context) => context.nextPollAtMillis,
+          to: (context) => Transition.to('Polling', pollingContextOf(context, context.observed)),
+        }),
+        Machine.after({
+          name: 'deadline',
+          at: (context) => context.deadlineAtMillis,
+          decide: DeadlineDecision,
+        }),
+      ),
+  })
+  return Machine.finalize(wired, {
+    Settled: (context) => Result.succeed(context.spans),
+    Absent: (context) =>
+      Result.fail(EmptyObservationError.make({
+        traceId: context.traceId,
+        detail:
+          `the remote trace store served no span for trace ${context.traceId} before the ${context.timeoutMillis}ms timeout`,
+      })),
+    Unfinished: (context) =>
+      Result.fail(IncompleteObservationError.make({
+        traceId: context.traceId,
+        spanCount: context.spanCount,
+        detail:
+          `the remote trace store served ${context.spanCount} span(s) for trace ${context.traceId}, which never stayed unchanged for ${context.settleMillis}ms before the ${context.timeoutMillis}ms timeout`,
+      })),
+    Failed: (context) => Result.fail(context.error),
+  })
 }
-
-const lateRefusal = (settlement: Settlement): Refusal => (settlement.spans.length === 0 ? 'absent' : 'unfinished')
-
-const deadlineVerdict = (settlement: Settlement, elapsedMillis: number, windows: Windows): Option.Option<Verdict> =>
-  pastDeadline(elapsedMillis, windows) ? refusedVerdict(lateRefusal(settlement)) : Option.none()
 
 const millisOf = (input: Duration.Input): number => Duration.toMillis(input)
 
-const windowsOf = (options: Options): Windows => ({
+const windowsOf = (options: Options) => ({
+  intervalMillis: millisOf(options.interval),
   settleMillis: millisOf(options.settle),
   timeoutMillis: millisOf(options.timeout),
 })
@@ -131,131 +332,25 @@ const requirePositive = (options: Options): Effect.Effect<void> =>
     )
     : Effect.void
 
-const absence = (traceId: string, windows: Windows): EmptyObservationError =>
-  EmptyObservationError.make({
-    traceId,
-    detail: `the remote trace store served no span for trace ${traceId} before the ${windows.timeoutMillis}ms timeout`,
-  })
+const collector = <R>(source: TraceSource<R>, options: Options, context: Context.Context<R>): Collector => {
+  const machine = observationMachine(source)
+  const windows = windowsOf(options)
+  return {
+    collect: (traceId) =>
+      Effect.gen(function*() {
+        const startedAtMillis = yield* Clock.currentTimeMillis
+        return yield* Machine.runUntilFinal(machine, {
+          traceId,
+          startedAtMillis,
+          ...windows,
+        })
+      }).pipe(
+        Effect.scoped,
+        Effect.provideContext(context),
+      ) as Effect.Effect<ReadonlyArray<SpanRecord>, ObservationFailure, never>,
+  }
+}
 
-const incompleteness = (
-  traceId: string,
-  spans: ReadonlyArray<SpanRecord>,
-  windows: Windows,
-): IncompleteObservationError =>
-  IncompleteObservationError.make({
-    traceId,
-    spanCount: spans.length,
-    detail:
-      `the remote trace store served ${spans.length} span(s) for trace ${traceId}, which never stayed unchanged for ${windows.settleMillis}ms before the ${windows.timeoutMillis}ms timeout`,
-  })
-
-const answer = (
-  verdict: Verdict,
-  settlement: Settlement,
-  traceId: string,
-  windows: Windows,
-): Effect.Effect<ReadonlyArray<SpanRecord>, ObservationFailure> =>
-  Result.match(verdict, {
-    onSuccess: (spans) => Effect.succeed(spans),
-    onFailure: (refusal) =>
-      refusal === 'absent'
-        ? Effect.fail(absence(traceId, windows))
-        : Effect.fail(incompleteness(traceId, settlement.spans, windows)),
-  })
-
-const watching = (windows: Windows): Effect.Effect<Watch> =>
-  Effect.gen(function*() {
-    const startedAtMillis = yield* Clock.currentTimeMillis
-    const settlement = yield* Ref.make(NEVER_READ)
-    return { settlement, windows, startedAtMillis }
-  })
-
-const advanceAt = (watch: Watch, read: ReadonlyArray<SpanRecord>): Effect.Effect<Advance> =>
-  Effect.gen(function*() {
-    const elapsedMillis = (yield* Clock.currentTimeMillis) - watch.startedAtMillis
-    return settleStep(yield* Ref.get(watch.settlement), read, elapsedMillis, watch.windows)
-  })
-
-const elapsedFor = (watch: Watch): Effect.Effect<number> =>
-  Effect.map(Clock.currentTimeMillis, (now) => now - watch.startedAtMillis)
-
-const poll = <R>(
-  source: TraceSource<R>,
-  traceId: string,
-  options: Options,
-  watch: Watch,
-): Effect.Effect<ReadonlyArray<SpanRecord>, ObservationFailure, R> =>
-  Effect.gen(function*() {
-    const settlement = yield* Ref.get(watch.settlement)
-    const elapsedMillis = yield* elapsedFor(watch)
-    return yield* Option.match(deadlineVerdict(settlement, elapsedMillis, watch.windows), {
-      onNone: () => readOnce(source, traceId, options, watch, watch.windows.timeoutMillis - elapsedMillis),
-      onSome: (reached) => answer(reached, settlement, traceId, watch.windows),
-    })
-  })
-
-const overdue = (traceId: string, watch: Watch): Effect.Effect<ReadonlyArray<SpanRecord>, ObservationFailure> =>
-  Effect.flatMap(
-    Ref.get(watch.settlement),
-    (settlement) => answer(Result.fail(lateRefusal(settlement)), settlement, traceId, watch.windows),
-  )
-
-const readOnce = <R>(
-  source: TraceSource<R>,
-  traceId: string,
-  options: Options,
-  watch: Watch,
-  remainingMillis: number,
-): Effect.Effect<ReadonlyArray<SpanRecord>, ObservationFailure, R> =>
-  Effect.flatMap(Effect.timeoutOption(source(traceId), remainingMillis), (answered) =>
-    Option.match(answered, {
-      onNone: () => overdue(traceId, watch),
-      onSome: (read) => judgeRead(source, traceId, options, watch, read),
-    }))
-
-const judgeRead = <R>(
-  source: TraceSource<R>,
-  traceId: string,
-  options: Options,
-  watch: Watch,
-  read: ReadonlyArray<SpanRecord>,
-): Effect.Effect<ReadonlyArray<SpanRecord>, ObservationFailure, R> =>
-  Effect.flatMap(advanceAt(watch, read), (advance) =>
-    Option.match(advance.verdict, {
-      onNone: () => keepPolling(source, traceId, options, watch, advance),
-      onSome: (verdict) => answer(verdict, advance.settlement, traceId, watch.windows),
-    }))
-
-const keepPolling = <R>(
-  source: TraceSource<R>,
-  traceId: string,
-  options: Options,
-  watch: Watch,
-  advance: Advance,
-): Effect.Effect<ReadonlyArray<SpanRecord>, ObservationFailure, R> =>
-  Effect.gen(function*() {
-    yield* Ref.set(watch.settlement, advance.settlement)
-    yield* Effect.sleep(options.interval)
-    return yield* Effect.suspend(() => poll(source, traceId, options, watch))
-  })
-
-const collector = <R>(source: TraceSource<R>, options: Options, context: Context.Context<R>): Collector => ({
-  collect: (traceId) =>
-    Effect.flatMap(watching(windowsOf(options)), (watch) => poll(source, traceId, options, watch)).pipe(
-      Effect.provideContext(context),
-    ),
-})
-
-/**
- * The `Observation` service over one trace source. `collect` reads the source at
- * `options.interval`, keeps every span it has seen keyed by span id, and answers
- * when that union has stayed unchanged for `options.settle`; a trace the store
- * never served is `EmptyObservationError`, one that never settled is
- * `IncompleteObservationError`, and the source's own failure ends the poll
- * immediately, unchanged. Provides `Observation` alone and requires exactly what
- * the source requires (`Scope.Scope` is supplied by the layer machinery, as
- * every Effect layer constructor scopes it away).
- */
 export const layer: {
   (options: Options): <R>(source: TraceSource<R>) => Layer.Layer<Observation, never, Exclude<R, Scope.Scope>>
   <R>(source: TraceSource<R>, options: Options): Layer.Layer<Observation, never, Exclude<R, Scope.Scope>>

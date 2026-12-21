@@ -15,6 +15,7 @@
     ]
   },
   "include": [
-    "src"
+    "src",
+    "../../effect-machine/src/internal/vendor-shim.d.ts"
   ]
 }

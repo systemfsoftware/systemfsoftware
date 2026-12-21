@@ -83,7 +83,7 @@ const judgementOf = <OutputA, OutputB, E>(
   oracle: (outputA: OutputA, outputB: OutputB) => boolean,
 ): DualExitJudgement =>
   decisionOf(
-    judgeDualExits(
+    judgeDualExits.decide(
       JudgeDualExits.make({
         bothSucceeded: bothSucceeded(exits),
         oracleHeld: oracleHeldOf(exits, oracle),
@@ -146,7 +146,7 @@ const disagreementOf = <OutputA, OutputB, E>(
   oracle: (outputA: OutputA, outputB: OutputB) => boolean,
 ): Attempt<OutputA, OutputB, E> | undefined => {
   const selection = decisionOf(
-    selectDisagreementAttempt(
+    selectDisagreementAttempt.decide(
       SelectDisagreementAttempt.make({
         orderDisagrees: disagrees(runs.order, oracle),
         seededDisagrees: disagrees(runs.seeded, oracle),
