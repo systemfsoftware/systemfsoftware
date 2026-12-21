@@ -1615,8 +1615,8 @@ importers:
         specifier: 'catalog:'
         version: 1.45.0
       '@systemfsoftware/effect-cell-types':
-        specifier: ^12.2.7
-        version: 12.2.7(effect@4.1.4)
+        specifier: workspace:^
+        version: link:../../effect-cell-types
       '@systemfsoftware/effect-spec-runtime':
         specifier: workspace:^
         version: link:../../effect-spec-runtime
@@ -1630,6 +1630,9 @@ importers:
       '@systemfsoftware/arethetypeswrong-cli':
         specifier: 'catalog:'
         version: 4.2.0
+      '@systemfsoftware/cell-compiler':
+        specifier: workspace:^
+        version: link:../../cell-compiler
       '@systemfsoftware/conformance-spec':
         specifier: workspace:^
         version: link:../../sim/conformance-spec

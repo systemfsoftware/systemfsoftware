@@ -1,11 +1,16 @@
+import { CompilerManifest } from '@systemfsoftware/cell-compiler'
 import { sharedConfig } from '@systemfsoftware/stryker-config'
-import { defineConfig, type PartialStrykerOptions } from '@systemfsoftware/stryker-js/config'
+import { Result, Schema } from 'effect'
+import { readFile } from 'node:fs/promises'
 
-// Composite node projects emit declarations, and the inferred `defineConfig` return type is not
-// nameable from outside `@systemfsoftware/stryker-js`'s internal chunks (TS2883); naming it here
-// keeps the emitted declaration portable.
-const config: PartialStrykerOptions = defineConfig({
-  ...sharedConfig,
+const manifest = Result.getOrThrow(
+  Schema.decodeUnknownResult(Schema.fromJsonString(CompilerManifest))(
+    await readFile(new URL('./artifacts/workflows/manifest.json', import.meta.url), 'utf8'),
+  ),
+)
+
+const config = {
+  ...sharedConfig(manifest),
   testRunner: {
     plugin: '@systemfsoftware/stryker-js-vitest-runner',
     options: { configFile: 'vitest.config.ts', dir: '.', related: true },
@@ -23,6 +28,6 @@ const config: PartialStrykerOptions = defineConfig({
   thresholds: { high: 100, low: 100, break: 100 },
   dryRunTimeoutMinutes: 10,
   ignorePatterns: [],
-})
+}
 
 export default config

@@ -22,6 +22,9 @@
     "vitest"
   ],
   "type": "module",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
   "exports": {
     ".": {
       "@systemfsoftware/source": "./src/mod.ts",
@@ -37,7 +40,8 @@
     "clean": "rimraf dist",
     "build": "tsdown -l warn",
     "typecheck": "tsc -b",
-    "test": "vitest run",
+    "compile:workflows": "node --experimental-strip-types --experimental-loader ./tests/__fixtures__/source-loader.ts --conditions @systemfsoftware/source tests/__fixtures__/compile-workflows.ts",
+    "test": "pnpm compile:workflows && vitest run",
     "mutation": "stryker run",
     "test:types": "TSTYCHE_TYPESCRIPT_MODULE=tstyche-typescript tstyche",
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
@@ -49,13 +53,14 @@
     "@opentelemetry/resources": "catalog:",
     "@opentelemetry/sdk-trace-base": "catalog:",
     "@opentelemetry/semantic-conventions": "catalog:",
-    "@systemfsoftware/effect-cell-types": "^12.2.7",
+    "@systemfsoftware/effect-cell-types": "workspace:^",
     "@systemfsoftware/effect-spec-runtime": "workspace:^",
     "@systemfsoftware/trace-taxonomy": "workspace:^"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
+    "@systemfsoftware/cell-compiler": "workspace:^",
     "@systemfsoftware/conformance-spec": "workspace:^",
     "@systemfsoftware/effect-gherkin-spec": "workspace:^",
     "@systemfsoftware/oxlint-config-recommended": "workspace:^",

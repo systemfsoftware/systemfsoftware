@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "emitDeclarationOnly": false,
+    "noEmit": false,
+    "outDir": "artifacts/workflows",
+    "sourceMap": false,
+    "tsBuildInfoFile": "node_modules/.cache/tsconfig.workflows.tsbuildinfo"
+  }
+}
