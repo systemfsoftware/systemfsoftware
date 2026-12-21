@@ -19,7 +19,7 @@
     "gate:local": "pnpm -s agent-scope refuse-gate gate:local --instead 'pnpm turbo run test --filter <package>' && pnpm gate:repo && turbo --concurrency=${TURBO_CONCURRENCY:-100%} build && turbo --concurrency=${TURBO_CONCURRENCY:-100%} --continue lint lint:engines lint:tsgo typecheck test test:engine test:types check",
     "gate:repo": "scripts/tools/deno-locks.sh",
     "agent-scope": "node packages/toolchain/vitest-config/lib/agent-scope-cli.js",
-    "gate:layers": "bun tooling/package-layers/bin/package-layers.ts check && pnpm --filter @systemfsoftware/tooling-package-layers test:bin",
+    "gate:layers": "depcruise --config .dependency-cruiser.cjs --output-type err packages",
     "gate:dist": "turbo --concurrency=${TURBO_CONCURRENCY:-100%} build",
     "deno-locks:update": "scripts/tools/deno-locks.sh update",
     "lint:conventions": "./bin/gritlint check",
