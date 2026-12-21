@@ -29,7 +29,7 @@ export default defineConfig({
       },
     },
     {
-      files: ['tests/**', 'test-types/**'],
+      files: ['src/**/*.test.ts', 'tests/**', 'test-types/**'],
       rules: {
         '@systemfsoftware/cell-architecture/no-direct-tag-access': 'off',
         '@systemfsoftware/dmmf-workflow/make-file-location': 'off',
