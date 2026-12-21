@@ -8,17 +8,11 @@ import {
   LANE_WORDS,
   meta,
   type NamedLane,
-  NO_LANE_ACTUAL,
-  NO_LANE_EXPECTED,
-  NO_LANE_FIX,
-  PROPERTY_OUTSIDE_SRC_ACTUAL,
-  PROPERTY_OUTSIDE_SRC_EXPECTED,
-  PROPERTY_OUTSIDE_SRC_FIX,
   SPECIFIC_LANES,
   suffixOf,
 } from './test-suffix-outside-src.config.js'
 
-export type MessageIds = 'laneMismatch' | 'noLane' | 'propertyOutsideSrc'
+export type MessageIds = 'laneMismatch'
 
 /** The lane word: the dotted segment immediately before `.test.ts`; earlier segments name the subject. */
 const LANE_WORD = /\.([^.]+)\.test\.ts$/
@@ -45,22 +39,7 @@ export const testSuffixOutsideSrc = defineRule({
       Program(node: ESTree.Program) {
         const lanes = lanesOf(context)
         const nameable = nameableLanes(lanes, isInRunnerLane(context))
-        if (nameable.length === 0) {
-          const property = lanes.has('property')
-          context.report({
-            node,
-            messageId: property ? 'propertyOutsideSrc' : 'noLane',
-            data: property
-              ? {
-                name: basename,
-                expected: PROPERTY_OUTSIDE_SRC_EXPECTED,
-                actual: PROPERTY_OUTSIDE_SRC_ACTUAL,
-                fix: PROPERTY_OUTSIDE_SRC_FIX,
-              }
-              : { name: basename, expected: NO_LANE_EXPECTED, actual: NO_LANE_ACTUAL, fix: NO_LANE_FIX },
-          })
-          return
-        }
+        if (nameable.length === 0) return
         const word = LANE_WORD.exec(basename)?.[1]
         if (nameable.some((lane) => LANE_WORDS[lane] === word)) return
         context.report({

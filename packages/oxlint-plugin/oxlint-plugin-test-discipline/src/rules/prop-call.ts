@@ -1,7 +1,7 @@
 import type { ESTree } from '@oxlint/plugins'
 import { Array as A, Option } from 'effect'
 
-export const PROP_MODIFIERS: ReadonlySet<string> = new Set(['only', 'skip', 'todo'])
+const PROP_MODIFIERS: ReadonlySet<string> = new Set(['only', 'skip', 'todo'])
 
 export const isPropCallee = (callee: ESTree.CallExpression['callee']): boolean => {
   if (callee.type !== 'MemberExpression' || callee.property.type !== 'Identifier') return false

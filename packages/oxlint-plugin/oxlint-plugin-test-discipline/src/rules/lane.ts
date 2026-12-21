@@ -44,7 +44,7 @@ export const harnessLaneOf = (source: string): Lane | undefined =>
  * Where a value import brings FastCheck in: the whole declaration for the
  * `fast-check` module (or a subpath), else each `FastCheck` named value import.
  */
-export const fastCheckImportSites = (node: ESTree.ImportDeclaration): ReadonlyArray<ESTree.Node> =>
+const fastCheckImportSites = (node: ESTree.ImportDeclaration): ReadonlyArray<ESTree.Node> =>
   isTypeOnly(node) ? [] : isPackageOrSubpath(node.source.value, 'fast-check') ? [node] : node.specifiers.filter(
     (specifier) =>
       specifier.type === 'ImportSpecifier' && specifier.importKind !== 'type' &&
@@ -100,20 +100,6 @@ export const lanesOf = (context: Context): Lanes => {
   cache.set(program, lanes)
   return lanes
 }
-
-/**
- * The property lane holds a file only when no differential harness does: the
- * differential requirements already include the property ones, and a
- * differential file imports FastCheck for its arbitraries.
- */
-export const isPropertyFile = (lanes: Lanes): boolean => lanes.has('property') && !lanes.has('differential')
-
-/**
- * A property test beside Gherkin, conformance or trace scenarios: the property
- * belongs in its own workflow property file, never mixed into a harness test.
- */
-export const mixesPropertyIntoAHarness = (lanes: Lanes): boolean =>
-  isPropertyFile(lanes) && (lanes.has('behaviour') || lanes.has('conformance') || lanes.has('trace'))
 
 /**
  * What a package is, declared once in its own lint config's `settings`:
