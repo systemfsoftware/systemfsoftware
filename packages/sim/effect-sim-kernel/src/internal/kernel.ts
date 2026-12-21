@@ -418,6 +418,44 @@ const pinDefaultScheduler = (
   }
 }
 
+const succeedContinuation = (symbol: PropertyKey): Field => {
+  const continuation: Record<PropertyKey, MethodFunction> = {}
+  Reflect.set(continuation, symbol, (value: Field): Field => Effect.succeed(value))
+  return continuation
+}
+
+const pushForkContinuation = (stack: Array<Field>, cont: Field, symbol: PropertyKey): Field => {
+  stack.push(cont)
+  return succeedContinuation(symbol)
+}
+
+const restoreForkOnStack = (stack: Field, cont: Field, symbol: PropertyKey): Field => {
+  if (!Array.isArray(stack)) return cont
+  return pushForkContinuation(stack, cont, symbol)
+}
+
+const restoreForkContinuation = (fiber: AnyFiber, symbol: PropertyKey, originalGetCont: MethodFunction): Field => {
+  const cont: Field = Reflect.apply(originalGetCont, fiber, [symbol])
+  if (cont === undefined) return cont
+  return restoreForkOnStack(Reflect.get(fiber, '_stack'), cont, symbol)
+}
+
+const hasForkYieldArgs = (args: ReadonlyArray<Field>): boolean => args.length >= 4
+
+const markForkParent = (parent: AnyFiber | undefined, fiber: AnyFiber, kernel: Kernel): void => {
+  if (parent !== undefined) markDifferentParent(parent, fiber, kernel)
+}
+
+const markDifferentParent = (parent: AnyFiber, fiber: AnyFiber, kernel: Kernel): void => {
+  if (parent !== fiber) kernel.noteForkStart(parent)
+}
+
+const markForkStart = (fiber: AnyFiber, kernel: Kernel, args: ReadonlyArray<Field>): void => {
+  if (hasForkYieldArgs(args)) markForkParent(currentFiber(), fiber, kernel)
+}
+
+const boundaryKindOf = (args: ReadonlyArray<Field>): BoundaryKind => args[2] === true ? 'auto-yield' : 'explicit-yield'
+
 /**
  * Claims the hooks for one run: the fiber methods and the `Ref` and `Deferred`
  * fields are patched with closures over this kernel, and the live run is
@@ -429,6 +467,7 @@ const acquireHooks = (kernel: Kernel): () => void => {
   }
   const fiberProto = FIBER_PROTOTYPE
   const originals = originalMethodsOf(fiberProto)
+  const originalGetCont = originalMethodOf(fiberProto, 'getCont')
   const refProto = protoOf(Ref.makeUnsafe(0))
   const deferredProto = protoOf(Deferred.makeUnsafe())
   const capturedRef = captureDescriptors(refProto, REF_FIELDS)
@@ -442,6 +481,19 @@ const acquireHooks = (kernel: Kernel): () => void => {
   }
   claimRun(kernel)
   patchMethods(fiberProto, originals, kernel)
+  // Effect 4.1.4's forkChild evaluated a separate `succeed` primitive after
+  // WithFiber, giving the parent one more scheduler checkpoint before its
+  // continuation. Effect 4.2.1's WithFiberSucceed calls the continuation
+  // directly; route that first continuation through one `succeed` primitive so
+  // the parent keeps the same operation slices and step schedule.
+  Reflect.defineProperty(fiberProto, 'getCont', {
+    configurable: true,
+    value: function(this: AnyFiber, symbol: PropertyKey): Field {
+      if (kernel.consumeForkStart(this)) return restoreForkContinuation(this, symbol, originalGetCont)
+      return Reflect.apply(originalGetCont, this, [symbol])
+    },
+    writable: true,
+  })
   interceptFields(refProto, REF_FIELDS, guard)
   interceptFields(deferredProto, DEFERRED_FIELDS, guard)
   pinDefault(Scheduler.Scheduler, kernel.scheduler)
@@ -451,6 +503,7 @@ const acquireHooks = (kernel: Kernel): () => void => {
   return () => {
     releaseRun()
     restoreMethods(fiberProto, originals)
+    restoreMethod(fiberProto, ['getCont', originalGetCont])
     restoreFields(refProto, REF_FIELDS, capturedRef)
     restoreFields(deferredProto, DEFERRED_FIELDS, capturedDeferred)
     restoreDefault(Scheduler.Scheduler, capturedScheduler)
@@ -624,7 +677,12 @@ const dispatchYieldNow = (
   original: MethodFunction,
   args: ReadonlyArray<Field>,
 ): Field => {
-  kernel.noteYieldBoundary(args[2] === true ? 'auto-yield' : 'explicit-yield', fiber)
+  // Effect 4.2.1 starts a forked child by calling its `yieldNow` with the parent
+  // dispatcher as a fourth argument, replacing the separate `succeed` effect
+  // that 4.1.4 evaluated. Remember the parent so `getCont` can restore that
+  // step before the parent's continuation runs inline.
+  markForkStart(fiber, kernel, args)
+  kernel.noteYieldBoundary(boundaryKindOf(args), fiber)
   return dispatchObserved(fiber, kernel, original, args)
 }
 const dispatchFiberCall = (
@@ -678,6 +736,10 @@ export interface Kernel {
   resumeExternally(fiber: AnyFiber, run: () => void): void
   /** Notes that `fiber` just took a `yieldNow` of the given kind, ending its slice. */
   noteYieldBoundary(kind: BoundaryKind, fiber: AnyFiber): void
+  /** Notes the parent whose Effect 4.2.1 `forkChild` inlines the success step. */
+  noteForkStart(parent: AnyFiber): void
+  /** True once for that parent, when Effect asks for its continuation. */
+  consumeForkStart(fiber: AnyFiber): boolean
   /** True the first time `fiber` is evaluated in this run, false after. */
   firstEvaluation(fiber: AnyFiber): boolean
   /** Runs `after` right after `fiber`'s queued resume; false when none is queued. */
@@ -707,6 +769,7 @@ export const makeKernel = (options: MakeKernelOptions): Kernel => {
   const pending: Array<Task> = []
   const fibers = new Set<AnyFiber>()
   const evaluated = new WeakSet<AnyFiber>()
+  const forkedParents = new WeakSet<AnyFiber>()
   const steps: Array<StepRecord> = []
   const boundaries: Array<BoundaryRecord> = []
   const decisions: Array<Decision> = []
@@ -1132,6 +1195,10 @@ export const makeKernel = (options: MakeKernelOptions): Kernel => {
       yieldBoundary = kind
       yieldBoundaryFiber = fiber
     },
+    noteForkStart: (parent: AnyFiber): void => {
+      forkedParents.add(parent)
+    },
+    consumeForkStart: (fiber: AnyFiber): boolean => forkedParents.delete(fiber),
     firstEvaluation: (fiber: AnyFiber): boolean => {
       if (evaluated.has(fiber)) return false
       evaluated.add(fiber)
