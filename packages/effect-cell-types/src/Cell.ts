@@ -462,3 +462,108 @@ const let_: {
 )
 
 export { let_ as let }
+
+if (import.meta.vitest !== void 0) {
+  const { it } = await import('@systemfsoftware/vitest')
+  const { Schema } = await import('effect')
+
+  const holds = (verdicts: ReadonlyArray<boolean>): boolean => verdicts.every((verdict) => verdict)
+
+  it.effect.prop(
+    '∀iof_InputMap_=Composed',
+    { of: [Schema.Int, Schema.Int, Schema.Int], subject: mapInput },
+    (mapInputFn, [input, offset, shift]) =>
+      Effect.map(
+        mapInputFn(
+          map(id<number>(), (value: number) => value + offset),
+          (value: number) => value + shift,
+        ).run(input),
+        (actual) => actual === input + offset + shift,
+      ),
+  )
+
+  it.effect.prop(
+    '∀io_Continuation_=Result',
+    { of: [Schema.Int, Schema.Int], subject: andThen },
+    (andThenFn, [input, offset]) =>
+      Effect.map(
+        andThenFn(id<number>(), (response: number) => succeed<number, number>(response + offset)).run(input),
+        (actual) => actual === input + offset,
+      ),
+  )
+
+  it.effect.prop(
+    '∀io_ContinuationCell_=Result',
+    { of: [Schema.Int, Schema.Int], subject: andThen },
+    (andThenFn, [input, offset]) =>
+      Effect.map(
+        andThenFn(id<number>(), map(id<number>(), (value: number) => value + offset)).run(input),
+        (actual) => actual === input + offset,
+      ),
+  )
+
+  it.effect.prop(
+    '∀ilr_Cartesian_=Pair',
+    { of: [Schema.Int, Schema.Int, Schema.Int], subject: zip },
+    (zipFn, [input, left, right]) =>
+      Effect.map(
+        zipFn(
+          map(id<number>(), (value: number) => value + left),
+          map(id<number>(), (value: number) => value + right),
+        ).run(input),
+        (actual) => holds([actual[0] === input + left, actual[1] === input + right]),
+      ),
+  )
+
+  it.effect.prop(
+    '∀ipos_OptionalGate_=Inner',
+    { of: [Schema.Boolean, Schema.Int, Schema.Int, Schema.Int], subject: gate },
+    (gateFn, [present, input, offset, shift]) => {
+      const expected = Option.liftPredicate(input + offset + shift, (_value: number) => present)
+      return Effect.map(
+        gateFn(
+          map(
+            id<number>(),
+            (value: number) => Option.liftPredicate(value + offset, (_value: number) => present),
+          ),
+          map(id<number>(), (value: number) => value + shift),
+        ).run(input),
+        (actual) =>
+          holds([
+            Option.isSome(actual) === present,
+            Option.getOrUndefined(actual) === Option.getOrUndefined(expected),
+          ]),
+      )
+    },
+  )
+
+  it.effect.prop(
+    '∀xsob_CollectFold_=Sum',
+    { of: [Schema.Int, Schema.Array(Schema.Int), Schema.Int, Schema.Int], subject: collect },
+    (collectFn, [first, rest, offset, bonus]) => {
+      const items = [first, ...rest]
+      const sum = items.reduce((total: number, value: number) => total + value, 0)
+      return Effect.map(
+        collectFn(
+          map(id<number>(), (value: number) => value + offset),
+          (responses: ReadonlyArray<number>) =>
+            responses.reduce((total: number, value: number) => total + value, 0) + bonus,
+        ).run(items),
+        (actual) => actual === sum + offset * items.length + bonus,
+      )
+    },
+  )
+
+  it.effect.prop(
+    '∀io_ContextProvide_=Unchanged',
+    { of: [Schema.Int, Schema.Int], subject: provideContext },
+    (provideContextFn, [input, offset]) =>
+      Effect.map(
+        provideContextFn(
+          map(id<number>(), (value: number) => value + offset),
+          Context.empty(),
+        ).run(input),
+        (actual) => actual === input + offset,
+      ),
+  )
+}
