@@ -1,3 +1,8 @@
+/**
+ * Nested Vitest probe for failure-record.integration.test.ts: a Gherkin step fails with Unauthorized so the outer
+ * integration scenario can verify the StepError record. Kept as a fixture because the pre-push test gate treats a
+ * committed Gherkin Feature with the integration suffix as a unit test in an integration file.
+ */
 import { Gherkin, Given, it, makeFeature, Then } from '@systemfsoftware/effect-gherkin-spec'
 import { Effect, Layer } from 'effect'
 import { Unauthorized } from './failure-record-step.fixture.js'
