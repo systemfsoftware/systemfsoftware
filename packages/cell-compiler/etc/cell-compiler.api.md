@@ -81,6 +81,34 @@ export const Compiled: Schema.TaggedStruct<"Compiled", {
                 readonly emittedPath: Schema.String;
             }>>;
             readonly role: Schema.Literal<"shell">;
+        }>, Schema.Struct<{
+            readonly name: Schema.String;
+            readonly markerId: Schema.brand<Schema.String, "CellCompilerMarkerId">;
+            readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+            readonly sourcePath: Schema.String;
+            readonly sourceSpan: Schema.Struct<{
+                readonly start: Schema.Int;
+                readonly end: Schema.Int;
+            }>;
+            readonly schemaReferences: Schema.$Array<Schema.Struct<{
+                readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+                readonly sourcePath: Schema.String;
+                readonly sourceSpan: Schema.Struct<{
+                    readonly start: Schema.Int;
+                    readonly end: Schema.Int;
+                }>;
+                readonly emittedPath: Schema.String;
+            }>>;
+            readonly reachablePureSymbols: Schema.$Array<Schema.Struct<{
+                readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+                readonly sourcePath: Schema.String;
+                readonly sourceSpan: Schema.Struct<{
+                    readonly start: Schema.Int;
+                    readonly end: Schema.Int;
+                }>;
+                readonly emittedPath: Schema.String;
+            }>>;
+            readonly role: Schema.Literal<"process">;
         }>]>>;
     }>;
     readonly diagnostics: Schema.optional<Schema.Never>;
@@ -200,6 +228,34 @@ export const CompileResult: Schema.Union<readonly [Schema.TaggedStruct<"Compiled
                 readonly emittedPath: Schema.String;
             }>>;
             readonly role: Schema.Literal<"shell">;
+        }>, Schema.Struct<{
+            readonly name: Schema.String;
+            readonly markerId: Schema.brand<Schema.String, "CellCompilerMarkerId">;
+            readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+            readonly sourcePath: Schema.String;
+            readonly sourceSpan: Schema.Struct<{
+                readonly start: Schema.Int;
+                readonly end: Schema.Int;
+            }>;
+            readonly schemaReferences: Schema.$Array<Schema.Struct<{
+                readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+                readonly sourcePath: Schema.String;
+                readonly sourceSpan: Schema.Struct<{
+                    readonly start: Schema.Int;
+                    readonly end: Schema.Int;
+                }>;
+                readonly emittedPath: Schema.String;
+            }>>;
+            readonly reachablePureSymbols: Schema.$Array<Schema.Struct<{
+                readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+                readonly sourcePath: Schema.String;
+                readonly sourceSpan: Schema.Struct<{
+                    readonly start: Schema.Int;
+                    readonly end: Schema.Int;
+                }>;
+                readonly emittedPath: Schema.String;
+            }>>;
+            readonly role: Schema.Literal<"process">;
         }>]>>;
     }>;
     readonly diagnostics: Schema.optional<Schema.Never>;
@@ -301,6 +357,34 @@ export const CompilerManifest: Schema.Struct<{
             readonly emittedPath: Schema.String;
         }>>;
         readonly role: Schema.Literal<"shell">;
+    }>, Schema.Struct<{
+        readonly name: Schema.String;
+        readonly markerId: Schema.brand<Schema.String, "CellCompilerMarkerId">;
+        readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+        readonly sourcePath: Schema.String;
+        readonly sourceSpan: Schema.Struct<{
+            readonly start: Schema.Int;
+            readonly end: Schema.Int;
+        }>;
+        readonly schemaReferences: Schema.$Array<Schema.Struct<{
+            readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+            readonly sourcePath: Schema.String;
+            readonly sourceSpan: Schema.Struct<{
+                readonly start: Schema.Int;
+                readonly end: Schema.Int;
+            }>;
+            readonly emittedPath: Schema.String;
+        }>>;
+        readonly reachablePureSymbols: Schema.$Array<Schema.Struct<{
+            readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+            readonly sourcePath: Schema.String;
+            readonly sourceSpan: Schema.Struct<{
+                readonly start: Schema.Int;
+                readonly end: Schema.Int;
+            }>;
+            readonly emittedPath: Schema.String;
+        }>>;
+        readonly role: Schema.Literal<"process">;
     }>]>>;
 }>;
 
@@ -387,6 +471,34 @@ export const Marker: Schema.Union<readonly [Schema.Struct<{
         readonly emittedPath: Schema.String;
     }>>;
     readonly role: Schema.Literal<"shell">;
+}>, Schema.Struct<{
+    readonly name: Schema.String;
+    readonly markerId: Schema.brand<Schema.String, "CellCompilerMarkerId">;
+    readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+    readonly sourcePath: Schema.String;
+    readonly sourceSpan: Schema.Struct<{
+        readonly start: Schema.Int;
+        readonly end: Schema.Int;
+    }>;
+    readonly schemaReferences: Schema.$Array<Schema.Struct<{
+        readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+        readonly sourcePath: Schema.String;
+        readonly sourceSpan: Schema.Struct<{
+            readonly start: Schema.Int;
+            readonly end: Schema.Int;
+        }>;
+        readonly emittedPath: Schema.String;
+    }>>;
+    readonly reachablePureSymbols: Schema.$Array<Schema.Struct<{
+        readonly symbol: Schema.brand<Schema.String, "CellCompilerMarkerSymbol">;
+        readonly sourcePath: Schema.String;
+        readonly sourceSpan: Schema.Struct<{
+            readonly start: Schema.Int;
+            readonly end: Schema.Int;
+        }>;
+        readonly emittedPath: Schema.String;
+    }>>;
+    readonly role: Schema.Literal<"process">;
 }>]>;
 
 // @public (undocumented)

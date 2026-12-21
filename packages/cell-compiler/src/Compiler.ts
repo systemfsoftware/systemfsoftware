@@ -44,7 +44,7 @@ export interface CompileProjectOptions {
 
 type NonEmpty<A> = readonly [A, ...A[]]
 
-type CandidateRole = 'decision' | 'shell'
+type CandidateRole = 'decision' | 'shell' | 'process'
 
 interface Candidate {
   readonly call: CallExpression
@@ -114,15 +114,30 @@ const diagnosticsFailure = (diagnostics: NonEmpty<Diagnostic>, root: string): Co
 const resolveSymbol = (project: Project, symbol: Symbol): Symbol =>
   (symbol.flags & SymbolFlags.Alias) === 0 ? symbol : project.checker.getAliasedSymbol(symbol)
 
-const isCellTypesDeclaration = (symbol: Symbol): boolean =>
-  symbol.declarations.some((declaration) =>
-    /(?:^|\/)(?:packages\/effect-cell-types|node_modules\/@systemfsoftware\/effect-cell-types)\//.test(
-      portablePath(declaration.path),
-    )
-  )
+const cellTypesPackagePattern =
+  /(?:^|\/)(?:packages\/effect-cell-types|node_modules\/@systemfsoftware\/effect-cell-types)\//
+const rolePackagePatterns: Readonly<Record<CandidateRole, RegExp>> = {
+  decision: cellTypesPackagePattern,
+  shell: cellTypesPackagePattern,
+  process: /(?:^|\/)(?:packages\/effect-process|node_modules\/@systemfsoftware\/effect-process)\//,
+}
 
-const isSourceRoleDeclaration = (path: string, role: CandidateRole): boolean =>
-  role === 'decision' ? /\/Workflow(?:\.d)?\.[cm]?ts$/.test(path) : /\/Sandwich(?:\.d)?\.[cm]?ts$/.test(path)
+const roleSourcePatterns: Readonly<Record<CandidateRole, RegExp>> = {
+  decision: /\/Workflow(?:\.d)?\.[cm]?ts$/,
+  shell: /\/Sandwich(?:\.d)?\.[cm]?ts$/,
+  process: /\/Process(?:\.d)?\.[cm]?ts$/,
+}
+
+const roleNames: Readonly<Record<CandidateRole, ReadonlyArray<string>>> = {
+  decision: ['make'],
+  shell: ['named', 'writer'],
+  process: ['make'],
+}
+
+const isRolePackageDeclaration = (symbol: Symbol, role: CandidateRole): boolean =>
+  symbol.declarations.some((declaration) => rolePackagePatterns[role].test(portablePath(declaration.path)))
+
+const isSourceRoleDeclaration = (path: string, role: CandidateRole): boolean => roleSourcePatterns[role].test(path)
 
 const isRoleDeclaration = (symbol: Symbol, role: CandidateRole): boolean =>
   symbol.declarations.some((declaration) => {
@@ -130,18 +145,14 @@ const isRoleDeclaration = (symbol: Symbol, role: CandidateRole): boolean =>
     return /\/(?:dist\/index\.d\.[cm]?ts)$/.test(path) || isSourceRoleDeclaration(path, role)
   })
 
-const isCellTypesRoleDeclaration = (symbol: Symbol, role: CandidateRole): boolean =>
-  isCellTypesDeclaration(symbol) && isRoleDeclaration(symbol, role)
-
-const matchesShellName = (name: string): boolean => name === 'named' || name === 'writer'
+const isCanonicalRoleDeclaration = (symbol: Symbol, role: CandidateRole): boolean =>
+  isRolePackageDeclaration(symbol, role) && isRoleDeclaration(symbol, role)
 
 const matchesRoleName = (name: string, role: CandidateRole): boolean =>
-  role === 'decision' ? name === 'make' : matchesShellName(name)
+  roleNames[role].some((candidate) => candidate === name)
 
 const isRoleSymbol = (symbol: Symbol, role: CandidateRole): boolean =>
-  matchesRoleName(symbol.name, role) && isCellTypesRoleDeclaration(symbol, role)
-
-const isRoleModuleSymbol = (symbol: Symbol, role: CandidateRole): boolean => isCellTypesRoleDeclaration(symbol, role)
+  matchesRoleName(symbol.name, role) && isCanonicalRoleDeclaration(symbol, role)
 
 const unwrapParentheses = (node: Node): Node =>
   isParenthesizedExpression(node) ? unwrapParentheses(node.expression) : node
@@ -153,7 +164,7 @@ const unwrap = (node: Node): Node => {
 
 const isRoleReceiverNode = (project: Project, node: Node, role: CandidateRole): boolean =>
   Option.fromNullishOr(project.checker.getSymbolAtLocation(unwrap(node))).pipe(
-    Option.map((symbol) => isRoleModuleSymbol(resolveSymbol(project, symbol), role)),
+    Option.map((symbol) => isCanonicalRoleDeclaration(resolveSymbol(project, symbol), role)),
     Option.getOrElse(() => false),
   )
 
@@ -293,7 +304,7 @@ const candidatesInFile = (project: Project, file: string, root: string): Readonl
   const sourceFile = project.program.getSourceFile(file)
   return sourceFile === undefined
     ? []
-    : (['decision', 'shell'] as const).flatMap((role) =>
+    : (['decision', 'shell', 'process'] as const).flatMap((role) =>
       collectRoleCalls(project, sourceFile, role).map((call) => candidateOf(call, sourceFile, root, role))
     )
 }
@@ -463,11 +474,11 @@ const markerOf = (
   return markerWithRoot(candidate, artifacts, root)
 }
 
-const shellMarkerOf = (candidate: Candidate): Marker => {
+const externalMarkerOf = (candidate: Candidate): Marker => {
   const { call, sourceFile, name, sourcePath: candidatePath } = candidate
   const start = call.getStart(sourceFile)
   return {
-    role: 'shell',
+    role: candidate.role === 'process' ? 'process' : 'shell',
     name,
     markerId: MarkerId.make(`${candidatePath}#${name}@${start}`),
     symbol: MarkerSymbol.make(name),
@@ -508,7 +519,7 @@ const finishCompilation = (
   const markers = Result.all(candidates.map((candidate) =>
     candidate.role === 'decision'
       ? markerOf(candidate, indexed, pureRoots)
-      : Result.succeed(shellMarkerOf(candidate))
+      : Result.succeed(externalMarkerOf(candidate))
   ))
   return Effect.map(
     hashInputs(project, tsconfigPath, inputFiles, root),
@@ -682,10 +693,7 @@ const pureOutputFiles = (
     sourceFile !== undefined && /\.(?:mjs|cjs|js)$/.test(path)
   outputFiles.forEach((output, path) => {
     const sourceFile = sourceForOutput(output)
-    if (!isTranspilableSource(sourceFile, path)) {
-      next.set(path, output)
-      return
-    }
+    if (!isTranspilableSource(sourceFile, path)) return
     const statements = sourceFile.statements.filter((statement) => retained.get(sourceFile)?.has(statement) === true)
     Option.fromNullishOr(transpileStatements(sourceFile, statements)).pipe(
       Option.map((transpiled) => next.set(path, { ...output, ...transpiled })),

@@ -275,6 +275,45 @@ Feature('The compiler frontend discovers real workflow roots and emits determini
     )
 
     scenario(
+      'A decision, piped shell, and process share one source file without splitting or impure emission',
+      Gherkin.Do.pipe(
+        When('the one-file process fixture is compiled')(
+          'run',
+          () => compiled(projectPath('../../effect-process/tests/__fixtures__/one-file/tsconfig.json')),
+        ),
+        Then('all three marker roles survive while only the decision graph is emitted')((s, expect) =>
+          expect({
+            markers: s.run.manifest.markers.map((marker) => ({
+              role: marker.role,
+              name: marker.name,
+              emittedPath: marker.role === 'decision' ? marker.emittedPath : undefined,
+            })),
+            processCode: s.run.result.artifacts.some((artifact) =>
+              artifact.text.includes('one-file-process') || artifact.text.includes('createMachine')
+            ),
+            shellCode: s.run.result.artifacts.some((artifact) => artifact.text.includes('process.one-file')),
+            decisionCode: s.run.result.artifacts.some((artifact) => artifact.text.includes('helper')),
+            danglingImports: danglingImports(s.run.result.artifacts),
+          }).toEqual({
+            markers: [
+              {
+                role: 'decision',
+                name: 'decision',
+                emittedPath: '../../../node_modules/.cache/tsc/app/effect-process/tests/__fixtures__/one-file/roots.js',
+              },
+              { role: 'process', name: 'process', emittedPath: undefined },
+              { role: 'shell', name: 'shell', emittedPath: undefined },
+            ],
+            processCode: false,
+            shellCode: false,
+            decisionCode: true,
+            danglingImports: [],
+          })
+        ),
+      ),
+    )
+
+    scenario(
       'A project without workflow roots returns an empty successful manifest',
       Gherkin.Do.pipe(
         When('the empty project is compiled')(

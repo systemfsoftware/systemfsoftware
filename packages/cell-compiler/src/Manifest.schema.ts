@@ -45,6 +45,10 @@ export const Marker = Schema.Union([
     ...MarkerBase,
     role: Schema.Literal('shell'),
   }),
+  Schema.Struct({
+    ...MarkerBase,
+    role: Schema.Literal('process'),
+  }),
 ])
 export type Marker = typeof Marker.Type
 

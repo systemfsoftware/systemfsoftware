@@ -1,6 +1,7 @@
 {
   "core": [
     "@systemfsoftware/effect-cell-types",
+    "@systemfsoftware/effect-process",
     "@systemfsoftware/cell-compiler",
     "@systemfsoftware/tsconfig",
     "@systemfsoftware/tsdown-config",
