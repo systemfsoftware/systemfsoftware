@@ -13,6 +13,8 @@ const viaMatch = (value: string): string =>
   )
 const viaSchema = (value: string) => Schema.decodeResult(Schema.String)(value)
 const suppressionText = '@ts-expect-error'
+const presentationValue = 'outside the pure graph'
+export { presentationValue }
 
 export const canonicalOrigins = Workflow.make({
   command: TwoRootsCommand,
@@ -25,7 +27,7 @@ export const canonicalOrigins = Workflow.make({
         ...viaArray(command.value),
         viaOption(command.value),
         viaMatch(command.value),
-        String(decoded),
+        Result.getOrElse(decoded, () => ''),
         String(Date.now()),
         fetch(command.value),
         suppressionText,

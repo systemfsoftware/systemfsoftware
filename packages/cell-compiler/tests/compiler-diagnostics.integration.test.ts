@@ -63,7 +63,7 @@ Feature('The pure graph rejects impurity before emitting a workflow')
             root: diagnostic.root,
             rule: diagnostic.rule,
             complete: (diagnostic.chain?.length ?? 0) > 0 && diagnostic.hasSpan &&
-              (diagnostic.replacement?.length ?? 0) > 0 &&
+              diagnostic.replacement.length > 0 &&
               !diagnostic.hasArtifacts && !diagnostic.hasManifest,
           }))
           return expect(actual).toEqual([
@@ -107,7 +107,7 @@ Feature('The pure graph rejects impurity before emitting a workflow')
             rule: diagnostic.rule,
             filePath: diagnostic.filePath,
             complete: (diagnostic.chain?.length ?? 0) > 0 && diagnostic.hasSpan &&
-              (diagnostic.replacement?.length ?? 0) > 0 &&
+              diagnostic.replacement.length > 0 &&
               !diagnostic.hasArtifacts && !diagnostic.hasManifest,
           }))
           return expect(actual).toEqual([

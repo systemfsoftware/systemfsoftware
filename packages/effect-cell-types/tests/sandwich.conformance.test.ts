@@ -1,6 +1,7 @@
 import { Conformance } from '@systemfsoftware/conformance-spec'
 import { Sandwich } from '@systemfsoftware/effect-cell-types'
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
+import { pipe } from 'effect'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Match from 'effect/Match'
@@ -42,14 +43,17 @@ Feature('Filing every order run under how it ended, even when the run is stopped
           () =>
             Effect.succeed({
               book: recordedLedger(),
-              answer: Sandwich.named(NAME)((order: { readonly id: string }) =>
-                Effect.succeed({ length: order.id.length })
-              ).decide(admitDecodedCommand).write({
-                Admitted: (decision) => Effect.succeed(`admitted:${decision.length}`),
-                Rejected: (decision) => Effect.succeed(`refused:${decision.why}`),
-                Malformed: () => Effect.succeed('unreadable'),
-                CommandRejected: () => Effect.succeed('turned away'),
-              }),
+              answer: pipe(
+                Sandwich.named(NAME),
+                Sandwich.read((order: { readonly id: string }) => Effect.succeed({ length: order.id.length })),
+                Sandwich.decide(admitDecodedCommand, {
+                  Admitted: (decision) => Effect.succeed(`admitted:${decision.length}`),
+                  Rejected: (decision) => Effect.succeed(`refused:${decision.why}`),
+                  Malformed: () => Effect.succeed('unreadable'),
+                  CommandRejected: () => Effect.succeed('turned away'),
+                }),
+                Sandwich.write,
+              ),
             }),
         ),
         When('an order for "abcd" is run and stopped at each step of the run, one stop per run')(

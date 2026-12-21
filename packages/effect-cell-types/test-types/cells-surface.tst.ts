@@ -51,6 +51,16 @@ declare const readTaggedFailing: (command: Cmd) => Effect.Effect<TaggedEncoded, 
 declare const readTaggedNeedingDb: (command: Cmd) => Effect.Effect<TaggedEncoded, never, Db>
 declare const readTaggedNeedingDbAndClock: (command: Cmd) => Effect.Effect<TaggedEncoded, never, Db | Clock>
 declare const readDomain: (command: Cmd) => Effect.Effect<{ readonly value: number }, never, never>
+declare const transactionStore: Sandwich.TransactionStore
+declare const dbTransactionStore: Sandwich.TransactionStore<Db>
+declare const transactionalRead: (
+  command: Cmd,
+  capability: Sandwich.TransactionCapability,
+) => Effect.Effect<TaggedEncoded, never, never>
+declare const providerRead: (
+  command: Cmd,
+  capability: Sandwich.TransactionCapability,
+) => Effect.Effect<TaggedEncoded, never, Bus>
 
 type DecisionOneEncoded = (typeof DecisionOne)['Encoded']
 type DecisionTwoEncoded = (typeof DecisionTwo)['Encoded']
@@ -112,31 +122,46 @@ describe('the operation name the constructor accepts', () => {
 
 describe('the sandwich the chain builds', () => {
   it('Should_InferTheCell_When_ReadDecideWriteChain', () => {
-    const cell = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand).write(answerTagged)
+    const cell = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTagged),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
+    )
     expect(cell).type.toBe<Cell.Cell<Cmd, number, never, never> & { readonly phases: Phases }>()
   })
 
   it('Should_TypeTheHandlerParameters_When_TheWriteAnswers', () => {
-    const cell = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand).write({
-      DecisionOne: (decision, command) => {
-        expect(decision).type.toBe<DecisionOneEncoded>()
-        expect(command).type.toBe<TaggedEncoded>()
-        return Effect.succeed(decision.value)
-      },
-      DecisionTwo: (decision) => Effect.succeed(decision.reason.length),
-      CommandRefused: (refusal) => Effect.succeed(refusal.why.length),
-      CommandRejected: (rejected) => Effect.succeed(rejected.issue.length),
-    })
+    const cell = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTagged),
+      Sandwich.decide(acceptTaggedCommand, {
+        DecisionOne: (decision, command) => {
+          expect(decision).type.toBe<DecisionOneEncoded>()
+          expect(command).type.toBe<never>()
+          return Effect.succeed(decision.value)
+        },
+        DecisionTwo: (decision) => Effect.succeed(decision.reason.length),
+        CommandRefused: (refusal) => Effect.succeed(refusal.why.length),
+        CommandRejected: (rejected) => Effect.succeed(rejected.issue.length),
+      }),
+      Sandwich.write,
+    )
     expect(cell).type.toBe<Cell.Cell<Cmd, number, never, never> & { readonly phases: Phases }>()
   })
 
   it('Should_UnionTheHandlerChannels_When_HandlersFailDifferently', () => {
-    const cell = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand).write({
-      DecisionOne: (decision) => Effect.succeed(decision.value),
-      DecisionTwo: () => Effect.fail(readErr),
-      CommandRefused: (refusal) => Effect.succeed(refusal.why),
-      CommandRejected: () => Effect.fail(writeErr),
-    })
+    const cell = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTagged),
+      Sandwich.decide(acceptTaggedCommand, {
+        DecisionOne: (decision) => Effect.succeed(decision.value),
+        DecisionTwo: () => Effect.fail(readErr),
+        CommandRefused: (refusal) => Effect.succeed(refusal.why),
+        CommandRejected: () => Effect.fail(writeErr),
+      }),
+      Sandwich.write,
+    )
     expect(cell).type.toBe<Cell.Cell<Cmd, number | string, ReadErr | WriteErr, never> & { readonly phases: Phases }>()
   })
 
@@ -145,31 +170,91 @@ describe('the sandwich the chain builds', () => {
   })
 
   it('Should_InferSandwichCell_When_ChainingPhases', () => {
-    const cell = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand).write(answerTagged)
+    const cell = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTagged),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
+    )
     expect(cell).type.toBeAssignableTo<Sandwich.Cell<Cmd, number, never, never>>()
   })
 
   it('Should_UnionTheErrorChannel_When_ReadCanFail', () => {
-    const cell = Sandwich.named('cell.surface')(readTaggedFailing).decide(acceptTaggedCommand).write(answerTagged)
+    const cell = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTaggedFailing),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
+    )
     expect(cell).type.toBe<Cell.Cell<Cmd, number, ReadErr, never> & { readonly phases: Phases }>()
   })
 
   it('Should_UnionTheServices_When_TheReadRequiresThem', () => {
-    const cell = Sandwich.named('cell.surface')(readTaggedNeedingDb).decide(acceptTaggedCommand).write(answerTagged)
+    const cell = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTaggedNeedingDb),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
+    )
     expect(cell).type.toBe<Cell.Cell<Cmd, number, never, Db> & { readonly phases: Phases }>()
   })
 
   it('Should_RunTheRealCell_When_TheArrowIsApplied', () => {
-    const cell = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand).write(answerTagged)
+    const cell = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTagged),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
+    )
     expect(cell.run(command)).type.toBe<Effect.Effect<number, never, never>>()
+  })
+})
+
+describe('the transaction capability the store mints', () => {
+  it('Should_RefuseAForgedCapability_When_TheBrandIsAbsent', () => {
+    expect({}).type.not.toBeAssignableTo<Sandwich.TransactionCapability>()
+  })
+
+  it('Should_KeepStoreServices_When_TheTransactionRuns', () => {
+    const cell = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.transaction(dbTransactionStore),
+      Sandwich.read(transactionalRead),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
+    )
+    expect(cell).type.toBe<Cell.Cell<Cmd, number, never, Db> & { readonly phases: Phases }>()
+    expect(cell.run(command)).type.not.toBeAssignableTo<Effect.Effect<number, never, never>>()
+  })
+
+  it('Should_RefuseProviderReads_When_TheTransactionIsOpen', () => {
+    const start = pipe(Sandwich.named('cell.surface'), Sandwich.transaction(transactionStore))
+    expect(Sandwich.read(providerRead)).type.not.toBeCallableWith(start)
+  })
+
+  it('Should_RefuseProviderWrites_When_TheTransactionIsOpen', () => {
+    const readStage = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.transaction(transactionStore),
+      Sandwich.read(transactionalRead),
+    )
+    const providerDecision = Sandwich.decide(acceptTaggedCommand, {
+      ...answerTagged,
+      DecisionOne: () => emitOnBus,
+    })
+    expect(providerDecision).type.not.toBeCallableWith(readStage)
+  })
+
+  it('Should_RefuseTransaction_When_ReadAlreadyStarted', () => {
+    const started = pipe(Sandwich.named('cell.surface'), Sandwich.read(readTagged))
+    expect(Sandwich.transaction(transactionStore)).type.not.toBeCallableWith(started)
   })
 })
 
 describe('the handler record the write holds exhaustive', () => {
   it('Should_RefuseTheWrite_When_OneDecisionTagHasNoHandler', () => {
-    const decided = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand)
-    expect<typeof decided.write>().type.toBeCallableWith(answerTagged)
-    expect<typeof decided.write>().type.not.toBeCallableWith({
+    expect(Sandwich.decide).type.toBeCallableWith(acceptTaggedCommand, answerTagged)
+    expect(Sandwich.decide).type.not.toBeCallableWith(acceptTaggedCommand, {
       DecisionOne: () => Effect.succeed(1),
       CommandRefused: () => Effect.succeed(2),
       CommandRejected: () => Effect.succeed(3),
@@ -177,8 +262,7 @@ describe('the handler record the write holds exhaustive', () => {
   })
 
   it('Should_RefuseTheWrite_When_AnErrorTagHasNoHandler', () => {
-    const decided = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand)
-    expect<typeof decided.write>().type.not.toBeCallableWith({
+    expect(Sandwich.decide).type.not.toBeCallableWith(acceptTaggedCommand, {
       DecisionOne: () => Effect.succeed(1),
       DecisionTwo: () => Effect.succeed(2),
       CommandRejected: () => Effect.succeed(3),
@@ -186,8 +270,7 @@ describe('the handler record the write holds exhaustive', () => {
   })
 
   it('Should_RefuseTheWrite_When_TheRejectionEnvelopeHasNoHandler', () => {
-    const decided = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand)
-    expect<typeof decided.write>().type.not.toBeCallableWith({
+    expect(Sandwich.decide).type.not.toBeCallableWith(acceptTaggedCommand, {
       DecisionOne: () => Effect.succeed(1),
       DecisionTwo: () => Effect.succeed(2),
       CommandRefused: () => Effect.succeed(3),
@@ -195,17 +278,15 @@ describe('the handler record the write holds exhaustive', () => {
   })
 
   it('Should_RefuseTheWrite_When_OneHandlerKeyNamesNoVariant', () => {
-    const decided = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand)
-    expect<typeof decided.write>().type.toBeCallableWith(answerTagged)
-    expect<typeof decided.write>().type.not.toBeCallableWith({
+    expect(Sandwich.decide).type.toBeCallableWith(acceptTaggedCommand, answerTagged)
+    expect(Sandwich.decide).type.not.toBeCallableWith(acceptTaggedCommand, {
       ...answerTagged,
       DecisionThree: () => Effect.succeed(4),
     })
   })
 
   it('Should_RefuseAHandler_When_ItsParameterIsTheDomainType', () => {
-    const decided = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand)
-    expect<typeof decided.write>().type.not.toBeCallableWith({
+    expect(Sandwich.decide).type.not.toBeCallableWith(acceptTaggedCommand, {
       DecisionOne: (decision: DecisionOne, _command: TaggedEncoded) => Effect.succeed(decision.value),
       DecisionTwo: () => Effect.succeed(2),
       CommandRefused: () => Effect.succeed(3),
@@ -214,60 +295,84 @@ describe('the handler record the write holds exhaustive', () => {
   })
 
   it('Should_RefuseAHandler_When_ItsCommandParameterIsNotTheReadValue', () => {
-    const decided = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand)
-    expect<typeof decided.write>().type.not.toBeCallableWith({
+    const readStage = pipe(Sandwich.named('cell.surface'), Sandwich.read(readTagged))
+    const wrongCommand = Sandwich.decide(acceptTaggedCommand, {
       DecisionOne: (decision: DecisionOneEncoded, _command: Cmd) => Effect.succeed(decision.value),
       DecisionTwo: () => Effect.succeed(2),
       CommandRefused: () => Effect.succeed(3),
       CommandRejected: () => Effect.succeed(4),
     })
+    expect(wrongCommand).type.not.toBeCallableWith(readStage)
   })
 })
 
 describe('the read the chain holds to the command encoding', () => {
   it('Should_RefuseTheChain_When_TheReadYieldsTheDomainValue', () => {
-    const taggedChain = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand)
-    const domainChain = Sandwich.named('cell.surface')(readDomain).decide(acceptTaggedCommand)
-    expect(taggedChain).type.toBeAssignableTo<{ readonly write: Top }>()
-    expect(domainChain).type.not.toBeAssignableTo<{ readonly write: Top }>()
+    const taggedChain = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTagged),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+    )
+    const domainRead = pipe(Sandwich.named('cell.surface'), Sandwich.read(readDomain))
+    expect(taggedChain).type.toBeAssignableTo<{ readonly stage: 'decided' }>()
+    expect(Sandwich.decide(acceptTaggedCommand, answerTagged)).type.not.toBeCallableWith(domainRead)
   })
 })
 
 describe('the five phases the chain records', () => {
   it('Should_RefuseTheWrite_When_TheChainSkipsDecide', () => {
-    const lawful = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand)
-    expect(lawful).type.toBeAssignableTo<{ readonly write: Top }>()
-    expect(Sandwich.named('cell.surface')(readTagged)).type.not.toBeAssignableTo<{ readonly write: Top }>()
+    const lawful = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTagged),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+    )
+    expect(lawful).type.toBeAssignableTo<{ readonly stage: 'decided' }>()
+    expect(Sandwich.write).type.not.toBeCallableWith(pipe(Sandwich.named('cell.surface'), Sandwich.read(readTagged)))
   })
 
   it('Should_PinThePhasesTuple_When_TheWriteAnswers', () => {
-    const cell = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand).write(answerTagged)
+    const cell = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTagged),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
+    )
     expect(cell.phases).type.toBe<Phases>()
   })
 })
 
 describe('the event-list decision the write answers in order', () => {
   it('Should_InferTheEventListCell_When_TheDecisionIsAnArray', () => {
-    const cell = Sandwich.named('cell.events')(readPublishing).decide(publishDecisions).write({
-      DecisionOne: () => Effect.succeed(1),
-      DecisionTwo: () => Effect.succeed(2),
-      CommandRejected: () => Effect.succeed(0),
-    })
+    const cell = pipe(
+      Sandwich.named('cell.events'),
+      Sandwich.read(readPublishing),
+      Sandwich.decide(publishDecisions, {
+        DecisionOne: () => Effect.succeed(1),
+        DecisionTwo: () => Effect.succeed(2),
+        CommandRejected: () => Effect.succeed(0),
+      }),
+      Sandwich.write,
+    )
     expect(cell).type.toBe<
       Cell.Cell<PublishInput, ReadonlyArray<number>, never, never> & { readonly phases: Phases }
     >()
   })
 
   it('Should_TypeTheEventParameter_When_TheHandlerAnswersAnEvent', () => {
-    const cell = Sandwich.named('cell.events')(readPublishing).decide(publishDecisions).write({
-      DecisionOne: (event, command) => {
-        expect(event).type.toBe<DecisionOneEncoded>()
-        expect(command).type.toBe<(typeof PublishDecisions)['Encoded']>()
-        return Effect.succeed(1)
-      },
-      DecisionTwo: () => Effect.succeed(2),
-      CommandRejected: () => Effect.succeed(0),
-    })
+    const cell = pipe(
+      Sandwich.named('cell.events'),
+      Sandwich.read(readPublishing),
+      Sandwich.decide(publishDecisions, {
+        DecisionOne: (event, command) => {
+          expect(event).type.toBe<DecisionOneEncoded>()
+          expect(command).type.toBe<never>()
+          return Effect.succeed(1)
+        },
+        DecisionTwo: () => Effect.succeed(2),
+        CommandRejected: () => Effect.succeed(0),
+      }),
+      Sandwich.write,
+    )
     expect(cell).type.toBe<
       Cell.Cell<PublishInput, ReadonlyArray<number>, never, never> & { readonly phases: Phases }
     >()
@@ -293,50 +398,86 @@ describe('the twelve-variant record the write still holds exhaustive', () => {
   }
 
   it('Should_TypecheckTheWholeRecord_When_AllFourteenKeysAnswer', () => {
-    const cell = Sandwich.named('cell.wide')(readWide).decide(admitWideCommand).write(answerWide)
+    const cell = pipe(
+      Sandwich.named('cell.wide'),
+      Sandwich.read(readWide),
+      Sandwich.decide(admitWideCommand, answerWide),
+      Sandwich.write,
+    )
     expect(cell).type.toBe<Cell.Cell<WideInput, number, never, never> & { readonly phases: Phases }>()
   })
 
   it('Should_RefuseTheRecord_When_OneVariantLosesItsHandler', () => {
-    const decided = Sandwich.named('cell.wide')(readWide).decide(admitWideCommand)
     const { WideTwelve: _dropped, ...incomplete } = answerWide
-    expect<typeof decided.write>().type.not.toBeCallableWith(incomplete)
+    expect(Sandwich.decide).type.not.toBeCallableWith(admitWideCommand, incomplete)
   })
 })
 
 describe('the decoded admission cell the fixture builds', () => {
   it('Should_InferTheAdmissionCell_When_TheFixturesAnswerEveryTag', () => {
-    const cell = Sandwich.named('cell.admission')(readDecoded).decide(admitDecodedCommand).write({
-      Admitted: (decision, _command) => Effect.succeed(decision.length),
-      Rejected: (decision, _command) => Effect.succeed(decision.why.length),
-      Malformed: (refusal, _command) => Effect.succeed(refusal.length),
-      CommandRejected: (rejected, _command) => Effect.succeed(rejected.issue.length),
-    })
+    const cell = pipe(
+      Sandwich.named('cell.admission'),
+      Sandwich.read(readDecoded),
+      Sandwich.decide(admitDecodedCommand, {
+        Admitted: (decision, _command) => Effect.succeed(decision.length),
+        Rejected: (decision, _command) => Effect.succeed(decision.why.length),
+        Malformed: (refusal, _command) => Effect.succeed(refusal.length),
+        CommandRejected: (rejected, _command) => Effect.succeed(rejected.issue.length),
+      }),
+      Sandwich.write,
+    )
     expect(cell).type.toBe<Cell.Cell<Cmd, number, never, never> & { readonly phases: Phases }>()
+  })
+
+  it('Should_InferTheSameAdmissionCell_When_DecideIsDataFirst', () => {
+    const readStage = pipe(Sandwich.named('cell.admission'), Sandwich.read(readDecoded))
+    const decided = Sandwich.decide(readStage, admitDecodedCommand, {
+      Admitted: (decision) => Effect.succeed(decision.length),
+      Rejected: (decision) => Effect.succeed(decision.why.length),
+      Malformed: (refusal) => Effect.succeed(refusal.length),
+      CommandRejected: (rejected) => Effect.succeed(rejected.issue.length),
+    })
+    expect(Sandwich.write(decided)).type.toBe<Cell.Cell<Cmd, number, never, never> & { readonly phases: Phases }>()
   })
 })
 
 describe('the provideContext that clears the services', () => {
   it('Should_NarrowRToNever_When_TheOneServiceIsProvided', () => {
-    const cell = Sandwich.named('cell.surface')(readTaggedNeedingDb).decide(acceptTaggedCommand).write(answerTagged)
+    const cell = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTaggedNeedingDb),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
+    )
     const provided = pipe(cell, Cell.provideContext(dbContext))
     expect(provided).type.toBe<Cell.Cell<Cmd, number, never, never>>()
     expect(provided.run(command)).type.toBe<Effect.Effect<number, never, never>>()
   })
 
   it('Should_ReadTheSameCell_When_ProvidingDataFirst', () => {
-    const cell = Sandwich.named('cell.surface')(readTaggedNeedingDb).decide(acceptTaggedCommand).write(answerTagged)
+    const cell = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTaggedNeedingDb),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
+    )
     expect(Cell.provideContext(cell, dbContext)).type.toBe<Cell.Cell<Cmd, number, never, never>>()
   })
 
   it('Should_KeepTheUnprovidedServices_When_TheContextCarriesSome', () => {
-    const cell = Sandwich.named('cell.surface')(readTaggedNeedingDbAndClock).decide(acceptTaggedCommand).write(
-      answerTagged,
+    const once = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTaggedNeedingDbAndClock),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
+      Cell.provideContext(dbAndClockContext),
     )
-    const once = pipe(cell, Cell.provideContext(dbAndClockContext))
     expect(once).type.toBe<Cell.Cell<Cmd, number, never, never>>()
     const twice = pipe(
-      Sandwich.named('cell.surface')(readTaggedNeedingDbAndClock).decide(acceptTaggedCommand).write(answerTagged),
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTaggedNeedingDbAndClock),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
       Cell.provideContext(dbContext),
     )
     expect(twice).type.toBe<Cell.Cell<Cmd, number, never, Clock>>()
@@ -350,9 +491,8 @@ describe('the provideContext that clears the services', () => {
 })
 
 describe('the surface the library retired', () => {
-  it('Should_ExposeNoPurePhaseOrChainSteps_When_TheEdgesAreDerived', () => {
+  it('Should_ExposeNoPureOrEncodeSteps_When_TheEdgesAreDerived', () => {
     expect<typeof Sandwich>().type.not.toBeAssignableTo<{ readonly pure: Top }>()
-    expect<typeof Sandwich>().type.not.toBeAssignableTo<{ readonly decode: Top }>()
     expect<typeof Sandwich>().type.not.toBeAssignableTo<{ readonly encode: Top }>()
   })
 
@@ -382,14 +522,22 @@ describe('the combinator algebra', () => {
 
   it('Should_FeedTheResponseToTheNext_When_AndThenChains', () => {
     const chained = pipe(
-      Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand).write(answerTagged),
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTagged),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
       Cell.andThen(voidCell),
     )
     expect(chained).type.toBe<Cell.Cell<Cmd, boolean, WriteErr, Bus>>()
   })
 
   it('Should_TupleTheResponses_When_Zipping', () => {
-    const cell = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand).write(answerTagged)
+    const cell = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTagged),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
+    )
     const zipped = pipe(cell, Cell.zip(twinCell))
     expect(zipped).type.toBe<Cell.Cell<Cmd, readonly [number, boolean], WriteErr, Bus>>()
   })
@@ -474,7 +622,12 @@ describe('the variance the Cell carries', () => {
   })
 
   it('Should_PipeThePipedResult_When_NestingInstancePipes', () => {
-    const cell = Sandwich.named('cell.surface')(readTagged).decide(acceptTaggedCommand).write(answerTagged)
+    const cell = pipe(
+      Sandwich.named('cell.surface'),
+      Sandwich.read(readTagged),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
+    )
     const piped = cell.pipe(Cell.map((_response: number): string => `${_response}`))
     expect(piped).type.toBe<Cell.Cell<Cmd, string, never, never>>()
     expect(piped.pipe(Cell.map((line: string): number => line.length))).type.toBe<

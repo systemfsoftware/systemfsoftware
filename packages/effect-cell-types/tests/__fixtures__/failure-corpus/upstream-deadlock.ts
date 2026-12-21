@@ -1,4 +1,5 @@
 import { Sandwich, Workflow } from '@systemfsoftware/effect-cell-types'
+import { pipe } from 'effect'
 import { Deferred, Effect, Fiber, Match, Schema } from 'effect'
 import * as Result from 'effect/Result'
 import { CorpusDefect } from './defect-error.js'
@@ -41,21 +42,27 @@ export const resolveProbe = Workflow.make({
     Result.succeed(ProbeAbsent.make({ guestPort: command.guestPort })),
 })
 
-const resolveCell = Sandwich.named('probe_condition_resolve')((command: ResolveProbe) => Effect.succeed(command))
-  .decide(resolveProbe)
-  .write({
+const resolveCell = pipe(
+  Sandwich.named('probe_condition_resolve'),
+  Sandwich.read((command: ResolveProbe) => Effect.succeed(command)),
+  Sandwich.decide(resolveProbe, {
     ProbeAbsent: (_plan, _command) => Effect.succeed(EvaluateProbe.make({ evidence: Absent.make({}) })),
     ProbeTcp: (_plan, _command) => Effect.succeed(EvaluateProbe.make({ evidence: Connected.make({}) })),
     CommandRejected: (rejected) => Effect.die(CorpusDefect.make({ defectFile, detail: rejected.issue })),
-  })
+  }),
+  Sandwich.write,
+)
 
-const evaluateCell = Sandwich.named('probe_condition')((command: EvaluateProbe) => Effect.succeed(command))
-  .decide(evaluateProbe)
-  .write({
+const evaluateCell = pipe(
+  Sandwich.named('probe_condition'),
+  Sandwich.read((command: EvaluateProbe) => Effect.succeed(command)),
+  Sandwich.decide(evaluateProbe, {
     Satisfied: (verdict) => Effect.succeed(verdict),
     NotYet: (verdict) => Effect.succeed(verdict),
     CommandRejected: (rejected) => Effect.die(CorpusDefect.make({ defectFile, detail: rejected.issue })),
-  })
+  }),
+  Sandwich.write,
+)
 
 const program = Effect.gen(function*() {
   const settled = yield* Deferred.make<void>()

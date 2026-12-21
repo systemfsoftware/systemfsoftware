@@ -48,16 +48,16 @@ _Gate:_ Compiler rejection (`UnsharedTypeId`) in `@systemfsoftware/effect-cell-t
 ### Sandwich
 
 The lawful stage builder constructor (`Sandwich.named(name)`) enforcing the 5-phase sequencing at compile time:
-`Sandwich.named(name)(readFn).decide(workflow).write(handlers)`
-Phases cannot be reordered or skipped. Handlers in `write` must be exhaustive over all encoded decision variants, domain error variants, and `CommandRejected`.
+`pipe(Sandwich.named(name), Sandwich.read(readFn), Sandwich.decide(workflow, handlers), Sandwich.write)`
+Phases cannot be reordered or skipped. Handlers supplied to `decide` must be exhaustive over all encoded decision variants, domain error variants, and `CommandRejected`.
 
-_Gate:_ TypeScript compiler checks on stage builder method chains and exhaustive handler record parameters.
+_Gate:_ TypeScript compiler checks on piped stage states and exhaustive handler record parameters.
 
 ### CommandRejected
 
 The system error generated automatically in Phase 2 (`decode`) when raw input from `read` fails schema validation against the workflow's command schema. Handled explicitly in Phase 5 (`write`) without invoking `decide`.
 
-_Gate:_ Compiler failure if `CommandRejected` is missing from `Sandwich.write({ ... })`.
+_Gate:_ Compiler failure if `CommandRejected` is missing from the handler record passed to `Sandwich.decide(workflow, { ... })`.
 
 ### Grain Table
 

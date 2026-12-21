@@ -1,4 +1,5 @@
 import { Cell, Sandwich } from '@systemfsoftware/effect-cell-types'
+import { pipe } from 'effect'
 import * as Effect from 'effect/Effect'
 import { describe, expect, it } from 'tstyche'
 
@@ -39,9 +40,12 @@ describe('the named cell tracing option', () => {
   })
 
   it('Should_KeepTheCellType_When_TracingIsSelected', () => {
-    const cell = Sandwich.named('cell.tracing', { tracing: 'metrics-only' })(readTagged)
-      .decide(acceptTaggedCommand)
-      .write(answerTagged)
+    const cell = pipe(
+      Sandwich.named('cell.tracing', { tracing: 'metrics-only' }),
+      Sandwich.read(readTagged),
+      Sandwich.decide(acceptTaggedCommand, answerTagged),
+      Sandwich.write,
+    )
     expect(cell).type.toBe<Cell.Cell<Cmd, number, never, never> & { readonly phases: Sandwich.Phases }>()
   })
 

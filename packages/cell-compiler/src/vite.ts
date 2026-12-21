@@ -14,10 +14,8 @@ const diagnosticStart = (diagnostic: CompilerDiagnostic): string =>
 const formatDiagnostic = (diagnostic: CompilerDiagnostic): string =>
   [
       diagnostic.root !== undefined,
-      diagnostic.rule !== undefined,
       diagnostic.chain !== undefined,
       diagnostic.span !== undefined,
-      diagnostic.replacement !== undefined,
     ].every(Boolean)
     ? diagnostic.message
     : `${diagnosticPath(diagnostic)}${diagnosticStart(diagnostic)}: ${diagnostic.message}`

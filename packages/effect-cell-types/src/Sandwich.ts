@@ -1,8 +1,9 @@
 /// <reference types="vitest/importMeta" />
 import * as Clock from 'effect/Clock'
+import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
-import { dual } from 'effect/Function'
+import { dual, pipe } from 'effect/Function'
 import * as Metric from 'effect/Metric'
 import { Prototype } from 'effect/Pipeable'
 import * as Ref from 'effect/Ref'
@@ -62,6 +63,32 @@ export interface NamedCellOptions {
   readonly boundaries?: ReadonlyArray<number>
   readonly tracing?: NamedCellTracing
 }
+
+const TransactionCapabilityTypeId: unique symbol = Symbol.for(
+  '@systemfsoftware/effect-cell-types/TransactionCapability',
+)
+
+export interface TransactionCapability {
+  readonly [TransactionCapabilityTypeId]: typeof TransactionCapabilityTypeId
+}
+
+export interface TransactionStore<out R = never> {
+  readonly transact: <A, E>(
+    use: (capability: TransactionCapability) => Effect.Effect<A, E, never>,
+  ) => Effect.Effect<A, E, R>
+}
+
+export const makeTransactionStore = <R = never>(
+  run: <A, E>(effect: Effect.Effect<A, E, never>) => Effect.Effect<A, E, R>,
+): TransactionStore<R> => {
+  const capability: TransactionCapability = { [TransactionCapabilityTypeId]: TransactionCapabilityTypeId }
+  Object.freeze(capability)
+  return { transact: (use) => run(use(capability)) }
+}
+
+class CurrentTransactionCapability extends Context.Service<CurrentTransactionCapability, TransactionCapability>()(
+  '@systemfsoftware/effect-cell-types/Sandwich/CurrentTransactionCapability',
+) {}
 
 /**
  * The only label the runner puts on a duration metric. A caller-declared field stays on the
@@ -273,10 +300,10 @@ export type Handlers<
   readonly [Tag in TagsOf<EncodedVariants<Decision, Error>>]: (
     value: VariantFor<EncodedVariants<Decision, Error>, Tag>,
     command: Raw,
+    capability: TransactionCapability,
   ) => Effect.Effect<A, WE, WR>
 }
 
-/** A handler record whose handlers may return any effect; `write` infers the channels from it. */
 export type HandlerRecord<
   Decision extends DecisionSchema,
   Error extends DecisionSchema,
@@ -318,7 +345,7 @@ export interface ReadNotEncoded {
     'read must return the command schema\u2019s Encoded form; the library decodes it before decide runs'
 }
 
-export interface DecidedChain<
+interface LegacyDecidedChain<
   I,
   Raw,
   RE,
@@ -342,7 +369,7 @@ export type WrittenCell<
   WR,
 > = Cell<I, CellResponse<Decision, A>, RE | WE, RR | WR> & { readonly phases: Phases }
 
-export interface ReadChain<I, Raw, RE, RR> {
+interface LegacyReadChain<I, Raw, RE, RR> {
   readonly 'sentence: must decide after read': true
   decide<
     Command extends InstrumentedCommandSchema,
@@ -352,8 +379,224 @@ export interface ReadChain<I, Raw, RE, RR> {
     workflow:
       & WorkflowBrand<Command, Decision, Error>
       & ((command: Command['Type']) => Result.Result<Decision['Type'], Error['Type']>),
-  ): [Raw] extends [Command['Encoded']] ? DecidedChain<I, Raw, RE, RR, Decision, Error> : ReadNotEncoded
+  ): [Raw] extends [Command['Encoded']] ? LegacyDecidedChain<I, Raw, RE, RR, Decision, Error> : ReadNotEncoded
 }
+
+type CellKind = 'named' | 'writer'
+const CellStateTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-cell-types/CellState')
+
+export interface CellStart<K extends CellKind, R = never, TX extends boolean = false> {
+  readonly stage: 'start'
+  readonly kind: K
+  readonly name: string
+  readonly options: NamedCellOptions | undefined
+  readonly store: TX extends true ? TransactionStore<R> : undefined
+  readonly [CellStateTypeId]?: readonly ['start', K, R, TX]
+}
+
+export interface ReadChain<I, Raw, RE, RR, RS = never, TX extends boolean = false> {
+  readonly stage: 'read'
+  readonly kind: 'named'
+  readonly [CellStateTypeId]?: readonly ['read', I, Raw, RE, RR, RS, TX]
+}
+
+export interface WriterReadChain<I, Raw, RE, RR, RS = never, TX extends boolean = false> {
+  readonly stage: 'read'
+  readonly kind: 'writer'
+  readonly [CellStateTypeId]?: readonly ['read', I, Raw, RE, RR, RS, TX]
+}
+
+export interface DecidedChain<
+  I,
+  Raw,
+  RE,
+  RR,
+  Decision extends DecisionSchema,
+  Error extends DecisionSchema,
+  RS = never,
+  TX extends boolean = false,
+  H = never,
+> {
+  readonly stage: 'decided'
+  readonly kind: 'named'
+  readonly [CellStateTypeId]?: readonly ['decided', I, Raw, RE, RR, Decision, Error, RS, TX, H]
+}
+
+export interface WriterDecodedChain<
+  I,
+  Raw,
+  RE,
+  RR,
+  Command extends InstrumentedCommandSchema,
+  RS = never,
+  TX extends boolean = false,
+  H = never,
+> {
+  readonly stage: 'decoded'
+  readonly kind: 'writer'
+  readonly [CellStateTypeId]?: readonly ['decoded', I, Raw, RE, RR, Command, RS, TX, H]
+}
+
+export interface InvalidReadCommand {
+  readonly __CELL_HANDLER_COMMAND_DOES_NOT_MATCH_READ__: 'a write handler must accept the value returned by read'
+}
+
+export interface TransactionProviderRequirement {
+  readonly __CELL_TRANSACTION_MUST_NOT_REQUIRE_A_PROVIDER__:
+    'a transactional read or write must use the store capability; move provider calls outside the command'
+}
+
+type Top<A = unknown> = A
+
+type NoProvider<TX extends boolean, R> = TX extends true ? [R] extends [never] ? Top : TransactionProviderRequirement
+  : Top
+
+type ReadResult<K extends CellKind, I, Raw, RE, RR, RS, TX extends boolean> = K extends 'named'
+  ? ReadChain<I, Raw, RE, RR, RS, TX>
+  : WriterReadChain<I, Raw, RE, RR, RS, TX>
+
+export const transaction =
+  <R>(store: TransactionStore<R>) => (self: CellStart<'named', never, false>): CellStart<'named', R, true> => {
+    const next = { ...self, kind: 'named', store }
+    assertShape<CellStart<'named', R, true>>(next)
+    return next
+  }
+
+export const read = <I, Raw, RE, RR>(
+  read: (command: I, capability: TransactionCapability) => Effect.Effect<Raw, RE, RR>,
+) =>
+<K extends CellKind, RS, TX extends boolean>(
+  self: CellStart<K, RS, TX> & NoProvider<TX, RR>,
+): ReadResult<K, I, Raw, RE, RR, RS, TX> => {
+  const next = { ...self, stage: 'read', read }
+  assertShape<ReadResult<K, I, Raw, RE, RR, RS, TX>>(next)
+  return next
+}
+
+type DecideSelf<I, Raw, RE, RR, RS, TX extends boolean, H> =
+  & ReadChain<I, Raw, RE, RR, RS, TX>
+  & RawCompatibility<Raw, HandlerCommands<H>>
+  & NoProvider<TX, Effect.Services<HandlerOutput<H>>>
+
+type DecideResult<
+  I,
+  Raw,
+  RE,
+  RR,
+  Command extends InstrumentedCommandSchema,
+  Decision extends DecisionSchema,
+  Error extends DecisionSchema,
+  RS,
+  TX extends boolean,
+  H,
+> = [Raw] extends [Command['Encoded']] ? DecidedChain<I, Raw, RE, RR, Decision, Error, RS, TX, H> : ReadNotEncoded
+
+type DecideWorkflow<
+  Command extends InstrumentedCommandSchema,
+  Decision extends DecisionSchema,
+  Error extends DecisionSchema,
+> =
+  & WorkflowBrand<Command, Decision, Error>
+  & ((command: Command['Type']) => Result.Result<Decision['Type'], Error['Type']>)
+
+const decideImpl = <
+  Command extends InstrumentedCommandSchema,
+  Decision extends DecisionSchema,
+  Error extends DecisionSchema,
+  H,
+>(
+  workflow: DecideWorkflow<Command, Decision, Error>,
+  handlers: H & ValidHandlers<H, Decision, Error, never>,
+) =>
+<I, Raw, RE, RR, RS, TX extends boolean>(
+  self: DecideSelf<I, Raw, RE, RR, RS, TX, H>,
+): DecideResult<I, Raw, RE, RR, Command, Decision, Error, RS, TX, H> => {
+  const next = { ...self, stage: 'decided', workflow, handlers }
+  assertShape<DecideResult<I, Raw, RE, RR, Command, Decision, Error, RS, TX, H>>(next)
+  return next
+}
+
+type Decide = {
+  <Command extends InstrumentedCommandSchema, Decision extends DecisionSchema, Error extends DecisionSchema, H>(
+    workflow: DecideWorkflow<Command, Decision, Error>,
+    handlers: H & ValidHandlers<H, Decision, Error, never>,
+  ): <I, Raw, RE, RR, RS, TX extends boolean>(
+    self: DecideSelf<I, Raw, RE, RR, RS, TX, H>,
+  ) => DecideResult<I, Raw, RE, RR, Command, Decision, Error, RS, TX, H>
+  <
+    I,
+    Raw,
+    RE,
+    RR,
+    RS,
+    TX extends boolean,
+    Command extends InstrumentedCommandSchema,
+    Decision extends DecisionSchema,
+    Error extends DecisionSchema,
+    H,
+  >(
+    self: DecideSelf<I, Raw, RE, RR, RS, TX, H>,
+    workflow: DecideWorkflow<Command, Decision, Error>,
+    handlers: H & ValidHandlers<H, Decision, Error, never>,
+  ): DecideResult<I, Raw, RE, RR, Command, Decision, Error, RS, TX, H>
+}
+
+type AnyDecideWorkflow = DecideWorkflow<InstrumentedCommandSchema, DecisionSchema, DecisionSchema>
+type AnyDecideHandlers = HandlerRecord<DecisionSchema, DecisionSchema, never>
+type AnyDecideSelf = DecideSelf<Top, Top, Top, Top, Top, boolean, AnyDecideHandlers>
+
+const decideDual = dual(3, (
+  self: AnyDecideSelf,
+  workflow: AnyDecideWorkflow,
+  handlers: AnyDecideHandlers,
+): Top => decideImpl(workflow, handlers)(self))
+assertShape<Decide>(decideDual)
+export const decide: Decide = decideDual
+
+type DecodeSelf<I, Raw, RE, RR, RS, TX extends boolean, H> =
+  & WriterReadChain<I, Raw, RE, RR, RS, TX>
+  & RawCompatibility<Raw, HandlerCommands<H>>
+  & NoProvider<TX, Effect.Services<HandlerOutput<H>>>
+
+type DecodeResult<I, Raw, RE, RR, Command extends InstrumentedCommandSchema, RS, TX extends boolean, H> = [Raw] extends
+  [Command['Encoded']] ? WriterDecodedChain<I, Raw, RE, RR, Command, RS, TX, H> : ReadNotEncoded
+
+const decodeImpl = <Command extends InstrumentedCommandSchema, H>(
+  command: Command,
+  handlers: H & ValidWriterHandlers<H, Command, never>,
+) =>
+<I, Raw, RE, RR, RS, TX extends boolean>(
+  self: DecodeSelf<I, Raw, RE, RR, RS, TX, H>,
+): DecodeResult<I, Raw, RE, RR, Command, RS, TX, H> => {
+  const next = { ...self, stage: 'decoded', command, handlers }
+  assertShape<DecodeResult<I, Raw, RE, RR, Command, RS, TX, H>>(next)
+  return next
+}
+
+type Decode = {
+  <Command extends InstrumentedCommandSchema, H>(
+    command: Command,
+    handlers: H & ValidWriterHandlers<H, Command, never>,
+  ): <I, Raw, RE, RR, RS, TX extends boolean>(
+    self: DecodeSelf<I, Raw, RE, RR, RS, TX, H>,
+  ) => DecodeResult<I, Raw, RE, RR, Command, RS, TX, H>
+  <I, Raw, RE, RR, RS, TX extends boolean, Command extends InstrumentedCommandSchema, H>(
+    self: DecodeSelf<I, Raw, RE, RR, RS, TX, H>,
+    command: Command,
+    handlers: H & ValidWriterHandlers<H, Command, never>,
+  ): DecodeResult<I, Raw, RE, RR, Command, RS, TX, H>
+}
+
+type AnyDecodeHandlers = WriterHandlerRecord<InstrumentedCommandSchema, Top>
+type AnyDecodeSelf = DecodeSelf<Top, Top, Top, Top, Top, boolean, AnyDecodeHandlers>
+
+const decodeDual = dual(3, (
+  self: AnyDecodeSelf,
+  command: InstrumentedCommandSchema,
+  handlers: AnyDecodeHandlers,
+): Top => decodeImpl(command, handlers)(self))
+assertShape<Decode>(decodeDual)
+export const decode: Decode = decodeDual
 
 type HandlerAt<Raw, Value, A, WE, WR> = (value: Value, command: Raw) => Effect.Effect<A, WE, WR>
 
@@ -514,19 +757,19 @@ const runOnce = <
  * stem of the duration metric's name; the shell boundaries it opens are the only places a
  * span is created, so an operational cell emits its trace because it was constructed.
  *
- * The chain is `named(name, options?)(read).decide(workflow).write(handlers)`: `read` gathers
+ * Compose with `pipe(named(name, options?), read(read), decide(workflow, handlers), write)`: `read` gathers
  * the command's `Encoded` form, the library decodes it with the workflow's command schema,
  * `decide` rules, the library encodes the decision or error with its schema, and `write`
  * answers through a handler record the compiler holds exhaustive.
  */
-const namedImpl = <N extends string>(
-  name: ValidOperationName<N>,
+const namedImpl = (
+  name: string,
   options?: NamedCellOptions,
-): <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>) => ReadChain<I, Raw, RE, RR> => {
+): <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>) => LegacyReadChain<I, Raw, RE, RR> => {
   const histogram = histogramFor(name, options)
   const tracing = tracingOf(options)
 
-  return <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>): ReadChain<I, Raw, RE, RR> => {
+  return <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>): LegacyReadChain<I, Raw, RE, RR> => {
     const stacktrace = String(new Error().stack)
     const decide = <
       Command extends InstrumentedCommandSchema,
@@ -536,7 +779,7 @@ const namedImpl = <N extends string>(
       workflow:
         & WorkflowBrand<Command, Decision, Error>
         & ((command: Command['Type']) => Result.Result<Decision['Type'], Error['Type']>),
-    ): [Raw] extends [Command['Encoded']] ? DecidedChain<I, Raw, RE, RR, Decision, Error> : ReadNotEncoded => {
+    ): [Raw] extends [Command['Encoded']] ? LegacyDecidedChain<I, Raw, RE, RR, Decision, Error> : ReadNotEncoded => {
       const schemas: WorkflowSchemas<Command, Decision, Error> = workflow[WorkflowSchemasKey]
       const write = <H extends HandlerRecord<Decision, Error, Raw>>(
         handlers: H & ExcessHandlers<H, Decision, Error>,
@@ -577,7 +820,7 @@ const namedImpl = <N extends string>(
         return cell
       }
       const chain = { 'sentence: must decide after read': true as const, write }
-      type Chain = [Raw] extends [Command['Encoded']] ? DecidedChain<I, Raw, RE, RR, Decision, Error>
+      type Chain = [Raw] extends [Command['Encoded']] ? LegacyDecidedChain<I, Raw, RE, RR, Decision, Error>
         : ReadNotEncoded
       assertShape<Chain>(chain)
       return chain
@@ -592,23 +835,35 @@ const namedImpl = <N extends string>(
  * stem of the duration metric's name; the shell boundaries it opens are the only places a
  * span is created, so an operational cell emits its trace because it was constructed.
  */
+const namedStart = <N extends string>(
+  name: ValidOperationName<N>,
+  options?: NamedCellOptions,
+): CellStart<'named'> => ({
+  stage: 'start',
+  kind: 'named',
+  name,
+  options,
+  store: undefined,
+})
+
 export const named: {
-  <N extends string>(
-    options?: NamedCellOptions,
-  ): (
-    name: ValidOperationName<N>,
-  ) => <I, Raw, RE, RR>(run: (command: I) => Effect.Effect<Raw, RE, RR>) => ReadChain<I, Raw, RE, RR>
-  <N extends string>(
-    name: ValidOperationName<N>,
-    options?: NamedCellOptions,
-  ): <I, Raw, RE, RR>(run: (command: I) => Effect.Effect<Raw, RE, RR>) => ReadChain<I, Raw, RE, RR>
-} = dual((args: IArguments) => typeof args[0] === 'string', namedImpl)
+  <N extends string>(options?: NamedCellOptions): (name: ValidOperationName<N>) => CellStart<'named'>
+  <N extends string>(name: ValidOperationName<N>, options?: NamedCellOptions): CellStart<'named'>
+} = dual((args: IArguments) => typeof args[0] === 'string', namedStart)
 
 export type WriterPhases = readonly ['read', 'decode', 'write']
 
 export interface WriterHandlerRecord<Command extends InstrumentedCommandSchema, Raw, Out = unknown> {
-  readonly Decoded: (command: Command['Type'], raw: Raw) => Effect.Effect<Out, Out, Out>
-  readonly CommandRejected: (rejected: CommandRejected, raw: Raw) => Effect.Effect<Out, Out, Out>
+  readonly Decoded: (
+    command: Command['Type'],
+    raw: Raw,
+    capability: TransactionCapability,
+  ) => Effect.Effect<Out, Out, Out>
+  readonly CommandRejected: (
+    rejected: CommandRejected,
+    raw: Raw,
+    capability: TransactionCapability,
+  ) => Effect.Effect<Out, Out, Out>
 }
 
 export type WriterCell<I, RE, RR, H> =
@@ -620,30 +875,30 @@ export type WriterCell<I, RE, RR, H> =
   >
   & { readonly phases: WriterPhases }
 
-export interface WriterDecodedChain<I, Raw, RE, RR, Command extends InstrumentedCommandSchema> {
+interface LegacyWriterDecodedChain<I, Raw, RE, RR, Command extends InstrumentedCommandSchema> {
   readonly 'sentence: must write after decode': true
   write<H extends WriterHandlerRecord<Command, Raw>>(handlers: H): WriterCell<I, RE, RR, H>
 }
 
-export interface WriterReadChain<I, Raw, RE, RR> {
+interface LegacyWriterReadChain<I, Raw, RE, RR> {
   readonly 'sentence: must decode after read': true
   decode<Command extends InstrumentedCommandSchema>(
     command: Command,
-  ): [Raw] extends [Command['Encoded']] ? WriterDecodedChain<I, Raw, RE, RR, Command> : ReadNotEncoded
+  ): [Raw] extends [Command['Encoded']] ? LegacyWriterDecodedChain<I, Raw, RE, RR, Command> : ReadNotEncoded
 }
 
-const writerImpl = <N extends string>(
-  name: ValidOperationName<N>,
+const writerImpl = (
+  name: string,
   options?: NamedCellOptions,
-): <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>) => WriterReadChain<I, Raw, RE, RR> => {
+): <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>) => LegacyWriterReadChain<I, Raw, RE, RR> => {
   const histogram = histogramFor(name, options)
   const tracing = tracingOf(options)
 
-  return <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>): WriterReadChain<I, Raw, RE, RR> => {
+  return <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>): LegacyWriterReadChain<I, Raw, RE, RR> => {
     const stacktrace = String(new Error().stack)
     const decode = <Command extends InstrumentedCommandSchema>(
       command: Command,
-    ): [Raw] extends [Command['Encoded']] ? WriterDecodedChain<I, Raw, RE, RR, Command> : ReadNotEncoded => {
+    ): [Raw] extends [Command['Encoded']] ? LegacyWriterDecodedChain<I, Raw, RE, RR, Command> : ReadNotEncoded => {
       const write = <H extends WriterHandlerRecord<Command, Raw>>(handlers: H): WriterCell<I, RE, RR, H> => {
         type A = Effect.Success<HandlerOutput<H>>
         type WE = Effect.Error<HandlerOutput<H>>
@@ -678,7 +933,8 @@ const writerImpl = <N extends string>(
         return cell
       }
       const chain = { 'sentence: must write after decode': true as const, write }
-      type Chain = [Raw] extends [Command['Encoded']] ? WriterDecodedChain<I, Raw, RE, RR, Command> : ReadNotEncoded
+      type Chain = [Raw] extends [Command['Encoded']] ? LegacyWriterDecodedChain<I, Raw, RE, RR, Command>
+        : ReadNotEncoded
       assertShape<Chain>(chain)
       return chain
     }
@@ -692,23 +948,160 @@ const writerImpl = <N extends string>(
  * that only picks how something looks belongs in the plain formatter `Decoded` calls; a branch
  * that picks a domain outcome means the operation is a decision, built with {@link named}.
  *
- * The chain is `writer(name, options?)(read).decode(Command).write({ Decoded, CommandRejected })`,
+ * Compose with `pipe(writer(name, options?), read(read), decode(Command, { Decoded, CommandRejected }), write)`,
  * one call per phase: `read` gathers the command's `Encoded` form, the library decodes it with
  * `Command`, and the matching handler writes. The span, the command's declared attributes, the duration histogram
  * and its `result_class` are the same as {@link named}'s; there is no decide span and no
  * decision attribute.
  */
+const writerStart = <N extends string>(
+  name: ValidOperationName<N>,
+  options?: NamedCellOptions,
+): CellStart<'writer'> => ({
+  stage: 'start',
+  kind: 'writer',
+  name,
+  options,
+  store: undefined,
+})
+
 export const writer: {
-  <N extends string>(
-    options?: NamedCellOptions,
-  ): (
-    name: ValidOperationName<N>,
-  ) => <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>) => WriterReadChain<I, Raw, RE, RR>
-  <N extends string>(
-    name: ValidOperationName<N>,
-    options?: NamedCellOptions,
-  ): <I, Raw, RE, RR>(read: (command: I) => Effect.Effect<Raw, RE, RR>) => WriterReadChain<I, Raw, RE, RR>
-} = dual((args: IArguments) => typeof args[0] === 'string', writerImpl)
+  <N extends string>(options?: NamedCellOptions): (name: ValidOperationName<N>) => CellStart<'writer'>
+  <N extends string>(name: ValidOperationName<N>, options?: NamedCellOptions): CellStart<'writer'>
+} = dual((args: IArguments) => typeof args[0] === 'string', writerStart)
+
+type ValidHandlers<H, Decision extends DecisionSchema, Error extends DecisionSchema, Raw> = H extends
+  HandlerRecord<Decision, Error, Raw> ? ExcessHandlers<H, Decision, Error>
+  : HandlerRecord<Decision, Error, Raw>
+
+type ValidWriterHandlers<H, Command extends InstrumentedCommandSchema, Raw> = H extends
+  WriterHandlerRecord<Command, Raw> ? Top : WriterHandlerRecord<Command, Raw>
+
+type WriteState =
+  | DecidedChain<Top, Top, Top, Top, DecisionSchema, DecisionSchema, Top, boolean, Top>
+  | WriterDecodedChain<Top, Top, Top, Top, InstrumentedCommandSchema, Top, boolean, Top>
+
+type HandlerCommand<H> = H extends (value: never, ...args: infer Args) => Top
+  ? Args extends [infer Raw, infer _Capability] ? Raw
+  : Args extends [infer Raw] ? Raw
+  : never
+  : never
+
+type HandlerCommands<H> = { readonly [K in keyof H]: HandlerCommand<H[K]> }[keyof H]
+
+type RawCompatibility<Raw, Command> = [Command] extends [never] ? Top
+  : [Raw] extends [Command] ? Top
+  : InvalidReadCommand
+
+type WriteResult<S> = S extends
+  DecidedChain<infer I, infer _Raw, infer RE, infer RR, infer Decision, infer _Error, infer RS, infer _TX, infer H>
+  ? WrittenFrom<I, RE, RS | RR, Decision, H>
+  : S extends WriterDecodedChain<infer I, infer _Raw, infer RE, infer RR, infer _Command, infer RS, infer _TX, infer H>
+    ? WriterCell<I, RE, RS | RR, H>
+  : never
+
+interface Write {
+  <S extends WriteState>(self: S): WriteResult<S>
+}
+
+interface BuilderState {
+  readonly kind: CellKind
+  readonly name: string
+  readonly options: NamedCellOptions | undefined
+  readonly store: TransactionStore<never> | undefined
+  readonly read: (input: never, capability: TransactionCapability) => Effect.Effect<Top, never, never>
+  readonly handlers: object
+}
+
+interface NamedBuilderState extends BuilderState {
+  readonly kind: 'named'
+  readonly workflow:
+    & WorkflowBrand<InstrumentedCommandSchema, DecisionSchema, DecisionSchema>
+    & ((command: never) => Result.Result<Top, Top>)
+}
+
+interface WriterBuilderState extends BuilderState {
+  readonly kind: 'writer'
+  readonly command: InstrumentedCommandSchema
+}
+
+type RuntimeCell<R = never> = Cell<never, Top, never, R> & { readonly phases: Phases | WriterPhases }
+type CapabilityRead = (
+  input: never,
+  capability: TransactionCapability,
+) => Effect.Effect<Top, never, CurrentTransactionCapability>
+type CapabilityHandler = (
+  value: never,
+  command: never,
+  capability: TransactionCapability,
+) => Effect.Effect<Top, never, CurrentTransactionCapability>
+
+interface LegacyNamedInvoker {
+  (read: CapabilityRead): {
+    readonly decide: (workflow: NamedBuilderState['workflow']) => {
+      readonly write: (handlers: object) => RuntimeCell<CurrentTransactionCapability>
+    }
+  }
+}
+
+interface LegacyWriterInvoker {
+  (read: CapabilityRead): {
+    readonly decode: (command: InstrumentedCommandSchema) => {
+      readonly write: (handlers: object) => RuntimeCell<CurrentTransactionCapability>
+    }
+  }
+}
+
+const capabilityRead = (read: BuilderState['read']): CapabilityRead => (input) =>
+  Effect.flatMap(CurrentTransactionCapability, (capability) => read(input, capability))
+
+const capabilityHandlers = (handlers: object): object => {
+  const entries = Object.entries(handlers).map(([tag, handler]) => {
+    assertShape<CapabilityHandler>(handler)
+    const wrapped: CapabilityHandler = (value, command) =>
+      Effect.flatMap(CurrentTransactionCapability, (capability) => handler(value, command, capability))
+    return [tag, wrapped] as const
+  })
+  return Object.fromEntries(entries)
+}
+
+const inTransaction = (
+  store: TransactionStore<never>,
+  cell: RuntimeCell<CurrentTransactionCapability>,
+): RuntimeCell => ({
+  ...cell,
+  run: (input) =>
+    store.transact((capability) =>
+      cell.run(input).pipe(Effect.provideService(CurrentTransactionCapability, capability))
+    ),
+})
+
+function buildNamedCell(state: NamedBuilderState): RuntimeCell {
+  const start = namedImpl(state.name, state.options)
+  assertShape<LegacyNamedInvoker>(start)
+  const cell = start(capabilityRead(state.read))
+    .decide(state.workflow)
+    .write(capabilityHandlers(state.handlers))
+  return inTransaction(state.store ?? identityTransactionStore, cell)
+}
+
+function buildWriterCell(state: WriterBuilderState): RuntimeCell {
+  const start = writerImpl(state.name, state.options)
+  assertShape<LegacyWriterInvoker>(start)
+  const cell = start(capabilityRead(state.read))
+    .decode(state.command)
+    .write(capabilityHandlers(state.handlers))
+  return inTransaction(state.store ?? identityTransactionStore, cell)
+}
+
+const identityTransactionStore = makeTransactionStore(<A, E>(effect: Effect.Effect<A, E, never>) => effect)
+
+const writeImpl = (self: object): RuntimeCell => {
+  assertShape<NamedBuilderState | WriterBuilderState>(self)
+  return self.kind === 'named' ? buildNamedCell(self) : buildWriterCell(self)
+}
+assertShape<Write>(writeImpl)
+export const write: Write = writeImpl
 
 if (import.meta.vitest !== void 0) {
   // Dynamic: tsdown defines `import.meta.vitest` as `undefined`, so a static import would enter the published module graph.
@@ -774,9 +1167,17 @@ if (import.meta.vitest !== void 0) {
       (span) => Option.some({ tag: tagOf(outcome), operation: Option.filter(span.parent, isLocalSpan) }),
     )
 
-  const cell = named(Operation)((command: LawCommand) => Effect.succeed(command))
-    .decide(decideLawCommand)
-    .write({ LawAdmitted: observe, LawRefused: observe, LawMalformed: observe, CommandRejected: observe })
+  const cell = pipe(
+    named(Operation),
+    read((command: LawCommand) => Effect.succeed(command)),
+    decide(decideLawCommand, {
+      LawAdmitted: observe,
+      LawRefused: observe,
+      LawMalformed: observe,
+      CommandRejected: observe,
+    }),
+    write,
+  )
 
   const AdmittedLength = Schema.Int.pipe(Schema.check(Schema.isGreaterThan(3)))
   const RefusedLength = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: -100, maximum: -1 })))
@@ -874,14 +1275,17 @@ if (import.meta.vitest !== void 0) {
     Effect.succeed(`admitted:${Reflect.get(Object(value), 'length')}`)
 
   const tracingCell = (tracing: NamedCellTracing) =>
-    named(tracingName, { tracing })((command: LawCommand) => Effect.succeed(command))
-      .decide(decideLawCommand)
-      .write({
+    pipe(
+      named(tracingName, { tracing }),
+      read((command: LawCommand) => Effect.succeed(command)),
+      decide(decideLawCommand, {
         LawAdmitted: tracingAnswer,
         LawRefused: tracingAnswer,
         LawMalformed: tracingAnswer,
         CommandRejected: tracingAnswer,
-      })
+      }),
+      write,
+    )
 
   const fullCell = tracingCell('full')
   const metricsOnlyCell = tracingCell('metrics-only')
@@ -942,11 +1346,12 @@ if (import.meta.vitest !== void 0) {
   const writerAnswer = (value: AnswerValue): Effect.Effect<string> =>
     Effect.succeed(`decoded:${Reflect.get(Object(value), 'length')}`)
 
-  const writerCell = writer(tracingName, { tracing: 'metrics-only' })((input: LawCommand) =>
-    Effect.succeed({ _tag: 'LawCommand' as const, length: input.length })
+  const writerCell = pipe(
+    writer(tracingName, { tracing: 'metrics-only' }),
+    read((input: LawCommand) => Effect.succeed({ _tag: 'LawCommand' as const, length: input.length })),
+    decode(LawCommand, { Decoded: writerAnswer, CommandRejected: writerAnswer }),
+    write,
   )
-    .decode(LawCommand)
-    .write({ Decoded: writerAnswer, CommandRejected: writerAnswer })
 
   it.effect.prop(
     '∀c_Tracing_=Writer',
@@ -968,18 +1373,21 @@ if (import.meta.vitest !== void 0) {
 
   const FailureLength = Schema.Union([RefusedLength, AdmittedLength])
 
-  const failureCell = named(tracingName, { tracing: 'metrics-only' })((command: LawCommand) =>
-    command.length < 0
-      ? Effect.fail(`store offline:${command.length}`)
-      : Effect.succeed(command)
-  )
-    .decide(decideLawCommand)
-    .write({
+  const failureCell = pipe(
+    named(tracingName, { tracing: 'metrics-only' }),
+    read((command: LawCommand) =>
+      command.length < 0
+        ? Effect.fail(`store offline:${command.length}`)
+        : Effect.succeed(command)
+    ),
+    decide(decideLawCommand, {
       LawAdmitted: writeFailureAnswer,
       LawRefused: writeFailureAnswer,
       LawMalformed: writeFailureAnswer,
       CommandRejected: writeFailureAnswer,
-    })
+    }),
+    write,
+  )
 
   it.effect.prop(
     '∀c_Tracing_=Failures',
@@ -998,15 +1406,16 @@ if (import.meta.vitest !== void 0) {
   )
 
   const ambientObserved: Array<string> = []
-  const ambientCell = named(tracingName, { tracing: 'metrics-only' })((command: LawCommand) =>
-    Effect.gen(function*() {
-      const span = yield* Effect.orDie(Effect.currentSpan)
-      ambientObserved.push(`read:${span.name}`)
-      return command
-    })
-  )
-    .decide(decideLawCommand)
-    .write({
+  const ambientCell = pipe(
+    named(tracingName, { tracing: 'metrics-only' }),
+    read((command: LawCommand) =>
+      Effect.gen(function*() {
+        const span = yield* Effect.orDie(Effect.currentSpan)
+        ambientObserved.push(`read:${span.name}`)
+        return command
+      })
+    ),
+    decide(decideLawCommand, {
       LawAdmitted: (decision) =>
         Effect.gen(function*() {
           const span = yield* Effect.orDie(Effect.currentSpan)
@@ -1016,7 +1425,9 @@ if (import.meta.vitest !== void 0) {
       LawRefused: tracingAnswer,
       LawMalformed: tracingAnswer,
       CommandRejected: tracingAnswer,
-    })
+    }),
+    write,
+  )
 
   it.effect.prop(
     '∀c_Tracing_=Ambient',

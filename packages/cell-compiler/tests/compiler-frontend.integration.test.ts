@@ -145,8 +145,8 @@ Feature('The compiler frontend discovers real workflow roots and emits determini
               role: marker.role,
               symbol: marker.symbol,
               sourcePath: marker.sourcePath,
-              emittedPath: marker.emittedPath,
-              identity: marker.workflowId.startsWith(`roots.ts#${marker.name}@`),
+              emittedPath: marker.role === 'decision' ? marker.emittedPath : undefined,
+              identity: marker.markerId.startsWith(`roots.ts#${marker.name}@`),
               validSpan: marker.sourceSpan.start < marker.sourceSpan.end,
             })),
             danglingImports: danglingImports(s.run.result.artifacts),
@@ -156,6 +156,7 @@ Feature('The compiler frontend discovers real workflow roots and emits determini
             schemaIsEmitted: s.run.result.artifacts.some((artifact) =>
               artifact.path.endsWith('/schema.js') && artifact.text.includes('TwoRootsCommand')
             ),
+            shellIsExcluded: s.run.result.artifacts.every((artifact) => !artifact.text.includes('cell.two.roots')),
           }).toEqual({
             inputCoverage: { config: true, declarations: true, sources: true },
             portableHash: true,
@@ -183,10 +184,20 @@ Feature('The compiler frontend discovers real workflow roots and emits determini
                 identity: true,
                 validSpan: true,
               },
+              {
+                name: 'shell',
+                role: 'shell',
+                symbol: 'shell',
+                sourcePath: 'roots.ts',
+                emittedPath: undefined,
+                identity: true,
+                validSpan: true,
+              },
             ],
             danglingImports: [],
             rootUsesWorkflow: true,
             schemaIsEmitted: true,
+            shellIsExcluded: true,
           })
         ),
       ),
@@ -202,7 +213,7 @@ Feature('The compiler frontend discovers real workflow roots and emits determini
         Then('every call form is emitted with a unique stable identity')((s, expect) =>
           expect({
             names: s.run.manifest.markers.map((marker) => marker.name),
-            uniqueIdentities: new Set(s.run.manifest.markers.map((marker) => marker.workflowId)).size,
+            uniqueIdentities: new Set(s.run.manifest.markers.map((marker) => marker.markerId)).size,
             danglingImports: danglingImports(s.run.result.artifacts),
           }).toEqual({
             names: ['bound', 'bracket', 'default', 'destructured', 'satisfied', 'variableAlias'],
@@ -223,8 +234,8 @@ Feature('The compiler frontend discovers real workflow roots and emits determini
         Then('both roots are emitted without a duplicate rejection')((s, expect) =>
           expect({
             names: s.run.manifest.markers.map((marker) => marker.name),
-            identities: s.run.manifest.markers.map((marker) => marker.workflowId.startsWith('roots.ts#shared@')),
-            uniqueIdentities: new Set(s.run.manifest.markers.map((marker) => marker.workflowId)).size,
+            identities: s.run.manifest.markers.map((marker) => marker.markerId.startsWith('roots.ts#shared@')),
+            uniqueIdentities: new Set(s.run.manifest.markers.map((marker) => marker.markerId)).size,
           }).toEqual({
             names: ['shared', 'shared'],
             identities: [true, true],

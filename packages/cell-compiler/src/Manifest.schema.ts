@@ -1,7 +1,7 @@
 import { Schema } from 'effect'
 
-export const WorkflowId = Schema.String.pipe(Schema.brand('CellCompilerWorkflowId'))
-export type WorkflowId = typeof WorkflowId.Type
+export const MarkerId = Schema.String.pipe(Schema.brand('CellCompilerMarkerId'))
+export type MarkerId = typeof MarkerId.Type
 
 export const MarkerSymbol = Schema.String.pipe(Schema.brand('CellCompilerMarkerSymbol'))
 export type MarkerSymbol = typeof MarkerSymbol.Type
@@ -25,18 +25,28 @@ export const SymbolReference = Schema.Struct({
 })
 export type SymbolReference = typeof SymbolReference.Type
 
-export const DecisionMarker = Schema.Struct({
-  role: Schema.Literal('decision'),
+const MarkerBase = {
   name: Schema.String,
-  workflowId: WorkflowId,
+  markerId: MarkerId,
   symbol: MarkerSymbol,
   sourcePath: Schema.String,
   sourceSpan: SourceSpan,
-  emittedPath: Schema.String,
   schemaReferences: Schema.Array(SymbolReference),
   reachablePureSymbols: Schema.Array(SymbolReference),
-})
-export type DecisionMarker = typeof DecisionMarker.Type
+}
+
+export const Marker = Schema.Union([
+  Schema.Struct({
+    ...MarkerBase,
+    role: Schema.Literal('decision'),
+    emittedPath: Schema.String,
+  }),
+  Schema.Struct({
+    ...MarkerBase,
+    role: Schema.Literal('shell'),
+  }),
+])
+export type Marker = typeof Marker.Type
 
 export const CompilerInput = Schema.Struct({
   sourcePath: Schema.String,
@@ -45,13 +55,13 @@ export const CompilerInput = Schema.Struct({
 export type CompilerInput = typeof CompilerInput.Type
 
 export const CompilerManifest = Schema.Struct({
-  version: Schema.Literal('cell-compiler/v1'),
+  version: Schema.Literal('cell-compiler/v2'),
   sourcePaths: Schema.Array(Schema.String),
   watchPaths: Schema.Array(Schema.String),
   emittedPaths: Schema.Array(Schema.String),
   inputs: Schema.Array(CompilerInput),
   inputHash: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
-  markers: Schema.Array(DecisionMarker),
+  markers: Schema.Array(Marker),
 })
 export type CompilerManifest = typeof CompilerManifest.Type
 
@@ -62,8 +72,8 @@ export const CompilerDiagnostic = Schema.Struct({
   root: Schema.optional(Schema.String),
   chain: Schema.optional(Schema.Array(Schema.String)),
   span: Schema.optional(SourceSpan),
-  rule: Schema.optional(Schema.String),
-  replacement: Schema.optional(Schema.String),
+  rule: Schema.String,
+  replacement: Schema.String,
 })
 export type CompilerDiagnostic = typeof CompilerDiagnostic.Type
 

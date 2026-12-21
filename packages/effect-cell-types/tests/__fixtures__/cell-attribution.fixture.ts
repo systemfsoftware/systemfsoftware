@@ -1,4 +1,5 @@
 import { Sandwich, Workflow } from '@systemfsoftware/effect-cell-types'
+import { pipe } from 'effect'
 import * as Effect from 'effect/Effect'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
@@ -51,14 +52,17 @@ export const attributedWorkflow = Workflow.make({
   decide: (command): Result.Result<Admitted | Refused, Malformed> => Result.succeed(verdictOf(command.length)),
 })
 
-export const attributionCell = Sandwich.named('tests.cell.attribution')(
-  (command: AttributedCommand) => Effect.succeed(command),
-).decide(attributedWorkflow).write({
-  Admitted: (decision) => Effect.succeed(decision.length),
-  Refused: () => Effect.succeed(-1),
-  Malformed: () => Effect.succeed(-2),
-  CommandRejected: () => Effect.succeed(-3),
-})
+export const attributionCell = pipe(
+  Sandwich.named('tests.cell.attribution'),
+  Sandwich.read((command: AttributedCommand) => Effect.succeed(command)),
+  Sandwich.decide(attributedWorkflow, {
+    Admitted: (decision) => Effect.succeed(decision.length),
+    Refused: () => Effect.succeed(-1),
+    Malformed: () => Effect.succeed(-2),
+    CommandRejected: () => Effect.succeed(-3),
+  }),
+  Sandwich.write,
+)
 
 export const refusingWorkflow = Workflow.make({
   command: AttributedCommand,
@@ -68,11 +72,14 @@ export const refusingWorkflow = Workflow.make({
     Result.fail(Malformed.make({ length: command.length })),
 })
 
-export const refusingCell = Sandwich.named('tests.cell.refusing')(
-  (command: AttributedCommand) => Effect.succeed(command),
-).decide(refusingWorkflow).write({
-  Admitted: () => Effect.succeed(-1),
-  Refused: () => Effect.succeed(-2),
-  Malformed: (refusal) => Effect.succeed(refusal.length),
-  CommandRejected: () => Effect.succeed(-3),
-})
+export const refusingCell = pipe(
+  Sandwich.named('tests.cell.refusing'),
+  Sandwich.read((command: AttributedCommand) => Effect.succeed(command)),
+  Sandwich.decide(refusingWorkflow, {
+    Admitted: () => Effect.succeed(-1),
+    Refused: () => Effect.succeed(-2),
+    Malformed: (refusal) => Effect.succeed(refusal.length),
+    CommandRejected: () => Effect.succeed(-3),
+  }),
+  Sandwich.write,
+)

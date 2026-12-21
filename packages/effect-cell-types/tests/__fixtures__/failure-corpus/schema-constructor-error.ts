@@ -1,4 +1,5 @@
 import { Sandwich, Workflow } from '@systemfsoftware/effect-cell-types'
+import { pipe } from 'effect'
 import { Effect, Schema } from 'effect'
 import * as Result from 'effect/Result'
 import { CorpusDefect } from './defect-error.js'
@@ -37,15 +38,16 @@ export const admitCount = Workflow.make({
 
 const decodeCount = Schema.decodeEffect(Schema.Int)(1.5)
 
-const countCell = Sandwich.named('decode_count')((_raw: string) =>
-  Effect.succeed({ _tag: 'CountCommand' as const, count: 1 })
-)
-  .decide(admitCount)
-  .write({
+const countCell = pipe(
+  Sandwich.named('decode_count'),
+  Sandwich.read((_raw: string) => Effect.succeed({ _tag: 'CountCommand' as const, count: 1 })),
+  Sandwich.decide(admitCount, {
     Counted: () => Effect.flatMap(decodeCount, () => Effect.void),
     Uncounted: () => Effect.succeed('uncounted'),
     CommandRejected: (rejected) => Effect.die(CorpusDefect.make({ defectFile, detail: rejected.issue })),
-  })
+  }),
+  Sandwich.write,
+)
 
 export const schemaConstructorError: CorpusFixture = {
   name: 'an error built by a schema constructor',

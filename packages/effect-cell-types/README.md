@@ -19,6 +19,7 @@ A stock reservation. The decision reserves the stock, backorders it, or refuses 
 ```ts
 import { Cell, Sandwich, Workflow } from '@systemfsoftware/effect-cell-types'
 import { Context, Effect, Layer, Match, Result, Schema } from 'effect'
+import { pipe } from 'effect/Function'
 
 // 1. The command, the outcomes, and the refusal are schemas.
 class ReserveStock extends Schema.TaggedClass<ReserveStock>()('ReserveStock', {
@@ -70,17 +71,18 @@ class Inventory extends Context.Service<Inventory, {
 }>()('Inventory') {}
 
 // 3. The cell: read the command, decide, write one handler per outcome.
-const reserveCell = Sandwich.named('inventory.reserve')((order: { readonly sku: string; readonly quantity: number }) =>
-  Effect.flatMap(Inventory, (inventory) =>
-    Effect.map(inventory.onHand(order.sku), (onHand) => ({
-      _tag: 'ReserveStock' as const,
-      sku: order.sku,
-      requested: order.quantity,
-      onHand,
-    })))
-)
-  .decide(reserveStock)
-  .write({
+const reserveCell = pipe(
+  Sandwich.named('inventory.reserve'),
+  Sandwich.read((order: { readonly sku: string; readonly quantity: number }) =>
+    Effect.flatMap(Inventory, (inventory) =>
+      Effect.map(inventory.onHand(order.sku), (onHand) => ({
+        _tag: 'ReserveStock' as const,
+        sku: order.sku,
+        requested: order.quantity,
+        onHand,
+      })))
+  ),
+  Sandwich.decide(reserveStock, {
     Reserved: ({ sku, quantity }) =>
       Effect.flatMap(
         Inventory,
@@ -89,7 +91,9 @@ const reserveCell = Sandwich.named('inventory.reserve')((order: { readonly sku: 
     Backordered: ({ sku, short }) => Effect.succeed(`backordered ${sku}: ${short} short`),
     InvalidQuantity: ({ requested }) => Effect.succeed(`refused: cannot reserve ${requested}`),
     CommandRejected: ({ issue }) => Effect.fail(new Error(issue)),
-  })
+  }),
+  Sandwich.write,
+)
 
 // 4. Wire the services once, then run the cell as often as you like.
 const InventoryInMemory = Layer.sync(Inventory, () => {
@@ -115,7 +119,7 @@ Effect.runPromise(Effect.scoped(program)).then(console.log)
 
 A quantity of `1.5` never reaches the decision. It fails the command schema, so the `CommandRejected` handler runs with the schema's message, `Expected an integer at ["requested"]`.
 
-Delete any one handler from `.write({ ... })` and the file no longer compiles. Add a handler for a tag the decision can never produce and it no longer compiles either.
+Delete any one handler from the record passed to `Sandwich.decide(<workflow>, { ... })` and the file no longer compiles. Add a handler for a tag the decision can never produce and it no longer compiles either.
 
 ## How a run works
 
@@ -186,15 +190,33 @@ The compiler refuses a decision that breaks these rules. Each refusal names the 
 A decision is an outcome that changes what the program does: an exit code or verdict, persisting or skipping, running, retrying or dropping work, or a state transition. Writing different text, or writing nothing, is presentation, not a decision. An operation that only lays out what it read, such as a reporter, is a writer: it has no workflow, and its handler calls a plain formatter.
 
 ```ts
-const printReport = Sandwich.writer('report.printed')((run: RunResult) =>
-  Effect.succeed({ _tag: 'PrintReport' as const, lines: run.lines })
-).decode(PrintReport).write({
-  Decoded: (command) => Console.log(formatReport(command)),
-  CommandRejected: (rejected) => Console.error(rejected.issue),
-})
+const printReport = pipe(
+  Sandwich.writer('report.printed'),
+  Sandwich.read((run: RunResult) => Effect.succeed({ _tag: 'PrintReport' as const, lines: run.lines })),
+  Sandwich.decode(PrintReport, {
+    Decoded: (command) => Console.log(formatReport(command)),
+    CommandRejected: (rejected) => Console.error(rejected.issue),
+  }),
+  Sandwich.write,
+)
 ```
 
 `read` returns the command's `Encoded` form and the library decodes it with the schema passed to `decode`. A writer has the same span, `<name>.read` and `<name>.write` child spans, declared attributes and `app.<name>.duration` histogram as a decided cell. It has no `<name>.decision` attribute, and its `phases` are `['read', 'decode', 'write']`. A decoded run is filed as `success`, a rejected command as `failure`, and a failed read or write as `infrastructure`.
+
+## Transactions
+
+Add `Sandwich.transaction(store)` between `Sandwich.named` and `Sandwich.read` to run one command through a store boundary. The read and write handlers receive the same `TransactionCapability`; only the store can construct it. Their Effects cannot require provider services inside the transaction, while services required by the store itself remain in the cell's `R` channel for the composition root.
+
+```ts
+const store = Sandwich.makeTransactionStore(<A, E>(effect: Effect.Effect<A, E, never>) => effect)
+const cell = pipe(
+  Sandwich.named('inventory.reserve.transactional'),
+  Sandwich.transaction(store),
+  Sandwich.read((order: Order, capability) => readReservation(order, capability)),
+  Sandwich.decide(reserveStock, reservationHandlers),
+  Sandwich.write,
+)
+```
 
 ## Services
 

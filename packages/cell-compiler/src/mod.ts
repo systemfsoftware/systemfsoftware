@@ -6,10 +6,10 @@ export {
   type CompileResult,
   CompilerInput,
   CompilerManifest,
-  DecisionMarker,
   Failed,
+  Marker,
+  MarkerId,
   MarkerSymbol,
   SourceSpan,
   SymbolReference,
-  WorkflowId,
 } from './Manifest.schema.js'

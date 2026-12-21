@@ -1,4 +1,5 @@
 import { Sandwich, Workflow } from '@systemfsoftware/effect-cell-types'
+import { pipe } from 'effect'
 import { Effect, Schema } from 'effect'
 import * as Result from 'effect/Result'
 import { CorpusDefect, MessagelessDefect } from './defect-error.js'
@@ -37,13 +38,17 @@ export const probeTcp = Workflow.make({
   decide: (command): Result.Result<ProbePlan, never> => Result.succeed(Probed.make({ hostPort: command.hostPort })),
 })
 
-const probeCell = Sandwich.named('probe_tcp_write')((command: ProbeCommand) => Effect.succeed(command))
-  .decide(probeTcp)
-  .write({
-    Probed: (_plan, command) => Effect.fail(MessagelessDefect.make({ defectFile, hostPort: command.hostPort })),
+const probeCell = pipe(
+  Sandwich.named('probe_tcp_write'),
+  Sandwich.read((command: ProbeCommand) => Effect.succeed(command)),
+  Sandwich.decide(probeTcp, {
+    Probed: (_plan, command: ProbeCommand) =>
+      Effect.fail(MessagelessDefect.make({ defectFile, hostPort: command.hostPort })),
     Unprobed: () => Effect.succeed('never probed'),
     CommandRejected: (rejected) => Effect.die(CorpusDefect.make({ defectFile, detail: rejected.issue })),
-  })
+  }),
+  Sandwich.write,
+)
 
 export const messagelessWriteHandler: CorpusFixture = {
   name: 'a message-less error raised in a write handler',

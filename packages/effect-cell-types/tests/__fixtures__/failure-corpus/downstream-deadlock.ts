@@ -1,4 +1,5 @@
 import { Sandwich, Workflow } from '@systemfsoftware/effect-cell-types'
+import { pipe } from 'effect'
 import { Deferred, Effect, Fiber, Match, Schema } from 'effect'
 import * as Result from 'effect/Result'
 import { CorpusDefect } from './defect-error.js'
@@ -14,13 +15,16 @@ const evaluateTreatingConnectedAsUnsatisfied = Workflow.make({
   decide: (): Result.Result<Verdict, never> => Result.succeed(NotYet.make({})),
 })
 
-const evaluateCell = Sandwich.named('probe_condition')((command: EvaluateProbe) => Effect.succeed(command))
-  .decide(evaluateTreatingConnectedAsUnsatisfied)
-  .write({
+const evaluateCell = pipe(
+  Sandwich.named('probe_condition'),
+  Sandwich.read((command: EvaluateProbe) => Effect.succeed(command)),
+  Sandwich.decide(evaluateTreatingConnectedAsUnsatisfied, {
     Satisfied: (verdict) => Effect.succeed(verdict),
     NotYet: (verdict) => Effect.succeed(verdict),
     CommandRejected: (rejected) => Effect.die(CorpusDefect.make({ defectFile, detail: rejected.issue })),
-  })
+  }),
+  Sandwich.write,
+)
 
 const program = Effect.gen(function*() {
   const settled = yield* Deferred.make<void>()

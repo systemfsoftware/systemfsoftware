@@ -116,6 +116,7 @@ The cell reads state, decodes the command via schema, executes the workflow, ser
 ```ts
 import { Cell, Sandwich } from '@systemfsoftware/effect-cell-types'
 import { Context, Effect } from 'effect'
+import { pipe } from 'effect/Function'
 import { allocateStockWorkflow } from './allocate-stock.workflow.js'
 
 export class InventoryStore extends Context.Service<InventoryStore, {
@@ -129,34 +130,33 @@ export interface OrderRequest {
   readonly requestedQuantity: number
 }
 
-export const allocateStockCell = Sandwich.named('inventory.allocate')(
+export const allocateStockCell = pipe(
+  Sandwich.named('inventory.allocate'),
   // Phase 1: Read (impure) -> returns Command's Encoded shape
-  (req: OrderRequest) =>
-    Effect.gen(function*() {
-      const inventory = yield* InventoryStore
-      const stock = yield* inventory.getAvailableStock(req.sku)
-      return {
+  Sandwich.read((req: OrderRequest) =>
+    Effect.flatMap(InventoryStore, (inventory) =>
+      Effect.map(inventory.getAvailableStock(req.sku), (stock) => ({
         orderId: req.orderId,
         requestedQuantity: req.requestedQuantity,
         availableQuantity: stock.quantity,
-      }
-    }),
-)
+      })))
+  ),
   // Phase 2 (Decode) & Phase 4 (Encode) are derived automatically from schemas
-  // Phase 3: Decide (pure workflow)
-  .decide(allocateStockWorkflow)
-  // Phase 5: Write (impure) -> exhaustive handlers over outcomes plus CommandRejected
-  .write({
+  // Phase 3: Decide (pure workflow), with exhaustive write handlers
+  Sandwich.decide(allocateStockWorkflow, {
     StockAllocated: ({ orderId, quantity }) =>
-      Effect.gen(function*() {
-        const inventory = yield* InventoryStore
-        yield* inventory.commitAllocation(orderId, quantity)
-        return { status: 'allocated' as const, orderId, quantity }
-      }),
+      Effect.flatMap(
+        InventoryStore,
+        (inventory) =>
+          Effect.as(inventory.commitAllocation(orderId, quantity), { status: 'allocated' as const, orderId, quantity }),
+      ),
     InsufficientStockRefusal: ({ orderId, deficit }) =>
       Effect.succeed({ status: 'refused' as const, orderId, deficit }),
     CommandRejected: ({ issue }) => Effect.fail(new Error(`Validation failed: ${issue}`)),
-  })
+  }),
+  // Phase 5: Write (impure)
+  Sandwich.write,
+)
 ```
 
 ### 3. Bind Services at the Composition Root

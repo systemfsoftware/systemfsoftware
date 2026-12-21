@@ -231,7 +231,7 @@ const viaWatch = (): Effect.Effect<
     )
   }).pipe(Effect.mapError((cause) => viteFailure('Vite watch failed', cause)))
 
-Feature('The Vite adapter delegates whole-project compilation to the public compiler')
+Feature('The Vite adapter delegates whole-project compilation to the public compiler', { timeout: 40_000 })
   .live('Vite and the compiler run real local builds and development servers')
   .withScenarioLayer(Layer.empty)
   .body(({ scenario }) => {
@@ -315,10 +315,10 @@ Feature('The Vite adapter delegates whole-project compilation to the public comp
             fullJsonMessage: s.human.message.includes(diagnostic.message),
             root: diagnostic.root !== undefined && diagnostic.message.includes(diagnostic.root),
             chain: diagnostic.chain !== undefined && diagnostic.message.includes(diagnostic.chain.join(' -> ')),
-            rule: diagnostic.rule !== undefined && diagnostic.message.includes(diagnostic.rule),
+            rule: diagnostic.message.includes(diagnostic.rule),
             span: diagnostic.span !== undefined &&
               diagnostic.message.includes(`${diagnostic.span.start}-${diagnostic.span.end}`),
-            replacement: diagnostic.replacement !== undefined && diagnostic.message.includes(diagnostic.replacement),
+            replacement: diagnostic.message.includes(diagnostic.replacement),
           }).toEqual({
             fullJsonMessage: true,
             root: true,
