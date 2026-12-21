@@ -5,9 +5,7 @@ import * as S from 'effect/Schema'
 
 export class Decoded extends S.Class<Decoded, { readonly brand: unique symbol }>('Decoded')({
   length: S.Int,
-}) {
-  static readonly [Workflow.InstrumentationBrand] = { length: 'tests.decoded.length' } as const
-}
+}) {}
 
 const DecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-cell-types/tests/InterpreterDecide')
 type DecisionTypeId = typeof DecisionTypeId
@@ -16,7 +14,6 @@ export class Admitted extends S.TaggedClass<Admitted, { readonly brand: unique s
   length: S.Finite,
 }) {
   readonly [DecisionTypeId] = DecisionTypeId
-  static readonly [Workflow.InstrumentationBrand] = { length: 'tests.admitted.length' } as const
 }
 
 export class Rejected extends S.TaggedClass<Rejected, { readonly brand: unique symbol }>()('Rejected', {

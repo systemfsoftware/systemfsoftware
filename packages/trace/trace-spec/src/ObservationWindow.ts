@@ -1,4 +1,5 @@
 import * as OtelTracer from '@effect/opentelemetry/OtelTracer'
+import * as OtelResource from '@effect/opentelemetry/Resource'
 import type { Attributes, AttributeValue as OtelAttributeValue } from '@opentelemetry/api'
 import { SpanStatusCode } from '@opentelemetry/api'
 import {
@@ -7,38 +8,35 @@ import {
   type ReadableSpan,
   type SpanProcessor,
 } from '@opentelemetry/sdk-trace-base'
-import { Handle } from '@systemfsoftware/effect-cell-types'
 import type { Span } from '@systemfsoftware/trace-taxonomy'
-import { Context, Effect } from 'effect'
+import { Context, Effect, Layer, Predicate } from 'effect'
 import { dual } from 'effect/Function'
+import type * as Scope from 'effect/Scope'
 import { EmptyObservationError } from './EmptyObservationError.schema.js'
 import { Observation } from './Observation.service.js'
-import type { ObservationWindowSpec } from './ObservationWindowSpec.schema.js'
+import { ObservationWindowSpec } from './ObservationWindowSpec.schema.js'
 import type { SpanEvent, SpanLink, SpanRecord, Status } from './TraceGraph.schema.js'
 
-export const TypeId = Symbol.for('~systemfsoftware/trace-spec/ObservationWindow')
-export type TypeId = typeof TypeId
+export { ObservationWindowSpec }
 
-/**
- * The finished-span storage a window reads back through.
- */
+export const ObservationWindowTypeId = Symbol.for('~systemfsoftware/trace-spec/ObservationWindow')
+export type ObservationWindowTypeId = typeof ObservationWindowTypeId
+
 interface SpanRecordStore {
   readonly getFinishedSpans: () => ReadonlyArray<ReadableSpan>
 }
 
-const ObservationWindow = Handle.make<
-  { readonly serviceName: string },
-  { readonly store: SpanRecordStore; readonly provider: BasicTracerProvider }
->()(TypeId)
+const providerSlot: unique symbol = Symbol('trace-spec/ObservationWindow/provider')
 
-export type ObservationWindow = Handle.Of<typeof ObservationWindow>
+export interface ObservationWindow {
+  readonly serviceName: string
+  readonly [ObservationWindowTypeId]: ObservationWindowTypeId
+  readonly [providerSlot]: {
+    readonly store: SpanRecordStore
+    readonly provider: BasicTracerProvider
+  }
+}
 
-/**
- * Records every finished span the moment it ends, and answers `shutdown`
- * inline. The OpenTelemetry `InMemorySpanExporter` defers its result callback
- * to a `setTimeout`, a real timer the kernel must fail as an escaped schedule;
- * a window records nothing that waits, so it records synchronously.
- */
 const spanRecorder = (): { readonly processor: SpanProcessor; readonly store: SpanRecordStore } => {
   const finishedSpans: Array<ReadableSpan> = []
   let stopped = false
@@ -59,25 +57,29 @@ const spanRecorder = (): { readonly processor: SpanProcessor; readonly store: Sp
   }
 }
 
-export const isObservationWindow = ObservationWindow.is
+export const isObservationWindow = (value: unknown): value is ObservationWindow =>
+  Predicate.hasProperty(value, ObservationWindowTypeId)
 
-export const make = (spec: ObservationWindowSpec): ObservationWindow => {
+const makeWindow = (spec: ObservationWindowSpec): ObservationWindow => {
   const { processor, store } = spanRecorder()
   const provider = new BasicTracerProvider({
     sampler: new AlwaysOnSampler(),
     spanProcessors: [processor],
   })
-  return ObservationWindow.make({ serviceName: spec.serviceName }, { store, provider })
+  return {
+    serviceName: spec.serviceName,
+    [ObservationWindowTypeId]: ObservationWindowTypeId,
+    [providerSlot]: { store, provider },
+  }
 }
 
-export const shutdown = (self: ObservationWindow): Effect.Effect<void> =>
-  Effect.promise(() => ObservationWindow.slot(self).provider.shutdown())
+const shutdown = (self: ObservationWindow): Effect.Effect<void> =>
+  Effect.promise(() => self[providerSlot].provider.shutdown())
 
 const SCALAR_TYPES: Record<string, true> = { string: true, number: true, boolean: true }
 
 const isScalar = (value: unknown): value is string | number | boolean => SCALAR_TYPES[typeof value] === true
 
-// opentelemetry-api 1.10 widened AttributeValue to `unknown`, so the value is narrowed here, not assumed.
 const scalarArrayOrNull = (value: OtelAttributeValue): Span.AttributeValue | null => {
   if (!Array.isArray(value)) return null
   const items: ReadonlyArray<OtelAttributeValue> = value
@@ -150,7 +152,7 @@ const emptyObservation = (traceId: string): EmptyObservationError =>
   })
 
 const recordsOf = (self: ObservationWindow, traceId: string): ReadonlyArray<SpanRecord> =>
-  ObservationWindow.slot(self).store.getFinishedSpans()
+  self[providerSlot].store.getFinishedSpans()
     .filter((span) => span.spanContext().traceId === traceId)
     .map(spanRecordOf)
 
@@ -163,7 +165,20 @@ export const collect: {
     return records.length > 0 ? Effect.succeed(records) : Effect.fail(emptyObservation(traceId))
   }))
 
-export const context = (self: ObservationWindow): Context.Context<Observation | OtelTracer.OtelTracerProvider> =>
+const context = (self: ObservationWindow): Context.Context<Observation | OtelTracer.OtelTracerProvider> =>
   Context.make(Observation, { collect: (traceId) => collect(self, traceId) }).pipe(
-    Context.add(OtelTracer.OtelTracerProvider, ObservationWindow.slot(self).provider),
+    Context.add(OtelTracer.OtelTracerProvider, self[providerSlot].provider),
   )
+
+export const make = (serviceName: string) => {
+  const spec = ObservationWindowSpec.make({ serviceName })
+  const scoped: Effect.Effect<ObservationWindow, never, Scope.Scope> = Effect.acquireRelease(
+    Effect.sync(() => makeWindow(spec)),
+    shutdown,
+  )
+  const layer: Layer.Layer<Observation | OtelTracer.OtelTracer> = OtelTracer.layer.pipe(
+    Layer.provideMerge(OtelResource.layer({ serviceName: spec.serviceName })),
+    Layer.provideMerge(Layer.effectContext(Effect.map(scoped, context))),
+  )
+  return { scoped, layer }
+}

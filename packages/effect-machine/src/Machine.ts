@@ -17,7 +17,9 @@ import {
   type RuntimeWired,
   wiredOf,
 } from './internal/definition.js'
+import { unchecked } from './internal/unchecked.js'
 import { restore, runMain, runUntilFinal, spawn } from './Runner.js'
+import type { RuntimeValue } from './RuntimeValue.js'
 import type { TransitionDirective } from './Transition.js'
 
 export type StateSchemas = Record<string, Schema.Top>
@@ -136,24 +138,6 @@ export interface SealedMachine<
   }
 }
 
-export interface MutateSpec<
-  Context,
-  States extends StateSchemas,
-  Value,
-  E,
-  R,
-> {
-  readonly idempotencyKey: (context: Context) => import('./IdempotencyKey.js').IdempotencyKey
-  readonly run: (
-    context: Context,
-  ) => Effect.Effect<Value, E, R>
-  readonly onDone: (
-    value: Value,
-    context: Context,
-  ) => DirectiveFor<States>
-  readonly onTaskError?: (error: E, context: Context) => DirectiveFor<States>
-}
-
 export interface NotifySpec<Context, R> {
   readonly run: (context: Context) => Effect.Effect<void, never, R>
 }
@@ -186,7 +170,7 @@ export type AfterSpec<Context, States extends StateSchemas> =
     readonly decide: {
       readonly decide: (
         command: Context,
-      ) => Result.Result<DirectiveFor<States>, unknown>
+      ) => Result.Result<DirectiveFor<States>, RuntimeValue>
     }
     readonly to?: never
   })
@@ -207,7 +191,10 @@ export type Entry<
 export type WireReturn<
   Context,
   States extends StateSchemas,
-> = KeyedResult<never, unknown, unknown, unknown> & {
+  R = unknown,
+  DecisionErr = unknown,
+  OnDecisionErr = unknown,
+> = KeyedResult<never, R, DecisionErr, OnDecisionErr> & {
   readonly [EntrySlot]?: {
     readonly context: Context
     readonly states: States
@@ -229,9 +216,15 @@ export type ExactKeys<W, Keys extends PropertyKey> = {
 
 type CallbackReturn<F> = F extends (...args: never[]) => infer Ret ? Ret : never
 
-type EntryR<E> = E extends KeyedResult<string, infer R, unknown, unknown> ? R : never
-type EntryDecisionErr<E> = E extends KeyedResult<string, unknown, infer DE, unknown> ? DE : never
-type EntryOnDecisionErr<E> = E extends KeyedResult<string, unknown, unknown, infer ODE> ? ODE : never
+type EntryR<E> = E extends KeyedResult<infer _State extends string, infer R, infer _DecisionErr, infer _OnDecisionErr>
+  ? R
+  : never
+type EntryDecisionErr<E> = E extends KeyedResult<infer _State extends string, infer _R, infer DE, infer _OnDecisionErr>
+  ? DE
+  : never
+type EntryOnDecisionErr<E> = E extends KeyedResult<infer _State extends string, infer _R, infer _DecisionErr, infer ODE>
+  ? ODE
+  : never
 
 export type WireR<W> = {
   [K in keyof W]: EntryR<CallbackReturn<W[K]>>
@@ -251,17 +244,17 @@ export type FinalHandlerMap<
 > = {
   readonly [K in FinalKeys<States, Final>]: (
     context: StateContext<States, K>,
-  ) => unknown
+  ) => RuntimeValue
 }
 
 type HandlerReturn<H, K> = K extends keyof H ? CallbackReturn<H[K]> : never
 
 export type FinalValue<H, States extends StateSchemas, Final extends readonly (keyof States & string)[]> = {
-  [K in FinalKeys<States, Final>]: HandlerReturn<H, K> extends Result.Result<infer Out, unknown> ? Out : never
+  [K in FinalKeys<States, Final>]: HandlerReturn<H, K> extends Result.Result<infer Out, infer _Err> ? Out : never
 }[FinalKeys<States, Final>]
 
 export type FinalError<H, States extends StateSchemas, Final extends readonly (keyof States & string)[]> = {
-  [K in FinalKeys<States, Final>]: HandlerReturn<H, K> extends Result.Result<unknown, infer Err> ? Err : never
+  [K in FinalKeys<States, Final>]: HandlerReturn<H, K> extends Result.Result<infer _Out, infer Err> ? Err : never
 }[FinalKeys<States, Final>]
 
 export interface Machine {
@@ -460,7 +453,7 @@ export interface Machine {
     <
       Context,
       States extends StateSchemas,
-      const Decode extends Schema.Schema<unknown>,
+      const Decode extends Schema.Schema<RuntimeValue>,
       Payload,
       TaskError,
       R,
@@ -516,20 +509,41 @@ export interface Machine {
     ): Entry<Context, States, R, Err, never>
   }
 
-  readonly mutate: <
-    Context,
-    States extends StateSchemas,
-    Value,
-    E,
-    R,
-  >(
-    spec:
-      & MutateSpec<Context, States, Value, E, R>
-      & (
-        E extends never ? {}
-          : { readonly onTaskError: (error: E, context: Context) => DirectiveFor<States> }
-      ),
-  ) => Entry<Context, States, R, never, never>
+  readonly mutate: {
+    <
+      Context,
+      States extends StateSchemas,
+      Value,
+      R,
+    >(
+      spec: {
+        readonly idempotencyKey: (context: Context) => import('./IdempotencyKey.js').IdempotencyKey
+        readonly run: (
+          context: Context,
+          idempotencyKey: import('./IdempotencyKey.js').IdempotencyKey,
+        ) => Effect.Effect<Value, never, R>
+        readonly onDone: (value: Value, context: Context) => DirectiveFor<States>
+        readonly onTaskError?: never
+      },
+    ): Entry<Context, States, R, never, never>
+    <
+      Context,
+      States extends StateSchemas,
+      Value,
+      E,
+      R,
+    >(
+      spec: {
+        readonly idempotencyKey: (context: Context) => import('./IdempotencyKey.js').IdempotencyKey
+        readonly run: (
+          context: Context,
+          idempotencyKey: import('./IdempotencyKey.js').IdempotencyKey,
+        ) => Effect.Effect<Value, E, R>
+        readonly onDone: (value: Value, context: Context) => DirectiveFor<States>
+        readonly onTaskError: (error: E, context: Context) => DirectiveFor<States>
+      },
+    ): Entry<Context, States, R, never, never>
+  }
 
   readonly notify: <
     Context,
@@ -560,7 +574,8 @@ export interface Machine {
     Context,
     States,
     never,
-    Spec extends { readonly decide: { readonly decide: (...args: never[]) => Result.Result<unknown, infer Err> } } ? Err
+    Spec extends { readonly decide: { readonly decide: (...args: never[]) => Result.Result<RuntimeValue, infer Err> } }
+      ? Err
       : never,
     never
   >
@@ -648,11 +663,11 @@ type RuntimeDraftInput = RuntimeDraft & {
   readonly initial: string
   readonly final: readonly string[]
   readonly events: StateSchemas
-  readonly context: (input: unknown) => unknown
-  readonly onRejected: (event: LateRejectionEvent) => Effect.Effect<void, never, unknown>
+  readonly context: (input: RuntimeValue) => RuntimeValue
+  readonly onRejected: (event: LateRejectionEvent) => Effect.Effect<void, never, RuntimeValue>
 }
 
-const define = ((spec: RuntimeDraftInput) => {
+const defineImpl = (spec: RuntimeDraftInput) => {
   const draft = {
     id: spec.id,
     version: spec.version,
@@ -677,109 +692,152 @@ const define = ((spec: RuntimeDraftInput) => {
     onRejected: spec.onRejected,
   })
   return draft
-}) as Machine['define']
+}
+const define = unchecked<Machine['define']>(defineImpl)
 
-const read = ((spec: RuntimeReadEntry) => {
+const readImpl = (spec: RuntimeReadEntry) => {
   const entry: RuntimeReadEntry = {
     kind: 'read',
     run: spec.run,
     decide: spec.decide,
-    ...(spec.name === undefined ? {} : { name: spec.name }),
-    ...(spec.decode === undefined ? {} : { decode: spec.decode }),
-    ...(spec.onTaskError === undefined ? {} : { onTaskError: spec.onTaskError }),
+    name: spec.name,
+    decode: spec.decode,
+    onTaskError: spec.onTaskError,
   }
   return keyedResult([entry])
-}) as unknown as Machine['read']
+}
+const read = unchecked<Machine['read']>(readImpl)
 
-const mutate = ((spec: RuntimeMutateEntry) => {
+const mutateImpl = (spec: RuntimeMutateEntry) => {
   const entry: RuntimeMutateEntry = {
     kind: 'mutate',
     idempotencyKey: spec.idempotencyKey,
     run: spec.run,
     onDone: spec.onDone,
-    ...(spec.name === undefined ? {} : { name: spec.name }),
-    ...(spec.onTaskError === undefined ? {} : { onTaskError: spec.onTaskError }),
+    name: spec.name,
+    onTaskError: spec.onTaskError,
   }
   return keyedResult([entry])
-}) as unknown as Machine['mutate']
+}
+const mutate = unchecked<Machine['mutate']>(mutateImpl)
 
-const notify = ((spec: RuntimeNotifyEntry) => {
+const notifyImpl = (spec: RuntimeNotifyEntry) => {
   const entry: RuntimeNotifyEntry = {
     kind: 'notify',
     run: spec.run,
-    ...(spec.name === undefined ? {} : { name: spec.name }),
+    name: spec.name,
   }
   return keyedResult([entry])
-}) as unknown as Machine['notify']
+}
+const notify = unchecked<Machine['notify']>(notifyImpl)
 
-const on = ((eventKey: string, spec: Omit<RuntimeOnEntry, 'kind' | 'eventKey'>) => {
+const onImpl = (eventKey: string, spec: Omit<RuntimeOnEntry, 'kind' | 'eventKey'>) => {
   const entry: RuntimeOnEntry = {
     kind: 'on',
     eventKey,
     decide: spec.decide,
   }
   return keyedResult([entry])
-}) as unknown as Machine['on']
+}
+const on = unchecked<Machine['on']>(onImpl)
 
-const after = ((spec: Omit<RuntimeAfterEntry, 'kind'>) => {
+const afterImpl = (spec: Omit<RuntimeAfterEntry, 'kind'>) => {
   const entry: RuntimeAfterEntry = {
     kind: 'after',
     name: spec.name,
     at: spec.at,
-    ...(spec.to === undefined ? {} : { to: spec.to }),
-    ...(spec.decide === undefined ? {} : { decide: spec.decide }),
+    to: spec.to,
+    decide: spec.decide,
   }
   return keyedResult([entry])
-}) as unknown as Machine['after']
+}
+const after = unchecked<Machine['after']>(afterImpl)
 
-const entries = ((...values: readonly unknown[]) => {
+const entriesImpl = (...values: readonly RuntimeValue[]) => {
   const all: RuntimeEntry[] = []
   for (const value of values) {
     all.push(...entriesFrom(value))
   }
   return keyedResult(all)
-}) as unknown as Machine['entries']
+}
+const entries = unchecked<Machine['entries']>(entriesImpl)
 
-const createWired = (rawDraft: unknown, wiring: Record<string, (context: unknown) => unknown>) => {
-  if (typeof rawDraft !== 'object' || rawDraft === null) throw new Error('expected a DraftMachine from Machine.define')
-  const draft = draftOf.get(rawDraft)
+const isObject = (value: RuntimeValue): value is object => typeof value === 'object' && value !== null
+
+const requireObject = (value: RuntimeValue, message: string): object => {
+  if (!isObject(value)) throw new Error(message)
+  return value
+}
+
+const draftFor = (rawDraft: RuntimeValue): RuntimeDraft => {
+  const draft = draftOf.get(requireObject(rawDraft, 'expected a DraftMachine from Machine.define'))
   if (draft === undefined) throw new Error('expected a DraftMachine from Machine.define')
+  return draft
+}
+
+const activeKeysOf = (draft: RuntimeDraft): readonly string[] => {
   const finalKeys = new Set(draft.final)
-  const activeKeys = Object.keys(draft.states).filter((key) => !finalKeys.has(key))
+  return Object.keys(draft.states).filter((key) => !finalKeys.has(key))
+}
+
+const callbackFor = (
+  wiring: Record<string, (context: RuntimeValue) => RuntimeValue>,
+  key: string,
+): (context: RuntimeValue) => RuntimeValue => {
+  const callback = wiring[key]
+  if (typeof callback !== 'function') throw new Error(`Machine.wire is missing active state "${key}"`)
+  return callback
+}
+
+const entriesByStateOf = (
+  activeKeys: readonly string[],
+  wiring: Record<string, (context: RuntimeValue) => RuntimeValue>,
+): Record<string, readonly RuntimeEntry[]> => {
   const entriesByState: Record<string, readonly RuntimeEntry[]> = {}
   for (const key of activeKeys) {
-    const callback = wiring[key]
-    if (typeof callback !== 'function') throw new Error(`Machine.wire is missing active state "${key}"`)
-    const result = callback(undefined)
-    entriesByState[key] = entriesFrom(result)
+    entriesByState[key] = entriesFrom(callbackFor(wiring, key)(undefined))
   }
-  for (const key of Object.keys(wiring)) {
-    if (!activeKeys.includes(key)) throw new Error(`Machine.wire received unexpected state "${key}"`)
-  }
-  const wired = {
-    ...draft,
-    entriesByState,
-    [WiredBrand]: {},
-  } as unknown as RuntimeWired
+  return entriesByState
+}
+
+const rejectKey = (activeKeys: readonly string[], key: string): void => {
+  if (!activeKeys.includes(key)) throw new Error(`Machine.wire received unexpected state "${key}"`)
+}
+
+const rejectUnexpectedKeys = (activeKeys: readonly string[], wiring: Record<string, RuntimeValue>): void => {
+  for (const key of Object.keys(wiring)) rejectKey(activeKeys, key)
+}
+
+const createWired = (rawDraft: RuntimeValue, wiring: Record<string, (context: RuntimeValue) => RuntimeValue>) => {
+  const draft = draftFor(rawDraft)
+  const activeKeys = activeKeysOf(draft)
+  const entriesByState = entriesByStateOf(activeKeys, wiring)
+  rejectUnexpectedKeys(activeKeys, wiring)
+  const wired = unchecked<RuntimeWired>({ ...draft, entriesByState, [WiredBrand]: {} })
   wiredOf.set(wired, { ...draft, entriesByState })
   return wired
 }
 
-const wire = ((...args: readonly unknown[]) => {
+const wireImpl = (...args: readonly RuntimeValue[]) => {
   if (args.length === 2) {
-    return createWired(args[0], args[1] as Record<string, (context: unknown) => unknown>)
+    return createWired(args[0], unchecked<Record<string, (context: RuntimeValue) => RuntimeValue>>(args[1]))
   }
-  const wiring = args[0] as Record<string, (context: unknown) => unknown>
-  return (rawDraft: unknown) => createWired(rawDraft, wiring)
-}) as unknown as Machine['wire']
+  const wiring = unchecked<Record<string, (context: RuntimeValue) => RuntimeValue>>(args[0])
+  return (rawDraft: RuntimeValue) => createWired(rawDraft, wiring)
+}
+const wire = unchecked<Machine['wire']>(wireImpl)
+
+const wiredFor = (rawWired: RuntimeValue): RuntimeWired => {
+  const wired = wiredOf.get(requireObject(rawWired, 'expected a WiredMachine from Machine.wire'))
+  if (wired === undefined) throw new Error('expected a WiredMachine from Machine.wire')
+  return wired
+}
 
 const createSealed = (
-  rawWired: unknown,
-  handlers: Record<string, (context: unknown) => Result.Result<unknown, unknown>>,
+  rawWired: RuntimeValue,
+  handlers: Record<string, (context: RuntimeValue) => Result.Result<RuntimeValue, RuntimeValue>>,
 ) => {
-  if (typeof rawWired !== 'object' || rawWired === null) throw new Error('expected a WiredMachine from Machine.wire')
-  const wired = wiredOf.get(rawWired)
-  if (wired === undefined) throw new Error('expected a WiredMachine from Machine.wire')
+  const wired = wiredFor(rawWired)
   const definition: RuntimeDefinition = {
     id: wired.id,
     version: wired.version,
@@ -800,16 +858,19 @@ const createSealed = (
   return sealed
 }
 
-const finalize = ((...args: readonly unknown[]) => {
+const finalizeImpl = (...args: readonly RuntimeValue[]) => {
   if (args.length === 2) {
     return createSealed(
       args[0],
-      args[1] as Record<string, (context: unknown) => Result.Result<unknown, unknown>>,
+      unchecked<Record<string, (context: RuntimeValue) => Result.Result<RuntimeValue, RuntimeValue>>>(args[1]),
     )
   }
-  const handlers = args[0] as Record<string, (context: unknown) => Result.Result<unknown, unknown>>
-  return (rawWired: unknown) => createSealed(rawWired, handlers)
-}) as unknown as Machine['finalize']
+  const handlers = unchecked<Record<string, (context: RuntimeValue) => Result.Result<RuntimeValue, RuntimeValue>>>(
+    args[0],
+  )
+  return (rawWired: RuntimeValue) => createSealed(rawWired, handlers)
+}
+const finalize = unchecked<Machine['finalize']>(finalizeImpl)
 
 const machineRuntime = {
   define,
@@ -827,4 +888,4 @@ const machineRuntime = {
   runMain,
 }
 
-export const Machine = machineRuntime as Machine
+export const Machine: Machine = machineRuntime

@@ -12,9 +12,9 @@ Declare a foreign payload's wire schema with exactly the fields the adapter read
 
 A wire shape need not match one domain type. Use `S.decodeTo` when a pure schema transformation turns a payload into a domain value; the wire schema is then the codec's Encoded side, and the codec meets the round-trip laws or the one-way rule, both in codecs-round-trip-unless-no-honest-inverse-exists.md. Otherwise the adapter decodes its wire shapes and builds each domain value through that value's schema, so the domain's own checks run, whether one payload yields several values, several payloads yield one aggregate, or a lookup sits between them.
 
-Keep the wire shapes and codecs in the `*.schema.ts` of the adapter that talks to the third party. No module outside that adapter reads a raw foreign field (`code?`, `errno?`, a status line string) or holds the provider's grammar.
+Keep the wire shapes and codecs in the adapter's schema module. No module outside that adapter reads a raw foreign field (`code?`, `errno?`, a status line string) or holds the provider's grammar.
 
-A third-party parser (an AST parser, a JSONC or YAML parser) runs in the adapter's implementation module (its `*.handle.ts`, `*.service.ts` or plain adapter file), before `Schema.decode`. The adapter's `*.schema.ts` declares only the wire schemas and any pure Schema codecs over the parsed value, because schema files are decision code and never import a parser (pack: cell-architecture, presentation-is-a-formatter-the-write-phase-calls.md).
+A third-party parser (an AST parser, a JSONC or YAML parser) runs in the adapter's implementation module before `Schema.decode`. The schema module declares only wire schemas and pure Schema codecs over the parsed value; it never imports a parser (pack: controlled-machines, decisions-stay-pure-and-separate.md).
 
 Decoding refuses only input the domain cannot represent. Never refuse valid but unwelcome foreign input: an "unavailable" answer decodes to a domain value the decider judges.
 
@@ -23,7 +23,7 @@ Prove the codec or adapter translation through the port's contract cases (testin
 ```typescript
 // WRONG: wire shape reshaped, unwelcome input refused
 const ChargeResponse = S.Struct({ id: S.String, status: S.Literal('succeeded') })
-// RIGHT: declared as sent, in the adapter's *.schema.ts, as the Encoded side of a codec into the domain's own union
+// RIGHT: declared as sent, in the adapter's schema module, as the Encoded side of a codec into the domain's own union
 const ChargeWire = S.Struct({ id: S.String, status: S.String, decline_code: S.optional(S.String) })
 export const Charge = ChargeWire.pipe(S.decodeTo(ChargeOutcome, chargeFromWire))
 ```

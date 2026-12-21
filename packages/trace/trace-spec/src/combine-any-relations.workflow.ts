@@ -36,7 +36,6 @@ export class CombineAnyRelations
     verdicts: Schema.Array(Verdict),
   })
 {
-  static readonly [Workflow.InstrumentationBrand] = {} as const
 }
 
 const holds = (verdict: Verdict): boolean =>

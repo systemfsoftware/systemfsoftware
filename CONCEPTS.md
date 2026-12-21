@@ -6,36 +6,18 @@ Glossary only, not a spec or catch-all. Every term defines what it is, its bound
 
 ---
 
-## Cell Architecture
-
-### Cell
-
-One five-phase sandwich chain that mediates between outside I/O and pure business decisions.
-Compiled from a continuation chain:
-
-1. `read` (impure, gathers input and state via services `R`, returns command `Encoded`)
-2. `decode` (pure, library-derived via the workflow's command schema; failures route to `CommandRejected`)
-3. `decide` (pure core, inside `Workflow.make`, one closed dispatch under the repo's syntactic rule)
-4. `encode` (pure, library-derived via decision and error schemas)
-5. `write` (impure, exhaustive handler record over outcome tags plus `CommandRejected`)
-
-A Cell is typed `Cell<in I, out A, out E = never, out R = never>` and exposes `run: (input: I) => Effect<A, E, R>`.
-Only `read` and `write` handlers may access context services (`R`) or fail with infrastructure errors (`E`).
-
-_Gate:_ Typecheck via `pnpm --filter @systemfsoftware/effect-cell-types typecheck` and lint via `@systemfsoftware/oxlint-plugin-cell-architecture`.
-
 ### Workflow
 
 A pure decision function with one closed dispatch under the repo's syntactic rule: typed command in, `Result<Decision, Error>` out. Zero I/O, zero services, zero ambient clocks or random generators. This is not a McCabe path-count limit: closed dispatch over many variants is valid, and the existing first-statement defensive-guard carve-out may make syntactic CC 2. Ordinary pure predicates and helper functions are permitted.
 
 Created exclusively via `Workflow.make({ command, decision, error, decide })`:
 
-- `command`: A typed schema class; no instrumentation map is required by the public default.
-- `decision`: A schema declaring either an exclusive choice of tagged variants or a list of events (`Schema.Array(EventUnion)`); no family `Symbol.for` brand is required by the public default.
+- `command`: The input Schema, either a plain schema or a schema class; no instrumentation map is read.
+- `decision`: A schema declaring either an exclusive choice of tagged variants or a list of events (`Schema.Array(EventUnion)`). Exclusive variants share a family identity; `Transition.directiveSchema` supplies it internally for machine decisions.
 - `error`: An `S.TaggedError` variant, a union of tagged errors, or `Schema.Never` if the decision cannot fail.
 - `decide`: Total decision function ending in `Match.exhaustive` or `Match.orElse`.
 
-The `WorkflowBrand` phantom type guarantees that only values produced by `Workflow.make` are accepted by `Sandwich.decide`.
+The `WorkflowBrand` phantom type guarantees that only values produced by `Workflow.make` are accepted by a machine decision slot.
 
 _Gate:_ Typecheck and structural `@systemfsoftware/oxlint-plugin-dmmf-workflow` rules selected by the resolved `Workflow.make` constructor, never by a filename suffix.
 
@@ -59,33 +41,19 @@ _Gate:_ The typed send error channel and real-beta actor checks covering ignored
 
 ### Decision Family Brand
 
-An optional `Symbol.for` token that may brand decision variants when a consumer needs nominal family separation beyond a schema's tagged union. It is not required by the public `Workflow.make` default and grants no filename or discovery semantics.
+A shared symbol key carried by every variant of one exclusive decision family. Machine directive schemas carry an internal family identity, so their consumers declare no `Symbol.for` token. The identity grants no filename or discovery semantics.
 
-_Gate:_ Typecheck only at consumers that opt into the brand; ordinary tagged unions need no additional mechanism.
-
-### Sandwich
-
-The lawful stage builder constructor (`Sandwich.named(name)`) enforcing the 5-phase sequencing at compile time:
-`Sandwich.named(name)(readFn).decide(workflow).write(handlers)`
-Phases cannot be reordered or skipped. Handlers in `write` must be exhaustive over all encoded decision variants, domain error variants, and `CommandRejected`.
-
-_Gate:_ TypeScript compiler checks on stage builder method chains and exhaustive handler record parameters.
-
-### CommandRejected
-
-The system error generated automatically in Phase 2 (`decode`) when raw input from `read` fails schema validation against the workflow's command schema. Handled explicitly in Phase 5 (`write`) without invoking `decide`.
-
-_Gate:_ Compiler failure if `CommandRejected` is missing from `Sandwich.write({ ... })`.
+_Gate:_ `Workflow.make` rejects exclusive outcomes that do not share the family identity.
 
 ### Grain Table
 
 The three-way classification of operations by their relationship to service requirements (`R`):
 
-1. **Wiring closure**: Eliminates `R` at the application composition root (`main.ts`) once via `Cell.provideContext(context)`. Never performed mid-pipeline or inside domain cells.
+1. **Wiring closure**: Eliminates `R` at the application composition root once via `Effect.provide` or a fully covering layer. Never performed inside a pure decision or machine task.
 2. **Interpretation**: Executes the fiber at the outside boundary (`runtime.runPromise`, `NodeRuntime.runMain`). Requires $R = \text{never}$.
-3. **Work**: Maintains `R` open as cell arrows compose (`andThen`, `zip`, `flatMap`, `map`).
+3. **Work**: Maintains `R` open as Effect programs compose (`flatMap`, `zip`, `map`).
 
-_Gate:_ Structural AST rules reject `Cell.provideContext`, `Effect.provide`, `Layer.build` and Effect execution inside domain cells and `Machine.define` tasks, actions and rejection handlers.
+_Gate:_ Structural AST rules reject `Effect.provide`, `Layer.build` and direct Effect execution inside pure decisions and `Machine.define` tasks, actions and rejection handlers.
 
 ### Store
 

@@ -1,5 +1,5 @@
 ---
-"@systemfsoftware/effect-cell-types": minor
+"@systemfsoftware/effect-cell-types": major
 ---
 
-`Workflow.make` now accepts the plain `{ command, decision, error, decide }` contract and returns a branded decision object with `decide`; instrumentation maps, encoding-service constraints and decision-family brands are no longer required.
+`Workflow.make` now returns a branded decision object with `.decide` instead of a callable function. Plain schemas are accepted alongside schema classes; class instrumentation metadata is no longer read, while the decision-family, tagged-outcome and error-channel laws remain enforced. Migrate direct workflow calls from `workflow(command)` to `workflow.decide(command)`. The `Cell`, `Sandwich`, `Blueprint` and `Handle` namespaces are removed. Use plain Effect programs for composition and lifecycle; `Workflow` remains only the pure decision contract.

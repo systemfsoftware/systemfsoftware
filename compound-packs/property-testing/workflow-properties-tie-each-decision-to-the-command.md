@@ -1,7 +1,7 @@
 ---
 title: A workflow's properties tie every decision tag to the command fields that select it, in both directions, with an exact postcondition or model per tag
 applies_when:
-  - writing the <stem>.workflow.property.test.ts for a Workflow.make decision
+  - writing the property suite for a Workflow.make decision
   - adding a decision tag, an error tag or a command field to a workflow
   - a workflow's property file holds only validity, idempotent, deterministic, round-trip or invariance properties
 tags: [property-test, workflow, decider, postcondition, metamorphic, model]

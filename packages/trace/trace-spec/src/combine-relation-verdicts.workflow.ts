@@ -60,7 +60,6 @@ export class CombineRelationVerdicts
     },
   )
 {
-  static readonly [Workflow.InstrumentationBrand] = {} as const
 }
 
 const asBreak = (entry: EvaluatedRelation): Option.Option<Break> =>

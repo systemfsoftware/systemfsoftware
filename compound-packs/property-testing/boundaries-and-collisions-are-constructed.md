@@ -4,7 +4,7 @@ applies_when:
   - a decision compares a value with a cap, a threshold, zero or an empty list
   - a branch runs only when drawn values line up (equal, matching a pattern, a member of a set, ordered)
   - a contract measures the size of drawn text in one unit (bytes, code points)
-  - writing or changing a property in a *.workflow.property.test.ts
+  - writing or changing a Workflow.make property
   - a property's predicate holds trivially on some inputs, or its draws pass a precondition that discards some
 tags: [property-test, generator, boundary, collision, size-unit, coverage, cover]
 ---

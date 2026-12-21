@@ -73,8 +73,8 @@ What the placement rule leaves alone, each a shape the rule's own fixtures pin:
 
 - A module-scope closure that memoizes the construction — written into a cache binding (`??=`, `||=`, plain assignment), or made in a closure that runs once because a module-scope binding holds the call that invokes it (an invoked factory, a `then` on a module-scope promise). A local that the returned closures capture is not a memo: each call of the factory builds another runtime.
 - No `ManagedRuntime` where the wiring belongs to an object with its own lifetime (one per instance, as a Durable Object is): run `Layer.build` (an Effect that needs a `Scope`) once in a `Scope` the object owns, close that scope when the host tears the object down, and provide the built `Context` to each call with `Effect.provide` before running it. Each call still runs its Effect; what it skips is a per-instance `ManagedRuntime`. A scope the host never closes keeps the layer's resources for the object's whole life, which is that object's lifetime, not a leak per call.
-- Layer composition at any depth: `Layer.provide`, `Layer.provideMerge` and `Layer.merge` build a graph, not a runtime. `Cell.provideContext(context)` is silent everywhere — binding a context built once constructs no runtime.
-- `cell.run(input)` at any depth, in any file.
+- Layer composition at any depth: `Layer.provide`, `Layer.provideMerge` and `Layer.merge` build a graph, not a runtime. `Effect.provide` binds an already-built context without constructing a runtime.
+- Running an existing Effect at any depth, in any file.
 - `main.ts`, the interpretation edge: exempt from the module-scope verdict, because the process entry is where building the runtime is the point. Wiring built inside one of its functions still reports.
 - A package-root hook, config, or setup file: outside the rule's subject by location, which is why a test runner's hook module may compose at module scope.
 - `.tst.ts` type-test files: they run nowhere, so they construct nothing to place.

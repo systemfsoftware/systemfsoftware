@@ -1,4 +1,3 @@
-import { Workflow } from '@systemfsoftware/effect-cell-types'
 import { Schema } from 'effect'
 
 const DualExitJudgementTypeId: unique symbol = Symbol.for(
@@ -35,5 +34,4 @@ export class JudgeDualExits
     failuresMatch: Schema.Boolean,
   })
 {
-  static readonly [Workflow.InstrumentationBrand] = {} as const
 }

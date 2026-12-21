@@ -18,13 +18,13 @@ const decisionOf = <A>(result: Result.Result<A, never>): A =>
   })
 
 const decideOf =
-  (workflow: typeof judgeDualExits) =>
+  (decide: typeof judgeDualExits.decide) =>
   (bothSucceeded: boolean, oracleHeld: boolean, failuresMatch: boolean): DualExitJudgement =>
-    decisionOf(workflow(JudgeDualExits.make({ bothSucceeded, oracleHeld, failuresMatch })))
+    decisionOf(decide(JudgeDualExits.make({ bothSucceeded, oracleHeld, failuresMatch })))
 
 it.prop(
   '∀b_DualExits_≡Agreed',
-  { of: [Schema.Boolean, Schema.Boolean, Schema.Boolean], subject: judgeDualExits },
+  { of: [Schema.Boolean, Schema.Boolean, Schema.Boolean], subject: judgeDualExits.decide },
   (subject, [bothSucceeded, oracleHeld, failuresMatch]) =>
     Schema.is(Agreed)(decideOf(subject)(bothSucceeded, oracleHeld, failuresMatch)) ===
       (bothSucceeded ? oracleHeld : failuresMatch),
@@ -32,7 +32,7 @@ it.prop(
 
 it.prop(
   '∀b_DualExits_≡DisagreedByOutput',
-  { of: [Schema.Boolean, Schema.Boolean, Schema.Boolean], subject: judgeDualExits },
+  { of: [Schema.Boolean, Schema.Boolean, Schema.Boolean], subject: judgeDualExits.decide },
   (subject, [bothSucceeded, oracleHeld, failuresMatch]) =>
     Schema.is(DisagreedByOutput)(decideOf(subject)(bothSucceeded, oracleHeld, failuresMatch)) ===
       (bothSucceeded && !oracleHeld),
@@ -40,7 +40,7 @@ it.prop(
 
 it.prop(
   '∀b_DualExits_≡DisagreedByFingerprint',
-  { of: [Schema.Boolean, Schema.Boolean, Schema.Boolean], subject: judgeDualExits },
+  { of: [Schema.Boolean, Schema.Boolean, Schema.Boolean], subject: judgeDualExits.decide },
   (subject, [bothSucceeded, oracleHeld, failuresMatch]) =>
     Schema.is(DisagreedByFailureFingerprint)(decideOf(subject)(bothSucceeded, oracleHeld, failuresMatch)) ===
       (!bothSucceeded && !failuresMatch),

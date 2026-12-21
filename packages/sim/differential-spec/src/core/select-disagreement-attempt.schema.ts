@@ -1,4 +1,3 @@
-import { Workflow } from '@systemfsoftware/effect-cell-types'
 import { Schema } from 'effect'
 
 const DisagreementAttemptTypeId: unique symbol = Symbol.for(
@@ -36,5 +35,4 @@ export class SelectDisagreementAttempt
     },
   )
 {
-  static readonly [Workflow.InstrumentationBrand] = {} as const
 }

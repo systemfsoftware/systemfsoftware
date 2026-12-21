@@ -18,20 +18,20 @@ const decisionOf = <A>(result: Result.Result<A, never>): A =>
   })
 
 const decideOf =
-  (workflow: typeof selectDisagreementAttempt) =>
+  (decide: typeof selectDisagreementAttempt.decide) =>
   (orderDisagrees: boolean, seededDisagrees: boolean): DisagreementAttempt =>
-    decisionOf(workflow(SelectDisagreementAttempt.make({ orderDisagrees, seededDisagrees })))
+    decisionOf(decide(SelectDisagreementAttempt.make({ orderDisagrees, seededDisagrees })))
 
 it.prop(
   '∀b_Disagreement_≡OnOrder',
-  { of: [Schema.Boolean, Schema.Boolean], subject: selectDisagreementAttempt },
+  { of: [Schema.Boolean, Schema.Boolean], subject: selectDisagreementAttempt.decide },
   (subject, [orderDisagrees, seededDisagrees]) =>
     Schema.is(DisagreedOnOrder)(decideOf(subject)(orderDisagrees, seededDisagrees)) === orderDisagrees,
 )
 
 it.prop(
   '∀b_Disagreement_≡OnSeeded',
-  { of: [Schema.Boolean, Schema.Boolean], subject: selectDisagreementAttempt },
+  { of: [Schema.Boolean, Schema.Boolean], subject: selectDisagreementAttempt.decide },
   (subject, [orderDisagrees, seededDisagrees]) =>
     Schema.is(DisagreedOnSeeded)(decideOf(subject)(orderDisagrees, seededDisagrees)) ===
       (!orderDisagrees && seededDisagrees),
@@ -39,7 +39,7 @@ it.prop(
 
 it.prop(
   '∀b_Disagreement_≡None',
-  { of: [Schema.Boolean, Schema.Boolean], subject: selectDisagreementAttempt },
+  { of: [Schema.Boolean, Schema.Boolean], subject: selectDisagreementAttempt.decide },
   (subject, [orderDisagrees, seededDisagrees]) =>
     Schema.is(NoDisagreement)(decideOf(subject)(orderDisagrees, seededDisagrees)) ===
       (!orderDisagrees && !seededDisagrees),

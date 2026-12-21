@@ -1,7 +1,7 @@
 export * as Contract from './Contract.js'
 export * as Graph from './Graph.js'
-export * as ObservationWindow from './observation-window.blueprint.js'
 export * as Observation from './Observation.service.js'
+export * as ObservationWindow from './ObservationWindow.js'
 export * as OtlpExportSource from './otlp-export-source.js'
 export * as Rel from './Rel.js'
 export * as RemoteObservation from './RemoteObservation.js'

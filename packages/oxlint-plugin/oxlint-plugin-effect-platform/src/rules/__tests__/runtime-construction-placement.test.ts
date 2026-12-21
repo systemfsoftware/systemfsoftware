@@ -75,11 +75,10 @@ export const runtime = import('./AppLive.js').then((module) => ManagedRuntime.ma
       filename: 'src/AppRuntime.ts',
     },
     {
-      name: 'Should_Pass_When_TheModuleScopeGraphProvidesTheLayerAndTheCell',
+      name: 'Should_Pass_When_TheModuleScopeGraphProvidesTheLayer',
       code: `import { Layer } from 'effect'
-import { Cell } from '@systemfsoftware/effect-cell-types'
 
-export const configured = Layer.provide(Cell.provideContext(context), baseLayer)`,
+export const configured = Layer.provide(programLayer, baseLayer)`,
       filename: 'src/AppLive.ts',
     },
     {
@@ -92,28 +91,28 @@ export const getRuntime = () => (runtime ??= ManagedRuntime.make(Layer.provide(A
       filename: 'src/AppRuntime.ts',
     },
     {
-      name: 'Should_Pass_When_TheComposedCellIsAppliedInsideAFunction',
-      code: `import { Cell } from '@systemfsoftware/effect-cell-types'
+      name: 'Should_Pass_When_TheEffectIsRunInsideAFunction',
+      code: `import { Effect } from 'effect'
 
-export const handler = (input) => Cell.andThen(verdictCell, ledgerCell).run(input)`,
+export const handler = (input) => Effect.flatMap(read(input), write)`,
       filename: 'src/Output.ts',
     },
     {
-      name: 'Should_Pass_When_TheCellIsAppliedInsideAnEffectGen',
+      name: 'Should_Pass_When_TheEffectIsYieldedInsideAnEffectGen',
       code: `import { Effect } from 'effect'
 
 export const program = Effect.gen(function* () {
-  const result = yield* verdictCell.run(command)
+  const result = yield* read(command)
   return result
 })`,
       filename: 'src/program.ts',
     },
     {
-      name: 'Should_Pass_When_TheCellNamespaceComesFromAnotherModule',
-      code: `import { Cell } from './ledger-cell.js'
+      name: 'Should_Pass_When_TheLayerNamespaceComesFromAnotherModule',
+      code: `import { Layer } from './ledger-layer.js'
 
 export function build(context) {
-  return Cell.provideContext(context)
+  return Layer.provide(programLayer, context)
 }`,
       filename: 'src/ledger.ts',
     },
@@ -137,19 +136,19 @@ export function build(base) {
     },
     {
       name: 'Should_Pass_When_TheComputedMemberIsAVariable',
-      code: `import { Cell } from '@systemfsoftware/effect-cell-types'
+      code: `import { Layer } from 'effect'
 
 export function build(provide) {
-  return Cell[provide](verdictCell, ledgerLayer)
+  return Layer[provide](programLayer, ledgerLayer)
 }`,
       filename: 'src/ledger.ts',
     },
     {
       name: 'Should_Pass_When_TheReceiverIsNotANamespaceBinding',
-      code: `import { Cell, Sandwich } from '@systemfsoftware/effect-cell-types'
+      code: `import { Effect } from 'effect'
 
 export function build() {
-  return Sandwich.named('ledger.post')(read).decide(decide).write(write).provideContext(context)
+  return Effect.provide(program, context)
 }`,
       filename: 'src/ledger.ts',
     },
@@ -203,24 +202,22 @@ runtime.runPromise(program)`,
       filename: '/repo/pkg/src/main.ts',
     },
     {
-      name: 'Should_Pass_When_TheFactoryHandsTheWiredCellToItsReturnedClosures',
-      code: `import { Cell } from '@systemfsoftware/effect-cell-types'
+      name: 'Should_Pass_When_TheFactoryHandsTheProvidedEffectToItsReturnedClosures',
+      code: `import { Effect } from 'effect'
 
 export const makeCheckerService = (deps) => {
-  const verify = Cell.provideContext(deps.context)
-  return { check: (mutants) => verify.run(new CheckMutantsCommand({ mutants })) }
+  const verify = Effect.provide(check, deps.context)
+  return { check: (mutants) => verify(mutants) }
 }`,
       filename: 'src/Checker.ts',
     },
     {
-      // Passing a context built once at the composition root rebuilds nothing:
-      // `provideContext` binds a value, it constructs no runtime, so a function
-      // body is a lawful place for it.
-      name: 'Should_Pass_When_TheCellContextIsBoundInsideAFunction',
-      code: `import { Cell } from '@systemfsoftware/effect-cell-types'
+      // Providing a context built once at the composition root constructs no runtime.
+      name: 'Should_Pass_When_TheEffectContextIsBoundInsideAFunction',
+      code: `import { Effect } from 'effect'
 
 export function build(context) {
-  return Cell.provideContext(context)
+  return Effect.provide(program, context)
 }`,
       filename: 'src/ledger.ts',
     },

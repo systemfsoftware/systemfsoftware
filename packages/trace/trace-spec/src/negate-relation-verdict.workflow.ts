@@ -32,7 +32,6 @@ export class NegateRelationVerdict
     verdict: Verdict,
   })
 {
-  static readonly [Workflow.InstrumentationBrand] = {} as const
 }
 
 const decide = (command: NegateRelationVerdict): Result.Result<NegateRelationVerdictDecision, never> =>

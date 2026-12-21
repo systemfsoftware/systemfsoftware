@@ -1,9 +1,10 @@
 import { Schema } from 'effect'
+import type { UnknownInput } from './RuntimeValue.js'
 
 export interface SnapshotWire {
   readonly machineId: string
   readonly version: number
-  readonly snapshot: unknown
+  readonly snapshot: UnknownInput
 }
 
 export class SnapshotDecodeError
@@ -23,8 +24,8 @@ export class SnapshotVersionMismatchError
     {
       expectedMachineId: Schema.String,
       actualMachineId: Schema.String,
-      expectedVersion: Schema.Number,
-      actualVersion: Schema.Number,
+      expectedVersion: Schema.Finite,
+      actualVersion: Schema.Finite,
     },
   )
 {

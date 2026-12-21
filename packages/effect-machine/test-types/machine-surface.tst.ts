@@ -1,14 +1,18 @@
-import { Machine, Transition } from '@systemfsoftware/effect-machine'
+import { IdempotencyKey, Machine, type SealedMachine, Transition } from '@systemfsoftware/effect-machine'
+import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
+import type * as Scope from 'effect/Scope'
 import { describe, expect, it } from 'tstyche'
+import type { UnknownInput } from '../src/RuntimeValue.js'
 
-const Polling = Schema.Struct({ nextPollAtMillis: Schema.Number })
-const Waiting = Schema.Struct({ deadlineAtMillis: Schema.Number })
+const Polling = Schema.Struct({ nextPollAtMillis: Schema.Finite })
+const Waiting = Schema.Struct({ deadlineAtMillis: Schema.Finite })
 const Settled = Schema.Struct({ value: Schema.String })
 const States = { Polling, Waiting, Settled }
-const Input = Schema.Struct({ startedAtMillis: Schema.Number })
+const Input = Schema.Struct({ startedAtMillis: Schema.Finite })
 
 const draft = Machine.define({
   id: 'probe',
@@ -38,6 +42,116 @@ const wired = Machine.wire(draft, {
       at: (inner) => inner.deadlineAtMillis,
       to: () => Transition.to('Settled', { value: 'done' }),
     }),
+})
+
+class Http extends Context.Service<Http, { readonly get: string }>()(
+  '@systemfsoftware/effect-machine/test-types/machine-surface.tst/Http',
+) {}
+class Telemetry extends Context.Service<Telemetry, { readonly record: string }>()(
+  '@systemfsoftware/effect-machine/test-types/machine-surface.tst/Telemetry',
+) {}
+class Config extends Context.Service<Config, { readonly value: string }>()(
+  '@systemfsoftware/effect-machine/test-types/machine-surface.tst/Config',
+) {}
+class Extra extends Context.Service<Extra, { readonly value: string }>()(
+  '@systemfsoftware/effect-machine/test-types/machine-surface.tst/Extra',
+) {}
+
+const ServiceStates = { Running: Schema.Struct({}), Done: Schema.Struct({ value: Schema.String }) }
+const serviceMachine = Machine.finalize(
+  Machine.wire(
+    Machine.define({
+      id: 'services',
+      version: 1,
+      input: Schema.Struct({}),
+      states: ServiceStates,
+      initial: 'Running',
+      final: ['Done'],
+      events: {},
+      context: () => ({}),
+      onRejected: () => Effect.void,
+    }),
+    {
+      Running: () =>
+        Machine.entries(
+          Machine.notify({ run: () => Effect.asVoid(Http) }),
+          Machine.notify({ run: () => Effect.asVoid(Telemetry) }),
+        ),
+    },
+  ),
+  { Done: (context) => Result.succeed(context.value) },
+)
+
+declare const bothLayers: Layer.Layer<Http | Telemetry>
+declare const httpLayer: Layer.Layer<Http>
+declare const residualLayer: Layer.Layer<Http | Telemetry, never, Config>
+declare const erroringLayer: Layer.Layer<Http | Telemetry, string>
+declare const unknownLayer: Layer.Layer<UnknownInput>
+declare const supersetLayer: Layer.Layer<Http | Telemetry | Extra>
+
+type WithUnknownR<M> = M extends SealedMachine<
+  infer Id,
+  infer Version,
+  infer Input,
+  infer States,
+  infer Initial,
+  infer Final,
+  infer Events,
+  infer _R,
+  infer Out,
+  infer Err,
+  infer OnDecisionErr
+> ? SealedMachine<
+    Id,
+    Version,
+    Input,
+    States,
+    Initial,
+    Final,
+    Events,
+    UnknownInput,
+    Out,
+    Err,
+    OnDecisionErr
+  >
+  : never
+
+describe('Machine service closure', () => {
+  it('Should_RefuseAnErasedRequirement_When_TheMachineIsSealed', () => {
+    expect(serviceMachine).type.not.toBeAssignableTo<WithUnknownR<typeof serviceMachine>>()
+  })
+
+  it('Should_RejectAMissingService_When_RunMainReceivesAPartialLayer', () => {
+    expect(Machine.runMain).type.toBeCallableWith(serviceMachine, { input: {}, layer: bothLayers })
+    expect(Machine.runMain).type.not.toBeCallableWith(serviceMachine, { input: {}, layer: httpLayer })
+  })
+
+  it('Should_RejectAnEmptyLayer_When_TheMachineRequiresServices', () => {
+    expect(Machine.runMain).type.not.toBeCallableWith(serviceMachine, { input: {}, layer: Layer.empty })
+  })
+
+  it('Should_RejectResidualInput_When_TheLayerIsNotSelfContained', () => {
+    expect(Machine.runMain).type.not.toBeCallableWith(serviceMachine, { input: {}, layer: residualLayer })
+  })
+
+  it('Should_RejectLayerConstructionErrors_When_TheRunnerHasNoErrorChannelForThem', () => {
+    expect(Machine.runMain).type.not.toBeCallableWith(serviceMachine, { input: {}, layer: erroringLayer })
+  })
+
+  it('Should_RejectUnknownLayerOutput_When_TheLayerOverclaims', () => {
+    expect(Machine.runMain).type.not.toBeCallableWith(serviceMachine, { input: {}, layer: unknownLayer })
+  })
+
+  it('Should_AcceptAKnownSuperset_When_TheLayerProvidesEveryRequirement', () => {
+    expect(Machine.runMain).type.toBeCallableWith(serviceMachine, { input: {}, layer: supersetLayer })
+    expect(Machine.runMain(serviceMachine, { input: {}, layer: bothLayers })).type.toBe<Promise<string>>()
+  })
+
+  it('Should_PreserveOnlyScope_When_AllServicesAreProvided', () => {
+    const program = Machine.runUntilFinal(serviceMachine, {}).pipe(Effect.provide(bothLayers))
+    expect(program).type.toBe<Effect.Effect<string, Schema.SchemaError, Scope.Scope>>()
+    expect(program.pipe(Effect.scoped)).type.toBe<Effect.Effect<string, Schema.SchemaError, never>>()
+  })
 })
 
 describe('Machine construction', () => {
@@ -125,5 +239,26 @@ describe('Machine construction', () => {
       Settled: (context) => Result.succeed(context.value),
     })
     expect(sealed).type.toBeAssignableTo<typeof sealed>()
+  })
+
+  it('Should_RequireAnErrorHandlerOnlyForAFallibleMutation', () => {
+    expect(Machine.mutate).type.toBeCallableWith({
+      idempotencyKey: () => IdempotencyKey.make('infallible'),
+      run: () => Effect.void,
+      onDone: () => Transition.to('Settled', { value: 'done' }),
+    })
+    expect(Machine.mutate).type.not.toBeCallableWith({
+      idempotencyKey: () => IdempotencyKey.make('fallible'),
+      run: () => Effect.fail('failed'),
+      onDone: () => Transition.to('Settled', { value: 'done' }),
+    })
+  })
+
+  it('Should_RefuseAPlainString_When_AMutationKeyIsRequired', () => {
+    expect(Machine.mutate).type.not.toBeCallableWith({
+      idempotencyKey: () => 'plain',
+      run: () => Effect.void,
+      onDone: () => Transition.to('Settled', { value: 'done' }),
+    })
   })
 })

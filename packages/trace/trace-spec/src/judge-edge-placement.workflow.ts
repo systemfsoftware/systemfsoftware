@@ -35,7 +35,6 @@ export class JudgeEdgePlacement
     detail: Schema.String,
   })
 {
-  static readonly [Workflow.InstrumentationBrand] = {} as const
 }
 
 const everyPlaced = (placed: ReadonlyArray<string>, reached: ReadonlyArray<string>): boolean =>

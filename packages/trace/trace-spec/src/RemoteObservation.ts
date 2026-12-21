@@ -1,7 +1,7 @@
 import { Workflow } from '@systemfsoftware/effect-cell-types'
-import { Machine, Transition, type TransitionDirective } from '@systemfsoftware/effect-machine'
-import { Clock, Context, Duration, Effect, Layer, Match, Option, Result, Schema } from 'effect'
-import { absurd, dual } from 'effect/Function'
+import { Machine, Transition } from '@systemfsoftware/effect-machine'
+import { Clock, Context, Duration, Effect, Layer, Option, Result, Schema } from 'effect'
+import { dual } from 'effect/Function'
 import type * as Scope from 'effect/Scope'
 import {
   type Collector,
@@ -11,12 +11,8 @@ import {
   type ObservationFailure,
   TransportObservationError,
 } from './Observation.service.js'
-import {
-  ObservedSpans,
-  SettleRemoteRead,
-  settleRemoteRead,
-  type SettleRemoteReadDecision,
-} from './settle-remote-read.workflow.js'
+import { deadlineDirectiveOf, pollDirectiveOf } from './RemoteObservation.schema.js'
+import { ObservedSpans } from './settle-remote-read.workflow.js'
 import { SpanRecord } from './TraceGraph.schema.js'
 
 export interface Options {
@@ -51,7 +47,7 @@ const PollingContext = Schema.Struct({
   timeoutMillis: Schema.Finite,
   observed: ObservedSpans,
 })
-type PollingContext = typeof PollingContext.Type
+export type PollingContext = typeof PollingContext.Type
 
 const WaitingContext = Schema.Struct({
   traceId: Schema.String,
@@ -63,16 +59,16 @@ const WaitingContext = Schema.Struct({
   observed: ObservedSpans,
   nextPollAtMillis: Schema.Finite,
 })
-type WaitingContext = typeof WaitingContext.Type
+export type WaitingContext = typeof WaitingContext.Type
 
 const SettledContext = Schema.Struct({ spans: Schema.Array(SpanRecord) })
-type SettledContext = typeof SettledContext.Type
+export type SettledContext = typeof SettledContext.Type
 
 const AbsentContext = Schema.Struct({
   traceId: Schema.String,
   timeoutMillis: Schema.Finite,
 })
-type AbsentContext = typeof AbsentContext.Type
+export type AbsentContext = typeof AbsentContext.Type
 
 const UnfinishedContext = Schema.Struct({
   traceId: Schema.String,
@@ -80,10 +76,10 @@ const UnfinishedContext = Schema.Struct({
   settleMillis: Schema.Finite,
   timeoutMillis: Schema.Finite,
 })
-type UnfinishedContext = typeof UnfinishedContext.Type
+export type UnfinishedContext = typeof UnfinishedContext.Type
 
 const FailedContext = Schema.Struct({ error: FailureSchema })
-type FailedContext = typeof FailedContext.Type
+export type FailedContext = typeof FailedContext.Type
 
 const ReadFact = Schema.Union([
   Schema.TaggedStruct('Response', {
@@ -96,7 +92,7 @@ const ReadFact = Schema.Union([
     completedAtMillis: Schema.Finite,
   }),
 ])
-type ReadFact = typeof ReadFact.Type
+export type ReadFact = typeof ReadFact.Type
 
 const States = {
   Polling: PollingContext,
@@ -107,14 +103,6 @@ const States = {
   Failed: FailedContext,
 }
 
-type RemoteDirective =
-  | TransitionDirective<'Polling', PollingContext>
-  | TransitionDirective<'Waiting', WaitingContext>
-  | TransitionDirective<'Settled', SettledContext>
-  | TransitionDirective<'Absent', AbsentContext>
-  | TransitionDirective<'Unfinished', UnfinishedContext>
-  | TransitionDirective<'Failed', FailedContext>
-
 const Input = Schema.Struct({
   traceId: Schema.String,
   startedAtMillis: Schema.Finite,
@@ -122,12 +110,6 @@ const Input = Schema.Struct({
   settleMillis: Schema.Finite,
   timeoutMillis: Schema.Finite,
 })
-
-const settlementOf = (command: SettleRemoteRead): SettleRemoteReadDecision =>
-  Result.match(settleRemoteRead.decide(command), {
-    onFailure: (unreachable: never): SettleRemoteReadDecision => absurd(unreachable),
-    onSuccess: (decision): SettleRemoteReadDecision => decision,
-  })
 
 const pollingContextOf = (
   context: PollingContext | WaitingContext,
@@ -142,86 +124,18 @@ const pollingContextOf = (
   observed,
 })
 
-const waitingContextOf = (
-  context: PollingContext | WaitingContext,
-  observed: WaitingContext['observed'],
-  nextPollAtMillis: number,
-): WaitingContext => ({
-  ...pollingContextOf(context, observed),
-  nextPollAtMillis,
-})
-
-const transitionOf = (
-  outcome: SettleRemoteReadDecision,
-  context: PollingContext | WaitingContext,
-  completedAtMillis: number,
-): RemoteDirective =>
-  Match.value(outcome).pipe(
-    Match.tagsExhaustive({
-      ReadSettled: ({ observation }): RemoteDirective => Transition.to('Settled', { spans: observation.spans }),
-      ReadAbsent: (): RemoteDirective =>
-        Transition.to('Absent', {
-          traceId: context.traceId,
-          timeoutMillis: context.timeoutMillis,
-        }),
-      ReadUnfinished: ({ observation }): RemoteDirective =>
-        Transition.to('Unfinished', {
-          traceId: context.traceId,
-          spanCount: observation.spans.length,
-          settleMillis: context.settleMillis,
-          timeoutMillis: context.timeoutMillis,
-        }),
-      ReadStillGrowing: ({ observation }): RemoteDirective =>
-        Transition.to(
-          'Waiting',
-          waitingContextOf(
-            context,
-            observation,
-            completedAtMillis + context.intervalMillis,
-          ),
-        ),
-    }),
-  )
-
 const PollDecision = Workflow.make({
   command: Schema.Struct({ context: PollingContext, value: ReadFact }),
   decision: Transition.directiveSchema(States),
   error: Schema.Never,
-  decide: ({ context, value }) => {
-    const elapsedMillis = value._tag === 'DeadlineElapsed'
-      ? context.deadlineAtMillis - context.startedAtMillis
-      : value.completedAtMillis - context.startedAtMillis
-    const outcome = settlementOf(
-      SettleRemoteRead.make({
-        observed: context.observed,
-        read: value._tag === 'Response' ? value.payload : [],
-        elapsedMillis,
-        settleMillis: context.settleMillis,
-        timeoutMillis: context.timeoutMillis,
-        deadlineElapsed: value._tag === 'DeadlineElapsed',
-      }),
-    )
-    return Result.succeed(transitionOf(outcome, context, value.completedAtMillis))
-  },
+  decide: (command) => Result.succeed(pollDirectiveOf(command)),
 })
 
 const DeadlineDecision = Workflow.make({
   command: WaitingContext,
   decision: Transition.directiveSchema(States),
   error: Schema.Never,
-  decide: (context) => {
-    const outcome = settlementOf(
-      SettleRemoteRead.make({
-        observed: context.observed,
-        read: [],
-        elapsedMillis: context.deadlineAtMillis - context.startedAtMillis,
-        settleMillis: context.settleMillis,
-        timeoutMillis: context.timeoutMillis,
-        deadlineElapsed: true,
-      }),
-    )
-    return Result.succeed(transitionOf(outcome, context, context.deadlineAtMillis))
-  },
+  decide: (context) => Result.succeed(deadlineDirectiveOf(context)),
 })
 
 const readFact = <R>(
@@ -234,16 +148,22 @@ const readFact = <R>(
     if (remainingMillis <= 0) {
       return { _tag: 'DeadlineElapsed' as const, startedAtMillis, completedAtMillis: startedAtMillis }
     }
-    const attempted = yield* Effect.timeoutOption(source(context.traceId), remainingMillis)
-    const completedAtMillis = yield* Clock.currentTimeMillis
-    return Option.isNone(attempted)
-      ? { _tag: 'DeadlineElapsed' as const, startedAtMillis, completedAtMillis }
-      : {
-        _tag: 'Response' as const,
-        payload: attempted.value,
-        startedAtMillis,
-        completedAtMillis,
-      }
+    return yield* Effect.flatMap(
+      Effect.timeoutOption(source(context.traceId), remainingMillis),
+      (attempted) =>
+        Effect.map(
+          Clock.currentTimeMillis,
+          (completedAtMillis): ReadFact =>
+            Option.isNone(attempted)
+              ? { _tag: 'DeadlineElapsed' as const, startedAtMillis, completedAtMillis }
+              : {
+                _tag: 'Response' as const,
+                payload: attempted.value,
+                startedAtMillis,
+                completedAtMillis,
+              },
+        ),
+    )
   })
 
 const observationMachine = <R>(source: TraceSource<R>) => {
@@ -272,9 +192,9 @@ const observationMachine = <R>(source: TraceSource<R>) => {
         run: readFact(source),
         decode: ReadFact,
         decide: PollDecision,
-        onTaskError: (error) =>
+        onTaskError: (error: SourceError | Schema.SchemaError) =>
           Transition.to('Failed', {
-            error: error as FailedContext['error'],
+            error,
           }),
       }),
     Waiting: () =>
@@ -332,6 +252,11 @@ const requirePositive = (options: Options): Effect.Effect<void> =>
     )
     : Effect.void
 
+const failureOf = (
+  error: ObservationFailure | Schema.SchemaError,
+): Effect.Effect<never, ObservationFailure> =>
+  error instanceof Schema.SchemaError ? Effect.die(error) : Effect.fail(error)
+
 const collector = <R>(source: TraceSource<R>, options: Options, context: Context.Context<R>): Collector => {
   const machine = observationMachine(source)
   const windows = windowsOf(options)
@@ -347,7 +272,8 @@ const collector = <R>(source: TraceSource<R>, options: Options, context: Context
       }).pipe(
         Effect.scoped,
         Effect.provideContext(context),
-      ) as Effect.Effect<ReadonlyArray<SpanRecord>, ObservationFailure, never>,
+        Effect.catch(failureOf),
+      ),
   }
 }
 

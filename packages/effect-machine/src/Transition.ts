@@ -1,16 +1,19 @@
 import { Schema, SchemaGetter } from 'effect'
+import { unchecked } from './internal/unchecked.js'
+
+type UnknownSchemaType = Schema.Schema.Type<Schema.Unknown>
 
 const DirectiveBrand: unique symbol = Symbol('effect-machine/TransitionDirective')
 
-export interface TransitionDirective<State extends string = string, Context = unknown> {
-  readonly _tag: State
-  readonly context: Context
-  readonly [DirectiveBrand]: true
-}
+export type TransitionDirective<State extends string = string, Context = unknown> =
+  & Record<'_tag', State>
+  & {
+    readonly context: Context
+    readonly [DirectiveBrand]: symbol
+  }
 
 export type EncodedDirective<States extends Record<string, Schema.Top>> = {
-  [K in keyof States & string]: {
-    readonly _tag: K
+  [K in keyof States & string]: Record<'_tag', K> & {
     readonly context: Schema.Codec.Encoded<States[K]>
   }
 }[keyof States & string]
@@ -22,47 +25,46 @@ export type StateContextUnion<States extends Record<string, Schema.Top>> = {
 const branded = <State extends string, Context>(
   target: State,
   context: Context,
-): TransitionDirective<State, Context> => {
-  const directive = { _tag: target, context } as TransitionDirective<State, Context>
-  Object.defineProperty(directive, DirectiveBrand, {
-    value: true,
-    enumerable: false,
-    configurable: false,
-    writable: false,
-  })
-  return directive
-}
+): TransitionDirective<State, Context> => ({
+  _tag: target,
+  context,
+  [DirectiveBrand]: DirectiveBrand,
+})
 
 const to = <const Target extends string, Context>(
   target: Target,
   context: Context,
 ): TransitionDirective<Target, Context> => branded(target, context)
 
+const directiveMember = <Tag extends string, SchemaValue extends Schema.Top>(tag: Tag, schema: SchemaValue) =>
+  Schema.Struct({
+    _tag: Schema.Literal(tag),
+    context: schema,
+  })
+
 const directiveSchema = <States extends Record<string, Schema.Top>>(
   stateSchemas: States,
 ): Schema.Codec<StateContextUnion<States>, EncodedDirective<States>> => {
-  const members = Object.entries(stateSchemas).map(([tag, schema]) =>
-    Schema.Struct({
-      _tag: Schema.Literal(tag),
-      context: schema,
-    })
+  const members = unchecked<readonly Schema.Constraint[]>(
+    Object.entries(stateSchemas).map(([tag, schema]) => directiveMember(tag, schema)),
   )
-  const union = members.length === 1
-    ? members[0]!
-    : Schema.Union(members as [typeof members[number], ...typeof members[number][]])
-  const decoded = (union as unknown as Schema.Codec<EncodedDirective<States>, EncodedDirective<States>>).pipe(
+  const union = Schema.Union(members)
+  const decoded = union.pipe(
     Schema.decodeTo(Schema.Unknown, {
-      decode: SchemaGetter.transform((value: unknown) => {
-        const directive = value as EncodedDirective<States>
+      decode: SchemaGetter.transform((value: UnknownSchemaType) => {
+        const directive = unchecked<EncodedDirective<States>>(value)
         return branded(directive._tag, directive.context)
       }),
-      encode: SchemaGetter.transform((value: unknown) => {
-        const directive = value as StateContextUnion<States>
-        return { _tag: directive._tag, context: directive.context } as EncodedDirective<States>
+      encode: SchemaGetter.transform((value: UnknownSchemaType) => {
+        const directive = unchecked<StateContextUnion<States>>(value)
+        return {
+          _tag: directive._tag,
+          context: directive.context,
+        }
       }),
     }),
   )
-  return decoded as unknown as Schema.Codec<StateContextUnion<States>, EncodedDirective<States>>
+  return unchecked<Schema.Codec<StateContextUnion<States>, EncodedDirective<States>>>(decoded)
 }
 
 export const Transition = {

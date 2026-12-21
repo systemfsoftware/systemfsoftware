@@ -1,6 +1,7 @@
 import type { Effect, Schema } from 'effect'
 import type { ActorStopped, Applied, EventDecodeRejected, TransitionRejected } from './errors.js'
 import type { StateContext, StateSchemas } from './Machine.js'
+import type { UnknownInput } from './RuntimeValue.js'
 import type { SnapshotWire } from './Snapshot.js'
 
 export type EventUnion<Events extends StateSchemas> = {
@@ -21,12 +22,12 @@ export interface ControlledActor<
   OnDecisionErr,
 > {
   readonly send: (
-    rawEvent: unknown,
+    rawEvent: UnknownInput,
   ) => Effect.Effect<
     Applied<StateUnion<States>, StateContextUnion<States>>,
     TransitionRejected<EventUnion<Events>> | ActorStopped | EventDecodeRejected | OnDecisionErr,
     never
   >
-  readonly snapshot: () => Effect.Effect<SnapshotWire, Schema.SchemaError, never>
-  readonly awaitFinal: () => Effect.Effect<Out, Err, never>
+  readonly snapshot: Effect.Effect<SnapshotWire, Schema.SchemaError, never>
+  readonly awaitFinal: Effect.Effect<Out, Err, never>
 }

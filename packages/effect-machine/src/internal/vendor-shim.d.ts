@@ -1,33 +1,42 @@
+type RuntimeValue = object | string | number | boolean | bigint | symbol | null | undefined
+
 declare module 'xstate' {
-  export type AnyStateMachine = unknown
+  /** @internal */
+  export type AnyStateMachine = RuntimeValue
+  /** @internal */
   export type Snapshot<T> = {
     readonly status?: string
-    readonly value?: unknown
-    readonly context?: unknown
-    readonly output?: unknown
-    readonly error?: unknown
-    readonly [key: string]: unknown
+    readonly value?: RuntimeValue
+    readonly context?: RuntimeValue
+    readonly output?: RuntimeValue
+    readonly error?: RuntimeValue
+    readonly [key: string]: RuntimeValue
   }
-  export function setup(config: unknown): {
-    createMachine(config: unknown): unknown
+  /** @internal */
+  export function setup(config: RuntimeValue): {
+    createMachine(config: RuntimeValue): RuntimeValue
   }
 }
 
 declare module '@xstate/effect' {
   import type { Cause, Effect } from 'effect'
-  export function causeFromError(error: unknown): Cause.Cause<unknown>
+  /** @internal */
+  export function causeFromError(error: RuntimeValue): Cause.Cause<RuntimeValue>
+  /** @internal */
   export function createEffectLogic(config: {
-    readonly effect: (args: { readonly input: unknown }) => Effect.Effect<unknown, unknown, never>
-  }): unknown
+    readonly effect: (args: { readonly input: RuntimeValue }) => Effect.Effect<RuntimeValue, RuntimeValue, RuntimeValue>
+  }): RuntimeValue
+  /** @internal */
   export function createEffectActor(
-    logic: unknown,
-    options?: { readonly snapshot?: unknown },
-  ): Effect.Effect<unknown, never, never>
+    logic: RuntimeValue,
+    options?: { readonly snapshot?: RuntimeValue },
+  ): Effect.Effect<RuntimeValue, never, never>
+  /** @internal */
   export function createSnapshotCodec(
-    machine: unknown,
-    schema: unknown,
+    machine: RuntimeValue,
+    schema: RuntimeValue,
   ): {
-    encode(snapshot: unknown): Effect.Effect<string, unknown, never>
-    decode(json: string): Effect.Effect<unknown, unknown, never>
+    encode(snapshot: RuntimeValue): Effect.Effect<string, RuntimeValue, never>
+    decode(json: string): Effect.Effect<RuntimeValue, RuntimeValue, never>
   }
 }

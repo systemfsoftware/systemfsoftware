@@ -55,7 +55,6 @@ export class JudgeTempoAnswer
     body: TempoBody,
   })
 {
-  static readonly [Workflow.InstrumentationBrand] = {} as const
 }
 
 const isComplete = (status: Option.Option<string>): boolean =>

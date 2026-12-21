@@ -1,7 +1,7 @@
 import { RuleTester } from 'oxlint/plugins-dev'
 import * as vitest from 'vitest'
 
-import { machineCallbackBoundary, workflowTransitivePurity } from '../machine-boundary.js'
+import { makeMachineCallbackBoundary, makeWorkflowTransitivePurity } from '../machine-boundary.js'
 
 RuleTester.it = vitest.it
 RuleTester.itOnly = vitest.it.only
@@ -16,6 +16,20 @@ const ruleTester = new RuleTester({
 })
 
 const SOURCE = '/repo/packages/example/src/controller.ts'
+const modules = new Map<string, string>([
+  ['/repo/packages/example/src/clock.ts', 'export const now = () => Date.now()\n'],
+  ['/repo/packages/example/src/clock.schema.ts', 'export const now = () => Date.now()\n'],
+  ['/repo/packages/example/src/pure.ts', 'export const pure = () => 1\n'],
+  [
+    '/repo/packages/example/src/machine.ts',
+    `import { Machine } from '@systemfsoftware/effect-machine'\nexport const machine = Machine.define({})\n`,
+  ],
+  ['/repo/packages/example/src/controller/index.ts', `export * from '../machine.js'\n`],
+  ['/repo/packages/example/src/reader.ts', `export const gather = () => JSON.parse('{}')\n`],
+])
+const readModule = (filename: string): string | undefined => modules.get(filename)
+const machineCallbackBoundary = makeMachineCallbackBoundary(readModule)
+const workflowTransitivePurity = makeWorkflowTransitivePurity(readModule)
 
 ruleTester.run('machine-callback-boundary', machineCallbackBoundary, {
   valid: [
@@ -47,9 +61,58 @@ ruleTester.run('machine-callback-boundary', machineCallbackBoundary, {
       errors: [{ messageId: 'fusedRead' }],
     },
     {
+      name: 'Should_RejectDecodeInsideANamedReadCallback',
+      filename: SOURCE,
+      code: `import { Machine } from '@systemfsoftware/effect-machine'\n` +
+        `const gather = () => JSON.parse('{}')\n` +
+        `export const read = Machine.read({ run: gather })\n`,
+      errors: [{ messageId: 'fusedRead' }],
+    },
+    {
+      name: 'Should_RejectDecodeInsideAnImportedReadCallback',
+      filename: SOURCE,
+      code: `import { Machine } from '@systemfsoftware/effect-machine'\n` +
+        `import { gather } from './reader.js'\n` +
+        `export const read = Machine.read({ run: gather })\n`,
+      errors: [{ messageId: 'fusedRead' }],
+    },
+    {
       name: 'Should_RejectDirectEffectExecutionInAControlledProgram',
       filename: SOURCE,
       code: `import { Machine } from '@systemfsoftware/effect-machine'\n` +
+        `import { Effect } from 'effect'\n` +
+        `export const run = () => Effect.runPromise(Effect.succeed(1))\n`,
+      errors: [{ messageId: 'directRun' }],
+    },
+    {
+      name: 'Should_RejectANamedEffectRunnerInAControlledProgram',
+      filename: SOURCE,
+      code: `import { Machine } from '@systemfsoftware/effect-machine'\n` +
+        `import { runPromise } from 'effect/Effect'\n` +
+        `export const run = () => runPromise(Effect.succeed(1))\n`,
+      errors: [{ messageId: 'directRun' }],
+    },
+    {
+      name: 'Should_FollowAControlledMachineImportIntoAnotherModule',
+      filename: '/repo/packages/example/src/runner.ts',
+      code: `import { machine } from './machine.js'\n` +
+        `import { Effect } from 'effect'\n` +
+        `export const run = () => Effect.runPromise(Effect.succeed(1))\n`,
+      errors: [{ messageId: 'directRun' }],
+    },
+    {
+      name: 'Should_FollowAControlledMachineThroughADirectoryBarrel',
+      filename: '/repo/packages/example/src/runner.ts',
+      code: `import { machine } from './controller/index.js'\n` +
+        `import { Effect } from 'effect'\n` +
+        `export const run = () => Effect.runPromise(Effect.succeed(1))\n`,
+      errors: [{ messageId: 'directRun' }],
+    },
+    {
+      name: 'Should_NotMistakeACheckoutAncestorNamedTestForATestFile',
+      filename: '/test/checkout/packages/example/src/runner.ts',
+      code: `import { Machine } from '@systemfsoftware/effect-machine'\n` +
+        `import { Effect } from 'effect'\n` +
         `export const run = () => Effect.runPromise(Effect.succeed(1))\n`,
       errors: [{ messageId: 'directRun' }],
     },
@@ -65,8 +128,46 @@ ruleTester.run('workflow-transitive-purity', workflowTransitivePurity, {
         `const pure = () => 1\n` +
         `export const workflow = Workflow.make({ command: {}, decision: {}, error: {}, decide: () => pure() })\n`,
     },
+    {
+      name: 'Should_AllowAPureRelativeHelper',
+      filename: '/repo/packages/example/src/entry.ts',
+      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'\n` +
+        `import { pure } from './pure.js'\n` +
+        `export const workflow = Workflow.make({ command: {}, decision: {}, error: {}, decide: () => pure() })\n`,
+    },
+    {
+      name: 'Should_IgnoreAnUnusedLocalIoHelper',
+      filename: SOURCE,
+      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'\n` +
+        `const telemetry = () => console.log('unused')\n` +
+        `export const workflow = Workflow.make({ command: {}, decision: {}, error: {}, decide: () => 1 })\n`,
+    },
   ],
   invalid: [
+    {
+      name: 'Should_RejectAPlatformDriverImportFromADecisionModule',
+      filename: SOURCE,
+      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'\n` +
+        `import { readFileSync } from 'node:fs'\n` +
+        `export const workflow = Workflow.make({ command: {}, decision: {}, error: {}, decide: () => 1 })\n`,
+      errors: [{ messageId: 'decisionImport' }],
+    },
+    {
+      name: 'Should_RejectAmbientIoReachedThroughARelativeImport',
+      filename: '/repo/packages/example/src/entry.ts',
+      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'\n` +
+        `import { now } from './clock.js'\n` +
+        `export const workflow = Workflow.make({ command: {}, decision: {}, error: {}, decide: () => now() })\n`,
+      errors: [{ messageId: 'transitiveIo' }],
+    },
+    {
+      name: 'Should_RejectAmbientIoReachedThroughARelativeSchemaImport',
+      filename: '/repo/packages/example/src/entry.ts',
+      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'\n` +
+        `import { now } from './clock.schema.js'\n` +
+        `export const workflow = Workflow.make({ command: {}, decision: {}, error: {}, decide: () => now() })\n`,
+      errors: [{ messageId: 'transitiveIo' }],
+    },
     {
       name: 'Should_RejectAmbientIoInASameFileHelper',
       filename: SOURCE,

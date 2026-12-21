@@ -1,10 +1,4 @@
-const IdempotencyKeyBrand: unique symbol = Symbol.for('@systemfsoftware/effect-machine/IdempotencyKey')
+import { Schema } from 'effect'
 
-export type IdempotencyKey = string & { readonly [IdempotencyKeyBrand]: true }
-
-export const IdempotencyKey = Object.assign(
-  (value: string): IdempotencyKey => value as IdempotencyKey,
-  {
-    make: (value: string): IdempotencyKey => value as IdempotencyKey,
-  },
-)
+export const IdempotencyKey = Schema.NonEmptyString.pipe(Schema.brand('effect-machine/IdempotencyKey'))
+export type IdempotencyKey = typeof IdempotencyKey.Type

@@ -10,9 +10,9 @@ tags: [schema, schema-class, module-functions, brand]
 
 Declare `Schema.Class` and `TaggedClass` only for a command passed to `Workflow.make`, a variant of a decision union `Workflow.make` checks, or a `Schema.TaggedError`. Every other type is `S.Struct`, `S.TaggedStruct` or a tagged union. Brand every exported struct (`.pipe(S.brand('<Name>'))`), so two records with the same fields are different types; the effect-tsgo `schemaClassMissingBrand` rule covers classes only, never structs.
 
-A schema class defines no instance method, no getter other than a TaggedError's message, and no static other than the `[Workflow.InstrumentationBrand]` a command carries.
+A schema class defines no instance method, no getter other than a TaggedError's message, and no instrumentation static. Workflow construction reads schemas and the pure decision, never telemetry metadata.
 
-Write an operation that would be a method (a value derived from one instance, a copy with a changed field) as an exported function in the `*.schema.ts` that declares the type; write a decision over the data as a `Workflow.make` in its `*.workflow.ts`.
+Write an operation that would be a method (a value derived from one instance, a copy with a changed field) as an exported function in the module that declares the type; write a decision over the data as `Workflow.make`.
 
 ```typescript
 // WRONG
