@@ -1037,4 +1037,64 @@ if (import.meta.vitest !== void 0) {
         ])
       }),
   )
+
+  const eventAnswer = (value: object, _raw: object): Effect.Effect<number> =>
+    Effect.succeed(Number(Reflect.get(value, 'length')))
+
+  const decideLawList = make({
+    command: LawCommand,
+    decision: Schema.Array(LawAdmitted),
+    error: LawMalformed,
+    decide: (command): Result.Result<ReadonlyArray<LawAdmitted>, LawMalformed> =>
+      Result.succeed([
+        LawAdmitted.make({ length: command.length }),
+        LawAdmitted.make({ length: command.length + 1 }),
+      ]),
+  })
+
+  const eventListCell = named('span.command.events')((command: LawCommand) => Effect.succeed(command))
+    .decide(decideLawList)
+    .write({
+      LawAdmitted: eventAnswer,
+      LawMalformed: eventAnswer,
+      CommandRejected: eventAnswer,
+    })
+
+  it.effect.prop(
+    '∀n_EventList_=PerEvent',
+    { of: [AdmittedLength], subject: eventListCell.run },
+    (run, [length]) =>
+      Effect.gen(function*() {
+        const result = yield* run(LawCommand.make({ length }))
+        return holds([
+          result.length === 2,
+          result[0] === length,
+          result[1] === length + 1,
+        ])
+      }),
+  )
+
+  const rawAnswer = (_value: object, raw: { readonly length: number }): Effect.Effect<number> =>
+    Effect.succeed(raw.length)
+
+  const rejectedCell = named('span.command.rejected')((length: number) =>
+    Effect.succeed({ _tag: 'LawCommand' as const, length: length + 0.5 })
+  )
+    .decide(decideLawCommand)
+    .write({
+      LawAdmitted: rawAnswer,
+      LawRefused: rawAnswer,
+      LawMalformed: rawAnswer,
+      CommandRejected: rawAnswer,
+    })
+
+  it.effect.prop(
+    '∀n_CommandRejection_=Raw',
+    { of: [Schema.Int], subject: rejectedCell.run },
+    (run, [length]) =>
+      Effect.gen(function*() {
+        const result = yield* run(length)
+        return result === length + 0.5
+      }),
+  )
 }
