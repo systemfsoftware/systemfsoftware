@@ -15,7 +15,11 @@ const compiled = (tsconfigPath: string) =>
         )),
       Match.tag('Failed', (failed) =>
         Effect.die(
-          new Error(failed.diagnostics.map((diagnostic) => diagnostic.message).join('\n')),
+          new Error(
+            failed.diagnostics.map((diagnostic) =>
+              `${diagnostic.filePath ?? '<project>'}:${diagnostic.start ?? 0}: ${diagnostic.message}`
+            ).join('\n'),
+          ),
         )),
       Match.exhaustive,
     ))
