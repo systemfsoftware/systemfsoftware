@@ -24,7 +24,14 @@ const decideOf =
 
 it.prop(
   '∀b_DualExits_≡Agreed',
-  { of: [Schema.Boolean, Schema.Boolean, Schema.Boolean], subject: judgeDualExits.decide },
+  {
+    of: [Schema.Boolean, Schema.Boolean, Schema.Boolean],
+    subject: judgeDualExits.decide,
+    cover: {
+      agreed: [(both, held, matching) => (both && held) || (!both && matching), 0.05],
+      disagreed: [(both, held, matching) => !(both && held) && !(!both && matching), 0.05],
+    },
+  },
   (subject, [bothSucceeded, oracleHeld, failuresMatch]) =>
     Schema.is(Agreed)(decideOf(subject)(bothSucceeded, oracleHeld, failuresMatch)) ===
       (bothSucceeded ? oracleHeld : failuresMatch),
@@ -32,7 +39,14 @@ it.prop(
 
 it.prop(
   '∀b_DualExits_≡DisagreedByOutput',
-  { of: [Schema.Boolean, Schema.Boolean, Schema.Boolean], subject: judgeDualExits.decide },
+  {
+    of: [Schema.Boolean, Schema.Boolean, Schema.Boolean],
+    subject: judgeDualExits.decide,
+    cover: {
+      outputDisagrees: [(both, held) => both && !held, 0.05],
+      noOutputDisagreement: [(both, held) => !both || held, 0.05],
+    },
+  },
   (subject, [bothSucceeded, oracleHeld, failuresMatch]) =>
     Schema.is(DisagreedByOutput)(decideOf(subject)(bothSucceeded, oracleHeld, failuresMatch)) ===
       (bothSucceeded && !oracleHeld),
@@ -40,7 +54,14 @@ it.prop(
 
 it.prop(
   '∀b_DualExits_≡DisagreedByFingerprint',
-  { of: [Schema.Boolean, Schema.Boolean, Schema.Boolean], subject: judgeDualExits.decide },
+  {
+    of: [Schema.Boolean, Schema.Boolean, Schema.Boolean],
+    subject: judgeDualExits.decide,
+    cover: {
+      fingerprintDisagrees: [(both, _held, matching) => !both && !matching, 0.05],
+      noFingerprintDisagreement: [(both, _held, matching) => both || matching, 0.05],
+    },
+  },
   (subject, [bothSucceeded, oracleHeld, failuresMatch]) =>
     Schema.is(DisagreedByFailureFingerprint)(decideOf(subject)(bothSucceeded, oracleHeld, failuresMatch)) ===
       (!bothSucceeded && !failuresMatch),

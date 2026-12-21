@@ -24,14 +24,28 @@ const decideOf =
 
 it.prop(
   '∀b_Disagreement_≡OnOrder',
-  { of: [Schema.Boolean, Schema.Boolean], subject: selectDisagreementAttempt.decide },
+  {
+    of: [Schema.Boolean, Schema.Boolean],
+    subject: selectDisagreementAttempt.decide,
+    cover: {
+      orderDisagrees: [(order) => order, 0.05],
+      orderAgrees: [(order) => !order, 0.05],
+    },
+  },
   (subject, [orderDisagrees, seededDisagrees]) =>
     Schema.is(DisagreedOnOrder)(decideOf(subject)(orderDisagrees, seededDisagrees)) === orderDisagrees,
 )
 
 it.prop(
   '∀b_Disagreement_≡OnSeeded',
-  { of: [Schema.Boolean, Schema.Boolean], subject: selectDisagreementAttempt.decide },
+  {
+    of: [Schema.Boolean, Schema.Boolean],
+    subject: selectDisagreementAttempt.decide,
+    cover: {
+      seededDisagrees: [(order, seeded) => !order && seeded, 0.05],
+      noSeededDisagreement: [(order, seeded) => order || !seeded, 0.05],
+    },
+  },
   (subject, [orderDisagrees, seededDisagrees]) =>
     Schema.is(DisagreedOnSeeded)(decideOf(subject)(orderDisagrees, seededDisagrees)) ===
       (!orderDisagrees && seededDisagrees),
@@ -39,7 +53,14 @@ it.prop(
 
 it.prop(
   '∀b_Disagreement_≡None',
-  { of: [Schema.Boolean, Schema.Boolean], subject: selectDisagreementAttempt.decide },
+  {
+    of: [Schema.Boolean, Schema.Boolean],
+    subject: selectDisagreementAttempt.decide,
+    cover: {
+      neitherDisagrees: [(order, seeded) => !order && !seeded, 0.05],
+      someDisagreement: [(order, seeded) => order || seeded, 0.05],
+    },
+  },
   (subject, [orderDisagrees, seededDisagrees]) =>
     Schema.is(NoDisagreement)(decideOf(subject)(orderDisagrees, seededDisagrees)) ===
       (!orderDisagrees && !seededDisagrees),
