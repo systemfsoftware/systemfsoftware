@@ -17,13 +17,14 @@ permissions:
 jobs:
   conflicts:
     name: no merge conflicts
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'mergify/merge-queue/')
     uses: ./.github/workflows/conflict-check.yml
     with:
       base_ref: ${{ github.event.pull_request.base.ref }}
       head_sha: ${{ github.event.pull_request.head.sha }}
   plan-only:
     name: not a plan-only pull request
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'mergify/merge-queue/')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -41,6 +42,7 @@ jobs:
           fi
   abort-on-conflict:
     name: abort on mid-run merge conflict
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'mergify/merge-queue/')
     needs: conflicts
     runs-on: ubuntu-latest
     timeout-minutes: 46
@@ -72,21 +74,15 @@ jobs:
           done
   checks:
     name: build · lint · typecheck · test
-    # Scope by event. The Mergify queue draft (`mergify/merge-queue/*`) and main run the
-    # per-change suite: every package's whole suite in the packed test jobs, and the full lanes. A pull request runs
-    # the static, gritlint and layers lanes and the `affected` lane (.github/ci/pr-tests.ts) at `profile: local`, and
-    # its plan schedules no packed test job (.github/ci/no-tests-before-merge.ts).
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'mergify/merge-queue/')
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/reusable-checks.yml
     with:
-      profile: ${{ (github.ref == 'refs/heads/main' || startsWith(github.head_ref, 'mergify/merge-queue/')) && 'per-change' || 'local' }}
-      record: test-timings-${{ (github.ref == 'refs/heads/main' || startsWith(github.head_ref, 'mergify/merge-queue/')) && 'per-change' || 'local' }}
-      timings: >-
-        ${{ (github.ref == 'refs/heads/main' || startsWith(github.head_ref, 'mergify/merge-queue/'))
-        && 'deno run --config=scripts/deno.jsonc --lock=scripts/deno.lock --allow-read --allow-write --allow-env --allow-run=pnpm scripts/tools/test-timings.ts'
-        || 'deno run --config=scripts/deno.jsonc --lock=scripts/deno.lock --allow-env --allow-write .github/ci/no-tests-before-merge.ts' }}
+      profile: per-change
+      record: test-timings-per-change
+      timings: deno run --config=scripts/deno.jsonc --lock=scripts/deno.lock --allow-read --allow-write --allow-env --allow-run=pnpm scripts/tools/test-timings.ts
       node-options: --max-old-space-size=4096
       pnpm: corepack pnpm
       test-flags: --output-logs=new-only --log-order=stream --log-prefix=none
@@ -95,6 +91,4 @@ jobs:
       # They return as a built-dist contract suite run with node --test.
       node-lines: ""
       lanes: >-
-        ${{ (github.ref == 'refs/heads/main' || startsWith(github.head_ref, 'mergify/merge-queue/'))
-        && '[{"id": "static", "name": "static checks (pnpm check:static)", "timeout-minutes": 45, "fetch-depth": 2, "node-options": "--max-old-space-size=4096", "run": "corepack pnpm check:static", "docs-run": "nix run .#dprint -- check"}, {"id": "gritlint", "name": "gritlint · sandboxed journey, pnpm lint:conventions", "timeout-minutes": 30}, {"id": "layers", "name": "package layers (pnpm gate:layers)", "timeout-minutes": 15, "run": "corepack pnpm gate:layers"}]'
-        || '[{"id": "static", "name": "static checks (pnpm check:static)", "timeout-minutes": 45, "fetch-depth": 2, "node-options": "--max-old-space-size=4096", "run": "corepack pnpm check:static", "docs-run": "nix run .#dprint -- check"}, {"id": "gritlint", "name": "gritlint · sandboxed journey, pnpm lint:conventions", "timeout-minutes": 30}, {"id": "layers", "name": "package layers (pnpm gate:layers)", "timeout-minutes": 15, "run": "corepack pnpm gate:layers"}, {"id": "affected", "name": "affected tests (turbo --affected, vitest --changed)", "timeout-minutes": 30, "fetch-depth": 2, "node-options": "--max-old-space-size=4096"}]' }}
+        [{"id": "static", "name": "static checks (pnpm check:static)", "timeout-minutes": 45, "fetch-depth": 2, "node-options": "--max-old-space-size=4096", "run": "corepack pnpm check:static", "docs-run": "nix run .#dprint -- check"}, {"id": "gritlint", "name": "gritlint · sandboxed journey, pnpm lint:conventions", "timeout-minutes": 30}, {"id": "layers", "name": "package layers (pnpm gate:layers)", "timeout-minutes": 15, "run": "corepack pnpm gate:layers"}]
