@@ -34,8 +34,8 @@ export const acceptTaggedCommand = Workflow.make({
   error: CommandRefused,
   decide: (command: TaggedCmd): Result.Result<DecisionOne | DecisionTwo, CommandRefused> =>
     Match.value(command.value === 0).pipe(
-      Match.when(true, () => Result.succeed(DecisionTwo.make({ reason: 'zero' }))),
-      Match.when(false, () => Result.succeed(DecisionOne.make({ value: command.value }))),
+      Match.when(true, () => Result.succeed(new DecisionTwo({ reason: 'zero' }))),
+      Match.when(false, () => Result.succeed(new DecisionOne({ value: command.value }))),
       Match.exhaustive,
     ),
 })

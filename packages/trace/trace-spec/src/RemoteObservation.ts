@@ -94,7 +94,7 @@ const settleStep = (
   windows: Windows,
 ): Advance => {
   const outcome = settlementOf(
-    SettleRemoteRead.make({
+    new SettleRemoteRead({
       observed: settlement,
       read,
       elapsedMillis,
@@ -132,7 +132,7 @@ const requirePositive = (options: Options): Effect.Effect<void> =>
     : Effect.void
 
 const absence = (traceId: string, windows: Windows): EmptyObservationError =>
-  EmptyObservationError.make({
+  new EmptyObservationError({
     traceId,
     detail: `the remote trace store served no span for trace ${traceId} before the ${windows.timeoutMillis}ms timeout`,
   })
@@ -142,7 +142,7 @@ const incompleteness = (
   spans: ReadonlyArray<SpanRecord>,
   windows: Windows,
 ): IncompleteObservationError =>
-  IncompleteObservationError.make({
+  new IncompleteObservationError({
     traceId,
     spanCount: spans.length,
     detail:

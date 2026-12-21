@@ -13,5 +13,5 @@ export interface Collector {
 }
 
 export class Observation extends Context.Service<Observation, Collector>()(
-  '@systemfsoftware/trace-spec/Observation.service/Observation',
+  '@systemfsoftware/trace-spec/Observation',
 ) {}

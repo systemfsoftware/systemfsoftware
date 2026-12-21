@@ -4,15 +4,15 @@ import type { Expect } from '@systemfsoftware/vitest'
 import { Context, Effect, Layer } from 'effect'
 import { describe, expect, it } from 'tstyche'
 
-class SharedFixture extends Context.Service<SharedFixture, true>()(
-  '@systemfsoftware/effect-spec-runtime/test-types/suite-params.tst/SharedFixture',
-) {}
-class FreshFixture extends Context.Service<FreshFixture, true>()(
-  '@systemfsoftware/effect-spec-runtime/test-types/suite-params.tst/FreshFixture',
-) {}
-class OtherFixture extends Context.Service<OtherFixture, true>()(
-  '@systemfsoftware/effect-spec-runtime/test-types/suite-params.tst/OtherFixture',
-) {}
+class SharedFixture
+  extends Context.Service<SharedFixture, true>()('@systemfsoftware/effect-spec-runtime/test-types/SharedFixture')
+{}
+class FreshFixture
+  extends Context.Service<FreshFixture, true>()('@systemfsoftware/effect-spec-runtime/test-types/FreshFixture')
+{}
+class OtherFixture
+  extends Context.Service<OtherFixture, true>()('@systemfsoftware/effect-spec-runtime/test-types/OtherFixture')
+{}
 
 interface CaseError {
   readonly message: string

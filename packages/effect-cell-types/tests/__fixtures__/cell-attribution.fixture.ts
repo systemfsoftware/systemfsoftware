@@ -42,7 +42,7 @@ export class Malformed
 }
 
 const verdictOf = (length: number): Admitted | Refused =>
-  length > 0 ? Admitted.make({ length }) : Refused.make({ why: 'empty' })
+  length > 0 ? new Admitted({ length }) : new Refused({ why: 'empty' })
 
 export const attributedWorkflow = Workflow.make({
   command: AttributedCommand,
@@ -65,7 +65,7 @@ export const refusingWorkflow = Workflow.make({
   decision: Verdict,
   error: Malformed,
   decide: (command): Result.Result<Admitted | Refused, Malformed> =>
-    Result.fail(Malformed.make({ length: command.length })),
+    Result.fail(new Malformed({ length: command.length })),
 })
 
 export const refusingCell = Sandwich.named('tests.cell.refusing')(

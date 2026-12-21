@@ -245,7 +245,7 @@ const vacuousReplayTextOf = (judges: ReadonlyArray<Judge>): string =>
 
 const refuseVacuous = (judges: ReadonlyArray<Judge>, exempt: ReadonlyArray<ExemptLaw>): VacuousProperty | undefined => {
   const vacuous = judges.filter(isVacuous)
-  return vacuous.length === 0 ? undefined : VacuousProperty.make({
+  return vacuous.length === 0 ? undefined : new VacuousProperty({
     subjects: vacuous.map(subjectOf),
     exempt: [...exempt],
     replay: vacuousReplayTextOf(vacuous),

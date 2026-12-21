@@ -32,7 +32,7 @@ export const admitCount = Workflow.make({
   command: CountCommand,
   decision: CountPlan,
   error: Schema.Never,
-  decide: (command): Result.Result<CountPlan, never> => Result.succeed(Counted.make({ count: command.count })),
+  decide: (command): Result.Result<CountPlan, never> => Result.succeed(new Counted({ count: command.count })),
 })
 
 const decodeCount = Schema.decodeEffect(Schema.Int)(1.5)
@@ -44,7 +44,7 @@ const countCell = Sandwich.named('decode_count')((_raw: string) =>
   .write({
     Counted: () => Effect.flatMap(decodeCount, () => Effect.void),
     Uncounted: () => Effect.succeed('uncounted'),
-    CommandRejected: (rejected) => Effect.die(CorpusDefect.make({ defectFile, detail: rejected.issue })),
+    CommandRejected: (rejected) => Effect.die(new CorpusDefect({ defectFile, detail: rejected.issue })),
   })
 
 export const schemaConstructorError: CorpusFixture = {

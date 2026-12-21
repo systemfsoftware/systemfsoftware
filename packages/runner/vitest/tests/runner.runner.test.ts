@@ -13,9 +13,7 @@
 import { flakyTest, it, layer } from '@systemfsoftware/vitest'
 import { Context, Effect, Layer, Ref } from 'effect'
 
-class Counter
-  extends Context.Service<Counter, Ref.Ref<number>>()('@systemfsoftware/vitest/tests/runner.runner.test/Counter')
-{
+class Counter extends Context.Service<Counter, Ref.Ref<number>>()('@systemfsoftware/vitest/Counter') {
   static readonly layer = Layer.effect(Counter, Ref.make(0))
 }
 

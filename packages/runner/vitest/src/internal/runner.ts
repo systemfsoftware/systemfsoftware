@@ -145,7 +145,7 @@ const hasNoOf = (spec: object): boolean => Object.hasOwn(spec, 'of') === false
 const lacksInputs = (spec: object | null | undefined): boolean => isAbsent(spec) || hasNoOf(spec)
 
 const refusePositional = (spec: object | null | undefined): void => {
-  if (lacksInputs(spec)) throw Refusals.Slop.make({ detail: refusePositionalProp })
+  if (lacksInputs(spec)) throw new Refusals.Slop({ detail: refusePositionalProp })
 }
 
 /** @internal */
@@ -224,7 +224,7 @@ const isUnprovided = (error: unknown): error is Error =>
   error instanceof Error && error.message.startsWith('Service not found')
 
 const refuseUnprovided = (failure: Opaque): void => {
-  if (isUnprovided(failure)) throw Refusals.Slop.make({ detail: unprovidedText })
+  if (isUnprovided(failure)) throw new Refusals.Slop({ detail: unprovidedText })
 }
 
 const rethrowSquashed = <E>(cause: Cause.Cause<E>): never => {
@@ -424,7 +424,7 @@ const isRefusal = (error: Error): boolean => isRefusalError(error) || otherRefus
 const clipped = (message: string): string => message.length > 400 ? message.slice(0, 400) : message
 
 const throwLeaked = (outcome: Error): never => {
-  throw Refusals.LeakedState.make({
+  throw new Refusals.LeakedState({
     detail: '✗ this test passed, then failed when run again on a fresh build of its services: something keeps state ' +
       "outside its layer, so tests here see each other's changes. The second run failed with: " +
       clipped(outcome.message),
@@ -518,7 +518,7 @@ const takeLedger = (filepath: string): FileLedger | undefined => {
 }
 
 const throwIfVacuous = (refused: VacuousProperty | undefined): void => {
-  if (refused !== undefined) throw refused
+  if (refused !== undefined) throw new VacuousProperty(refused)
 }
 
 const finaliseFile = (filepath: string): void => throwIfVacuous(takeLedger(filepath)?.finalise())

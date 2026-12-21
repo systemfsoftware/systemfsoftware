@@ -51,18 +51,12 @@ export const propertyRunFacts = (): Plugin => {
   const factsByConfig = new WeakMap<object, PublishedFacts>()
   return {
     name: '@systemfsoftware/vitest:property-run-facts',
-    configResolved: (config) =>
-      Effect.runPromise(
-        publishedFactsOf({ root: config.root, configFile: config.configFile }).pipe(
-          Effect.tap((facts) =>
-            Effect.sync(() => {
-              factsByConfig.set(config, facts)
-            })
-          ),
-          Effect.asVoid,
-          Effect.provide(liveLayer),
-        ),
-      ),
+    configResolved: async (config) => {
+      const facts = await Effect.runPromise(
+        publishedFactsOf({ root: config.root, configFile: config.configFile }).pipe(Effect.provide(liveLayer)),
+      )
+      factsByConfig.set(config, facts)
+    },
     configureVitest: ({ project }) => {
       const facts = factsByConfig.get(project.vite.config)
       if (facts !== undefined) publish(project, facts)

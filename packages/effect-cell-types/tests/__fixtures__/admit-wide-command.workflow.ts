@@ -80,5 +80,5 @@ export const admitWideCommand = Workflow.make({
   decision: WideDecision,
   error: DecisionError,
   decide: (command: WideCommand): Result.Result<WideOne, DecisionError> =>
-    Result.succeed(WideOne.make({ n: command.n })),
+    Result.succeed(new WideOne({ n: command.n })),
 })

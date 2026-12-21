@@ -8,7 +8,7 @@ interface Lifecycle {
 }
 
 class Fixture extends Context.Service<Fixture, { readonly build: number }>()(
-  '@systemfsoftware/effect-spec-runtime/tests/shared-layer.suite.runner.test/Fixture',
+  '@systemfsoftware/effect-spec-runtime/tests/SharedFixture',
 ) {}
 
 const lifecycle = { built: 0, released: 0 }
@@ -45,7 +45,7 @@ Suite.openShared(
 )
 
 class CaseFixture extends Context.Service<CaseFixture, { readonly shared: number }>()(
-  '@systemfsoftware/effect-spec-runtime/tests/shared-layer.suite.runner.test/CaseFixture',
+  '@systemfsoftware/effect-spec-runtime/tests/CaseFixture',
 ) {}
 
 const caseLifecycle = { built: 0, released: 0 }

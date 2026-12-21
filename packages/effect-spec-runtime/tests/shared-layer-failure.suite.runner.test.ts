@@ -15,36 +15,31 @@ const failuresOf = (tasks: ReadonlyArray<RunnerTask>, into: Array<string>): void
 }
 
 const runFailingFixture = (): Effect.Effect<string> =>
-  Effect.acquireUseRelease(
-    Effect.promise(() =>
-      startVitest('test', [], {
-        root: packageRoot,
-        config: false,
-        include: ['tests/__fixtures__/shared-build-fails.fixture.ts'],
-        run: true,
-        watch: false,
-        pool: 'threads',
-        passWithNoTests: false,
-        silent: true,
-        setupFiles: ['@systemfsoftware/vitest/guard'],
-        testTimeout: 30_000,
-        hookTimeout: 30_000,
-      }, {
-        resolve: { conditions: ['@systemfsoftware/source'] },
-        ssr: { resolve: { conditions: ['@systemfsoftware/source'] } },
-      })
-    ),
-    (vitest) =>
-      Effect.sync(() => {
-        const errors: Array<string> = []
-        for (const file of vitest.state.getFiles()) {
-          failuresOf([file], errors)
-        }
-        const failedTests = vitest.state.getCountOfFailedTests()
-        return `failedTests=${failedTests}\n${errors.join('\n')}`
-      }),
-    (vitest) => Effect.promise(() => vitest.close()),
-  )
+  Effect.promise(async () => {
+    const errors: Array<string> = []
+    const vitest = await startVitest('test', [], {
+      root: packageRoot,
+      config: false,
+      include: ['tests/__fixtures__/shared-build-fails.fixture.ts'],
+      run: true,
+      watch: false,
+      pool: 'threads',
+      passWithNoTests: false,
+      silent: true,
+      setupFiles: ['@systemfsoftware/vitest/guard'],
+      testTimeout: 30_000,
+      hookTimeout: 30_000,
+    }, {
+      resolve: { conditions: ['@systemfsoftware/source'] },
+      ssr: { resolve: { conditions: ['@systemfsoftware/source'] } },
+    })
+    for (const file of vitest.state.getFiles()) {
+      failuresOf([file], errors)
+    }
+    const failedTests = vitest.state.getCountOfFailedTests()
+    await vitest.close()
+    return `failedTests=${failedTests}\n${errors.join('\n')}`
+  })
 
 it('Should_FailTheSuiteWithTheBuildCauseAndRunNoScenario_When_SharedLayerBuildFails', function*({ expect }) {
   const report = yield* runFailingFixture()

@@ -1,8 +1,0 @@
-{
-  "extends": "../../../tsconfig.app.json",
-  "compilerOptions": {
-    "rootDir": "..",
-    "paths": { "effect-lookalike": ["./node_modules/effect-lookalike/index.d.ts"] }
-  },
-  "include": ["./*.ts", "../two-roots/schema.ts", "../two-roots/workflow-barrel.ts"]
-}

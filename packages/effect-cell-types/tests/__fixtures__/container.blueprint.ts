@@ -32,7 +32,7 @@ const Services = Blueprint.make<ContainerSpec>()(TypeId).steps({
   steps: {
     withPort: (spec, port: number): ContainerSpec =>
       Match.value(spec).pipe(
-        Match.tag('Service', (service) => ServiceSpec.make({ image: service.image, ports: [...service.ports, port] })),
+        Match.tag('Service', (service) => new ServiceSpec({ image: service.image, ports: [...service.ports, port] })),
         Match.tag('Job', (job) => job),
         Match.exhaustive,
       ),
@@ -43,7 +43,7 @@ const Services = Blueprint.make<ContainerSpec>()(TypeId).steps({
 const Jobs = Blueprint.make<JobSpec>()(TypeId).steps({
   steps: {
     withPort: (spec, _port: number): JobSpec => spec,
-    withWorkdir: (spec, workdir: string): JobSpec => JobSpec.make({ image: spec.image, ports: spec.ports, workdir }),
+    withWorkdir: (spec, workdir: string): JobSpec => new JobSpec({ image: spec.image, ports: spec.ports, workdir }),
   },
   targets: {
     scoped,
@@ -57,9 +57,9 @@ export type Job = Blueprint.Of<typeof Jobs>
 
 export const isContainer = Services.is
 
-export const make = (image: string): Container => Services.of(ServiceSpec.make({ image, ports: [] }))
+export const make = (image: string): Container => Services.of(new ServiceSpec({ image, ports: [] }))
 
-export const job = (image: string): Job => Jobs.of(JobSpec.make({ image, ports: [], workdir: '/' }))
+export const job = (image: string): Job => Jobs.of(new JobSpec({ image, ports: [], workdir: '/' }))
 
 export const withPort = Services.operations.withPort
 

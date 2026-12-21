@@ -6,7 +6,7 @@ import { Context, Effect, type FileSystem, type Layer, Schema as S } from 'effec
 import { describe, expect, it } from 'tstyche'
 
 class Inventory extends Context.Service<Inventory, { readonly count: Effect.Effect<number, InventoryFailure> }>()(
-  '@systemfsoftware/trace-spec/test-types/suite.tst/Inventory',
+  'test/Inventory',
 ) {}
 
 class InventoryFailure
