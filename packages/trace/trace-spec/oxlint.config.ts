@@ -9,17 +9,9 @@ export default defineConfig({
       rules: {
         '@systemfsoftware/cell-architecture/no-direct-tag-access': 'off',
         '@systemfsoftware/dmmf-workflow/make-body-purity': 'off',
-        '@systemfsoftware/dmmf-workflow/make-file-location': 'off',
-        '@systemfsoftware/effect-schema/schema-declaration-location': 'off',
         'effecttsgo/unsafe-effect-type-assertion': 'off',
         'eslint/complexity': ['error', { max: 7 }],
         'typescript/consistent-type-assertions': 'off',
-      },
-    },
-    {
-      files: ['src/settle-remote-read.workflow.ts'],
-      rules: {
-        'eslint/complexity': ['error', { max: 2 }],
       },
     },
     {

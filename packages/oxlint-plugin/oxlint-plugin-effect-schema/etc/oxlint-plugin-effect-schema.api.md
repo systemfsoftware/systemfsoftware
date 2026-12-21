@@ -16,10 +16,7 @@ const _default: {
         'no-manual-tag-member': Rule;
         'no-manual-tag-property': Rule;
         'schema-checked-element-named': Rule;
-        'schema-declaration-location': Rule;
         'schema-filter-constructive-generation': Rule;
-        'schema-file-exports-schemas-only': Rule;
-        'schema-file-imports-pure-modules-only': Rule;
         'schema-recursive-union-budget': Rule;
         'tagged-error-requires-message': Rule;
     };

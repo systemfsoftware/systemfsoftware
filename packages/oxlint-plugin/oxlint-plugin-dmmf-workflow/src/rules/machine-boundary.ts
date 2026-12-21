@@ -188,7 +188,10 @@ export const machineCallbackBoundary = defineRule({
               ) machineNames.add(specifier.local.name)
               if (specifier.type === 'ImportNamespaceSpecifier') machineNames.add(specifier.local.name)
             }
-          } else if (isRelative(node.source.value) && fileDefinesMachine(context.filename, node.source.value)) {
+          } else if (
+            node.importKind !== 'type' && isRelative(node.source.value) &&
+            fileDefinesMachine(context.filename, node.source.value)
+          ) {
             controlsMachine = true
           }
         }

@@ -10,7 +10,6 @@ export default defineConfig({
         '@systemfsoftware/cell-architecture/ban-unknown': 'off',
         '@systemfsoftware/cell-architecture/internal-export-jsdoc': 'off',
         '@systemfsoftware/effect-schema/no-manual-tag-member': 'off',
-        '@systemfsoftware/effect-schema/schema-declaration-location': 'off',
         'typescript/consistent-type-assertions': 'off',
         'typescript/no-non-null-assertion': 'off',
         'typescript/no-redundant-type-constituents': 'off',
@@ -32,8 +31,6 @@ export default defineConfig({
       files: ['src/**/*.test.ts', 'tests/**', 'test-types/**'],
       rules: {
         '@systemfsoftware/cell-architecture/no-direct-tag-access': 'off',
-        '@systemfsoftware/dmmf-workflow/make-file-location': 'off',
-        '@systemfsoftware/effect-schema/schema-declaration-location': 'off',
         '@systemfsoftware/test-discipline/test-suffix-outside-src': 'off',
         '@systemfsoftware/test-discipline/tests-import-public-api': 'off',
         'effecttsgo/schema-number': 'off',

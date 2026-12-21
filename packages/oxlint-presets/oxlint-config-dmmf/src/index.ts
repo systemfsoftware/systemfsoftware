@@ -85,7 +85,6 @@ const complexityOverrides: NonNullable<OxlintConfig['overrides']> = [
     files: ['**/src/**'],
     rules: { complexity: ['error', { max: 2, variant: 'modified' }] },
   },
-  ...dmmfWorkflow.configs.recommended.overrides,
   {
     files: [...testFilePatterns],
     rules: { complexity: 'off' },
