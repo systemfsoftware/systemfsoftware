@@ -22,9 +22,8 @@ jobs:
       base_ref: ${{ github.event.pull_request.base.ref }}
       head_sha: ${{ github.event.pull_request.head.sha }}
   plan-only:
-    # A plan ships in the same PR as the code it plans. Required at queue time in .mergify.yml.
     name: not a plan-only pull request
-    if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'mergify/merge-queue/')
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
