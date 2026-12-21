@@ -1,7 +1,7 @@
 import type { OxlintOverride } from 'oxlint'
 import { dampWorkflowStem } from './rules/damp-workflow-stem.js'
 import { decisionCodeImports } from './rules/decision-code-imports.js'
-import { machineCallbackBoundary, vendoredRuntimeBoundary, workflowTransitivePurity } from './rules/machine-boundary.js'
+import { machineCallbackBoundary, workflowTransitivePurity } from './rules/machine-boundary.js'
 import { makeBodyPurity } from './rules/make-body-purity.js'
 import { makeCommandSchema } from './rules/make-command-schema.js'
 import { makeFileLocation } from './rules/make-file-location.js'
@@ -59,7 +59,6 @@ const recommendedRules = {
   [rule('workflow-file-make-presence')]: 'error',
   [rule('workflow-variant-constructed')]: 'error',
   [rule('decision-code-imports')]: 'error',
-  [rule('vendored-runtime-boundary')]: 'error',
   [rule('machine-callback-boundary')]: 'error',
   [rule('workflow-transitive-purity')]: 'error',
 } as const
@@ -85,7 +84,6 @@ export default {
     'workflow-file-make-presence': workflowFileMakePresence,
     'workflow-variant-constructed': workflowVariantConstructed,
     'decision-code-imports': decisionCodeImports,
-    'vendored-runtime-boundary': vendoredRuntimeBoundary,
     'machine-callback-boundary': machineCallbackBoundary,
     'workflow-transitive-purity': workflowTransitivePurity,
   },

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { RuleTester } from 'oxlint/plugins-dev'
 import * as vitest from 'vitest'
 
-import { machineCallbackBoundary, vendoredRuntimeBoundary, workflowTransitivePurity } from '../machine-boundary.js'
+import { machineCallbackBoundary, workflowTransitivePurity } from '../machine-boundary.js'
 
 RuleTester.it = vitest.it
 RuleTester.itOnly = vitest.it.only
@@ -18,7 +18,6 @@ const ruleTester = new RuleTester({
   },
 })
 
-const BRIDGE = '/repo/packages/effect-machine/src/internal/vendor-bridge.ts'
 const SOURCE = '/repo/packages/example/src/controller.ts'
 
 const FIXTURES = mkdtempSync(join(tmpdir(), 'machine-boundary-'))
@@ -38,53 +37,6 @@ writeFileSync(
 
 vitest.afterAll(() => {
   rmSync(FIXTURES, { recursive: true, force: true })
-})
-
-ruleTester.run('vendored-runtime-boundary', vendoredRuntimeBoundary, {
-  valid: [
-    {
-      name: 'Should_AllowThePrivateBridgeToImportVendoredRuntime',
-      filename: BRIDGE,
-      code: `import { createMachine } from 'xstate'\nexport { createMachine }\n`,
-    },
-    {
-      name: 'Should_IgnoreAnUnrelatedImport',
-      filename: SOURCE,
-      code: `import { Effect } from 'effect'\nexport { Effect }\n`,
-    },
-  ],
-  invalid: [
-    {
-      name: 'Should_RejectAStaticVendoredImportOutsideTheBridge',
-      filename: SOURCE,
-      code: `import { createMachine } from 'xstate'\nexport { createMachine }\n`,
-      errors: [{ messageId: 'vendoredImport' }],
-    },
-    {
-      name: 'Should_RejectADynamicVendoredImport',
-      filename: SOURCE,
-      code: `export const load = () => import('@xstate/effect')\n`,
-      errors: [{ messageId: 'vendoredImport' }],
-    },
-    {
-      name: 'Should_RejectARelativeTraversalIntoTheVendoredTree',
-      filename: SOURCE,
-      code: `import { x } from '../../../repos/xstate/packages/core/src/index.ts'\nexport { x }\n`,
-      errors: [{ messageId: 'vendoredImport' }],
-    },
-    {
-      name: 'Should_RejectARequireOfTheVendoredRuntime',
-      filename: SOURCE,
-      code: `export const load = () => require('xstate')\n`,
-      errors: [{ messageId: 'vendoredImport' }],
-    },
-    {
-      name: 'Should_RejectABridgeReExport',
-      filename: BRIDGE,
-      code: `export * from 'xstate'\n`,
-      errors: [{ messageId: 'vendoredReExport' }],
-    },
-  ],
 })
 
 ruleTester.run('machine-callback-boundary', machineCallbackBoundary, {

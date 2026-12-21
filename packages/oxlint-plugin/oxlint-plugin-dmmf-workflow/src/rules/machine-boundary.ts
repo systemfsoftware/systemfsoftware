@@ -12,8 +12,6 @@ const meta = {
   },
   schema: [],
   messages: {
-    vendoredImport: 'Importing the vendored XState runtime outside the private bridge is forbidden.',
-    vendoredReExport: 'The private vendor bridge must not re-export vendored runtime bindings.',
     fusedRead:
       'Machine.read callbacks gather facts only; decoding, deciding or constructing transitions belongs to the declared Schema and pure decision.',
     directRun:
@@ -44,14 +42,6 @@ const walk = (value: unknown, visit: (node: Node) => void, seen = new Set<object
 
 const isTest = (filename: string): boolean =>
   /(?:^|[\\/])(?:__tests__|tests?|test-types)[\\/]/.test(filename) || /\.(?:test|tst)\.ts$/.test(filename)
-
-const isBridge = (filename: string): boolean =>
-  /[\\/]packages[\\/]effect-machine[\\/]src[\\/]internal[\\/]vendor-bridge\.ts$/.test(filename)
-
-const VENDORED = /(?:^xstate(?:\/|$)|^@xstate\/|repos[\\/]xstate(?:[\\/]|$))/
-
-const isVendoredSource = (source: string): boolean =>
-  VENDORED.test(source) || /(?:^|[\\/])repos[\\/]xstate(?:[\\/]|$)/.test(source)
 
 const isRelative = (source: string): boolean => source.startsWith('./') || source.startsWith('../')
 
@@ -176,79 +166,6 @@ const transitiveIo = (filename: string, source: string, seen = new Set<string>()
   }
   return null
 }
-
-export const vendoredRuntimeBoundary = defineRule({
-  meta,
-  create(context: Context) {
-    if (isTest(context.filename)) return {}
-    const bridge = isBridge(context.filename)
-    return {
-      Program() {
-        const text = context.sourceCode.getText()
-        if (!bridge && /\/\/\/\s*<reference\s+(?:path|types)\s*=\s*['"][^'"]*(?:xstate|repos)[^'"]*['"]/.test(text)) {
-          context.report({ node: context.sourceCode.ast, messageId: 'vendoredImport', data: {} })
-        }
-        for (const comment of context.sourceCode.getAllComments()) {
-          if (/\b(?:xstate|repos\/xstate)\b/.test(comment.value) && /@ts-|\/\/\/\s*<reference/.test(comment.value)) {
-            if (!bridge) context.report({ node: context.sourceCode.ast, messageId: 'vendoredImport', data: {} })
-          }
-        }
-      },
-      ImportDeclaration(node: ESTree.ImportDeclaration) {
-        if (isVendoredSource(node.source.value)) {
-          if (!bridge) context.report({ node, messageId: 'vendoredImport', data: {} })
-        }
-      },
-      ExportNamedDeclaration(node: ESTree.ExportNamedDeclaration) {
-        if (bridge && node.source !== null && isVendoredSource(node.source.value)) {
-          context.report({ node, messageId: 'vendoredReExport', data: {} })
-        }
-        if (!bridge && node.source !== null && isVendoredSource(node.source.value)) {
-          context.report({ node, messageId: 'vendoredImport', data: {} })
-        }
-      },
-      ExportAllDeclaration(node: ESTree.ExportAllDeclaration) {
-        if (isVendoredSource(node.source.value)) {
-          context.report({ node, messageId: bridge ? 'vendoredReExport' : 'vendoredImport', data: {} })
-        }
-      },
-      ImportExpression(node: ESTree.ImportExpression) {
-        const source = node.source
-        if (
-          source.type === 'Literal' && typeof source.value === 'string' && isVendoredSource(source.value) && !bridge
-        ) {
-          context.report({ node, messageId: 'vendoredImport', data: {} })
-        }
-      },
-      CallExpression(node: ESTree.CallExpression) {
-        const callee = node.callee
-        if (callee.type === 'Identifier' && (callee.name === 'require' || callee.name === 'createRequire')) {
-          const first = node.arguments[0]
-          if (
-            first !== undefined && first.type === 'Literal' && typeof first.value === 'string' &&
-            isVendoredSource(first.value) && !bridge
-          ) {
-            context.report({ node, messageId: 'vendoredImport', data: {} })
-          }
-        }
-        if (callee.type === 'Identifier' && callee.name === 'require') return
-        if (
-          callee.type === 'MemberExpression' && callee.object.type === 'Identifier' &&
-          callee.object.name === 'require' && callee.property.type === 'Identifier' &&
-          callee.property.name === 'resolve'
-        ) {
-          const first = node.arguments[0]
-          if (
-            first !== undefined && first.type === 'Literal' && typeof first.value === 'string' &&
-            isVendoredSource(first.value) && !bridge
-          ) {
-            context.report({ node, messageId: 'vendoredImport', data: {} })
-          }
-        }
-      },
-    }
-  },
-})
 
 export const machineCallbackBoundary = defineRule({
   meta,
