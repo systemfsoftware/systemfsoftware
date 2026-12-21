@@ -1,3 +1,5 @@
+import type { CompilerManifest } from '@systemfsoftware/cell-compiler'
+
 export interface SharedConfig {
   [key: string]: unknown
   packageManager: 'pnpm'
@@ -11,11 +13,9 @@ export interface SharedConfig {
   disableBail: boolean
   cleanTempDir: 'always'
   thresholds: { high: number; low: number; break: number }
-  readonly mutate: string[]
+  readonly mutate: readonly string[]
   concurrency?: string
 }
 
-/** The files mutation testing mutates: `src/**\/*.workflow.ts`, minus the `__tests__`, `__fixtures__` and `__mocks__` directories. */
-export const workflowMutate: readonly string[]
-
-export const sharedConfig: SharedConfig
+export declare const mutationTargets: (manifest: CompilerManifest) => readonly string[]
+export declare const sharedConfig: (manifest: CompilerManifest) => SharedConfig

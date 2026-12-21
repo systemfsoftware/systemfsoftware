@@ -4,20 +4,16 @@ const isCI = !isAgent && typeof process.env['CI'] === 'string' && process.env['C
 const envConcurrency = process.env['STRYKER_CONCURRENCY'] ??
   (isAgent ? '50%' : isCI ? '100%' : undefined)
 
-/**
- * The files mutation testing mutates: every workflow under `src/`, and no
- * test. A config spreads `sharedConfig` and sets no `mutate` of its own.
- * @type {readonly string[]}
- */
-export const workflowMutate = Object.freeze([
-  'src/**/*.workflow.ts',
-  '!src/**/__tests__/**',
-  '!src/**/__fixtures__/**',
-  '!src/**/__mocks__/**',
-])
+/** @param {import('@systemfsoftware/cell-compiler').CompilerManifest} manifest */
+export const mutationTargets = (manifest) =>
+  Object.freeze([
+    ...new Set(manifest.markers.flatMap((marker) =>
+      marker.role === 'decision' && /\.(?:mjs|js)$/.test(marker.emittedPath) ? [marker.emittedPath] : []
+    )),
+  ].sort())
 
-/** @satisfies {import('@systemfsoftware/stryker-js/config').PartialStrykerOptions} */
-export const sharedConfig = {
+/** @param {import('@systemfsoftware/cell-compiler').CompilerManifest} manifest */
+export const sharedConfig = (manifest) => ({
   packageManager: 'pnpm',
   reporters: isAgent || isCI ? ['json', 'html'] : ['progress', 'html', 'json'],
   htmlReporter: { fileName: 'reports/mutation/mutation.html' },
@@ -29,6 +25,6 @@ export const sharedConfig = {
   disableBail: true,
   cleanTempDir: 'always',
   thresholds: { high: 100, low: 80, break: 100 },
-  mutate: [...workflowMutate],
+  mutate: mutationTargets(manifest),
   ...(envConcurrency !== undefined ? { concurrency: envConcurrency } : {}),
-}
+})

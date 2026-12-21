@@ -26,6 +26,7 @@
   },
   "scripts": {
     "typecheck": "tsc -b",
+    "test": "vitest run",
     "attw": "attw --pack ."
   },
   "peerDependencies": {
@@ -38,9 +39,12 @@
   },
   "devDependencies": {
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
+    "@systemfsoftware/cell-compiler": "workspace:^",
     "@systemfsoftware/stryker-js": "link:../../../.stryker/@systemfsoftware/stryker-js",
     "@systemfsoftware/tsconfig": "workspace:^",
-    "@types/node": "catalog:"
+    "@systemfsoftware/vitest-config": "workspace:^",
+    "@types/node": "catalog:",
+    "vitest": "catalog:"
   },
   "repository": {
     "type": "git",

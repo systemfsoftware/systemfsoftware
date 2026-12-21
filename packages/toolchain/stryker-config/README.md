@@ -1,6 +1,6 @@
 # @systemfsoftware/stryker-config
 
-The StrykerJS settings System F Software packages share, including the one set of files mutation testing mutates: every `*.workflow.ts` under `src/`.
+The StrykerJS settings System F Software packages share. Mutation targets come from the compiler manifest's emitted decision artifacts, so shells, processes, and unreachable source files are excluded.
 
 ## Install
 
@@ -13,21 +13,22 @@ Its one peer, `@systemfsoftware/stryker-js` `^17.0.0 || ^18.0.0 || ^19.0.0` (str
 ```ts
 // stryker.config.ts
 import { sharedConfig } from '@systemfsoftware/stryker-config'
+import manifest from './cell-compiler.manifest.json' with { type: 'json' }
 
 export default {
-  ...sharedConfig,
+  ...sharedConfig(manifest),
   testRunner: { plugin: import.meta.resolve('@systemfsoftware/stryker-js-vitest-runner') },
 }
 ```
 
-A config spreads `sharedConfig` and sets no `mutate` of its own. A package with no `src/**/*.workflow.ts` carries no Stryker config and no `mutation` script.
+Compile the package first and pass its `cell-compiler/v2` manifest to `sharedConfig`. The config derives `mutate` from decision markers' emitted `.mjs`/`.js` paths; it does not mutate shells, processes, or CommonJS artifacts.
 
 ## Exports
 
-| Export           | What it is                                                                                                                                                              |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workflowMutate` | the mutated set, frozen: `src/**/*.workflow.ts` minus the `__tests__`, `__fixtures__` and `__mocks__` directories                                                       |
-| `sharedConfig`   | pnpm package manager, per-test coverage analysis, incremental runs, `reports/mutation/` HTML and JSON reports, a break threshold of 100, and `mutate`: `workflowMutate` |
+| Export            | What it is                                                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mutationTargets` | the frozen, sorted, unique decision ESM artifact paths from a compiler manifest                                                                                                |
+| `sharedConfig`    | pnpm package manager, per-test coverage analysis, incremental runs, `reports/mutation/` HTML and JSON reports, a break threshold of 100, and manifest-derived `mutate` targets |
 
 `STRYKER_CONCURRENCY` overrides the worker count.
 
