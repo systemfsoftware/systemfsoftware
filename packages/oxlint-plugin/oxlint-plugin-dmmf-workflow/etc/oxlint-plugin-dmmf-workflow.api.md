@@ -22,6 +22,9 @@ const _default: {
         'workflow-file-make-presence': Rule;
         'workflow-variant-constructed': Rule;
         'decision-code-imports': Rule;
+        'vendored-runtime-boundary': Rule;
+        'machine-callback-boundary': Rule;
+        'workflow-transitive-purity': Rule;
     };
     configs: {
         recommended: {
