@@ -22,7 +22,7 @@ export const publishDecisions = Workflow.make({
     Result.succeed(
       Array.from({ length: Math.max(command.count, 0) }, (_, index) =>
         index % 2 === 0
-          ? new DecisionOne({ value: index })
-          : new DecisionTwo({ reason: `event-${index}` })),
+          ? DecisionOne.make({ value: index })
+          : DecisionTwo.make({ reason: `event-${index}` })),
     ),
 })

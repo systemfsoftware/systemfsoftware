@@ -296,7 +296,7 @@ export const soft = (self: Relation): Relation =>
     : self
 
 const negatedVerdict = (id: string, inner: Verdict): Verdict =>
-  Match.value(decisionOf(negateRelationVerdict(new NegateRelationVerdict({ conjunct: id, verdict: inner })))).pipe(
+  Match.value(decisionOf(negateRelationVerdict(NegateRelationVerdict.make({ conjunct: id, verdict: inner })))).pipe(
     Match.tag(
       'HoldNegated',
       (held) => Break.make({ conjunct: held.conjunct, inspected: held.inspected, detail: held.detail }),
@@ -326,7 +326,7 @@ const combinationOf = (conjunct: string, relations: ReadonlyArray<Relation>, gra
   Match.value(
     decisionOf(
       combineRelationVerdicts(
-        new CombineRelationVerdicts({
+        CombineRelationVerdicts.make({
           conjunct,
           verdicts: relations.map((relation) => ({ verdict: relation(graph), soft: relation.soft })),
         }),
@@ -359,7 +359,7 @@ export const all = (...relations: ReadonlyArray<Relation>): Relation =>
   })
 
 const disjunctionOf = (conjunct: string, verdicts: ReadonlyArray<Verdict>): Verdict =>
-  Match.value(decisionOf(combineAnyRelations(new CombineAnyRelations({ conjunct, verdicts })))).pipe(
+  Match.value(decisionOf(combineAnyRelations(CombineAnyRelations.make({ conjunct, verdicts })))).pipe(
     Match.tag('AnyRelationHeld', (held) => Hold.make({ conjunct: held.conjunct, inspected: held.inspected })),
     Match.tag(
       'NoRelationHeld',
@@ -394,7 +394,7 @@ const placementVerdictOf = (
 ): Verdict =>
   Match.value(
     decisionOf(
-      judgeEdgePlacement(new JudgeEdgePlacement({ conjunct, placed, reached: [...reached], detail })),
+      judgeEdgePlacement(JudgeEdgePlacement.make({ conjunct, placed, reached: [...reached], detail })),
     ),
   ).pipe(
     Match.tag('EdgePlacementHeld', (held) => Hold.make({ conjunct: held.conjunct, inspected: held.inspected })),

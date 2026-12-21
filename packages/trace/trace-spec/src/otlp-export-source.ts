@@ -37,6 +37,6 @@ export const source = <E extends { readonly message: string }, R>(options: {
   options.bodies.pipe(
     Effect.mapError(readFailure),
     Effect.flatMap((bodies) => Effect.forEach(bodies, parseBody)),
-    Effect.mapError((detail) => new TransportObservationError({ traceId, source: options.name, detail })),
+    Effect.mapError((detail) => TransportObservationError.make({ traceId, source: options.name, detail })),
     Effect.map((requests) => requests.flatMap(spansOf).filter((span) => span.traceId === traceId.toLowerCase())),
   )

@@ -15,10 +15,12 @@ const harness = Layer.merge(ObservationWindow.make('trace-spec').layer, discardi
 
 class Lifecycle
   extends Context.Service<Lifecycle, { readonly peek: Effect.Effect<number>; readonly next: Effect.Effect<number> }>()(
-    'trace-spec/test/Lifecycle',
+    '@systemfsoftware/trace-spec/tests/suite-shared-layer.trace.test/Lifecycle',
   )
 {}
-class Lens extends Context.Service<Lens, { readonly build: number }>()('trace-spec/test/Lens') {}
+class Lens extends Context.Service<Lens, { readonly build: number }>()(
+  '@systemfsoftware/trace-spec/tests/suite-shared-layer.trace.test/Lens',
+) {}
 
 const sharedLayer = Layer.effect(
   Lifecycle,

@@ -6,7 +6,9 @@ import { Stage } from 'alchemy/Stage'
 import * as State from 'alchemy/State'
 import { Context, Duration, Effect, Layer, Schema } from 'effect'
 
-export class ProbeRegion extends Context.Service<ProbeRegion, string>()('StackLayerFixture/ProbeRegion') {}
+export class ProbeRegion extends Context.Service<ProbeRegion, string>()(
+  '@systemfsoftware/alchemy-stack-layer/tests/__fixtures__/probe-stack.fixture/ProbeRegion',
+) {}
 
 export interface LedgerEntry {
   readonly op: 'create' | 'delete'
@@ -57,10 +59,10 @@ const record = (ledger: Ledger, op: LedgerEntry['op'], id: string) =>
   })
 
 const refuseCreate = (ledger: Ledger, id: string) =>
-  ledger.behaviour.refuseCreate.has(id) ? Effect.fail(new ProbeCreateRefused({ id })) : Effect.void
+  ledger.behaviour.refuseCreate.has(id) ? Effect.fail(ProbeCreateRefused.make({ id })) : Effect.void
 
 const refuseDelete = (ledger: Ledger, id: string) =>
-  ledger.behaviour.refuseDelete ? Effect.fail(new ProbeDeleteRefused({ id })) : Effect.void
+  ledger.behaviour.refuseDelete ? Effect.fail(ProbeDeleteRefused.make({ id })) : Effect.void
 
 const probeProvider = (ledger: Ledger) =>
   Provider.succeed(Probe, {

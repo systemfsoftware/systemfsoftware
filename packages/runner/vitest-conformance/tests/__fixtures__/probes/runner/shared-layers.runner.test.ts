@@ -3,7 +3,7 @@ import { Context } from 'effect'
 import { Layer } from 'effect'
 
 class Store extends Context.Service<Store, { readonly values: Array<number> }>()(
-  'vitest-conformance/probes/runner/shared-layers/Store',
+  '@systemfsoftware/vitest-conformance/tests/__fixtures__/probes/runner/shared-layers.runner.test/Store',
 ) {
   static layer = Layer.succeed(Store, { values: [] })
 }

@@ -56,7 +56,7 @@ type AcquireError<E> = E | StackDeployFailed | StackDestroyFailed | DurableState
 type AnyConfig<A, Outputs, E, R, ESetup> = StandaloneConfig<A, Outputs, E> | SetupLayerConfig<Outputs, E, R, ESetup>
 
 class StackOwnProviders extends Context.Service<StackOwnProviders, true>()(
-  '@systemfsoftware/alchemy-stack-layer/StackOwnProviders',
+  '@systemfsoftware/alchemy-stack-layer/AlchemyStack/StackOwnProviders',
 ) {}
 
 const stackOwnProviders: Core.MakeOptions['providers'] = Layer.succeed(StackOwnProviders, true)
@@ -73,12 +73,12 @@ const checkoutStage = (name: string) =>
     Option.match(Option.filter(configured, (stage) => stage !== ''), {
       onNone: () => worktreeOrUserStage,
       onSome: Effect.succeed,
-    })).pipe(Effect.mapError(() => new StageUnresolved({ stack: name })))
+    })).pipe(Effect.mapError(() => StageUnresolved.make({ stack: name })))
 
 const stageOfRunningFile = (name: string) =>
   Effect.flatMap(TestFile, (file) =>
     Option.match(file, {
-      onNone: () => Effect.fail(new StageUnresolved({ stack: name })),
+      onNone: () => Effect.fail(StageUnresolved.make({ stack: name })),
       onSome: (testFile) =>
         Effect.flatMap(
           checkoutStage(name),

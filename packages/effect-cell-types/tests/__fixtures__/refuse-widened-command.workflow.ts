@@ -39,8 +39,8 @@ export const refuseWidenedCommand = Workflow.make({
   decide: <Cmd = unknown>(_command: Cmd): Result.Result<WidenedOne | WidenedTwo, CommandRefused> => {
     const cmd = _command as TaggedCmd
     return Match.value(cmd).pipe(
-      Match.when({ value: 0 }, () => Result.succeed(new WidenedTwo({ reason: 'zero' }))),
-      Match.orElse(() => Result.succeed(new WidenedOne({ value: 0 }))),
+      Match.when({ value: 0 }, () => Result.succeed(WidenedTwo.make({ reason: 'zero' }))),
+      Match.orElse(() => Result.succeed(WidenedOne.make({ value: 0 }))),
     )
   },
 })

@@ -387,12 +387,15 @@ export const isCI = !isAgent && ciValue !== undefined && !['', 'false', '0'].inc
 /**
  * What an agent or CI run prints: the console output of a failing test only, and in CI the failures-only
  * `agent` reporter beside GitHub's annotations. A passing test's logs are noise to a reader that pays for
- * every line. Vitest reads both settings from the root block, so they are set there once.
+ * every line. An agent run also reruns only the tests whose loaded files changed since their last run
+ * (`sinceLastRun`); a CI or local run still runs every test. Vitest reads these settings from the root
+ * block, so they are set there once.
  *
  * @type {TestConfig}
  */
 const runOutput = {
   ...(isAgent || isCI ? { silent: /** @type {const} */ ('passed-only') } : {}),
+  ...(isAgent ? { sinceLastRun: true } : {}),
   ...(isCI ? { reporters: ['agent', 'github-actions'] } : {}),
 }
 
