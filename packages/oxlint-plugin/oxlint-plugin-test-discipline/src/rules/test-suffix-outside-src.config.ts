@@ -2,11 +2,10 @@ import type { Lane } from './lane.js'
 import { MESSAGE } from './path.config.js'
 
 /**
- * A lane a test outside `src/` can be named for by a `.<word>.test.ts` suffix:
- * the property lane has no suffix requirement, and the runner lane exists only
- * in a package that declares the `vitest-runner` role.
+ * A lane a test outside `src/` can be named for by a `.<word>.test.ts` suffix.
+ * The runner lane exists only in a package that declares the `vitest-runner` role.
  */
-export type NamedLane = Exclude<Lane, 'property'> | 'runner'
+export type NamedLane = Lane | 'runner'
 
 /** The lane word each lane is named by: the dotted segment just before `.test.ts`. */
 export const LANE_WORDS: Record<NamedLane, string> = {
