@@ -152,5 +152,13 @@ ruleTester.run('workflow-transitive-purity', workflowTransitivePurity, {
         `export const workflow = Workflow.make({ command: {}, decision: {}, error: {}, decide: () => now() })\n`,
       errors: [{ messageId: 'transitiveIo' }],
     },
+    {
+      name: 'Should_RejectAmbientIoInASameFileHelper',
+      filename: join(FIXTURES, 'src', 'local-helper.workflow.ts'),
+      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'\n` +
+        `const readClock = () => Date.now()\n` +
+        `export const workflow = Workflow.make({ command: {}, decision: {}, error: {}, decide: () => readClock() })\n`,
+      errors: [{ messageId: 'transitiveIo' }],
+    },
   ],
 })

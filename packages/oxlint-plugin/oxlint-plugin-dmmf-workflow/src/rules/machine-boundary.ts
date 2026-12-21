@@ -324,6 +324,16 @@ export const workflowTransitivePurity = defineRule({
             context.report({ node, messageId: 'transitiveIo', data: { detail } })
           }
         }
+        for (const [name, fn] of localFunctions(context.sourceCode.ast)) {
+          const match = IO_PATTERN.exec(context.sourceCode.getText(fn))
+          if (match !== null) {
+            context.report({
+              node: fn,
+              messageId: 'transitiveIo',
+              data: { detail: `local helper ${name} uses ${match[1]}` },
+            })
+          }
+        }
       },
     }
   },
