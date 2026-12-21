@@ -62,7 +62,7 @@ jobs:
           IGNORE_MERGE_COMMITS: ${{ inputs.ignore-merge-commits }}
         run: |
           mkdir -p "$RUNNER_TEMP/sfs-logs"
-          set -o pipefail
+          set -eo pipefail
           if [ "$IGNORE_MERGE_COMMITS" = true ]; then
             {
               git rev-list --no-merges "$BASE..$HEAD" > "$RUNNER_TEMP/commitlint-commits"
