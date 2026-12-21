@@ -20,7 +20,7 @@ catalog:
   "@effect/platform-node": ^4.1.4
   "@effect/platform-bun": ^4.1.4
   "@effect/platform-node-shared": ^4.1.4
-  effect: ^4.1.4
+  effect: ^4.2.1
   "@effect/sql-pglite": ^4.1.4
   "@effect/tsgo": ^0.70.0
   "@effect/opentelemetry": ^4.1.4
@@ -30,9 +30,9 @@ catalog:
   "@opentelemetry/semantic-conventions": ^1.45.0
   fast-check: ^4.11.0
   "@noble/hashes": ^2.4.0
-  vitest: ^5.1.0
-  "@vitest/coverage-v8": ^5.1.0
-  "@vitest/coverage-istanbul": ^5.1.0
+  vitest: ^5.1.2
+  "@vitest/coverage-v8": ^5.1.2
+  "@vitest/coverage-istanbul": ^5.1.2
   vite: ^8.4.1
   tsdown: ^0.23.8
   rimraf: ^6.1.4
@@ -54,8 +54,8 @@ catalog:
   type-fest: ^5.10.0
   "@storybook/addon-vitest": ^10.6.7
   "@storybook/react-vite": ^10.6.7
-  "@vitest/browser": ^5.1.0
-  "@vitest/browser-playwright": ^5.1.0
+  "@vitest/browser": ^5.1.2
+  "@vitest/browser-playwright": ^5.1.2
   playwright: ^1.65.2
   "@systemfsoftware/vitest-config": workspace:^
   "@pnpm/logger": ^1100.0.0
