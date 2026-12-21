@@ -1,0 +1,96 @@
+{
+  "name": "@xstate/store",
+  "version": "5.0.0-alpha.8",
+  "type": "module",
+  "description": "Simple stores",
+  "keywords": [
+    "store",
+    "state"
+  ],
+  "author": "David Khourshid <davidkpiano@gmail.com>",
+  "homepage": "https://github.com/statelyai/xstate/tree/main/packages/xstate-store#readme",
+  "license": "MIT",
+  "exports": {
+    "./undo": {
+      "types": "./dist/xstate-store-undo.js",
+      "development": "./dist/xstate-store-undo.development.js",
+      "default": "./dist/xstate-store-undo.js"
+    },
+    ".": {
+      "types": "./dist/xstate-store.js",
+      "development": "./dist/xstate-store.development.js",
+      "default": "./dist/xstate-store.js"
+    },
+    "./reset": {
+      "types": "./dist/xstate-store-reset.js",
+      "development": "./dist/xstate-store-reset.development.js",
+      "default": "./dist/xstate-store-reset.js"
+    },
+    "./xstate": {
+      "types": "./dist/xstate-store-xstate.js",
+      "development": "./dist/xstate-store-xstate.development.js",
+      "default": "./dist/xstate-store-xstate.js"
+    },
+    "./persist": {
+      "types": "./dist/xstate-store-persist.js",
+      "development": "./dist/xstate-store-persist.development.js",
+      "default": "./dist/xstate-store-persist.js"
+    },
+    "./validate": {
+      "types": "./dist/xstate-store-validate.js",
+      "development": "./dist/xstate-store-validate.development.js",
+      "default": "./dist/xstate-store-validate.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "imports": {
+    "#is-development": {
+      "development": "./src/true.ts",
+      "default": "./src/false.ts"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/statelyai/xstate.git"
+  },
+  "bugs": {
+    "url": "https://github.com/statelyai/xstate/issues"
+  },
+  "peerDependencies": {
+    "xstate": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "xstate": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@statelyai/inspect": "^0.7.2",
+    "@testing-library/vue": "^8.1.0",
+    "@vitejs/plugin-vue": "^6.0.8",
+    "@xstate/vue": "workspace:^",
+    "immer": "^10.0.2",
+    "react": "^19.0.0",
+    "solid-js": "^1.9.7",
+    "vite": "^6.4.3",
+    "vite-plugin-solid": "^2.11.6",
+    "vue": "3.5.27",
+    "xstate": "workspace:^",
+    "zod": "^4.4.3"
+  },
+  "preconstruct": {
+    "umdName": "XStateStore",
+    "entrypoints": [
+      "./index.ts",
+      "./undo.ts",
+      "./persist.ts",
+      "./reset.ts",
+      "./validate.ts",
+      "./xstate.ts"
+    ]
+  }
+}
