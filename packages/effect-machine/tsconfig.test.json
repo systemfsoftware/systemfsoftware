@@ -14,7 +14,7 @@
     "outDir": "node_modules/.cache/tsc/test"
   },
   "include": [
-    "tests"
+    "src/**/*.test.ts"
   ],
   "references": [
     {

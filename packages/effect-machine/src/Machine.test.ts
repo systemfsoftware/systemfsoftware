@@ -2,7 +2,7 @@ import { Workflow } from '@systemfsoftware/effect-cell-types'
 import { describe, it } from '@systemfsoftware/vitest'
 import { Effect, Result, Schema } from 'effect'
 import { TestClock } from 'effect/testing'
-import { Machine, Transition } from '../src/mod.js'
+import { Machine, Transition } from './mod.js'
 
 const IdleContext = Schema.Struct({ count: Schema.Number })
 const DoneContext = Schema.Struct({ count: Schema.Number })
