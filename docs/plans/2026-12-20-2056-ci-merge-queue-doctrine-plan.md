@@ -9,6 +9,8 @@ execution: code
 
 # Run repository CI checks on merge-queue drafts only - Plan
 
+> **Supersession (owner, 2026-12-21):** "PRs still need a changeset check. the merge queue ci handoff was too aggressive." `.github/workflows/changeset-check.yml` runs on every ordinary pull request again. R1's no-runner-consuming-job rule and the Success Criteria line requiring Changeset Check to be skipped on an ordinary probe PR no longer hold for the changeset check; `ci.yml`, `nix.yml`, plan-only and conflict handling stay queue-draft/main only.
+
 ## Goal Capsule
 
 - **Objective:** An ordinary pull request to systemfsoftware/systemfsoftware consumes no CI runner and runs no repository CI validation; every merge decision is validated on the Mergify queue draft (`mergify/merge-queue/*`) that will actually merge, while main pushes keep the full per-change suite.
