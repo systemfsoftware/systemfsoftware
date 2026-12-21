@@ -276,9 +276,9 @@ Feature('Running one program again under a chosen schedule')
           'receipts',
           () => Effect.succeed<Array<string>>([]),
         ),
-        When('the worker runs and is interrupted after the eleventh step')(
+        When('the worker runs and is interrupted after the tenth step')(
           'run',
-          (s) => Effect.promise(() => Kernel.run(interruptedProgram(s.receipts), { interrupt: { atStep: 11 } })),
+          (s) => Effect.promise(() => Kernel.run(interruptedProgram(s.receipts), { interrupt: { atStep: 10 } })),
         ),
         Then('the cleanup ran and the run exits with the interruption')((s, expect) =>
           expect({ receipts: s.receipts, exit: completedRunOf(s.run).exit }).toMatchObject({

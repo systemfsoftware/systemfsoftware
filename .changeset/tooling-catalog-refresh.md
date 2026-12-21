@@ -1,4 +1,5 @@
 ---
+"@systemfsoftware/oxlint-config-recommended": none
 "@systemfsoftware/stryker-config": none
 "@systemfsoftware/tsconfig": none
 ---

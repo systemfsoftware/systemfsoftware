@@ -5,6 +5,7 @@ import { fiberPatternOf } from './__fixtures__/kernelFixtures.js'
 import {
   allThreeClaimed,
   checkThenSet,
+  checkThenSetPadded,
   firstFailureValue,
   outcomeBound,
   queueProgram,
@@ -59,7 +60,9 @@ const triedPair = (
   entries: SparsePath,
   pair: readonly [StrayDetour, StrayDetour],
 ): Promise<Kernel.RunResult<ReadonlyArray<boolean>, never> | undefined> =>
-  Kernel.run(checkThenSet, { path: withDetours(entries, pair) }).then((run) => (threeDetours(run) ? run : undefined))
+  Kernel.run(checkThenSetPadded, { path: withDetours(entries, pair) }).then((
+    run,
+  ) => (threeDetours(run) ? run : undefined))
 
 const firstThreeDetourRun = (
   failing: Kernel.RunResult<ReadonlyArray<boolean>, never>,
@@ -74,10 +77,10 @@ const firstThreeDetourRun = (
 }
 
 const oneDetourFailure = (): Promise<Kernel.RunResult<ReadonlyArray<boolean>, never>> =>
-  Kernel.search(checkThenSet, { preemptions: 1, isFailure: raceDetected }).then((outcome) => {
+  Kernel.search(checkThenSetPadded, { preemptions: 1, isFailure: raceDetected }).then((outcome) => {
     const failure = outcome.failures[0]
     if (failure === undefined) throw new Error('expected the race to be found with one pause')
-    return Kernel.run(checkThenSet, { path: failure.path })
+    return Kernel.run(checkThenSetPadded, { path: failure.path })
   })
 
 const threeDetourPath = (): Promise<ReadonlyArray<number>> =>
@@ -231,7 +234,7 @@ Feature('Searching schedules until a concurrency fault shows')
         ),
         When('the failing schedule is shrunk')(
           'shrunk',
-          (s) => Effect.promise(() => Kernel.shrink(checkThenSet, { path: s.path, isFailure: raceDetected })),
+          (s) => Effect.promise(() => Kernel.shrink(checkThenSetPadded, { path: s.path, isFailure: raceDetected })),
         ),
         Then('only the detour that decides the race is left, and the shrunk schedule still fails on replay')(
           (s, expect) =>

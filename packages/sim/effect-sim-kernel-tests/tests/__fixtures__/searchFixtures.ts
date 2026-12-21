@@ -17,6 +17,30 @@ export const checkThenSet: Effect.Effect<ReadonlyArray<boolean>> = Effect.gen(fu
   return [firstResult, secondResult]
 })
 
+export const checkThenSetPadded: Effect.Effect<ReadonlyArray<boolean>> = Effect.gen(function*() {
+  const holder = yield* Ref.make<string | null>(null)
+  const tryAcquire = (who: string) =>
+    Effect.gen(function*() {
+      const current = yield* Ref.get(holder)
+      if (current !== null) return false
+      yield* Ref.set(holder, who)
+      return true
+    })
+  const first = yield* Effect.forkChild(tryAcquire('a'))
+  const second = yield* Effect.forkChild(tryAcquire('b'))
+  const firstResult = yield* Fiber.join(first)
+  const secondResult = yield* Fiber.join(second)
+  const stray = yield* Effect.forkChild(
+    Effect.gen(function*() {
+      yield* Effect.yieldNow
+      yield* Effect.yieldNow
+      return true
+    }),
+  )
+  yield* Fiber.join(stray)
+  return [firstResult, secondResult]
+})
+
 export const threeWorkerClaim: Effect.Effect<ReadonlyArray<boolean>> = Effect.gen(function*() {
   const holder = yield* Ref.make<string | null>(null)
   const tryAcquire = (who: string) =>
