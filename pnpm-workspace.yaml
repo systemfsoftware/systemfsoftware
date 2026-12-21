@@ -100,7 +100,6 @@ packages:
   - packages/toolchain/*
   - packages/trace/*
   - omp/plugins/*
-  - tooling/*
 supportedArchitectures:
   os: [linux]
   cpu: [x64, arm64]
