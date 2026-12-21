@@ -11,7 +11,6 @@ permissions:
 jobs:
   check:
     name: changeset · shared tooling
-    if: startsWith(github.head_ref, 'mergify/merge-queue/')
     uses: systemfsoftware/pnpm-release-management/.github/workflows/changeset-check.yml@6de7129dac3a07d3bfc0ad7954fe2b46344267f0
     permissions:
       contents: read
