@@ -1,3 +1,5 @@
+# Mergify: the policy lives in systemfsoftware/.github (.mergify.yml). This file only names this repo's CI checks.
+# `queue_conditions` and `merge_conditions` must stay different, or Mergify tests in place and skips the draft.
 extends: .github
 
 queue_rules:
