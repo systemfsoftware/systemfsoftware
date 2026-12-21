@@ -9,4 +9,7 @@ permissions:
 jobs:
   commitlint:
     name: commitlint
+    if: startsWith(github.head_ref, 'mergify/merge-queue/')
     uses: ./.github/workflows/reusable-commitlint.yml
+    with:
+      ignore-merge-commits: true

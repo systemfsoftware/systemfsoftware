@@ -13,6 +13,13 @@ on:
         required: false
         type: string
         default: '["ubuntu-latest"]'
+      ignore-merge-commits:
+        description: >-
+          Lint only non-merge commits in the base-to-head range so a merge queue's synthetic merge commit
+          is skipped. Default false keeps commitlint's full --from/--to range.
+        required: false
+        type: boolean
+        default: false
     secrets:
       sfs-fetch-token:
         description: GitHub token Nix fetches `github:` flake inputs with in the dev-shell step, for inputs in private repositories; unset keeps the job's GITHUB_TOKEN
@@ -52,10 +59,26 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          IGNORE_MERGE_COMMITS: ${{ inputs.ignore-merge-commits }}
         run: |
           mkdir -p "$RUNNER_TEMP/sfs-logs"
           set -o pipefail
-          corepack pnpm exec commitlint --from "$BASE" --to "$HEAD" --verbose 2>&1 | tee "$RUNNER_TEMP/sfs-logs/commitlint.log"
+          if [ "$IGNORE_MERGE_COMMITS" = true ]; then
+            {
+              git rev-list --no-merges "$BASE..$HEAD" > "$RUNNER_TEMP/commitlint-commits"
+              if [ ! -s "$RUNNER_TEMP/commitlint-commits" ]; then
+                echo "no non-merge commits in $BASE..$HEAD"
+              else
+                while IFS= read -r commit; do
+                  echo "commit $commit"
+                  git show -s --format=%B "$commit" > "$RUNNER_TEMP/commitlint-message"
+                  corepack pnpm exec commitlint --edit "$RUNNER_TEMP/commitlint-message" --verbose
+                done < "$RUNNER_TEMP/commitlint-commits"
+              fi
+            } 2>&1 | tee "$RUNNER_TEMP/sfs-logs/commitlint.log"
+          else
+            corepack pnpm exec commitlint --from "$BASE" --to "$HEAD" --verbose 2>&1 | tee "$RUNNER_TEMP/sfs-logs/commitlint.log"
+          fi
       - if: failure()
         uses: $/.github/actions/failure-summary
         with:

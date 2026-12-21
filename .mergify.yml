@@ -1,7 +1,4 @@
 # Mergify: the policy lives in systemfsoftware/.github (.mergify.yml). This file only names this repo's CI checks.
-#
-# Layering: a PR queues on the cheap checks only. The queue draft (`mergify/merge-queue/*`) runs the
-# per-change suite and the Nix compare, and merges only when they pass; main runs the same suite again after the merge.
 # `queue_conditions` and `merge_conditions` must stay different, or Mergify tests in place and skips the draft.
 extends: .github
 
@@ -17,7 +14,10 @@ queue_rules:
           - approved-reviews-by = ryanleecode
       - 'commits[*].commit_message ~= (?ms)\A(?=.*^git-subtree-dir: \S+$)(?=.*^git-subtree-split: [0-9a-f]{40}$)'
       - -linear-history
-      - check-success = build · lint · typecheck · test / static checks (pnpm check:static)
+    merge_conditions:
+      - check-success = build · lint · typecheck · test / the gate (pnpm check:ci)
+      - check-success = nix / outputs match across systems
+      - check-success = abort on mid-run merge conflict
       - check-success = not a plan-only pull request
       - or:
           - check-success = commitlint / lint PR commits
@@ -25,11 +25,6 @@ queue_rules:
       - or:
           - check-success = changeset · shared tooling / a publishable-package change needs an intent
           - check-skipped = changeset · shared tooling / a publishable-package change needs an intent
-    # Checked on Mergify's queue draft PR (mergify/merge-queue/*), i.e. CI on the PR rebased with main and any batch.
-    merge_conditions:
-      - check-success = build · lint · typecheck · test / the gate (pnpm check:ci)
-      - check-success = nix / outputs match across systems
-      - check-success = abort on mid-run merge conflict
 
   - name: default
     # Checked on the PR itself before it enters the queue.
@@ -46,7 +41,10 @@ queue_rules:
           or:
             - "added-files ~= ^(repos/alchemy|repos/constitution|repos/effect|repos/ttsc|repos/typia|repos/worktrunk-scripts)/"
             - "modified-files ~= ^(repos/alchemy|repos/constitution|repos/effect|repos/ttsc|repos/typia|repos/worktrunk-scripts)/"
-      - check-success = build · lint · typecheck · test / static checks (pnpm check:static)
+    merge_conditions:
+      - check-success = build · lint · typecheck · test / the gate (pnpm check:ci)
+      - check-success = nix / outputs match across systems
+      - check-success = abort on mid-run merge conflict
       - check-success = not a plan-only pull request
       - or:
           - check-success = commitlint / lint PR commits
@@ -54,8 +52,3 @@ queue_rules:
       - or:
           - check-success = changeset · shared tooling / a publishable-package change needs an intent
           - check-skipped = changeset · shared tooling / a publishable-package change needs an intent
-    # Checked on Mergify's queue draft PR (mergify/merge-queue/*), i.e. CI on the PR rebased with main and any batch.
-    merge_conditions:
-      - check-success = build · lint · typecheck · test / the gate (pnpm check:ci)
-      - check-success = nix / outputs match across systems
-      - check-success = abort on mid-run merge conflict
