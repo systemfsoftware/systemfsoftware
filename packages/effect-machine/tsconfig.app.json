@@ -13,7 +13,11 @@
     ],
     "emitDeclarationOnly": true,
     "allowImportingTsExtensions": true,
-    "outDir": "node_modules/.cache/tsc/app"
+    "outDir": "node_modules/.cache/tsc/app",
+    "paths": {
+      "xstate": ["../../repos/xstate/packages/core/src/index.ts"],
+      "xstate/durable": ["../../repos/xstate/packages/core/src/durable/index.ts"]
+    }
   },
   "include": [
     "src"

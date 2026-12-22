@@ -2,6 +2,7 @@
   "$schema": "./node_modules/tstyche/schemas/config.json",
   "rejectAnyType": true,
   "rejectNeverType": true,
+  "tsconfig": "./tsconfig.tstyche.json",
   "testFileMatch": [
     "test-types/**/*.tst.ts"
   ]

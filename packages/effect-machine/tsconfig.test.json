@@ -11,7 +11,11 @@
       "@systemfsoftware/source"
     ],
     "emitDeclarationOnly": true,
-    "outDir": "node_modules/.cache/tsc/test"
+    "outDir": "node_modules/.cache/tsc/test",
+    "paths": {
+      "xstate": ["../../repos/xstate/packages/core/src/index.ts"],
+      "xstate/durable": ["../../repos/xstate/packages/core/src/durable/index.ts"]
+    }
   },
   "include": [
     "src/**/*.test.ts"

@@ -1,142 +1,198 @@
-import {
-  type CheckpointRefused,
-  type IdempotencyKey,
-  Machine,
-  type RevisionConflict,
-  type Store,
-  type StoreUnavailable,
-} from '@systemfsoftware/effect-machine'
+import { Machine } from '@systemfsoftware/effect-machine'
 import * as Effect from 'effect/Effect'
-import type * as Layer from 'effect/Layer'
-import * as Match from 'effect/Match'
+import * as Layer from 'effect/Layer'
 import * as Stream from 'effect/Stream'
 import { describe, expect, it } from 'tstyche'
 import {
-  type Answer,
-  Cancelled,
-  Charge,
-  charge,
-  type Charging,
-  charging,
-  Deadline,
-  Declined,
-  type Late,
-  LookUp,
-  Orders,
-  Owed,
-  type Paid,
-  payment,
-  Payments,
-  settle,
-  Unlisted,
-  type Unpaid,
-  unpaid,
-} from './__fixtures__/payment.js'
+  Answer,
+  Answered,
+  Asked,
+  askedStep,
+  handlers,
+  liveStore,
+  looseMachine,
+  outcomes,
+  pausedStep,
+  pollingMachine,
+  SourceFailed,
+  start,
+  Store,
+  unfinishedMachine,
+} from './__fixtures__/polling.js'
+import type { AnswerType, Outcomes, PollingInput, Signals } from './__fixtures__/polling.js'
 
-declare const answer: typeof Answer.Type
-declare const key: IdempotencyKey
-declare const payments: typeof Payments.Service
+const readStore = (state: typeof Asked.Type) => Store.use((store) => store.read(state.traceId))
 
-describe('Machine.run', () => {
-  it('Should_NameEveryOutcomeErrorAndService_When_TheMachineIsComplete', () => {
-    const run = Machine.run({ ...payment, decide: (_state, fact) => settle(fact) })
-    expect(run).type.toBe<
-      Effect.Effect<
-        typeof Paid.Type | typeof Unpaid.Type,
-        RevisionConflict | StoreUnavailable | CheckpointRefused,
-        Store | Machine.Performs<'Charge'>
-      >
-    >()
+const validWork = {
+  run: readStore,
+  answer: Answer,
+  within: () => 1000,
+  on: handlers,
+}
+
+const validRun = {
+  input: { traceId: 'trace-1' },
+  signals: Stream.empty,
+  layer: liveStore,
+}
+
+type Top<A = unknown> = A
+type Loose = ReturnType<typeof JSON.parse>
+declare const looseLayer: Layer.Layer<Loose>
+type LooseErrorLayer = Layer.Layer<Store, Loose, never>
+type LooseRequirementLayer = Layer.Layer<Store, never, Loose>
+type LooseErrorOptions = Parameters<
+  typeof Machine.run<PollingInput, Outcomes, Signals, Store, never, LooseErrorLayer>
+>[1]
+type LooseRequirementOptions = Parameters<
+  typeof Machine.run<PollingInput, Outcomes, Signals, Store, never, LooseRequirementLayer>
+>[1]
+type EmptyOptions = Parameters<typeof Machine.run<PollingInput, Outcomes, Signals, Store, never, typeof Layer.empty>>[1]
+type LooseLayerOptions = Parameters<
+  typeof Machine.run<PollingInput, Outcomes, Signals, Store, never, typeof looseLayer>
+>[1]
+type LooseMachineOptions = Parameters<
+  typeof Machine.run<PollingInput, Outcomes, Signals, Loose, never, typeof liveStore>
+>[1]
+declare const layerAny: Layer.Any
+
+describe('the complete machine', () => {
+  it('Should_Refuse_When_AStateIsLeftOut', () => {
+    expect(Machine.make).type.not.toBeCallableWith({
+      outcomes,
+      start,
+      states: { Asked: askedStep },
+    })
+    expect(Machine.make).type.toBeCallableWith({
+      outcomes,
+      start,
+      states: { Asked: askedStep, Paused: pausedStep },
+    })
   })
 
-  it('Should_HandDecideOnlyWhatPortsAndEventsCanSend_When_TheMachineIsComplete', () => {
-    const run = Machine.run({
-      ...payment,
-      events: Stream.succeed(Cancelled.make({})),
-      decide: (state, fact, now) => {
-        expect(state).type.toBe<typeof Charging.Type>()
-        expect(fact).type.toBe<typeof Answer.Type | typeof Late.Type | typeof Cancelled.Type>()
-        expect(now).type.toBe<number>()
-        return unpaid
+  it('Should_Refuse_When_AnOutcomeIsNotDeclared', () => {
+    expect(Machine.make).type.not.toBeCallableWith({
+      outcomes: [outcomes[0], outcomes[1]],
+      start,
+      states: { Asked: askedStep, Paused: pausedStep },
+    })
+    expect(Machine.make).type.toBeCallableWith({ outcomes, start, states: { Asked: askedStep, Paused: pausedStep } })
+  })
+
+  it('Should_Refuse_When_ASourceFailureIsNotAnswered', () => {
+    const { SourceFailed: omitted, ...withoutSourceFailure } = handlers
+    void omitted
+    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, on: withoutSourceFailure })
+    expect(Machine.work).type.toBeCallableWith(Asked, validWork)
+  })
+
+  it('Should_Refuse_When_AnUndecodableAnswerIsNotAnswered', () => {
+    const { Undecodable: omitted, ...withoutUndecodable } = handlers
+    void omitted
+    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, on: withoutUndecodable })
+    expect(Machine.work).type.toBeCallableWith(Asked, validWork)
+  })
+
+  it('Should_Refuse_When_AStateDeadlineIsNotAnswered', () => {
+    const { TimedOut: omitted, ...withoutTimedOut } = handlers
+    void omitted
+    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, on: withoutTimedOut })
+    expect(Machine.work).type.toBeCallableWith(Asked, validWork)
+  })
+
+  it('Should_Refuse_When_ASettlementDecisionIsIgnored', () => {
+    expect(Machine.work).type.not.toBeCallableWith(Asked, {
+      ...validWork,
+      on: {
+        ...handlers,
+        Answered: (_state: typeof Asked.Type, _fact: typeof Answered.Type) => {},
       },
     })
-    expect<Effect.Success<typeof run>>().type.toBe<typeof Paid.Type | typeof Unpaid.Type>()
+    expect(Machine.work).type.toBeCallableWith(Asked, validWork)
   })
 
-  it('Should_NotCompile_When_AFactIsLeftOut', () => {
-    expect(Machine.run).type.not.toBeCallableWith({
-      ...payment,
-      decide: (_state: typeof Charging.Type, fact: typeof Answer.Type) => settle(fact),
+  it('Should_Refuse_When_WorkHasNoDeadline', () => {
+    expect(Machine.work).type.not.toBeCallableWith(Asked, {
+      run: readStore,
+      answer: Answer,
+      on: handlers,
     })
-    const unfinished = Match.value(answer).pipe(Match.tag('Charged', () => unpaid))
-    expect(Match.exhaustive).type.not.toBeCallableWith(unfinished)
+    expect(Machine.work).type.toBeCallableWith(Asked, validWork)
   })
 
-  it('Should_NotCompile_When_AStepAsksForAPortTheMachineDoesNotList', () => {
-    expect(Machine.run).type.not.toBeCallableWith({
-      ...payment,
-      decide: () => Machine.next({ state: charging, commands: [Unlisted.make({ at: 1 })] }),
+  it('Should_Refuse_When_AStoreServiceIsCalledOutsideTheMachine', () => {
+    const outside = Effect.provide(
+      Store.use((store) => store.read('trace-1')),
+      liveStore,
+    )
+    expect(outside).type.not.toBeAssignableTo<Effect.Effect<AnswerType, SourceFailed, never>>()
+    expect(Machine.work).type.toBeCallableWith(Asked, validWork)
+  })
+
+  it('Should_Refuse_When_OneStepIsGivenToTheRunner', () => {
+    expect(Machine.run).type.not.toBeCallableWith(askedStep, validRun)
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
+  })
+
+  it('Should_Refuse_When_AnUnfinishedMachineIsGivenToTheRunner', () => {
+    expect(Machine.run).type.not.toBeCallableWith(unfinishedMachine, validRun)
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
+  })
+
+  it('Should_Refuse_When_TheInputDoesNotMatchTheMachine', () => {
+    expect(Machine.run).type.not.toBeCallableWith(pollingMachine, {
+      ...validRun,
+      input: { traceId: 1 },
     })
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
   })
 
-  it('Should_NotCompile_When_AStepWaitsForNothing', () => {
-    expect(Machine.next).type.not.toBeCallableWith({ state: charging, commands: [] })
-    expect(Machine.next).type.toBeCallableWith({ state: charging, commands: [charge] })
+  it('Should_NameTheMissingServiceInTheError', () => {
+    expect<EmptyOptions['layer']>().type.toBe<
+      typeof Layer.empty & { readonly 'pass a layer that names its services': Store }
+    >()
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
   })
 
-  it('Should_NotCompile_When_DecideFinishesWithAnUndeclaredOutcome', () => {
-    expect(Machine.run).type.not.toBeCallableWith({ ...payment, decide: () => Machine.done(charging) })
+  it('Should_Refuse_When_TheRequirementsAreWidenedToUnknown', () => {
+    expect(pollingMachine).type.not.toBeAssignableTo<Machine.Machine<PollingInput, Outcomes, Signals, Top>>()
+    expect(pollingMachine).type.toBeAssignableTo<Machine.Machine<PollingInput, Outcomes, Signals, Store>>()
   })
 
-  it('Should_NotCompile_When_DecideReturnsAnEffect', () => {
-    expect(Machine.run).type.not.toBeCallableWith({ ...payment, decide: () => Effect.succeed(unpaid) })
-  })
-})
-
-describe('ports', () => {
-  it('Should_NotCompile_When_AFailureIsNotAFact', () => {
-    expect(Charge.writeLayer).type.not.toBeCallableWith(() => Effect.fail('offline'))
-    expect(Charge.writeLayer).type.toBeCallableWith(() => Effect.succeed(Declined.make({})))
+  it('Should_Refuse_When_TheLayerIsAny', () => {
+    expect<LooseLayerOptions['layer']>().type.toBe<
+      typeof looseLayer & { readonly 'pass a layer that names its services': Store }
+    >()
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
   })
 
-  it('Should_NotCompile_When_AKeyIsMadeByHand', () => {
-    expect<string>().type.not.toBeAssignableTo<IdempotencyKey>()
-    expect<IdempotencyKey>().type.toBeAssignableTo<string>()
-  })
-})
-
-/** Ways round the machine that used to compile. The lint plugin's tests hold the ones a type cannot refuse. */
-describe('escapes the compiler refuses', () => {
-  it('Should_NotCompile_When_AReadUsesAServiceThatCanCharge', () => {
-    const charges = () =>
-      Effect.flatMap(
-        Payments,
-        (service) => Effect.as(service.charge('order-7', key), Owed.make({ cents: 0 })),
-      )
-    const looks = () => Effect.flatMap(Orders, (service) => service.owed('order-7'))
-    expect(LookUp.readLayer).type.not.toBeCallableWith(charges)
-    expect(LookUp.readLayer(looks)).type.toBe<Layer.Layer<Machine.Performs<'LookUp'>, never, Orders>>()
+  it('Should_Refuse_When_TheLayerErrorIsAny', () => {
+    expect<LooseErrorOptions['layer']>().type.toBe<
+      LooseErrorLayer & { readonly 'pass a layer that names its services': Store }
+    >()
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
   })
 
-  it('Should_NotCompile_When_ATimerDecides', () => {
-    expect(Deadline.make).type.not.toBeCallableWith({ at: 1, to: () => unpaid })
-    expect(Machine.timer).type.not.toBeCallableWith('Deadline', { to: () => unpaid })
-    expect(Deadline).type.not.toHaveProperty('writeLayer')
+  it('Should_Refuse_When_TheLayerRequirementIsAny', () => {
+    expect<LooseRequirementOptions['layer']>().type.toBe<
+      LooseRequirementLayer & { readonly 'pass a layer that names its services': Store }
+    >()
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
   })
 
-  it('Should_NotCompile_When_AWriteDecides', () => {
-    expect(Charge.make).type.not.toBeCallableWith({ order: 'order-7', onDone: () => unpaid })
-    expect(Charge.writeLayer).type.not.toBeCallableWith(() => Effect.succeed(unpaid))
+  it('Should_Refuse_When_TheLayerIsLayerAny', () => {
+    expect(Machine.run).type.not.toBeCallableWith(pollingMachine, {
+      ...validRun,
+      layer: layerAny,
+    })
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
   })
 
-  it('Should_NotCompile_When_AMachineIsDescribedButNeverDecides', () => {
-    expect<typeof Machine>().type.not.toHaveProperty('define')
-    expect(Machine.run).type.not.toBeCallableWith(payment)
-  })
-
-  it('Should_NotCompile_When_AWriteIsMadeOutsideTheMachine', () => {
-    expect(Charge).type.not.toHaveProperty('perform')
-    expect(charge).type.not.toHaveProperty('pipe')
-    expect(payments.charge).type.not.toBeCallableWith('order-7', 'my-own-key')
+  it('Should_Refuse_When_TheMachineRequirementIsAny', () => {
+    expect<LooseMachineOptions['layer']>().type.toBe<
+      typeof liveStore & { readonly 'pass a layer that names its services': Loose }
+    >()
+    expect(Machine.run).type.not.toBeCallableWith(looseMachine, validRun)
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
   })
 })

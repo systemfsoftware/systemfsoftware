@@ -4,63 +4,9 @@
 
 ```ts
 
-import { Context } from 'effect';
-import { Effect } from 'effect';
-import { Layer } from 'effect';
-import { Option as Option_2 } from 'effect';
-import { Schema } from 'effect';
-import { YieldableError } from 'effect/Cause';
-
-// @public
-export interface Checkpoint {
-    // (undocumented)
-    readonly body: string;
-    // (undocumented)
-    readonly id: string;
-    // (undocumented)
-    readonly revision: number;
-}
-
-// Warning: (ae-forgotten-export) The symbol "CheckpointRefused_base" needs to be exported by the entry point index.d.ts
-//
-// @public
-export class CheckpointRefused extends CheckpointRefused_base {
-    // (undocumented)
-    get message(): string;
-}
-
-// @public
-export type IdempotencyKey = string & {
-    readonly [KeyTypeId]: typeof KeyTypeId;
-};
-
 // @public (undocumented)
 export namespace Machine {
-    export { Command, Done, Next, Performs, Port, PortDeclaration, ReadOnly, ReadOnlyClass, ReadOnlyService, ReadPort, Spec, Step, Tagged, TaggedSchema, TimerPort, WritePort, done, next, read, run, timer, write };
-}
-
-// @public
-export const memoryStore: Layer.Layer<Store>;
-
-// Warning: (ae-forgotten-export) The symbol "RevisionConflict_base" needs to be exported by the entry point index.d.ts
-//
-// @public
-export class RevisionConflict extends RevisionConflict_base {
-    // (undocumented)
-    get message(): string;
-}
-
-// Warning: (ae-forgotten-export) The symbol "Store_base" needs to be exported by the entry point index.d.ts
-//
-// @public
-export class Store extends Store_base {}
-
-// Warning: (ae-forgotten-export) The symbol "StoreUnavailable_base" needs to be exported by the entry point index.d.ts
-//
-// @public
-export class StoreUnavailable extends StoreUnavailable_base {
-    // (undocumented)
-    get message(): string;
+    export { Machine, Service, State, Tagged, TimedOut, Undecodable, make$1 as make, run, wait, work };
 }
 
 // @public (undocumented)

@@ -1,4 +1,5 @@
 import { quietBuild } from '@systemfsoftware/tsdown-config/quiet-build'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'tsdown'
 
 type ExportEntry = string | Record<string, string | undefined>
@@ -25,6 +26,10 @@ export default defineConfig({
   dts: true,
   exports: { customExports: injectTypes },
   tsconfig: './tsconfig.build.json',
+  alias: {
+    'xstate/durable': fileURLToPath(new URL('../../repos/xstate/packages/core/src/durable/index.ts', import.meta.url)),
+    xstate: fileURLToPath(new URL('../../repos/xstate/packages/core/src/index.ts', import.meta.url)),
+  },
   outExtensions: () => ({ js: '.mjs', dts: '.d.ts' }),
   deps: { onlyBundle: false },
   define: { 'import.meta.vitest': 'undefined' },

@@ -1,4 +1,4 @@
-import { Workflow } from '@systemfsoftware/effect-machine'
+import { Machine, Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -36,11 +36,12 @@ export const refuseWidenedCommand = Workflow.make({
   command: TaggedCmd,
   decision: WidenedDecision,
   error: CommandRefused,
-  decide: <Cmd = unknown>(_command: Cmd): Result.Result<WidenedOne | WidenedTwo, CommandRefused> => {
-    const cmd = _command as TaggedCmd
-    return Match.value(cmd).pipe(
-      Match.when({ value: 0 }, () => Result.succeed(WidenedTwo.make({ reason: 'zero' }))),
-      Match.orElse(() => Result.succeed(WidenedOne.make({ value: 0 }))),
-    )
-  },
+  decide: (
+    command: Machine.Tagged & { readonly value: number },
+  ): Result.Result<WidenedOne | WidenedTwo, CommandRefused> =>
+    Match.value(command.value === 0).pipe(
+      Match.when(true, () => Result.succeed(WidenedTwo.make({ reason: 'zero' }))),
+      Match.when(false, () => Result.succeed(WidenedOne.make({ value: 0 }))),
+      Match.exhaustive,
+    ),
 })

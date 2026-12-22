@@ -27,19 +27,14 @@ export default defineConfig({
       files: ['src/internal/vendor-bridge.ts'],
       rules: {
         'no-restricted-imports': nodeBuiltinAndServerStateImports,
+        'typescript/consistent-type-assertions': 'off',
+        'typescript/no-unnecessary-type-assertion': 'off',
       },
     },
     {
       files: ['src/internal/**/*.ts'],
       rules: {
         complexity: 'off',
-      },
-    },
-    {
-      // This is the code that runs ports and timers, so it is where the waiting and the outside work happen.
-      files: ['src/Port.ts', 'src/internal/runtime.ts'],
-      rules: {
-        '@systemfsoftware/oxlint-plugin-dmmf-workflow/work-belongs-to-ports': 'off',
       },
     },
   ],

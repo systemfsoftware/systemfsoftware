@@ -394,9 +394,6 @@ importers:
       '@systemfsoftware/oxlint-config-recommended':
         specifier: workspace:^
         version: link:../oxlint-presets/oxlint-config-recommended
-      '@systemfsoftware/trace-spec':
-        specifier: workspace:^
-        version: link:../trace/trace-spec
       '@systemfsoftware/tsconfig':
         specifier: workspace:^
         version: link:../toolchain/tsconfig
@@ -1469,6 +1466,9 @@ importers:
       '@systemfsoftware/effect-cell-types':
         specifier: ^12.2.7
         version: 12.2.7(effect@4.2.1)
+      '@systemfsoftware/effect-machine':
+        specifier: workspace:^
+        version: link:../../effect-machine
       '@systemfsoftware/effect-spec-runtime':
         specifier: workspace:^
         version: link:../../effect-spec-runtime

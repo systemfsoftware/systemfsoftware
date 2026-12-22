@@ -9,7 +9,11 @@
     "allowImportingTsExtensions": true,
     "emitDeclarationOnly": true,
     "outDir": "node_modules/.cache/tsc/examples",
-    "tsBuildInfoFile": "node_modules/.cache/tsconfig.examples.tsbuildinfo"
+    "tsBuildInfoFile": "node_modules/.cache/tsconfig.examples.tsbuildinfo",
+    "paths": {
+      "xstate": ["../../repos/xstate/packages/core/src/index.ts"],
+      "xstate/durable": ["../../repos/xstate/packages/core/src/durable/index.ts"]
+    }
   },
   "include": [
     "examples",

@@ -1,155 +1,247 @@
-import { Equal, type Schema } from 'effect'
-import { createDurable } from '../../../../repos/xstate/packages/core/src/durable/index.ts'
-import { createAsyncLogic, setup, type Snapshot, types } from '../../../../repos/xstate/packages/core/src/index.ts'
+import { Clock, Duration, Effect, Schema, Stream } from 'effect'
+import {
+  createEffectActor,
+  createEffectLogic,
+  join,
+  send,
+  setupEffect,
+} from '../../../../repos/xstate/packages/xstate-effect/src/index.ts'
 
-/** @internal */
-export interface Work {
-  readonly port: string
-  readonly input: Schema.Json
+type TagRecord<Tag extends string> = Readonly<Record<'_tag', Tag>>
+type Tagged = TagRecord<string>
+type TaggedSchema = Schema.Codec<Tagged, Tagged, never, never>
+
+interface StateSpec {
+  readonly work?: {
+    readonly run: (state: Tagged) => Effect.Effect<Tagged, Tagged, never>
+    readonly answer: Schema.Schema<Tagged>
+  }
+  readonly within: (state: Tagged) => Duration.Input
+  readonly signals: ReadonlyArray<string>
+  readonly decide: (state: Tagged, fact: Tagged) => Tagged
 }
 
-/** @internal */
-export interface Pending extends Work {
-  readonly key: string
+interface BuiltMachine {
+  readonly outcomes: ReadonlyArray<string>
+  readonly start: (input: never) => Tagged
+  readonly states: Readonly<Record<string, StateSpec>>
 }
 
-/** @internal */
-export interface EncodedStep {
-  readonly done: boolean
-  readonly value: Schema.Json
-  readonly work: ReadonlyArray<Work>
+const stateSpecs = new WeakMap<object, StateSpec>()
+const machines = new WeakMap<object, BuiltMachine>()
+
+type SchemaField = { readonly schema: { readonly literal?: string } }
+type TaggedFields = Readonly<Record<string, SchemaField>>
+
+const tagOf = (schema: Schema.Schema<Tagged>): string => {
+  const fields = (schema as never as { readonly fields?: TaggedFields }).fields
+  const literal = fields?.['_tag']?.schema.literal
+  if (typeof literal !== 'string') {
+    throw new TypeError('a machine state, outcome or signal schema must be a tagged struct')
+  }
+  return literal
 }
 
-/** @internal */
-export type Position = {
-  readonly revision: number
-  readonly pending: ReadonlyArray<Pending>
-  readonly done: boolean
-  readonly value: Schema.Json
+const decider = (on: object): StateSpec['decide'] => {
+  const handlers = on as never as Readonly<Record<string, (state: Tagged, fact: Tagged) => Tagged>>
+  return (state, fact) => {
+    const tag = fact['_tag']
+    const handler = handlers[tag]
+    if (handler === undefined) throw new TypeError(`no handler answers the fact "${tag}"`)
+    return handler(state, fact)
+  }
 }
 
-/** @internal */
-export interface EngineSnapshot<Persisted = unknown> {
-  readonly snapshot: Persisted
-  readonly nextTransitionIndex: number
+const opaqueState = (spec: StateSpec): never => {
+  const made = {}
+  stateSpecs.set(made, spec)
+  return made as never
 }
 
-/** @internal */
-export interface Turn {
-  readonly position: Position
-  readonly snapshot: EngineSnapshot
-  /** Starts the work this turn added and stops the work it dropped. */
-  readonly start: () => Promise<void>
-  /** Moves to the next step. `answered` is the key of the work whose answer led here. */
-  readonly advance: (step: EncodedStep, answered: string | undefined) => Turn
-}
-
-/** @internal */
-export interface EngineOptions<Fact> {
-  readonly version: number
-  readonly instance: string
-  readonly perform: (work: Pending, signal: AbortSignal) => Promise<Fact>
-  readonly onAnswer: (key: string, fact: Fact) => void
-  readonly onDefect: (defect: Schema.Defect['Type']) => void
-}
-
-interface Settled<Output> {
-  readonly type: string
-  readonly actorId: string
-  readonly output: Output
-  readonly error: Schema.Defect['Type']
-}
-
-const isSettled = <Output>(event: { readonly type: string }): event is Settled<Output> =>
-  event.type === 'xstate.done.actor' || event.type === 'xstate.error.actor'
-
-const isSnapshot = (value: unknown): value is Snapshot<Schema.Json> =>
-  typeof value === 'object' && value !== null && 'status' in value && 'context' in value
-
-/** Work that is already running and is asked for again keeps its key, so it is not started twice. */
-const positionAfter = (
-  instance: string,
-  revision: number,
-  running: ReadonlyArray<Pending>,
-  { done, value, work }: EncodedStep,
-): Position => {
-  const reusable = [...running]
-  const pending = work.map((wanted, index): Pending => {
-    const kept = reusable.findIndex(({ port, input }) => port === wanted.port && Equal.equals(input, wanted.input))
-    return reusable.splice(kept, kept < 0 ? 0 : 1)[0] ?? { ...wanted, key: `${instance}/${revision}/${index}` }
-  })
-  return { revision, pending, done, value }
-}
-
-/**
- * Runs a machine's work as XState child actors. A turn is computed first and started separately, which leaves room to
- * save it in between. A turn read back from a save starts its unfinished work again.
- *
- * @internal
- */
-export const createEngine = <Fact>({ version, instance, perform, onAnswer, onDefect }: EngineOptions<Fact>) => {
-  const worker = createAsyncLogic({
-    run: ({ input, signal }: { readonly input: Pending; readonly signal: AbortSignal }) => perform(input, signal),
-  })
-  const machine = setup({
-    actors: { worker },
-    schemas: {
-      input: types<Position>(),
-      context: types<Position>(),
-      events: { STEP: types<{ readonly step: EncodedStep; readonly answered: string | undefined }>() },
+const workState = <
+  S extends Tagged,
+  Answer extends TaggedSchema,
+  Failure extends Tagged,
+  R,
+  const On extends object,
+>(
+  spec: {
+    readonly run: (state: S) => Effect.Effect<Schema.Codec.Encoded<Answer>, Failure, R>
+    readonly answer: Answer
+    readonly within: (state: S) => Duration.Input
+    readonly on: On
+  },
+): never =>
+  opaqueState({
+    work: {
+      run: spec.run as never as (state: Tagged) => Effect.Effect<Tagged, Tagged, never>,
+      answer: spec.answer as never as Schema.Schema<Tagged>,
     },
-  }).createMachine({
-    id: 'machine',
-    version: String(version),
-    context: ({ input }) => input,
-    initial: 'waiting',
-    entry: ({ context }, enq) => {
-      for (const work of context.pending) enq.spawn('worker', { id: work.key, input: work })
-    },
-    states: {
-      waiting: {
-        on: {
-          STEP: ({ context, event, children }, enq) => {
-            const running = context.pending.filter((work) => work.key !== event.answered)
-            const next = positionAfter(instance, context.revision + 1, running, event.step)
-            for (const work of context.pending) if (!next.pending.includes(work)) enq.stop(children[work.key])
-            for (const work of next.pending) {
-              if (!context.pending.includes(work)) enq.spawn('worker', { id: work.key, input: work })
-            }
-            return next.done ? { target: 'finished', context: next } : { context: next }
-          },
+    within: spec.within as never as (state: Tagged) => Duration.Input,
+    signals: [],
+    decide: decider(spec.on),
+  })
+
+const waitState = <
+  S extends Tagged,
+  const Signals extends ReadonlyArray<TaggedSchema>,
+  const On extends object,
+>(
+  spec: {
+    readonly signals: Signals
+    readonly within: (state: S) => Duration.Input
+    readonly on: On
+  },
+): never =>
+  opaqueState({
+    signals: (spec.signals as never as ReadonlyArray<Schema.Schema<Tagged>>).map(tagOf),
+    within: spec.within as never as (state: Tagged) => Duration.Input,
+    decide: decider(spec.on),
+  })
+
+const makeMachine = <Input, const States extends object>(
+  spec: {
+    readonly outcomes: ReadonlyArray<Schema.Schema<Tagged>>
+    readonly start: (input: Input) => Tagged
+    readonly states: States
+  },
+): never => {
+  const outcomes = spec.outcomes.map(tagOf)
+  const states: Record<string, StateSpec> = {}
+  for (const [name, value] of Object.entries(spec.states as never as Readonly<Record<string, object>>)) {
+    const found = stateSpecs.get(value)
+    if (found === undefined) throw new TypeError(`the state "${name}" was not made by Machine.work or Machine.wait`)
+    states[name] = found
+  }
+  const made = {}
+  machines.set(made, {
+    outcomes,
+    start: spec.start as never as (input: never) => Tagged,
+    states,
+  })
+  return made as never
+}
+
+const wrapService = <Live extends object>(live: Live, inside: object): never => {
+  const methods = live as never as Readonly<
+    Record<string, (...args: never[]) => Effect.Effect<Tagged, Tagged, never>>
+  >
+  const wrapped: Record<string, (...args: never[]) => Effect.Effect<Tagged, Tagged, never>> = {}
+  for (const [name, method] of Object.entries(methods)) {
+    wrapped[name] = (...args) =>
+      Effect.flatMap(
+        inside as never as Effect.Effect<boolean, never, never>,
+        () => method(...args),
+      )
+  }
+  return wrapped as never
+}
+
+const runWork = (state: StateSpec, stateValue: Tagged): Effect.Effect<Tagged, never, never> => {
+  const work = state.work
+  if (work === undefined) return Effect.die(new TypeError('a wait state has no work to run'))
+  const answer = Schema.decodeUnknownEffect(work.answer) as never as (
+    value: Tagged,
+  ) => Effect.Effect<Tagged, { readonly message: string }, never>
+  return work.run(stateValue).pipe(
+    Effect.matchEffect({
+      onFailure: (failure) => Effect.succeed(failure),
+      onSuccess: (value) =>
+        answer(value).pipe(
+          Effect.match({
+            onFailure: (error) => ({ _tag: 'Undecodable', message: error.message }) as never as Tagged,
+            onSuccess: (decoded) => decoded,
+          }),
+        ),
+    }),
+  ) as never as Effect.Effect<Tagged, never, never>
+}
+
+type Ctx = { readonly now: Tagged }
+type DoneEvent = { readonly output: Tagged }
+type SignalEvent = { readonly signal: Tagged }
+type Setup = { readonly createMachine: (config: never) => never }
+
+const runMachine = <Input, Signal extends Tagged, SignalR>(
+  machine: object,
+  options: {
+    readonly input: Input
+    readonly signals: Stream.Stream<Signal, never, SignalR>
+    readonly layer: object
+  },
+  inside: object,
+): Effect.Effect<never, never, never> => {
+  const built = machines.get(machine)
+  if (built === undefined) return Effect.die(new TypeError('Machine.run requires a machine made by Machine.make'))
+  const { input, signals, layer } = options
+  return Effect.flatMap(Clock.Clock, (clock) => {
+    const go = (next: Tagged) => ({ target: next['_tag'], context: { now: next } })
+    const first = built.start(input as never)
+    const chart = (setupEffect({
+      delays: {
+        within: ({ context }: { readonly context: Ctx }) => {
+          const state = built.states[context.now['_tag']]
+          if (state === undefined) throw new TypeError('a machine reached a state that was not declared')
+          return Duration.toMillis(state.within(context.now))
         },
       },
-      finished: { type: 'final' },
-    },
+    } as never) as never as Setup).createMachine({
+      context: { now: first },
+      initial: first['_tag'],
+      output: ({ context }: { readonly context: Ctx }) => context.now,
+      states: {
+        ...Object.fromEntries(built.outcomes.map((name) => [name, { type: 'final' }])),
+        ...Object.fromEntries(
+          Object.entries(built.states).map(([name, state]) => [
+            name,
+            {
+              ...(state.work !== undefined && {
+                invoke: {
+                  src: createEffectLogic(({ input }: { readonly input: Tagged }) => runWork(state, input)),
+                  input: ({ context }: { readonly context: Ctx }) => context.now,
+                  onDone: ({ context, event }: { readonly context: Ctx; readonly event: DoneEvent }) =>
+                    go(state.decide(context.now, event.output)),
+                },
+              }),
+              after: {
+                within: ({ context }: { readonly context: Ctx }) =>
+                  go(
+                    state.decide(context.now, {
+                      _tag: 'TimedOut',
+                      at: clock.currentTimeMillisUnsafe(),
+                    } as never as Tagged),
+                  ),
+              },
+              on: Object.fromEntries(
+                state.signals.map((tag) => [
+                  tag,
+                  ({ context, event }: { readonly context: Ctx; readonly event: SignalEvent }) =>
+                    go(state.decide(context.now, event.signal)),
+                ]),
+              ),
+            },
+          ]),
+        ),
+      },
+    } as never)
+    const program = Effect.scoped(
+      Effect.gen(function*() {
+        const actor = yield* (createEffectActor as never as (logic: never) => Effect.Effect<object, never, never>)(
+          chart,
+        )
+        yield* Effect.forkScoped(
+          Stream.runForEach(signals, (signal) => send(actor as never, { type: signal['_tag'], signal } as never)),
+        )
+        return yield* Effect.orDie(join(actor as never))
+      }),
+    )
+    return Effect.provideService(
+      Effect.provide(program as never as Effect.Effect<never, never, never>, layer as never),
+      inside as never,
+      true as never,
+    ) as never as Effect.Effect<never, never, never>
   })
-  const durable = createDurable(machine, {
-    executionId: instance,
-    executeAction: () => {},
-    waitForEvent: () => {
-      throw new TypeError('steps reach the engine through advance')
-    },
-    enqueueRootEvent: (_source, event) => {
-      if (!isSettled<Fact>(event)) return
-      if (event.type === 'xstate.done.actor') onAnswer(event.actorId, event.output)
-      else onDefect(event.error)
-    },
-  }, { captureRootEvents: false })
-
-  const turn = ([current, effects]: ReturnType<typeof durable.restore>): Turn => {
-    const { snapshot, nextTransitionIndex } = durable.checkpoint(current)
-    return {
-      position: current.context,
-      snapshot: { snapshot, nextTransitionIndex },
-      start: () => durable.executeEffects(effects),
-      advance: (step, answered) => turn(durable.transition(current, { type: 'STEP', step, answered })),
-    }
-  }
-  return {
-    begin: (first: EncodedStep): Turn => turn(durable.initialTransition(positionAfter(instance, 1, [], first))),
-    resume: ({ snapshot, nextTransitionIndex }: EngineSnapshot): Turn => {
-      if (!isSnapshot(snapshot)) throw new TypeError('the saved step holds no snapshot')
-      return turn(durable.restore({ snapshot, nextTransitionIndex, inbox: [] }))
-    },
-  }
 }
+
+/** @internal */
+export const bridge = { workState, waitState, makeMachine, wrapService, runMachine }

@@ -15,9 +15,6 @@
       "path": "./tsconfig.examples.json"
     },
     {
-      "path": "./tsconfig.tstyche.json"
-    },
-    {
       "path": "./tsconfig.node.json"
     }
   ]
