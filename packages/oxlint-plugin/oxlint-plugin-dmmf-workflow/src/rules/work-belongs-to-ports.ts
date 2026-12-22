@@ -7,13 +7,7 @@ import {
   resolveImportOrigin,
 } from '@systemfsoftware/oxlint-import-origin'
 import { MACHINE_IMPORT_NAME, walkNodes, WORKFLOW_SOURCE } from '@systemfsoftware/oxlint-make-boundary'
-import {
-  handlerNodeOf,
-  machineStateMemberOf,
-  machineStateOptionsOf,
-  namedPropertyValue,
-} from './MachineStateOptions.js'
-import { isGlobalUse, reachableCode, variableOf } from './ReferenceClassification.js'
+import { isGlobalUse, variableOf } from './ReferenceClassification.js'
 import * as Config from './work-belongs-to-ports.config.js'
 import { isTestFile } from './workflow-match-exhaustive.config.js'
 
@@ -249,22 +243,6 @@ const isInsideAllowedPlace = (node: ESTree.Node, places: ReadonlySet<ESTree.Node
   return false
 }
 
-/** The `run` body of every `Machine.work` in the file, plus the same-file functions and constants it reaches. */
-const runPlacesIn = (context: Context): ReadonlySet<ESTree.Node> => {
-  const places = new Set<ESTree.Node>()
-  walkNodes(context.sourceCode.ast, context.sourceCode.visitorKeys, (node) => {
-    if (node.type !== 'CallExpression' || machineStateMemberOf(node.callee, context) !== 'work') return
-    const options = machineStateOptionsOf(node, context)
-    if (options === null) return
-    const run = namedPropertyValue(options, 'run', context)
-    if (run === null) return
-    const root = handlerNodeOf(run, context, new Set())
-    if (root === null) return
-    for (const code of reachableCode(root, context)) places.add(code)
-  })
-  return places
-}
-
 /** Code owned by a same-file Machine.Service layer: its inline implementation and the private helpers only it reaches. */
 const allowedPlacesIn = (
   context: Context,
@@ -390,7 +368,6 @@ export const workBelongsToPorts = defineRule({
         const parents = parentNodesIn(context)
         const classes = serviceClassNodesIn(context)
         const places = allowedPlacesIn(context, classes, parents)
-        const runPlaces = runPlacesIn(context)
         const reported = new Set<string>()
 
         const isNewlyReported = (node: ESTree.Node): boolean => {
@@ -418,33 +395,11 @@ export const workBelongsToPorts = defineRule({
           })
         }
 
-        const reportContext = (node: ESTree.Node, name: string): void => {
-          if (!isNewlyReported(node)) return
-          context.report({
-            node,
-            messageId: 'contextEscapesRun',
-            data: { name, expected: Config.CONTEXT_EXPECTED, actual: Config.CONTEXT_ACTUAL, fix: Config.CONTEXT_FIX },
-          })
-        }
-
-        const reportFork = (node: ESTree.Node, name: string): void => {
-          if (!isNewlyReported(node)) return
-          context.report({
-            node,
-            messageId: 'detachedFork',
-            data: { name, expected: Config.FORK_EXPECTED, actual: Config.FORK_ACTUAL, fix: Config.FORK_FIX },
-          })
-        }
-
         const checkEffectMember = (node: ESTree.Node): void => {
           const found = effectMemberOf(node, context)
           if (found === null) return
           const { member, module } = found
           const name = `${module}.${member}`
-          if (module === 'Effect' && isInsideAllowedPlace(node, runPlaces, parents)) {
-            if (Config.CONTEXT_MEMBERS.has(member)) reportContext(node, name)
-            if (Config.DETACHED_FORK_MEMBERS.has(member)) reportFork(node, name)
-          }
           if (Config.WORK_MEMBERS[module]?.has(member) === true) reportWork(node, name)
           if (module === 'Effect' && Config.RUNNER.test(member)) reportStartedByHand(node, name)
         }

@@ -71,7 +71,7 @@ export const liveStore = Store.layer({
   read: (traceId) => Effect.succeed(Answered.make({ value: traceId })),
 })
 
-const readStore = (state: typeof Asked.Type) => Store.use((store) => store.read(state.traceId))
+const readStore = (state: typeof Asked.Type) => Store.calls.read(state.traceId)
 
 export const handlers = {
   AnswerRead: (state: typeof Asked.Type, _decision: AnswerRead) => Paused.make({ traceId: state.traceId }),

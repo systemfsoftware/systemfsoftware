@@ -14,7 +14,7 @@ export const live = Source.layer({
 })
 
 const step = Machine.work(Ready, {
-  run: () => Source.use((source) => source.read()),
+  run: () => Source.calls.read(),
   answer: Answer,
   within: () => 1000,
   on: {

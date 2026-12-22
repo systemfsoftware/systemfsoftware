@@ -32,44 +32,41 @@ export type Undecodable = typeof UndecodableTag & { readonly message: string }
 
 type TagOf<T> = T extends Readonly<Record<'_tag', infer Tag extends string>> ? Tag : never
 
-class InsideMachine
-  extends Context.Service<InsideMachine, true>()('@systemfsoftware/effect-machine/Machine/InsideMachine')
-{}
+declare const CallId: unique symbol
 
-type MachineServiceShape = { readonly '~systemfsoftware:effect-machine/service': true }
+/**
+ * One opaque service call: the value a machine's `run` returns. It is not an
+ * Effect and only the library can execute it.
+ */
+export interface Call<Answer, Failure, Service> {
+  readonly [CallId]: {
+    readonly answer: Answer
+    readonly failure: Failure
+    readonly service: Service
+  }
+}
+
+declare const Shut: unique symbol
+
+/** The sealed value a Machine.Service layer holds: it has no callable members. */
+export interface Closed<Shape> {
+  readonly [Shut]: Shape
+}
 
 type Method<A = unknown, E = unknown> = (...args: ReadonlyArray<never>) => Effect.Effect<A, E>
 
-type OnlyInside<Shape> =
-  & {
-    readonly [K in keyof Shape]: Shape[K] extends (...args: infer Args) => Effect.Effect<infer A, infer E>
-      ? (...args: Args) => Effect.Effect<A, E, InsideMachine>
-      : never
-  }
-  & MachineServiceShape
-
-type MachineIdentifier = { readonly Service: MachineServiceShape }
-
-type MachineServiceAllowed = InsideMachine | MachineIdentifier
-
-type NonMachineService<R> = R extends MachineServiceAllowed ? never : R
-
-type ServiceRunGuard<R> = IsAny<R> extends true ? object
-  : [NonMachineService<R>] extends [never] ? object
-  : {
-    readonly 'only services declared with Machine.Service may run in machine work': NonMachineService<R>
-  }
-
 /**
- * A service whose methods can run only inside a machine. Declare it as a class
- * that extends `Machine.Service<Self, Shape>()('id')`, and give the machine
+ * A service whose methods are opaque calls from the machine author's side.
+ * Declare it as a class that extends `Machine.Service<Self, Shape>()('id')`,
+ * call `Self.calls.method(args)` in `run`, and give the machine
  * `Self.layer(live)` as its layer.
  */
 export const Service =
   <Self, Shape extends { readonly [K in keyof Shape]: Method }>() => <const Id extends string>(id: Id) => {
-    const Tag = Context.Service<Self, OnlyInside<Shape>>()(id)
-    const layer = (live: Shape): Layer.Layer<Self> => Layer.succeed(Tag, bridge.wrapService(live, InsideMachine))
-    return Object.assign(Tag, { layer })
+    const Tag = Context.Service<Self, Closed<Shape>>()(id)
+    const calls = bridge.callNamespace<Self, Shape>(Tag)
+    const layer = (live: Shape): Layer.Layer<Self> => bridge.serviceLayer(Tag, live)
+    return Object.assign(Tag, { calls, layer })
   }
 
 declare const Sealed: unique symbol
@@ -165,7 +162,34 @@ type WorkFlowCommand<W> = WorkflowTypes<W>['command']
 
 type WorkFacts<Decision, Error, Failure> = Decision | Error | Failure | Undecodable | TimedOut
 
-type WorkGuard<W extends AnyWorkflow, Failure extends Tagged> = TagGuard<
+type IsAny<T> = 0 extends 1 & T ? true : false
+type IsUnknown<T> = IsAny<T> extends true ? false : Widened extends T ? true : false
+
+type CallRefusal<Reason extends string> = {
+  readonly 'Machine.work run must return one service Call whose answer, failure and service are known': Reason
+}
+
+type FailureGuard<E> = IsAny<E> extends true ? CallRefusal<'the call failure is any'>
+  : IsUnknown<E> extends true ? CallRefusal<'the call failure is unknown'>
+  : [E] extends [never] ? object
+  : [E] extends [Tagged] ? object
+  : CallRefusal<'the call failure must be tagged'>
+
+type ServiceGuard<R> = IsAny<R> extends true ? CallRefusal<'the call service is any'>
+  : IsUnknown<R> extends true ? CallRefusal<'the call service is unknown'>
+  : object
+
+type CallPartsGuard<
+  ReturnedAnswer,
+  Failure,
+  R,
+  Answer extends TaggedSchema,
+> = IsAny<ReturnedAnswer> extends true ? CallRefusal<'the call answer is any'>
+  : IsUnknown<ReturnedAnswer> extends true ? CallRefusal<'the call answer is unknown'>
+  : [ReturnedAnswer] extends [Schema.Codec.Encoded<Answer>] ? FailureGuard<Failure> & ServiceGuard<R>
+  : CallRefusal<'the call answer does not match the answer schema'>
+
+type WorkGuard<W extends AnyWorkflow, Failure> = TagGuard<
   WorkFacts<WorkflowTypes<W>['decision'], WorkflowTypes<W>['error'], Failure>
 >
 
@@ -173,12 +197,13 @@ type WorkOptions<
   S extends Tagged,
   Answer extends TaggedSchema,
   W extends AnyWorkflow,
-  Failure extends Tagged,
+  ReturnedAnswer,
+  Failure,
   R,
   On extends object,
 > =
   & {
-    readonly run: (state: S) => Effect.Effect<Schema.Codec.Encoded<Answer>, Failure, R>
+    readonly run: (state: S) => Call<ReturnedAnswer, Failure, R>
     readonly answer: Answer
     readonly within: (state: S) => Duration.Input
     readonly decide: {
@@ -194,12 +219,13 @@ type WorkOptions<
   }
   & WorkGuard<W, Failure>
   & AnswerTagGuard<Answer>
+  & CallPartsGuard<ReturnedAnswer, Failure, R, Answer>
 
 type WorkState<S extends Tagged, R, On extends object> = State<
   S,
   never,
   Extract<NextOf<On>, Tagged>,
-  Exclude<R, InsideMachine>
+  R
 >
 
 type Work = {
@@ -207,42 +233,45 @@ type Work = {
     S extends Tagged,
     Answer extends TaggedSchema,
     W extends AnyWorkflow,
-    Failure extends Tagged = never,
-    R extends MachineServiceAllowed = never,
+    ReturnedAnswer = never,
+    Failure = never,
+    R = never,
     const On extends object = object,
   >(
     state: Schema.Schema<S>,
-    options: WorkOptions<S, Answer, W, Failure, R, On>,
+    options: WorkOptions<S, Answer, W, ReturnedAnswer, Failure, R, On>,
   ): WorkState<S, R, On>
   <
     S extends Tagged,
     Answer extends TaggedSchema,
     W extends AnyWorkflow,
-    Failure extends Tagged = never,
-    R extends MachineServiceAllowed = never,
+    ReturnedAnswer = never,
+    Failure = never,
+    R = never,
     const On extends object = object,
   >(
-    options: WorkOptions<S, Answer, W, Failure, R, On>,
+    options: WorkOptions<S, Answer, W, ReturnedAnswer, Failure, R, On>,
   ): (state: Schema.Schema<S>) => WorkState<S, R, On>
 }
 
 /**
- * Work a state does outside the machine. `run` answers with the value `answer`
- * decodes, `decide` maps that answer to a workflow command and runs the
- * workflow, and `within` is how long the state may wait. `on` answers every
- * decision tag, every decision error tag, every failure tag, `Undecodable`
- * and `TimedOut`.
+ * Work a state does outside the machine. `run` returns one opaque service
+ * call; `answer` decodes its answer, `decide` maps that answer to a workflow
+ * command and runs the workflow, and `within` is how long the state may wait.
+ * `on` answers every decision tag, every decision error tag, every failure
+ * tag, `Undecodable` and `TimedOut`.
  */
 export const work: Work = dual(2, <
   S extends Tagged,
   Answer extends TaggedSchema,
   W extends AnyWorkflow,
-  Failure extends Tagged = never,
-  R extends MachineServiceAllowed = never,
+  ReturnedAnswer = never,
+  Failure = never,
+  R = never,
   const On extends object = object,
 >(
   _state: Schema.Schema<S>,
-  options: WorkOptions<S, Answer, W, Failure, R, On>,
+  options: WorkOptions<S, Answer, W, ReturnedAnswer, Failure, R, On>,
 ): WorkState<S, R, On> =>
   bridge.workState({
     run: options.run,
@@ -348,8 +377,6 @@ export const make = <
     states: machine.states,
   })
 
-type IsAny<T> = 0 extends 1 & T ? true : false
-
 type Widened<A = unknown> = A
 
 type LayerRefusal<Missing> = {
@@ -392,46 +419,39 @@ type SignalGuard<Signal extends Tagged> = string extends TagOfFacts<Signal>
   ? { readonly 'the machine signals are widened; name every wait signal kind': never }
   : object
 
-type ServiceLayerGuard<L extends Layer.Layer<never, object, object>> = IsAny<Layer.Success<L>> extends true ? object
-  : ServiceRunGuard<Layer.Success<L>>
-
 type RunOptions<
   Input,
   Signal extends Tagged,
-  SignalR,
   R,
   L extends Layer.Layer<never, object, object>,
 > =
   & {
     readonly input: Input
-    readonly signals: Stream.Stream<Signal, never, SignalR>
-    readonly layer: L & LayerGuard<L, R | SignalR>
+    readonly signals: Stream.Stream<Signal, never, never>
+    readonly layer: L & LayerGuard<L, R>
   }
   & InputGuard<Input>
   & SignalGuard<Signal>
-  & ServiceLayerGuard<L>
 
 type Run = {
   <
     Input,
     Outcome,
     Signal extends Tagged,
-    R extends MachineServiceAllowed,
-    SignalR extends MachineServiceAllowed = never,
+    R,
     L extends Layer.Layer<never, object, object> = Layer.Layer<never, object, object>,
   >(
-    options: RunOptions<Input, Signal, SignalR, R, L>,
+    options: RunOptions<Input, Signal, R, L>,
   ): (machine: Machine<Input, Outcome, Signal, R>) => Effect.Effect<Outcome, never, never>
   <
     Input,
     Outcome,
     Signal extends Tagged,
-    R extends MachineServiceAllowed,
-    SignalR extends MachineServiceAllowed = never,
+    R,
     L extends Layer.Layer<never, object, object> = Layer.Layer<never, object, object>,
   >(
     machine: Machine<Input, Outcome, Signal, R>,
-    options: RunOptions<Input, Signal, SignalR, R, L>,
+    options: RunOptions<Input, Signal, R, L>,
   ): Effect.Effect<Outcome, never, never>
 }
 
@@ -441,11 +461,10 @@ export const run: Run = dual(
     Input,
     Outcome,
     Signal extends Tagged,
-    R extends MachineServiceAllowed,
-    SignalR extends MachineServiceAllowed = never,
+    R,
     L extends Layer.Layer<never, object, object> = Layer.Layer<never, object, object>,
   >(
     machine: Machine<Input, Outcome, Signal, R>,
-    options: RunOptions<Input, Signal, SignalR, R, L>,
-  ): Effect.Effect<Outcome, never, never> => bridge.runMachine(machine, options, InsideMachine),
+    options: RunOptions<Input, Signal, R, L>,
+  ): Effect.Effect<Outcome, never, never> => bridge.runMachine(machine, options),
 )

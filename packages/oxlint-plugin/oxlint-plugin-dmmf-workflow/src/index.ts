@@ -33,8 +33,7 @@ const rule = (name: string): string => `${PLUGIN_NAME}/${name}`
  *   the `on` handlers of `Machine.work` or `Machine.wait`, the `command` of
  *   `Machine.work`'s `decide`, or the same-file code they use.
  * - `work-belongs-to-ports` - outside work and waiting sit inside the layer of a
- *   `Machine.Service` class, nothing calls `Effect.run*`, and `run` does not
- *   read or attach the machine context or start a detached fork.
+ *   `Machine.Service` class, and nothing calls `Effect.run*`.
  * - `decision-answer-is-used` - a decision's answer, or a `Machine.run`, is
  *   not thrown away.
  * - `machine-built-is-run` - every `Machine.make` result reaches `Machine.run`

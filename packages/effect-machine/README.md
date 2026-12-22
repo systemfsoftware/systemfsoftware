@@ -65,7 +65,7 @@ const payOrderMachine = Machine.make({
   start: ({ order }: { readonly order: string }) => Charging.make({ order }),
   states: {
     Charging: Machine.work(Charging, {
-      run: ({ order }) => Payments.use((payments) => payments.charge(order)),
+      run: ({ order }) => Payments.calls.charge(order),
       answer: ChargeAnswer,
       within: () => Duration.seconds(60),
       decide: {
@@ -90,14 +90,14 @@ export const payOrder = (order: string) =>
   })
 ```
 
-A service method runs only inside a machine. Declare the service with `Machine.Service`, give its methods a `Machine.Service` implementation through `.layer(live)`, and pass that layer to `Machine.run`. Live implementations can be object literals whose methods use `this`, or class instances with prototype methods.
+A service method is an opaque call that only the library executes. Declare the service with `Machine.Service`, call `Self.calls.method(args)` in `run`, give the implementation through `.layer(live)`, and pass that layer to `Machine.run`. The layer holds a sealed value with no callable members, so a service value taken from the layer cannot be called by outside code. Live implementations can be object literals whose methods use `this`, or class instances with prototype methods.
 
 ### `Machine.work`
 
 `Machine.work(StateSchema, { run, answer, within, decide, on })` declares a state that does outside work:
 
-- `run(state)` is the work. It runs with the machine's services and may fail with tagged errors.
-- `answer` is the schema that decodes what `run` returned. If it does not decode, the state sees an `Undecodable` fact with the decode message instead of an answer.
+- `run(state)` returns one `Machine.Service` call, such as `Payments.calls.charge(order)`. It is a `Call`, not an Effect: it cannot be yielded, piped, provided or run outside a machine.
+- `answer` is the schema the library decodes the call's answer with. If it does not decode, the state sees an `Undecodable` fact with the decode message instead of an answer.
 - `within(state)` is the state's required deadline, as a `Duration.Input`.
 - `decide` is required. Its `workflow` is a `Workflow` made by this package, and its `command(state, answer)` maps the decoded answer to that workflow's command. The machine runs the workflow decision itself.
 - `on` is a record with one handler per case. Each handler receives the current state and the decision or fact, and returns the next state or outcome. The cases are every decision tag, every decision error tag, every failure tag from `run`, `Undecodable`, and `TimedOut`. The answer's own tags are not handler keys.
@@ -132,7 +132,7 @@ Machine.run(machine, {
 })
 ```
 
-`Machine.run` returns an `Effect.Effect<Outcome, never, never>`: the layer supplies every service the machine and its signals need, so no requirement or error is left. The layer is checked in the type: it must name its services, and a missing service is reported in the compiler error.
+`Machine.run` returns an `Effect.Effect<Outcome, never, never>`: the layer supplies every service the machine needs, and the signal stream must require none, so no requirement or error is left. The layer is checked in the type: it must name its services, and a missing service is reported in the compiler error.
 
 ## What neither the compiler nor lint refuses
 
@@ -144,9 +144,8 @@ Machine.run(machine, {
 - `@ts-expect-error` and lint-disable comments can silence the compiler or the linter;
 - `Reflect.get(globalThis, 'fetch')` reaches the global fetch without naming it directly;
 - an HTTP client whose name is not `fetch` is not refused;
-- a command function can leave out part of the answer it receives.
-
-Only the linter catches work in `run`, or in same-file code it calls, that reads or attaches the machine's context (`Effect.context`, `Effect.contextWith`, `Effect.provide`, `Effect.provideContext` and related Effect members) or starts a detached fork (`Effect.forkDetach`, `Effect.forkIn`, `Effect.forkScoped`).
+- a command function can leave out part of the answer it receives;
+- an implementation inside a layer can still start a detached fork that outlives the state's deadline.
 
 ## Decisions
 

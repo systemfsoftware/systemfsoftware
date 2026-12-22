@@ -53,7 +53,7 @@ const payOrderMachine = Machine.make({
   start: ({ order }: { readonly order: string }) => Charging.make({ order }),
   states: {
     Charging: Machine.work(Charging, {
-      run: ({ order }) => Payments.use((payments) => payments.charge(order)),
+      run: ({ order }) => Payments.calls.charge(order),
       answer: ChargeAnswer,
       within: () => Duration.seconds(60),
       decide: {

@@ -39,7 +39,7 @@ const greeterMachine = Machine.make({
   start: (_input: undefined) => Asking.make({}),
   states: {
     Asking: Machine.work(Asking, {
-      run: () => Greeter.use((greeter) => greeter.greet()),
+      run: () => Greeter.calls.greet(),
       answer: Answer,
       within: () => Duration.seconds(1),
       decide: {

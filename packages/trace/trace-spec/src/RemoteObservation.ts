@@ -80,7 +80,7 @@ const watching = (windows: Windows) =>
       Polling.make({ watch: { traceId, startedAt, observed: { spans: [], addedAtMillis: 0 } }, elapsed: 0 }),
     states: {
       Polling: Machine.work(Polling, {
-        run: ({ watch }) => Source.use((source) => source.read(watch.traceId)),
+        run: ({ watch }) => Source.calls.read(watch.traceId),
         answer: Served,
         within: ({ elapsed }) => windows.timeout - elapsed,
         decide: {

@@ -33,7 +33,9 @@ import {
 } from '../__fixtures__/polling.js'
 import type { AnswerType, Outcomes, PollingInput, Signals } from '../__fixtures__/polling.js'
 
-const readStore = (state: typeof Asked.Type) => Store.use((store) => store.read(state.traceId))
+type Top<A = unknown> = A
+
+const readStore = (state: typeof Asked.Type) => Store.calls.read(state.traceId)
 
 const validDecide = {
   workflow: pollWorkflow,
@@ -59,37 +61,38 @@ const validRun = {
   layer: liveStore,
 }
 
-type Top<A = unknown> = A
 type Loose = ReturnType<typeof JSON.parse>
 type LayerRefusal<Missing> = { readonly 'a service is missing; pass a layer that supplies it': Missing }
 type LayerNeedsRefusal<Needs> = {
   readonly 'the layer still needs services; supply them before running the machine': Needs
 }
-type LayerFailsRefusal<Failure> = { readonly 'the layer can fail; supply a layer that cannot fail': Failure }
+type LayerFailsRefusal<Failure> = {
+  readonly 'the layer can fail; supply a layer that cannot fail': Failure
+}
 type LayerAnyRefusal = { readonly 'pass a layer that names its services; this layer is typed any': never }
 declare const looseLayer: Layer.Layer<Loose>
 type LooseErrorLayer = Layer.Layer<Store, Loose, never>
 type LooseRequirementLayer = Layer.Layer<Store, never, Loose>
 type LooseErrorOptions = Parameters<
-  typeof Machine.run<PollingInput, Outcomes, Signals, Store, never, LooseErrorLayer>
+  typeof Machine.run<PollingInput, Outcomes, Signals, Store, LooseErrorLayer>
 >[1]
 type LooseRequirementOptions = Parameters<
-  typeof Machine.run<PollingInput, Outcomes, Signals, Store, never, LooseRequirementLayer>
+  typeof Machine.run<PollingInput, Outcomes, Signals, Store, LooseRequirementLayer>
 >[1]
-type EmptyOptions = Parameters<typeof Machine.run<PollingInput, Outcomes, Signals, Store, never, typeof Layer.empty>>[1]
+type EmptyOptions = Parameters<typeof Machine.run<PollingInput, Outcomes, Signals, Store, typeof Layer.empty>>[1]
 type LooseLayerOptions = Parameters<
-  typeof Machine.run<PollingInput, Outcomes, Signals, Store, never, typeof looseLayer>
+  typeof Machine.run<PollingInput, Outcomes, Signals, Store, typeof looseLayer>
 >[1]
 type LooseMachineOptions = Parameters<
-  typeof Machine.run<PollingInput, Outcomes, Signals, Loose, never, typeof liveStore>
+  typeof Machine.run<PollingInput, Outcomes, Signals, Loose, typeof liveStore>
 >[1]
 type UnmetLayer = Layer.Layer<Store, never, Other>
 type FailingLayer = Layer.Layer<Store, Error, never>
 type UnmetOptions = Parameters<
-  typeof Machine.run<PollingInput, Outcomes, Signals, Store, never, UnmetLayer>
+  typeof Machine.run<PollingInput, Outcomes, Signals, Store, UnmetLayer>
 >[1]
 type FailingOptions = Parameters<
-  typeof Machine.run<PollingInput, Outcomes, Signals, Store, never, FailingLayer>
+  typeof Machine.run<PollingInput, Outcomes, Signals, Store, FailingLayer>
 >[1]
 declare const layerAny: Layer.Any
 
@@ -110,23 +113,23 @@ const fakeWorkflow = {
 
 const Vague = Schema.Struct({ _tag: Schema.String })
 
-const wideFailure = (_state: typeof Asked.Type): Effect.Effect<AnswerType, Machine.Tagged, never> =>
-  Effect.map(Effect.fail({ _tag: 'Surprise' }), () => Answered.make({ value: 'x' }))
+const plainEffectRun = (_state: typeof Asked.Type) => Effect.succeed(Answered.make({ value: 'x' }))
 
-class Raw extends Context.Service<Raw, {
-  readonly go: (traceId: string) => Effect.Effect<AnswerType, SourceFailed>
-}>()('@systemfsoftware/effect-machine/test-types/test/machine-surface.tst/Raw') {}
+class WideService extends Machine.Service<WideService, {
+  readonly read: (traceId: string) => Effect.Effect<AnswerType, Machine.Tagged>
+}>()('@systemfsoftware/effect-machine/test-types/test/machine-surface.tst/WideService') {}
+
+const wideFailureRun = (state: typeof Asked.Type) => WideService.calls.read(state.traceId)
 
 class Other extends Machine.Service<Other, {
-  readonly go: () => Effect.Effect<AnswerType, never>
+  readonly go: () => Effect.Effect<AnswerType, SourceFailed>
 }>()('@systemfsoftware/effect-machine/test-types/test/machine-surface.tst/Other') {}
 
-const otherRun = (state: typeof Asked.Type) => Effect.flatMap(Other.use((other) => other.go()), () => readStore(state))
-
+const otherRun = (_state: typeof Asked.Type) => Other.calls.go()
 const otherStep = Machine.work(Asked, { ...validWork, run: otherRun })
 const otherMachine = Machine.make({ outcomes, start, states: { Asked: otherStep, Paused: pausedStep } })
 type OtherOptions = Parameters<
-  typeof Machine.run<PollingInput, Outcomes, Signals, Store | Other, never, typeof liveStore>
+  typeof Machine.run<PollingInput, Outcomes, Signals, Store | Other, typeof liveStore>
 >[1]
 
 const statesRecord: Readonly<Record<string, Machine.State<Machine.Tagged, never, Machine.Tagged, Store>>> = {
@@ -135,10 +138,18 @@ const statesRecord: Readonly<Record<string, Machine.State<Machine.Tagged, never,
 
 declare const widenedInputMachine: Machine.Machine<Top, Outcomes, Signals, Store>
 declare const widenedSignalMachine: Machine.Machine<PollingInput, Outcomes, Machine.Tagged, Store>
-declare const rawMachine: Machine.Machine<PollingInput, Outcomes, Signals, Raw>
-declare const rawLayer: Layer.Layer<Raw>
-declare const mixedLayer: Layer.Layer<Store | Raw>
-declare const rawSignals: Stream.Stream<Signals, never, Raw>
+declare const serviceSignals: Stream.Stream<Signals, never, Store>
+declare const handMadeCall: {
+  readonly answer: typeof Answered.Type
+  readonly failure: SourceFailed
+  readonly service: typeof Store
+}
+declare const looseAnswerCall: Machine.Call<Loose, SourceFailed, Store>
+declare const looseFailureCall: Machine.Call<AnswerType, Loose, Store>
+declare const looseServiceCall: Machine.Call<AnswerType, SourceFailed, Loose>
+declare const unknownAnswerCall: Machine.Call<Top, SourceFailed, Store>
+declare const unknownFailureCall: Machine.Call<AnswerType, Top, Store>
+declare const unknownServiceCall: Machine.Call<AnswerType, SourceFailed, Top>
 
 describe('the complete machine', () => {
   it('Should_Refuse_When_AStateIsLeftOut', () => {
@@ -239,7 +250,7 @@ describe('the complete machine', () => {
   })
 
   it('Should_Refuse_When_TheFailureTagIsWidenedToString', () => {
-    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: wideFailure })
+    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: wideFailureRun })
     expect(Machine.work).type.toBeCallableWith(Asked, validWork)
   })
 
@@ -247,12 +258,6 @@ describe('the complete machine', () => {
     expect(Machine.work).type.not.toBeCallableWith(Asked, {
       ...validWork,
       answer: Vague,
-      run: () => Effect.succeed({ _tag: 'Anything' }),
-      decide: {
-        workflow: pollWorkflow,
-        command: (_state: typeof Asked.Type, _answer: { readonly _tag: string }) =>
-          PollCommand.make({ traceId: 'trace-1', value: 'v', echo: false }),
-      },
     })
     expect(Machine.work).type.toBeCallableWith(Asked, validWork)
   })
@@ -267,34 +272,66 @@ describe('the complete machine', () => {
     expect(Machine.work).type.toBeCallableWith(Asked, validWork)
   })
 
-  it('Should_Refuse_When_AStoreServiceIsCalledOutsideTheMachine', () => {
-    const outside = Effect.provide(
-      Store.use((store) => store.read('trace-1')),
-      liveStore,
+  it('Should_Refuse_When_RunReturnsAPlainEffect', () => {
+    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: plainEffectRun })
+    expect(Machine.work).type.toBeCallableWith(Asked, validWork)
+  })
+
+  it('Should_Refuse_When_RunReadsOrForkCallsAroundTheCall', () => {
+    expect(Machine.work(Asked, {
+      ...validWork,
+      run: (state) =>
+        Effect.flatMap<Context.Context<Store>, never, Store, AnswerType, SourceFailed, Store>(
+          Effect.context<Store>(),
+          () => Store.calls.read(state.traceId),
+        ),
+    })).type.toRaiseError()
+    expect(Machine.work(Asked, {
+      ...validWork,
+      run: (state) => Effect.forkDetach<AnswerType, SourceFailed, Store>(Store.calls.read(state.traceId)),
+    })).type.toRaiseError()
+    expect(Machine.work).type.toBeCallableWith(Asked, validWork)
+  })
+
+  it('Should_Refuse_When_TheCallLeavesTheMachine', () => {
+    expect(Effect.gen(function*(): Generator<Effect.Effect<never, never, never>, never, never> {
+      yield* Store.calls.read('trace-1')
+      return yield* Effect.never
+    })).type.toRaiseError()
+    expect(Store.calls.read('trace-1').pipe(Effect.as('x'))).type.toRaiseError(/Property 'pipe' does not exist/i)
+    expect(Effect.provide(Store.calls.read('trace-1'), liveStore)).type.toRaiseError(
+      /No overload matches|not assignable/i,
     )
-    expect(outside).type.not.toBeAssignableTo<Effect.Effect<AnswerType, SourceFailed, never>>()
+    expect(Effect.runPromise(Store.calls.read('trace-1'))).type.toRaiseError(
+      /missing the following properties from type 'Effect/i,
+    )
+  })
+
+  it('Should_Refuse_When_TheServiceValueIsTakenFromTheLayer', () => {
+    expect(Store.use((store): Effect.Effect<string, never, never> => store.read('trace-1'))).type.toRaiseError(
+      /Property 'read' does not exist/i,
+    )
+    expect(Effect.flatMap(Store, (store): Effect.Effect<string, never, never> => store.read('trace-1'))).type
+      .toRaiseError(
+        /Property 'read' does not exist/i,
+      )
+  })
+
+  it('Should_Refuse_When_TheCallIsHandMadeOrItsPartsAreWidened', () => {
+    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: () => handMadeCall })
+    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: () => looseAnswerCall })
+    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: () => looseFailureCall })
+    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: () => looseServiceCall })
+    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: () => unknownAnswerCall })
+    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: () => unknownFailureCall })
+    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: () => unknownServiceCall })
     expect(Machine.work).type.toBeCallableWith(Asked, validWork)
   })
 
-  it('Should_Refuse_When_WorkUsesAPlainContextService', () => {
-    const plainRun = (state: typeof Asked.Type) => Raw.use((raw) => raw.go(state.traceId))
-    expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: plainRun })
-    expect(Machine.work).type.toBeCallableWith(Asked, validWork)
-  })
-
-  it('Should_Refuse_When_TheRunnerUsesAPlainContextService', () => {
-    expect(Machine.run).type.not.toBeCallableWith(rawMachine, {
-      ...validRun,
-      layer: rawLayer,
-    })
+  it('Should_Refuse_When_TheSignalStreamNeedsAService', () => {
     expect(Machine.run).type.not.toBeCallableWith(pollingMachine, {
       ...validRun,
-      layer: mixedLayer,
-    })
-    expect(Machine.run).type.not.toBeCallableWith(pollingMachine, {
-      ...validRun,
-      signals: rawSignals,
-      layer: mixedLayer,
+      signals: serviceSignals,
     })
     expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
   })
@@ -384,12 +421,6 @@ describe('the complete machine', () => {
     expect<UnmetOptions['layer']>().type.toBe<UnmetLayer & LayerNeedsRefusal<Other>>()
     expect<FailingOptions['layer']>().type.toBe<FailingLayer & LayerFailsRefusal<Error>>()
     expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
-  })
-
-  it('Should_NameOnlyThePlainService_When_TheLayerSuppliesStoreAndRaw', () => {
-    expect(Machine.run(pollingMachine, { ...validRun, layer: mixedLayer })).type.toRaiseError(
-      /may run in machine work': Raw;/,
-    )
   })
 
   it('Should_Refuse_When_TheLayerIsLayerAny', () => {

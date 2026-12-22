@@ -41,15 +41,6 @@ const discarded = (name: string) => ({
   messageId: 'discarded',
   data: { name, expected: USED, actual: DISCARDED, fix: USE },
 })
-const contextEscapes = (name: string) => ({
-  messageId: 'contextEscapesRun',
-  data: { name, expected: Work.CONTEXT_EXPECTED, actual: Work.CONTEXT_ACTUAL, fix: Work.CONTEXT_FIX },
-})
-const detachedFork = (name: string) => ({
-  messageId: 'detachedFork',
-  data: { name, expected: Work.FORK_EXPECTED, actual: Work.FORK_ACTUAL, fix: Work.FORK_FIX },
-})
-
 const WORK_PRELUDE = `${IMPORTS}const Polling = Schema.TaggedStruct('Polling', {})
 const Waiting = Schema.TaggedStruct('Waiting', {})
 const Served = Schema.TaggedStruct('Served', {})
@@ -74,9 +65,6 @@ export const polling = Machine.work(Polling, {
   },
   on: ${handlers},
 })`
-
-const workWithRun = (run: string, extra = '', command = '(_state: unknown, answer: unknown) => answer'): string =>
-  workWithHandlers('{}', extra, command, run)
 
 const waitWithHandlers = (handlers: string, extra = ''): string =>
   `${WORK_PRELUDE}${extra}
@@ -147,16 +135,6 @@ export const live = Source.layer({ read: () => Effect.tryPromise(() => fetch('/x
       name: 'Should_Accept_AnAliasOfTheServiceClass_ForItsLayer',
       code: `${IMPORTS}${SOURCE}const Shop = Source
 export const live = Shop.layer({ read: () => Effect.tryPromise(() => fetch('/x')) })`,
-    },
-    {
-      name: 'Should_Accept_ContextRead_InAServiceLayerOutsideRun',
-      code: `${IMPORTS}${SOURCE}export const live = Source.layer({
-  read: () => Effect.flatMap(Effect.context<string>(), (context) => Effect.provideContext(Effect.succeed('ok'), context)),
-})`,
-    },
-    {
-      name: 'Should_Accept_AChildFork_InsideMachineWorkRun',
-      code: workWithRun('() => Effect.forkChild(Effect.void)'),
     },
     {
       name: 'Should_Ignore_ALocalFunctionNamedFetch',
@@ -298,102 +276,6 @@ class Source extends Machine.Service<Source, {
   }
 }`,
       errors: [work('fetch')],
-    },
-    {
-      name: 'Should_Refuse_ContextRead_InsideRun',
-      code: workWithRun('() => Effect.context()'),
-      errors: [contextEscapes('Effect.context')],
-    },
-    {
-      name: 'Should_Refuse_ContextWith_InsideRun',
-      code: workWithRun('() => Effect.contextWith(() => Effect.void)'),
-      errors: [contextEscapes('Effect.contextWith')],
-    },
-    {
-      name: 'Should_Refuse_ProvideContext_InsideRun',
-      code: workWithRun('() => Effect.provideContext(Effect.void, undefined as never)'),
-      errors: [contextEscapes('Effect.provideContext')],
-    },
-    {
-      name: 'Should_Refuse_Provide_InsideRun',
-      code: workWithRun('() => Effect.provide(Effect.void, undefined as never)'),
-      errors: [contextEscapes('Effect.provide')],
-    },
-    {
-      name: 'Should_Refuse_SetContext_InsideRun',
-      code: workWithRun('() => Effect.setContext(Effect.void, undefined as never)'),
-      errors: [contextEscapes('Effect.setContext')],
-    },
-    {
-      name: 'Should_Refuse_ContextRead_InsideASameFileHelperCalledByRun',
-      code: workWithRun('() => leak()', 'const leak = () => Effect.context()'),
-      errors: [contextEscapes('Effect.context')],
-    },
-    {
-      name: 'Should_Refuse_ContextRead_InsideAHelperChainCalledByRun',
-      code: workWithRun(
-        '() => call()',
-        'const leak = () => Effect.context()\nconst call = () => leak()',
-      ),
-      errors: [contextEscapes('Effect.context')],
-    },
-    {
-      name: 'Should_Refuse_ContextRead_InAClassMethodCalledByRun',
-      code: workWithRun(
-        '() => new Leak().read()',
-        'class Leak { read() { return Effect.context() } }',
-      ),
-      errors: [contextEscapes('Effect.context')],
-    },
-    {
-      name: 'Should_Refuse_ContextRead_ThroughARenamedImport',
-      code: `import { Machine } from '@systemfsoftware/effect-machine'
-import { context as readContext } from 'effect/Effect'
-import { Schema } from 'effect'
-const Polling = Schema.TaggedStruct('Polling', {})
-const Served = Schema.TaggedStruct('Served', {})
-export const polling = Machine.work(Polling, {
-  run: () => readContext(),
-  answer: Served,
-  within: () => 1000,
-  on: {},
-})`,
-      errors: [contextEscapes('Effect.context')],
-    },
-    {
-      name: 'Should_Refuse_ContextRead_ThroughANamespaceImport',
-      code: `import { Machine } from '@systemfsoftware/effect-machine'
-import * as Fx from 'effect/Effect'
-import { Schema } from 'effect'
-const Polling = Schema.TaggedStruct('Polling', {})
-const Served = Schema.TaggedStruct('Served', {})
-export const polling = Machine.work(Polling, {
-  run: () => Fx.context(),
-  answer: Served,
-  within: () => 1000,
-  on: {},
-})`,
-      errors: [contextEscapes('Effect.context')],
-    },
-    {
-      name: 'Should_Refuse_ForkDetach_InsideRun',
-      code: workWithRun('() => Effect.forkDetach(Effect.void)'),
-      errors: [detachedFork('Effect.forkDetach')],
-    },
-    {
-      name: 'Should_Refuse_ForkScoped_InsideRun',
-      code: workWithRun('() => Effect.forkScoped(Effect.void)'),
-      errors: [detachedFork('Effect.forkScoped')],
-    },
-    {
-      name: 'Should_Refuse_ForkIn_InsideRun',
-      code: workWithRun('(scope) => Effect.forkIn(Effect.void, scope)'),
-      errors: [detachedFork('Effect.forkIn')],
-    },
-    {
-      name: 'Should_Refuse_ForkDetach_InsideAHelperRunCalls',
-      code: workWithRun('() => background()', 'const background = () => Effect.forkDetach(Effect.void)'),
-      errors: [detachedFork('Effect.forkDetach')],
     },
     {
       name: 'Should_Refuse_Fetch_InsideALayerOfSomethingOtherThanAMachineService',

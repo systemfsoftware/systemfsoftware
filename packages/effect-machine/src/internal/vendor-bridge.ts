@@ -1,4 +1,4 @@
-import { Clock, Duration, Effect, Exit, Fiber, Schema, Stream } from 'effect'
+import { Clock, Context, Duration, Effect, Exit, Fiber, Layer, Schema, Stream } from 'effect'
 import { isSuccess } from 'effect/Result'
 import type { Result } from 'effect/Result'
 import {
@@ -8,10 +8,12 @@ import {
   send,
   setupEffect,
 } from '../../../../repos/xstate/packages/xstate-effect/src/index.ts'
+import type { Call } from '../Machine.js'
 
 type TagRecord<Tag extends string> = Readonly<Record<'_tag', Tag>>
 type Tagged = TagRecord<string>
 type TaggedSchema = Schema.Codec<Tagged, Tagged, never, never>
+type Widened<A = unknown> = A
 
 interface WorkflowRuntime {
   readonly decide: (command: Tagged) => Result<Tagged, Tagged>
@@ -24,7 +26,7 @@ interface Choice {
 
 interface StateSpec {
   readonly work?: {
-    readonly run: (state: Tagged) => Effect.Effect<Tagged, Tagged, never>
+    readonly run: (state: Tagged) => object
     readonly answer: Schema.Schema<Tagged>
     readonly choice: Choice
   }
@@ -73,13 +75,11 @@ const opaqueState = (spec: StateSpec): never => {
 const workState = <
   S extends Tagged,
   Answer extends TaggedSchema,
-  Failure extends Tagged,
-  R,
   const On extends object,
   Command,
 >(
   spec: {
-    readonly run: (state: S) => Effect.Effect<Schema.Codec.Encoded<Answer>, Failure, R>
+    readonly run: (state: S) => object
     readonly answer: Answer
     readonly within: (state: S) => Duration.Input
     readonly decide: {
@@ -91,7 +91,7 @@ const workState = <
 ): never =>
   opaqueState({
     work: {
-      run: spec.run as never as (state: Tagged) => Effect.Effect<Tagged, Tagged, never>,
+      run: spec.run as never as (state: Tagged) => object,
       answer: spec.answer as never as Schema.Schema<Tagged>,
       choice: {
         workflow: spec.decide.workflow as never as WorkflowRuntime,
@@ -143,27 +143,56 @@ const makeMachine = <Input, const States extends object>(
   return made as never
 }
 
-const wrapService = <Live extends object>(live: Live, inside: object): never => {
-  const names = new Set<string>()
-  let current: object | null = live
-  while (current !== null && current !== Object.prototype) {
-    for (const name of Object.getOwnPropertyNames(current)) {
-      if (name !== 'constructor') names.add(name)
+interface ServiceCallMeta {
+  readonly service: object
+  readonly method: string
+  readonly args: ReadonlyArray<Widened>
+}
+
+const callMeta = new WeakMap<object, ServiceCallMeta>()
+const serviceImplementations = new WeakMap<object, object>()
+
+type CallNamespace<Self, Shape> = {
+  readonly [K in keyof Shape]: Shape[K] extends (...args: infer Args) => Effect.Effect<infer A, infer E>
+    ? (...args: Args) => Call<A, E, Self>
+    : never
+}
+
+const callNamespace = <Self, Shape>(service: object): CallNamespace<Self, Shape> =>
+  new Proxy(Object.create(null), {
+    get: (_target, property) => {
+      if (typeof property !== 'string') return undefined
+      return (...args: ReadonlyArray<Widened>) => {
+        const call = Object.create(null) as object
+        callMeta.set(call, { service, method: property, args })
+        return call
+      }
+    },
+  }) as never
+
+const serviceLayer = (tag: object, live: object): never => {
+  const sealed = Object.create(null) as object
+  serviceImplementations.set(sealed, live)
+  return Layer.succeed(tag as never, sealed as never) as never
+}
+
+const executeCall = (call: Widened): Effect.Effect<Tagged, Tagged, never> => {
+  const meta = typeof call === 'object' && call !== null ? callMeta.get(call) : undefined
+  if (meta === undefined) return Effect.die(new TypeError('a machine work state must run one Machine.Service call'))
+  return Effect.contextWith((context) => {
+    const sealed = Context.get(context as never, meta.service as never) as never as object
+    const live = serviceImplementations.get(sealed) ?? sealed
+    const method = Reflect.get(live, meta.method) as never
+    if (typeof method !== 'function') {
+      return Effect.die(new TypeError(`the service call method "${meta.method}" is missing`))
     }
-    current = Object.getPrototypeOf(current) as object | null
-  }
-  type Method = (...args: never[]) => Effect.Effect<Tagged, Tagged, never>
-  const wrapped: Record<string, Method> = {}
-  for (const name of names) {
-    const method = Reflect.get(live, name) as Method | undefined
-    if (typeof method !== 'function') continue
-    wrapped[name] = (...args) =>
-      Effect.flatMap(
-        inside as never as Effect.Effect<boolean, never, never>,
-        () => method.apply(live, args),
+    return Effect.suspend(() =>
+      (method as never as (...args: ReadonlyArray<Widened>) => Effect.Effect<Tagged, Tagged, never>).apply(
+        live,
+        meta.args as never,
       )
-  }
-  return wrapped as never
+    )
+  })
 }
 
 const StartedEvent = '@effect-machine/internal/work-started'
@@ -189,7 +218,7 @@ const runWork = (state: StateSpec, stateValue: Tagged, self: ActorSelf): Effect.
     const result = work.choice.workflow.decide(work.choice.command(stateValue, decoded))
     return isSuccess(result) ? result.success : result.failure
   }
-  const program = work.run(stateValue).pipe(
+  const program = Effect.suspend(() => executeCall(work.run(stateValue))).pipe(
     Effect.matchEffect({
       onFailure: (failure) => Effect.succeed(failure),
       onSuccess: (value) =>
@@ -230,14 +259,13 @@ type RaiseEnqueue = {
 const recordOf = (entries: ReadonlyArray<readonly [string, object]>): Readonly<Record<string, object>> =>
   Object.fromEntries(entries) as Readonly<Record<string, object>>
 
-const runMachine = <Input, Signal extends Tagged, SignalR>(
+const runMachine = <Input, Signal extends Tagged>(
   machine: object,
   options: {
     readonly input: Input
-    readonly signals: Stream.Stream<Signal, never, SignalR>
+    readonly signals: Stream.Stream<Signal, never, never>
     readonly layer: object
   },
-  inside: object,
 ): Effect.Effect<never, never, never> => {
   const built = machines.get(machine)
   if (built === undefined) return Effect.die(new TypeError('Machine.run requires a machine made by Machine.make'))
@@ -341,13 +369,12 @@ const runMachine = <Input, Signal extends Tagged, SignalR>(
         return outcome
       }),
     )
-    return Effect.provideService(
-      Effect.provide(program as never as Effect.Effect<never, never, never>, layer as never),
-      inside as never,
-      true as never,
+    return Effect.provide(
+      program as never as Effect.Effect<never, never, never>,
+      layer as never,
     ) as never as Effect.Effect<never, never, never>
   })
 }
 
 /** @internal */
-export const bridge = { workState, waitState, makeMachine, wrapService, runMachine }
+export const bridge = { workState, waitState, makeMachine, callNamespace, serviceLayer, runMachine }
