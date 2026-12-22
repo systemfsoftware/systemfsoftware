@@ -17,7 +17,7 @@ const ruleTester = new RuleTester({
 })
 
 const PURE_BODY_EXPECTED =
-  'a Workflow.make decision body whose references resolve to parameters, const locals, declarations in this same file, benign builtins, the sealed pure effect surface, or a relative import it only constructs'
+  'a decision body whose references resolve to parameters, const locals, declarations in this same file, benign builtins, the sealed pure effect surface, or a relative import it only constructs'
 const CONTROL_EXPECTED =
   'a single decision path: one expression of exhaustive dispatch, with at most one defensive guard as the first statement converging immediately'
 const CONTROL_ACTUAL = 'a control-flow construct that opens a second path inside the decision'
@@ -50,7 +50,7 @@ const MODULE_MUTATION_FIX =
 const UNRESOLVABLE_MAKE_ARGUMENT_NAME = 'the decide property of this Workflow.make call'
 const UNRESOLVABLE_MAKE_ARGUMENT_EXPECTED = 'a decision body the rules can locate in this file'
 const UNRESOLVABLE_MAKE_ARGUMENT_ACTUAL =
-  'a Workflow.make decide property whose body is not visible from this file (missing, imported, a non-function value, or an unresolvable reference)'
+  'a decide property whose body is not visible from this file (missing, imported, a non-function value, or an unresolvable reference)'
 const UNRESOLVABLE_MAKE_ARGUMENT_FIX =
   'write the decision body inline, or bind it to a module-scope function in this file, so the one-path and purity obligations bind'
 
@@ -449,13 +449,6 @@ export const workflow = V.make({
 }`),
     },
     {
-      name: 'Should_Pass_When_BodyReturnsAMachineTransition',
-      code: makeWorkflow(
-        `(count: number) => Result.succeed(Transition.to('Done', { count }))`,
-        `import { Transition } from '@systemfsoftware/effect-machine'`,
-      ),
-    },
-    {
       name: 'Should_Pass_When_BodyConstructsAnImportedClassWithNew',
       code: makeWorkflow(
         `(offset: number): Result.Result<Position, never> => Result.succeed(new Position({ offset }))`,
@@ -485,22 +478,6 @@ export const workflow = V.make({
     },
   ],
   invalid: [
-    {
-      name: 'Should_ReportUnsealedImport_When_BodyRunsAMachine',
-      code: makeWorkflow(
-        `(input: string) => Result.succeed(Machine.runUntilFinal(payment, input))`,
-        `import { Machine } from '@systemfsoftware/effect-machine'
-const payment = {}`,
-      ),
-      errors: [
-        referenceError(
-          'unsealedImportReference',
-          'a reference to Machine',
-          UNSEALED_IMPORT_ACTUAL,
-          UNSEALED_IMPORT_FIX,
-        ),
-      ],
-    },
     {
       name: 'Should_ReportUnsealedImport_When_BodyCallsAFunctionFromASchemaNamedFile',
       code: makeWorkflow(

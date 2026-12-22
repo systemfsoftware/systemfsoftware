@@ -46,7 +46,7 @@ export const BENIGN_GLOBAL_NAMES: ReadonlySet<string> = new Set([
 ])
 
 export const PURE_BODY_EXPECTED =
-  'a Workflow.make decision body whose references resolve to parameters, const locals, declarations in this same file, benign builtins, the sealed pure effect surface, or a relative import it only constructs' as const
+  'a decision body whose references resolve to parameters, const locals, declarations in this same file, benign builtins, the sealed pure effect surface, or a relative import it only constructs' as const
 
 export const IO_IMPORT_ACTUAL =
   'a reference to an I/O module carrying Effects/Layers/services or a Node I/O builtin' as const
@@ -91,7 +91,7 @@ export const CONTROL_FLOW_BANNED_FIX =
 export const UNRESOLVABLE_MAKE_ARGUMENT_EXPECTED = 'a decision body the rules can locate in this file' as const
 
 export const UNRESOLVABLE_MAKE_ARGUMENT_ACTUAL =
-  'a Workflow.make decide property whose body is not visible from this file (missing, imported, a non-function value, or an unresolvable reference)' as const
+  'a decide property whose body is not visible from this file (missing, imported, a non-function value, or an unresolvable reference)' as const
 
 export const UNRESOLVABLE_MAKE_ARGUMENT_FIX =
   'write the decision body inline, or bind it to a module-scope function in this file, so the one-path and purity obligations bind' as const
@@ -131,7 +131,7 @@ export const meta = {
   type: 'problem',
   docs: {
     description:
-      'A Workflow.make decision body performs no I/O visible in the file that declares it: an I/O import, module-level state, a mutable local, an I/O global and an unbound name are refused, and control flow is limited to one converging first-statement guard. A relative import may be constructed (new X or X.make) and used in no other way, whatever its file is called.',
+      'A decision body, given to Workflow.make or Machine.run, performs no I/O visible in the file that declares it: an I/O import, module-level state, a mutable local, an I/O global and an unbound name are refused, and control flow is limited to one converging first-statement guard. A relative import may be constructed (new X or X.make) and used in no other way, whatever its file is called.',
   },
   schema: [Options],
   messages: {

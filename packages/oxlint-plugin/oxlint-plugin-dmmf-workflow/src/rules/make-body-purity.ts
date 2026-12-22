@@ -174,7 +174,7 @@ const verdictData = (
 }
 
 /**
- * The KTD3 purity obligations of a `Workflow.make` decision body: references
+ * The KTD3 purity obligations of a `Workflow.make` or `Machine.run` decision body: references
  * resolve to parameters, const locals, module declarations in this file, benign
  * builtins, the sealed pure `effect` surface, or a relative import the body only
  * constructs. The refused set is I/O imports, every other use of an import,
@@ -230,7 +230,7 @@ export const makeBodyPurity = defineRule({
         node: boundary.makeCall,
         messageId: 'unresolvableMakeArgument',
         data: {
-          name: 'the decide property of this Workflow.make call',
+          name: `the decide property of this ${boundary.taker} call`,
           expected: UNRESOLVABLE_MAKE_ARGUMENT_EXPECTED,
           actual: UNRESOLVABLE_MAKE_ARGUMENT_ACTUAL,
           fix: UNRESOLVABLE_MAKE_ARGUMENT_FIX,

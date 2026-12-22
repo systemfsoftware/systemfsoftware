@@ -16,6 +16,9 @@ const _default: {
         'make-body-purity': Rule;
         'make-command-schema': Rule;
         'workflow-variant-constructed': Rule;
+        'machine-decide-names-every-case': Rule;
+        'work-belongs-to-ports': Rule;
+        'decision-answer-is-used': Rule;
     };
     configs: {
         recommended: {
