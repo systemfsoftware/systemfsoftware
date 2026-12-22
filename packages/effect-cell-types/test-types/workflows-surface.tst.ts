@@ -486,7 +486,20 @@ describe('the decision-shape markers as measured', () => {
 describe('the branded decision object', () => {
   it('Should_SupportOnlyPropertyDecisionConsumers', () => {
     expect(acceptTaggedCommand.decide).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
-    expect(acceptTaggedCommand).type.not.toBeAssignableTo<(command: TaggedCmd) => typeof acceptTaggedCommand>()
+    expect(acceptTaggedCommand).type.not.toBeAssignableTo<
+      (command: TaggedCmd) => Result.Result<DecisionVariants, CommandRefused>
+    >()
+  })
+
+  it('Should_RefuseACopy_When_ItsDeciderIsReplaced', () => {
+    const replaced = {
+      ...acceptTaggedCommand,
+      decide: ({ value }: TaggedCmd) => Result.succeed(DecisionOne.make({ value })),
+    }
+    expect(replaced).type.not.toBeAssignableTo<Workflow.Workflow<TaggedCmd, DecisionVariants, CommandRefused>>()
+    expect(acceptTaggedCommand).type.toBeAssignableTo<
+      Workflow.Workflow<TaggedCmd, DecisionVariants, CommandRefused>
+    >()
   })
 
   it('Should_RefuseAnUnbrandedDecisionObject', () => {

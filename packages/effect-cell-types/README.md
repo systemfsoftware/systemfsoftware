@@ -104,7 +104,7 @@ Provide layers once at the composition root with `Effect.provide`; a scoped reso
 
 ## Polling and retries
 
-A cell is always one pass. To poll or retry, repeat `cell.run` with Effect's own schedules and let the decision's tag say when to stop:
+A decision judges one command. To poll or retry, repeat the Effect program that reads, decides and writes, and let the outcome's tag say when to stop:
 
 ```ts
 import { Effect, Predicate, Schedule } from 'effect'

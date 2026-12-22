@@ -21,13 +21,16 @@ export interface WorkflowSchemas<
   readonly error: Error
 }
 
+/**
+ * The brand sits on `decide` itself, so replacing the function or the schemas in a copy loses it.
+ */
 export interface WorkflowBrand<
   Command extends Schema.Constraint = Schema.Constraint,
   Decision extends Schema.Constraint = Schema.Constraint,
   Error extends Schema.Constraint = Schema.Constraint,
 > {
-  readonly [WorkflowTypeId]: WorkflowTypeId
   readonly [WorkflowSchemasKey]: WorkflowSchemas<Command, Decision, Error>
+  readonly decide: { readonly [WorkflowTypeId]: WorkflowSchemas<Command, Decision, Error> }
 }
 
 export interface UninhabitedDecision {
@@ -130,7 +133,9 @@ export interface MadeWorkflow<
   Decision extends DecisionSchema,
   Error extends DecisionSchema,
 > extends WorkflowBrand<Command, Decision, Error> {
-  readonly decide: (command: Command['Type']) => Result<Decision['Type'], Error['Type']>
+  readonly decide:
+    & ((command: Command['Type']) => Result<Decision['Type'], Error['Type']>)
+    & WorkflowBrand<Command, Decision, Error>['decide']
 }
 
 export const make = <
@@ -148,9 +153,9 @@ export const make = <
   },
 ): MadeWorkflow<Command, Decision, Error> => {
   const { command, decision, error, decide } = options
+  const schemas = { command, decision, error }
   return {
-    [WorkflowTypeId]: WorkflowTypeId,
-    [WorkflowSchemasKey]: { command, decision, error },
-    decide: (input: Command['Type']) => decide(input),
+    [WorkflowSchemasKey]: schemas,
+    decide: Object.assign((input: Command['Type']) => decide(input), { [WorkflowTypeId]: schemas } as const),
   }
 }
