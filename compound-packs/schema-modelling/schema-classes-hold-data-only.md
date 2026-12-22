@@ -8,7 +8,7 @@ applies_when:
 tags: [schema, schema-class, module-functions, brand]
 ---
 
-Declare a schema class in two cases only: a `Schema.TaggedClass` for each variant of a decision you write yourself for `Workflow.make`, because those variants share a family symbol, and a `Schema.TaggedError` for an error. A machine's decision needs no classes: `Transition.directiveSchema` builds it from the state schemas. Every other type, commands included, is `S.Struct`, `S.TaggedStruct` or a tagged union. Brand every exported struct (`.pipe(S.brand('<Name>'))`), so two records with the same fields are different types; the effect-tsgo `schemaClassMissingBrand` rule covers classes only, never structs.
+Declare a schema class in two cases only: a `Schema.TaggedClass` for each variant of a decision you write yourself for `Workflow.make`, because those variants share a family symbol, and a `Schema.TaggedError` for an error. A machine's states, facts and outcomes need no classes: they are `S.TaggedStruct`s. Every other type, commands included, is `S.Struct`, `S.TaggedStruct` or a tagged union. Brand every exported struct (`.pipe(S.brand('<Name>'))`), so two records with the same fields are different types; the effect-tsgo `schemaClassMissingBrand` rule covers classes only, never structs.
 
 A schema class defines no instance method, no static, and no getter other than a TaggedError's message.
 

@@ -65,7 +65,7 @@ This distinction also prevents framework enforcement from being misattributed to
 load raw order -> decode -> calculate invoice -> charge gateway
 ```
 
-This is one interaction with a pure calculation at its center. A `SealedMachine` or actor snapshot adds no domain behavior.
+This is one interaction with a pure calculation at its center. A machine or a saved step adds no domain behavior.
 
 **State machine, appropriate:**
 

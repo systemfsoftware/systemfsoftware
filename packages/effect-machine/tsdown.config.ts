@@ -1,5 +1,4 @@
 import { quietBuild } from '@systemfsoftware/tsdown-config/quiet-build'
-import { resolve } from 'node:path'
 import { defineConfig } from 'tsdown'
 
 type ExportEntry = string | Record<string, string | undefined>
@@ -23,11 +22,6 @@ export default defineConfig({
   ...quietBuild,
   entry: { index: './src/mod.ts' },
   format: 'esm',
-  alias: {
-    '@xstate/effect': resolve(import.meta.dirname, '../../repos/xstate/packages/xstate-effect/src/index.ts'),
-    'xstate/durable': resolve(import.meta.dirname, '../../repos/xstate/packages/core/src/durable/index.ts'),
-    'xstate': resolve(import.meta.dirname, '../../repos/xstate/packages/core/src/index.ts'),
-  },
   dts: true,
   exports: { customExports: injectTypes },
   tsconfig: './tsconfig.build.json',

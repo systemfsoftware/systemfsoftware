@@ -3,7 +3,7 @@
 Two tools for Effect programs:
 
 - **`Workflow`** is a pure decision: decoded data in, one of a closed set of outcomes or a typed error out.
-- **`Machine`** is for programs that wait: named states that hold a timer, a running task, competing events or a saved position. Its states move by `Workflow` decisions.
+- **`Machine`** is for programs that wait. One pure function decides what happens next, every step is saved, and a program that dies carries on where it stopped.
 
 A program that only reads, decides and writes needs no machine. Write it as a plain Effect that calls a `Workflow`.
 
@@ -11,94 +11,131 @@ Needs `effect` 4 and Node 24.11 or later.
 
 ## A machine
 
-Check for a report every five seconds, and give up after a set number of checks.
+Charge an order once, and give up after a minute. This is [`examples/pay-order.ts`](https://github.com/systemfsoftware/systemfsoftware/blob/main/packages/effect-machine/examples/pay-order.ts).
 
 ```typescript
-import { Machine, Transition, Workflow } from '@systemfsoftware/effect-machine'
-import { Clock, Effect, Match, Result, Schema } from 'effect'
+import { Machine } from '@systemfsoftware/effect-machine'
+import { Match, Schema } from 'effect'
 
-const States = {
-  Checking: Schema.Struct({ checksLeft: Schema.Finite }),
-  Waiting: Schema.Struct({ checksLeft: Schema.Finite, nextCheckAt: Schema.Finite }),
-  Ready: Schema.Struct({ url: Schema.String }),
-  GaveUp: Schema.Struct({ reason: Schema.String }),
-}
+// What it can be doing, and how it can end.
+const Charging = Schema.TaggedStruct('Charging', { order: Schema.String })
+const Paid = Schema.TaggedStruct('Paid', { receipt: Schema.String })
+const Unpaid = Schema.TaggedStruct('Unpaid', { reason: Schema.Literals(['declined', 'late']) })
 
-const Report = Schema.Struct({ url: Schema.NullOr(Schema.String), checkedAt: Schema.Finite })
-
-const judgeReport = Workflow.make({
-  command: Schema.Struct({ context: States.Checking, value: Report }),
-  decision: Transition.directiveSchema(States),
-  error: Schema.Never,
-  decide: ({ context, value }) => {
-    if (value.url !== null) return Result.succeed(Transition.to('Ready', { url: value.url }))
-    return Match.value(context.checksLeft > 1).pipe(
-      Match.when(true, () =>
-        Result.succeed(
-          Transition.to('Waiting', { checksLeft: context.checksLeft - 1, nextCheckAt: value.checkedAt + 5_000 }),
-        )),
-      Match.when(false, () => Result.succeed(Transition.to('GaveUp', { reason: 'no checks left' }))),
-      Match.exhaustive,
-    )
-  },
+// What it can do, and what each answers.
+export const Charged = Schema.TaggedStruct('Charged', { receipt: Schema.String })
+export const Declined = Schema.TaggedStruct('Declined', {})
+export const Charge = Machine.write({
+  tag: 'Charge',
+  input: Schema.Struct({ order: Schema.String }),
+  fact: Schema.Union([Charged, Declined]),
 })
+const Deadline = Machine.timer('Deadline')
 
-export const awaitReport = <E, R>(findReport: Effect.Effect<string | null, E, R>) =>
-  Machine.finalize(
-    Machine.wire(
-      Machine.define({
-        id: 'await-report',
-        version: 1,
-        input: Schema.Struct({ checks: Schema.Finite }),
-        states: States,
-        initial: 'Checking',
-        final: ['Ready', 'GaveUp'],
-        events: {},
-        context: (input) => ({ checksLeft: input.checks }),
-        onRejected: () => Effect.void,
-      }),
-      {
-        Checking: () =>
-          Machine.read({
-            run: () => Effect.all({ url: findReport, checkedAt: Clock.currentTimeMillis }),
-            decode: Report,
-            decide: judgeReport,
-            onTaskError: () => Transition.to('GaveUp', { reason: 'the report store failed' }),
-          }),
-        Waiting: () =>
-          Machine.after({
-            name: 'next-check',
-            at: (context) => context.nextCheckAt,
-            to: (context) => Transition.to('Checking', { checksLeft: context.checksLeft }),
-          }),
-      },
-    ),
-    {
-      Ready: (context) => Result.succeed(context.url),
-      GaveUp: (context) => Result.fail(context.reason),
-    },
-  )
+export const payOrder = ({ order, startedAt }: { readonly order: string; readonly startedAt: number }) =>
+  Machine.run({
+    id: `pay/${order}`,
+    version: 1,
+    state: Charging,
+    outcome: Schema.Union([Paid, Unpaid]),
+    ports: [Charge, Deadline],
+    start: Machine.next({
+      state: Charging.make({ order }),
+      commands: [Charge.make({ order }), Deadline.make({ at: startedAt + 60_000 })],
+    }),
+    decide: (_state, fact) =>
+      Match.value(fact).pipe(
+        Match.tag('Charged', ({ receipt }) => Machine.done(Paid.make({ receipt }))),
+        Match.tag('Declined', () => Machine.done(Unpaid.make({ reason: 'declined' }))),
+        Match.tag('Deadline', () => Machine.done(Unpaid.make({ reason: 'late' }))),
+        Match.exhaustive,
+      ),
+  })
 ```
 
-Run it to its final state inside a Scope:
+`decide` receives the current state, one fact and the time in milliseconds. It returns `Machine.next` to go on, or `Machine.done` to stop. Every answer, timer and event arrives there, so nothing else chooses what happens.
+
+The commands you return are the work that should be running now:
+
+- a new command starts;
+- a command that is already running and is returned again keeps running;
+- a command you leave out is stopped.
+
+So a payment and its deadline race by being returned together, and the first to answer wins.
+
+Give the port its implementation and run it:
 
 ```typescript
-const url = Effect.scoped(Machine.runUntilFinal(awaitReport(findReport), { checks: 10 }))
+const ChargeLive = Charge.writeLayer(({ order }, key) =>
+  Effect.flatMap(Payments, (payments) => payments.charge(order, { idempotencyKey: key }))
+)
+
+const program = Effect.flatMap(Clock.currentTimeMillis, (startedAt) => payOrder({ order: 'order-7', startedAt }))
+
+NodeRuntime.runMain(program.pipe(Effect.provide([ChargeLive, PaymentsLive, StoreLive])))
 ```
 
-`url` succeeds with the `Ready` value or fails with the `GaveUp` reason. Services that `findReport` needs stay in the Effect's requirements until you provide them.
+A port or service you forget is a compile error.
 
-## Building a machine
+## Ports
 
-1. `Machine.define` names the states, their schemas, the initial and final states, the events and the starting context.
-2. `Machine.wire` says what each active state does: `Machine.read` runs a task and passes its result to a pure decision, `Machine.after` sets a timer, `Machine.on` handles an event. `Machine.entries` combines them.
-3. `Machine.finalize` turns each final state into a success or a failure. Only a finalized machine runs.
+| Port                                  | For                                       | Its layer                                                                  |
+| ------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------- |
+| `Machine.read({ tag, input, fact })`  | asking something, which changes nothing   | `.readLayer((input) => …)`, which may use only `Machine.ReadOnly` services |
+| `Machine.write({ tag, input, fact })` | changing something                        | `.writeLayer((input, key) => …)`                                           |
+| `Machine.timer(tag)`                  | waiting until `at`, in epoch milliseconds | none                                                                       |
+
+A port answers with a fact and does not judge it. A failure you expect is a fact too, such as `Declined`. An unexpected failure ends the machine as a defect.
+
+Declare a service that only reads with `Machine.ReadOnly`:
+
+```typescript
+class Orders extends Machine.ReadOnly<Orders, {
+  readonly total: (order: string) => Effect.Effect<Total>
+}>()('shop/Orders') {}
+```
+
+Facts from outside, such as a cancellation, come in through `events`, a `Stream`. Events are not saved: one that arrives while the program is down is lost unless its source sends it again.
+
+## Saving and resuming
+
+Each step is saved before its commands start. Run the same `id` again after a crash and the machine continues from the last saved step:
+
+- Work that had not answered starts again. A write gets the **same key** as before, so a system that honours idempotency keys does it once.
+- A timer keeps its original `at`.
+- A run that already finished returns its outcome and does no work.
+
+You supply the `Store`. `save` must be conditional: it writes only when the stored revision equals `expected`, and otherwise fails with `RevisionConflict`. That is what stops two processes from running the same step.
+
+```typescript
+const StoreLive = Layer.effect(
+  Store,
+  Effect.map(SqlClient.SqlClient, (sql) => ({
+    load: (id) => /* select id, revision, body … where id = ${id} */,
+    save: ({ id, revision, body }, expected) => /* insert when expected is 0, else update … where revision = ${expected} */,
+  })),
+)
+```
+
+`memoryStore` keeps steps in memory, for tests and for programs that need no recovery.
+
+Raise `version` when `state`, `outcome` or `ports` change shape. A step saved by another version fails with `CheckpointRefused`.
+
+Interrupting the Effect, or closing its scope, stops the work and the timers. The last saved step stays, so the run can continue later.
+
+## What stops you from going around it
+
+The compiler refuses a missing case in `decide`, a command for a port you did not list, a hand-made key, a read that uses a service able to write, and a write performed outside a machine.
+
+`@systemfsoftware/oxlint-plugin-dmmf-workflow` refuses the rest that code can show: outside work or waiting outside a layer, `Effect.run*`, a port that chooses between outcomes, a default case in `decide`, a decision that touches anything but its inputs, and a decision whose answer is thrown away.
+
+Two things remain yours. A service declared `ReadOnly` must really only read, and a write that calls your own service directly from a plain Effect never meets the machine.
 
 ## Decisions
 
 `Workflow.make({ command, decision, error, decide })` returns a decision you call with `.decide(command)`. It is synchronous, does no I/O and returns a `Result`.
 
-In a machine, `Transition.directiveSchema(States)` is the `decision` and `Transition.to` builds the outcome, as above. On its own, a decision's outcomes are tagged classes that share one family symbol:
+A decision's outcomes are tagged classes that share one family symbol:
 
 ```typescript
 const Reservation: unique symbol = Symbol.for('shop/Reservation')
@@ -145,13 +182,3 @@ This package replaces `@systemfsoftware/effect-cell-types`, which gets no furthe
 - Import `Workflow` from here and call `workflow.decide(command)` instead of `workflow(command)`.
 - Delete `static [Workflow.InstrumentationBrand]` from command classes. A command can be any schema.
 - Replace `Cell`, `Sandwich`, `Blueprint` and `Handle` with plain Effect programs and services.
-
-## Running a machine
-
-- `Machine.runUntilFinal` starts a machine and waits for its result.
-- `Machine.spawn` returns a running actor you can send events to, inspect and snapshot.
-- `Machine.runMain` runs a machine as a program's entry point and takes a layer that supplies every service it needs.
-
-Closing the Scope stops the actor, its tasks and its timers.
-
-A snapshot records the state, its context and its pending timers. Restoring one checks the machine's id and version first and fails if they differ.

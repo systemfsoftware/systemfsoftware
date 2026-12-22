@@ -1,32 +1,25 @@
 ---
-title: Each machine entry does one job, so reading, decoding, deciding and writing never share a callback
+title: One decide function chooses every next step, and ports only do the work and report facts
 applies_when:
-  - adding a Machine.read, Machine.mutate, Machine.notify, Machine.after or Machine.on entry
-  - passing a Workflow.make decision to a machine
-  - parsing a payload, reading a tag or choosing the next state inside a task callback
+  - writing the decide function of a Machine.run
+  - adding a Machine.read, Machine.write or Machine.timer port, or its layer
+  - parsing a payload, reading a tag or judging an answer inside a port's layer
   - calling an external system that changes state from a machine
 tags: [machine, workflow, schema, purity, idempotency]
 ---
 
-Give each step of a machine to the entry that owns it:
+Give each part of a machine to its owner:
 
-- **Read.** `Machine.read`'s `run` returns the raw facts one decision needs. It never parses a payload, branches on its content, calls a decision or names a state. The one computation it may do is bound its own call: compute the time left before a deadline from Effect's `Clock`, skip the call when none is left, and return its own timeout as one of the facts, so the decision judges it.
-- **Decode.** When the facts are not domain values yet, the entry's `decode` schema turns them into domain values. A decode failure reaches `onTaskError` beside the task's own errors; an entry that can fail in neither way takes no `onTaskError`.
-- **Decide.** `decide` is a `Workflow.make` value. It alone chooses the next state. Its command is `{ context, value }` for `Machine.read`, `{ context, event }` for `Machine.on`, and the state's context itself for `Machine.after`. Any branch on domain data belongs here.
-- **Write.** `Machine.mutate` performs a change, under an `IdempotencyKey` computed only from the state's context; send that key to the external system, because a restored actor runs the task again. `Machine.notify` performs an effect whose outcome never changes the state.
-
-A callback that maps one outcome to one state (`onDone`, `onTaskError`, a timer's `to`) is a plain function with no branch. When a timer needs one, give `Machine.after` a `decide` in place of `to`. When the result of a write or an error needs one, move to a state that holds it and let a `Machine.read` in that state decide.
+- **Decide.** `decide(state, fact, now)` is the only place that chooses. It names every state and fact with `Match.exhaustive`, reads nothing but its arguments, and returns `Machine.next` or `Machine.done`. Use the `now` it is given, never a clock.
+- **Read.** A `Machine.read` port asks something and changes nothing. Its layer uses only services declared with `Machine.ReadOnly`. Declare a service that way only when none of its methods can change anything.
+- **Write.** A `Machine.write` port changes something. Send the key its layer is given to the external system, because an unfinished write runs again after a crash. A system that ignores the key may do the work twice.
+- **Facts.** A port answers with a fact from its schema. A failure the program expects is a fact, so `decide` judges it. Decode a payload with a schema, and never branch on what it says.
 
 ```typescript
-// WRONG: one callback reads, parses, judges and picks the state
-Machine.read({
-  run: (context) => Effect.map(gateway.status(context.paymentId), (raw) => JSON.parse(raw).paid ? 'Paid' : 'Waiting'),
-})
-// RIGHT
-Machine.read({
-  run: (context) => Effect.flatMap(Gateway, (gateway) => gateway.status(context.paymentId)),
-  decode: PaymentStatus,
-  decide: judgePayment,
-  onTaskError: (error) => Transition.to('Failed', { error }),
-})
+// WRONG: the port judges the answer, so decide never learns why
+const live = Status.readLayer(({ payment }) =>
+  Effect.map(gateway.status(payment), (status) => status.age > 60 ? Expired.make({}) : Pending.make({}))
+)
+// RIGHT: the port reports, and decide compares the age
+const live = Status.readLayer(({ payment }) => Effect.map(gateway.status(payment), ({ age }) => Pending.make({ age })))
 ```

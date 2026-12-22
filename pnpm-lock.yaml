@@ -382,6 +382,9 @@ importers:
 
   packages/effect-machine:
     devDependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.1.4(effect@4.2.1)(redis@6.2.1(@opentelemetry/api@1.10.0))
       '@microsoft/api-extractor':
         specifier: 'catalog:'
         version: 7.60.2(@types/node@26.6.11)
@@ -391,6 +394,9 @@ importers:
       '@systemfsoftware/oxlint-config-recommended':
         specifier: workspace:^
         version: link:../oxlint-presets/oxlint-config-recommended
+      '@systemfsoftware/trace-spec':
+        specifier: workspace:^
+        version: link:../trace/trace-spec
       '@systemfsoftware/tsconfig':
         specifier: workspace:^
         version: link:../toolchain/tsconfig

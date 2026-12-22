@@ -2,6 +2,9 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "compilerOptions": {
     "composite": true,
+    "customConditions": [
+      "@systemfsoftware/source"
+    ],
     "strict": true,
     "target": "esnext",
     "module": "esnext",
@@ -20,31 +23,14 @@
     "emitDeclarationOnly": true,
     "rootDir": "../../repos/xstate",
     "outDir": "node_modules/.cache/tsc/vendor",
-    "tsBuildInfoFile": "node_modules/.cache/tsconfig.vendor.tsbuildinfo",
-    "paths": {
-      "effect": [
-        "./node_modules/effect/dist/index.d.ts"
-      ],
-      "effect/*": [
-        "./node_modules/effect/dist/*.d.ts",
-        "./node_modules/effect/dist/*/index.d.ts"
-      ],
-      "xstate": [
-        "../../repos/xstate/packages/core/src/index.ts"
-      ],
-      "xstate/durable": [
-        "../../repos/xstate/packages/core/src/durable/index.ts"
-      ]
-    }
+    "tsBuildInfoFile": "node_modules/.cache/tsconfig.vendor.tsbuildinfo"
   },
   "include": [
-    "../../repos/xstate/packages/core/src/**/*.ts",
-    "../../repos/xstate/packages/xstate-effect/src/**/*.ts"
+    "../../repos/xstate/packages/core/src/**/*.ts"
   ],
   "exclude": [
     "../../repos/xstate/packages/**/*.test.ts",
     "../../repos/xstate/packages/**/*.test.tsx",
-    "../../repos/xstate/packages/**/test/**",
-    "../../repos/xstate/packages/xstate-effect/src/oxlint.ts"
+    "../../repos/xstate/packages/**/test/**"
   ]
 }

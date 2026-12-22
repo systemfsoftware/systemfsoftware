@@ -10,18 +10,7 @@
     "tsBuildInfoFile": "node_modules/.cache/tsconfig.tstyche.tsbuildinfo",
     "customConditions": [
       "@systemfsoftware/source"
-    ],
-    "paths": {
-      "xstate": [
-        "../../repos/xstate/packages/core/src/index.ts"
-      ],
-      "xstate/durable": [
-        "../../repos/xstate/packages/core/src/durable/index.ts"
-      ],
-      "@xstate/effect": [
-        "../../repos/xstate/packages/xstate-effect/src/index.ts"
-      ]
-    }
+    ]
   },
   "include": [
     "test-types"
