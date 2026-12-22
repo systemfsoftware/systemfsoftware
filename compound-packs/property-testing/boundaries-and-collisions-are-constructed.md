@@ -1,5 +1,5 @@
 ---
-title: A boundary, a collision or a size unit the contract names is built by the generator, and the property declares a coverage class for each region it is about
+title: A boundary, a collision or a size unit the contract names is built by the generator, and the property declares a coverage class for a region its draws could miss
 applies_when:
   - a decision compares a value with a cap, a threshold, zero or an empty list
   - a branch runs only when drawn values line up (equal, matching a pattern, a member of a set, ordered)
@@ -15,7 +15,7 @@ Give a branch that runs only when drawn values have a structure a plain draw rar
 
 When the contract measures size in one unit, draw values whose size differs across units (multi-byte code points for a byte cap) and build the input to its target size with the platform measure the contract names (`TextEncoder` for UTF-8 bytes), never a helper of the subject's module. Assert the built input has the size it was built to.
 
-Declare `cover` on every workflow property: one class for each input region that selects a tag the claim is about and one for each side of each boundary. A class predicate reads only the drawn inputs, classifies from the contract (`offset === 0`), never a constant, never by decision tag, and never recomputes `decide`. Its minimum is at least 0.05; a rarer region gets a generator that builds it. A region reached on every draw by construction declares no class and names the construction in a one-line comment. A guard branch that returns true without checking the output, and a precondition that discards draws (`fc.pre`, `.filter`), each get a class for the region they keep. Line coverage, a run count or a pass count never shows a region was reached.
+Declare a `cover` class only for a region the claim is about and a plain draw could miss, such as each side of a boundary. A class predicate reads only the drawn inputs and classifies them by construction (`offset === 0`). When it would repeat the property's own condition, delete the class. Its minimum is at least 0.05; a rarer region gets a generator that builds it. A guard branch that returns true without checking the output, and a precondition that discards draws (`fc.pre`, `.filter`), each get a class for the region they keep. Line coverage, a run count or a pass count never shows a region was reached.
 
 ```typescript
 // WRONG: a uniform draw never crosses the cap, and ASCII makes characters equal bytes
