@@ -58,7 +58,7 @@ export const RUN_FIX = 'return the Effect, and give the finished program to Node
 export const WORK_EXPECTED =
   'outside work and waiting inside the layer of a Machine.Service class (`X.layer({ ... })`)' as const
 export const WORK_ACTUAL =
-  'outside work or a wait that a Machine.Service does not perform, where the machine cannot see, save, resume or cancel it' as const
+  'outside work or a wait that a Machine.Service does not perform, where the machine cannot see it, time it out or cancel it' as const
 export const WORK_FIX =
   'move the fetch or Effect work into the implementation passed to X.layer({ ... }) on a Machine.Service class, and call that service from the machine' as const
 

@@ -5,12 +5,7 @@ import {
   effectModulePath,
   IO_SOURCES,
 } from '@systemfsoftware/oxlint-import-origin'
-import {
-  MACHINE_IMPORT_NAME,
-  type MakeBodyKind,
-  walkNodes,
-  WORKFLOW_SOURCE,
-} from '@systemfsoftware/oxlint-make-boundary'
+import { type MakeBodyKind, walkNodes } from '@systemfsoftware/oxlint-make-boundary'
 import { BENIGN_GLOBAL_NAMES, IO_GLOBAL_NAMES } from './make-body-purity.config.js'
 
 type IdentifierLike = ESTree.Node & { readonly type: 'Identifier'; readonly name: string }
@@ -199,13 +194,6 @@ const isConstruction = (identifier: ESTree.Node): boolean => {
 
 const isRelativeSpecifier = (source: string): boolean => source.startsWith('./') || source.startsWith('../')
 
-const STEP_BUILDERS: ReadonlySet<string | null> = new Set(['next', 'done'])
-
-/** `Machine.next` and `Machine.done` build the answer; every other member of `Machine` does something. */
-const isPureOutcomeBuilder = (source: string, importedName: string | null, identifier: ESTree.Node): boolean =>
-  source === WORKFLOW_SOURCE && importedName === MACHINE_IMPORT_NAME && identifier.parent !== null &&
-  STEP_BUILDERS.has(memberNameOf(identifier.parent))
-
 /**
  * This rule reads one file, so it cannot tell whether an imported function is
  * pure. A body therefore calls nothing it imported, apart from the sealed pure
@@ -238,7 +226,6 @@ const classifyImportBinding = (def: DefinitionLike, identifier: IdentifierLike):
   if (IO_SOURCES.has(source)) return { kind: 'ioImport', source }
   if (source === 'effect' && EFFECT_ROOT_IO_NAMES.has(importedName ?? '')) return { kind: 'ioImport', source }
   if (EFFECT_ROOT_PURE_NAMES.has(effectModulePath(source, importedName) ?? '')) return { kind: 'importPure', source }
-  if (isPureOutcomeBuilder(source, importedName, identifier)) return { kind: 'importPure', source }
   if (isRelativeSpecifier(source) && isConstruction(identifier)) return { kind: 'constructedImport', source }
   return { kind: 'unsealedImport', source }
 }
