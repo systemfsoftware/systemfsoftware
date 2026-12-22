@@ -181,7 +181,14 @@ const executeCall = (call: Widened): Effect.Effect<Tagged, Tagged, never> => {
   if (meta === undefined) return Effect.die(new TypeError('a machine work state must run one Machine.Service call'))
   return Effect.contextWith((context) => {
     const sealed = Context.get(context as never, meta.service as never) as never as object
-    const live = serviceImplementations.get(sealed) ?? sealed
+    const live = serviceImplementations.get(sealed)
+    if (live === undefined) {
+      return Effect.die(
+        new TypeError(
+          `the service value for method "${meta.method}" was not created by Machine.Service.layer; pass X.layer(live) to Machine.run`,
+        ),
+      )
+    }
     const method = Reflect.get(live, meta.method) as never
     if (typeof method !== 'function') {
       return Effect.die(new TypeError(`the service call method "${meta.method}" is missing`))

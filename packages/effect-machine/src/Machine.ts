@@ -219,19 +219,29 @@ type WorkGuard<W extends AnyWorkflow, Failure> = TagGuard<
 
 type TagsOf<Facts> = Facts extends Readonly<Record<'_tag', infer Tag extends string>> ? Tag : never
 
-type CollidingWorkTags<W extends AnyWorkflow, Failure> =
+type CollidingWorkflowTags<W extends AnyWorkflow> =
   | Extract<
     TagsOf<WorkflowTypes<W>['decision']>,
-    TagsOf<WorkflowTypes<W>['error']> | TagsOf<Failure> | 'Undecodable' | 'TimedOut'
+    TagsOf<WorkflowTypes<W>['error']> | 'Undecodable' | 'TimedOut'
   >
-  | Extract<
-    TagsOf<WorkflowTypes<W>['error']>,
-    TagsOf<Failure> | 'Undecodable' | 'TimedOut'
-  >
+  | Extract<TagsOf<WorkflowTypes<W>['error']>, 'Undecodable' | 'TimedOut'>
+
+type CollidingFailureTags<W extends AnyWorkflow, Failure> =
+  | Extract<TagsOf<WorkflowTypes<W>['decision']> | TagsOf<WorkflowTypes<W>['error']>, TagsOf<Failure>>
   | Extract<TagsOf<Failure>, 'Undecodable' | 'TimedOut'>
 
-type WorkCollisionGuard<W extends AnyWorkflow, Failure> = [CollidingWorkTags<W, Failure>] extends [never] ? object
-  : { readonly 'a handler tag is shared by two different facts': CollidingWorkTags<W, Failure> }
+type WorkCollisionGuard<W extends AnyWorkflow> = [CollidingWorkflowTags<W>] extends [never] ? object
+  : { readonly 'a handler tag is shared by two different facts': CollidingWorkflowTags<W> }
+
+type WorkFailureCollisionGuard<W extends AnyWorkflow, Failure> = [CollidingFailureTags<W, Failure>] extends [never]
+  ? object
+  : { readonly 'a handler tag is shared by two different facts': CollidingFailureTags<W, Failure> }
+
+declare const FailureFallback: unique symbol
+type AnyTaggedFailure = Tagged & { readonly [FailureFallback]?: never }
+type WorkFailure<Failure> = IsAny<Failure> extends true ? Failure
+  : typeof FailureFallback extends keyof Failure ? never
+  : Failure
 
 type WorkStateSchemaGuard<State extends Tagged> = LiveTagGuard<State>
 
@@ -256,13 +266,13 @@ type WorkOptions<
       & On
       & Handlers<
         S,
-        WorkFacts<WorkflowTypes<W>['decision'], WorkflowTypes<W>['error'], Failure>
+        WorkFacts<WorkflowTypes<W>['decision'], WorkflowTypes<W>['error'], WorkFailure<Failure>>
       >
   }
-  & WorkGuard<W, Failure>
-  & WorkCollisionGuard<W, Failure>
+  & WorkGuard<W, WorkFailure<Failure>>
+  & WorkFailureCollisionGuard<W, WorkFailure<Failure>>
   & AnswerTagGuard<Answer>
-  & CallPartsGuard<ReturnedAnswer, Failure, R, Answer>
+  & CallPartsGuard<ReturnedAnswer, WorkFailure<Failure>, R, Answer>
 
 type WorkState<S extends Tagged, R, On extends object> = State<
   S,
@@ -275,10 +285,10 @@ type Work = {
   <
     S extends Tagged,
     Answer extends TaggedSchema,
-    W extends AnyWorkflow,
-    ReturnedAnswer = never,
-    Failure = never,
-    R = never,
+    W extends AnyWorkflow & WorkCollisionGuard<W>,
+    ReturnedAnswer = Answer['Type'],
+    Failure = AnyTaggedFailure,
+    R = object,
     const On extends object = object,
   >(
     state: Schema.Schema<S> & WorkStateSchemaGuard<S>,
@@ -287,10 +297,10 @@ type Work = {
   <
     S extends Tagged,
     Answer extends TaggedSchema,
-    W extends AnyWorkflow,
-    ReturnedAnswer = never,
-    Failure = never,
-    R = never,
+    W extends AnyWorkflow & WorkCollisionGuard<W>,
+    ReturnedAnswer = Answer['Type'],
+    Failure = AnyTaggedFailure,
+    R = object,
     const On extends object = object,
   >(
     options: WorkOptions<S, Answer, W, ReturnedAnswer, Failure, R, On>,
@@ -308,9 +318,9 @@ export const work: Work = dual(2, <
   S extends Tagged,
   Answer extends TaggedSchema,
   W extends AnyWorkflow,
-  ReturnedAnswer = never,
-  Failure = never,
-  R = never,
+  ReturnedAnswer = Answer['Type'],
+  Failure = AnyTaggedFailure,
+  R = object,
   const On extends object = object,
 >(
   _state: Schema.Schema<S> & WorkStateSchemaGuard<S>,
@@ -447,14 +457,18 @@ type LayerAnyRefusal = {
   readonly 'pass a layer that names its services; this layer is typed any': never
 }
 
+type ServiceKey = { readonly key: string; readonly Service: object }
+
+type ProvidedServices<L extends Layer.Layer<never, object, object>> = Extract<Layer.Success<L>, ServiceKey>
+
 type LayerGuard<L extends Layer.Layer<never, object, object>, Required> = IsAny<Required> extends true
   ? LayerRefusal<Required>
   : IsAny<Layer.Success<L>> extends true ? LayerAnyRefusal
   : IsAny<Layer.Error<L>> extends true ? LayerAnyRefusal
   : IsAny<Layer.Services<L>> extends true ? LayerAnyRefusal
   : [Layer.Error<L>] extends [never]
-    ? [Layer.Services<L>] extends [never] ? [Exclude<Required, Layer.Success<L>>] extends [never] ? object
-      : LayerRefusal<Exclude<Required, Layer.Success<L>>>
+    ? [Layer.Services<L>] extends [never] ? [Exclude<Required, ProvidedServices<L>>] extends [never] ? object
+      : LayerRefusal<Exclude<Required, ProvidedServices<L>>>
     : LayerNeedsRefusal<Layer.Services<L>>
   : LayerFailsRefusal<Layer.Error<L>>
 

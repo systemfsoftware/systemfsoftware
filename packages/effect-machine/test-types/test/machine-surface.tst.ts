@@ -71,6 +71,9 @@ type LayerFailsRefusal<Failure> = {
 }
 type LayerAnyRefusal = { readonly 'pass a layer that names its services; this layer is typed any': never }
 declare const looseLayer: Layer.Layer<Loose>
+declare const layerUnknown: Layer.Layer<Top>
+declare const layerObject: Layer.Layer<object>
+declare const layerEmptyObject: Layer.Layer<{}>
 type LooseErrorLayer = Layer.Layer<Store, Loose, never>
 type LooseRequirementLayer = Layer.Layer<Store, never, Loose>
 type LooseErrorOptions = Parameters<
@@ -224,6 +227,7 @@ class Other extends Machine.Service<Other, {
 const otherRun = (_state: typeof Asked.Type) => Other.calls.go()
 const otherStep = Machine.work(Asked, { ...validWork, run: otherRun })
 const otherMachine = Machine.make({ outcomes, start, states: { Asked: otherStep, Paused: pausedStep } })
+const otherLive = Other.layer({ go: () => Effect.succeed(Answered.make({ value: 'other' })) })
 
 const SharedServiceId = '@systemfsoftware/effect-machine/test-types/test/machine-surface.tst/Shared'
 
@@ -520,6 +524,68 @@ describe('the complete machine', () => {
     expect(pollingMachine).type.toBeAssignableTo<Machine.Machine<PollingInput, Outcomes, Signals, Store>>()
   })
 
+  it('Should_Refuse_When_TheLayerServicesAreUnknown', () => {
+    expect(Machine.run).type.not.toBeCallableWith(pollingMachine, { ...validRun, layer: layerUnknown })
+    expect(Machine.run({ ...validRun, layer: layerUnknown })).type.not.toBeCallableWith(pollingMachine)
+    expect(Machine.run(pollingMachine, { ...validRun, layer: layerUnknown })).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run({ ...validRun, layer: layerUnknown })(pollingMachine)).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
+  })
+
+  it('Should_Refuse_When_TheLayerServicesAreObject', () => {
+    expect(Machine.run).type.not.toBeCallableWith(pollingMachine, { ...validRun, layer: layerObject })
+    expect(Machine.run({ ...validRun, layer: layerObject })).type.not.toBeCallableWith(pollingMachine)
+    expect(Machine.run(pollingMachine, { ...validRun, layer: layerObject })).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run({ ...validRun, layer: layerObject })(pollingMachine)).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
+  })
+
+  it('Should_Refuse_When_TheLayerServicesAreAnEmptyObject', () => {
+    expect(Machine.run).type.not.toBeCallableWith(pollingMachine, { ...validRun, layer: layerEmptyObject })
+    expect(Machine.run({ ...validRun, layer: layerEmptyObject })).type.not.toBeCallableWith(pollingMachine)
+    expect(Machine.run(pollingMachine, { ...validRun, layer: layerEmptyObject })).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run({ ...validRun, layer: layerEmptyObject })(pollingMachine)).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
+  })
+
+  it('Should_Accept_MergedLayersAndExtraServices', () => {
+    expect(Machine.run).type.toBeCallableWith(otherMachine, {
+      ...validRun,
+      layer: Layer.merge(otherLive, liveStore),
+    })
+    expect(Machine.run).type.toBeCallableWith(otherMachine, {
+      ...validRun,
+      layer: Layer.mergeAll(otherLive, liveStore),
+    })
+    expect(Machine.run).type.toBeCallableWith(otherMachine, {
+      ...validRun,
+      layer: (() => {
+        const merged = Layer.merge(otherLive, liveStore)
+        return merged
+      })(),
+    })
+    expect(Machine.run({
+      ...validRun,
+      layer: Layer.merge(otherLive, liveStore),
+    })).type.toBeCallableWith(otherMachine)
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, {
+      ...validRun,
+      layer: Layer.merge(liveStore, otherLive),
+    })
+  })
+
   it('Should_Refuse_When_TheLayerIsAny', () => {
     expect<LooseLayerOptions['layer']>().type.toBe<typeof looseLayer & LayerAnyRefusal>()
     expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
@@ -594,7 +660,15 @@ describe('the complete machine', () => {
     expect(Machine.work(Asked, {
       ...collisionBase,
       decide: { workflow: collideFailure, command: collisionCommand },
-    })).type.toRaiseError(/SourceFailed/)
+    })).type.toRaiseError(/a handler tag is shared by two different facts[\s\S]*SourceFailed/)
+    expect(Machine.work(Asked, {
+      ...collisionBase,
+      decide: { workflow: collideUndecodable, command: collisionCommand },
+    })).type.toRaiseError(/a handler tag is shared by two different facts[\s\S]*Undecodable/)
+    expect(Machine.work(Asked, {
+      ...collisionBase,
+      decide: { workflow: collideTimedOut, command: collisionCommand },
+    })).type.toRaiseError(/a handler tag is shared by two different facts[\s\S]*TimedOut/)
     expect(Machine.work).type.toBeCallableWith(Asked, validWork)
   })
 

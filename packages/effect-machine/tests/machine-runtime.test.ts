@@ -1,6 +1,20 @@
 import { Machine, Workflow } from '@systemfsoftware/effect-machine'
 import { it } from '@systemfsoftware/vitest'
-import { Cause, Clock, Deferred, Duration, Effect, Exit, Fiber, Layer, Match, Result, Schema, Stream } from 'effect'
+import {
+  Cause,
+  Clock,
+  Context,
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Match,
+  Result,
+  Schema,
+  Stream,
+} from 'effect'
 
 const Answer = Schema.TaggedStruct('Answered', { value: Schema.String })
 const Done = Schema.TaggedStruct('Done', { value: Schema.String })
@@ -113,6 +127,22 @@ it('Should_CopyPrototypeMethods_When_TheLiveImplementationIsAClassInstance', fun
     layer: Greeter.layer(new LiveGreeter()),
   })
   yield* expect(outcome).toEqual(Done.make({ value: 'class-world' }))
+})
+
+it('Should_FailWithAServiceLayerMessage_When_TheLayerValueWasNotMadeByServiceLayer', function*({ expect }) {
+  const context = yield* Effect.scoped(
+    Layer.build(Greeter.layer({ greet: () => Effect.succeed(Answer.make({ value: 'valid' })) })),
+  )
+  const forged = Layer.succeed(Greeter, Object.assign({}, Context.get(context, Greeter)))
+  const exit = yield* Effect.exit(
+    Machine.run(greeterMachine, {
+      input: undefined,
+      signals: Stream.empty,
+      layer: forged,
+    }),
+  )
+  const text = failureText(exit)
+  yield* expect(text).toContain('Machine.Service.layer')
 })
 
 it('Should_FailWithTheSignalStreamDefect_When_TheSignalStreamDies', function*({ expect }) {

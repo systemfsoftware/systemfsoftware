@@ -147,6 +147,7 @@ Machine.run(machine, {
 - a command function can leave out part of the answer it receives;
 - an implementation inside a layer can still start a detached fork that outlives the state's deadline;
 - two services declared with the same id and the same method shape cannot be told apart by type, so a layer for one satisfies the other and runs its implementation;
+- the implementation given to `X.layer` is ordinary code, so a program that keeps it in a variable can call it directly;
 - work that cannot be interrupted keeps `Machine.run` open after its deadline, and its late answer is dropped.
 
 ## Decisions
