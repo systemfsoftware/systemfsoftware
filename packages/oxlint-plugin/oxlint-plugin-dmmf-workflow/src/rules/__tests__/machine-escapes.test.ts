@@ -45,6 +45,10 @@ const work = (name: string) => ({
   messageId: 'workOutsideAPort',
   data: { name, expected: Work.WORK_EXPECTED, actual: Work.WORK_ACTUAL, fix: Work.WORK_FIX },
 })
+const outOfSight = (name: string) => ({
+  messageId: 'portOutOfSight',
+  data: { name, expected: Work.SIGHT_EXPECTED, actual: Work.SIGHT_ACTUAL, fix: Work.SIGHT_FIX },
+})
 const choice = (name: string) => ({
   messageId: 'choiceInsideAPort',
   data: { name, expected: Work.CHOICE_EXPECTED, actual: Work.CHOICE_ACTUAL, fix: Work.CHOICE_FIX },
@@ -90,6 +94,16 @@ export const live = LookUp.readLayer(({ order }) => Effect.flatMap(Sneaky, (snea
       name: 'Should_NotSee_ARuleInsideAnOrdinaryService',
       code:
         `${IMPORTS}export const orders = Layer.succeed(Orders, { owed: (order) => Effect.succeed(order === 'free' ? 0 : 100) })`,
+    },
+    {
+      name: 'Should_Accept_OutsideWork_InAHelperOfAWriteLayer',
+      code: `${IMPORTS}const post = (key) => Effect.tryPromise(() => fetch('/charge?key=' + key))
+export const live = Charge.writeLayer((_input, key) => post(key))`,
+    },
+    {
+      name: 'Should_Ignore_ALocalFunctionNamedFetch',
+      code: `const fetch = (id) => id
+export const found = fetch('order-7')`,
     },
     {
       name: 'Should_Ignore_AMemberNamedLikeAnEffectRunner_OnAnotherValue',
@@ -155,6 +169,53 @@ await Effect.runPromise(pay('1').pipe(Effect.provide(live)))`,
 const start = Fx.runFork
 start(program)`,
       errors: [run('Effect.runFork')],
+    },
+    {
+      name: 'Should_Refuse_ARunnerImportedByName',
+      code: `import { runPromise } from 'effect/Effect'
+await runPromise(program)`,
+      errors: [run('Effect.runPromise')],
+    },
+    {
+      name: 'Should_Refuse_AWaitImportedByName',
+      code: `import { sleep } from 'effect/Effect'
+export const pause = sleep(5000)`,
+      errors: [work('Effect.sleep')],
+    },
+    {
+      name: 'Should_Refuse_AFetchReachedThroughTheGlobalObject',
+      code: `export const ask = () => globalThis.fetch('/report')`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_AFetchKeptUnderAnotherName',
+      code: `const ask = fetch
+export const report = () => ask('/report')`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_APollBuiltFromAStream',
+      code: `import { Stream } from 'effect'
+export const checks = Stream.tick('5 seconds')`,
+      errors: [work('Stream.tick')],
+    },
+    {
+      name: 'Should_Refuse_a05_AWriteHiddenInAHelperOfARead',
+      code: `${IMPORTS}const ask = () => Effect.tryPromise(() => fetch('/charge', { method: 'POST' }))
+export const live = LookUp.readLayer(() => ask())`,
+      errors: [work('Effect.tryPromise'), work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_a02_AChoiceInAPortFunctionWrittenElsewhereInTheFile',
+      code: `${IMPORTS}const perform = ({ order }) => order === 'free' ? Effect.succeed(refused) : Effect.succeed(paid)
+export const live = Charge.writeLayer(perform)`,
+      errors: [choice('a ternary')],
+    },
+    {
+      name: 'Should_Refuse_APortFunctionFromAnotherFile',
+      code: `${IMPORTS}import { perform } from './perform.js'
+export const live = Charge.writeLayer(perform)`,
+      errors: [outOfSight('an imported function in writeLayer')],
     },
     {
       name: 'Should_Refuse_AChoiceMadeWithAnOperator_InsideAWriteLayer',

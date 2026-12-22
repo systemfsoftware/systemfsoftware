@@ -23,14 +23,14 @@ const files = (folder: string) =>
     })),
   )
 
-/** Writes down the key it was given, then answers or hangs. */
-const charge = (folder: string, hangs: boolean) =>
+/** Writes down the key it was given, then answers. */
+const charge = (folder: string, answer: Effect.Effect<typeof Charged.Type>) =>
   Charge.writeLayer((_input, key) =>
     Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(`${folder}/charges`, `${key}\n`, { flag: 'a' }))
       .pipe(
         Effect.orDie,
         Effect.andThen(Console.log('charging')),
-        Effect.andThen(hangs ? Effect.never : Effect.succeed(Charged.make({ receipt: 'r-1' }))),
+        Effect.andThen(answer),
       )
   )
 
@@ -38,9 +38,10 @@ NodeRuntime.runMain(
   Effect.gen(function*() {
     const folder = yield* Config.String('FOLDER')
     const hangs = yield* Config.Boolean('HANGS')
+    const answer = hangs ? Effect.never : Effect.succeed(Charged.make({ receipt: 'r-1' }))
     const outcome = yield* Effect.provide(
       Effect.flatMap(Clock.currentTimeMillis, (now) => payOrder({ order: 'order-7', startedAt: now })),
-      [files(folder), charge(folder, hangs)],
+      [files(folder), charge(folder, answer)],
     )
     yield* Console.log(outcome._tag)
   }).pipe(Effect.provide(NodeServices.layer)),

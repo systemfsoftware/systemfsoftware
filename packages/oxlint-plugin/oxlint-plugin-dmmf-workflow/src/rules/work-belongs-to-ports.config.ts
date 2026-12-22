@@ -7,29 +7,59 @@ const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual
 /** The `Effect` members that start a program by hand. */
 export const RUNNER = /^run[A-Z]/u
 
-/** The `Effect` members that reach outside or wait. */
-export const WORK_MEMBERS: ReadonlySet<string> = new Set([
-  'promise',
-  'tryPromise',
-  'callback',
-  'sleep',
-  'delay',
-  'repeat',
-  'repeatOrElse',
-  'retry',
-  'retryOrElse',
-  'schedule',
-  'scheduleFrom',
-  'timeout',
-  'timeoutOption',
-  'timeoutOrElse',
-])
+/** The members that reach outside or wait, by module. */
+export const WORK_MEMBERS: Readonly<Record<string, ReadonlySet<string>>> = {
+  Effect: new Set([
+    'promise',
+    'tryPromise',
+    'callback',
+    'sleep',
+    'delay',
+    'forever',
+    'repeat',
+    'repeatOrElse',
+    'retry',
+    'retryOrElse',
+    'schedule',
+    'scheduleFrom',
+    'timeout',
+    'timeoutOption',
+    'timeoutOrElse',
+  ]),
+  Stream: new Set([
+    'callback',
+    'debounce',
+    'forever',
+    'fromAsyncIterable',
+    'fromEffectRepeat',
+    'fromEffectSchedule',
+    'fromEventListener',
+    'fromIterableEffectRepeat',
+    'fromReadableStream',
+    'fromSchedule',
+    'repeat',
+    'retry',
+    'schedule',
+    'tick',
+    'timeout',
+    'timeoutOrElse',
+  ]),
+}
 
 export const WORK_GLOBALS: ReadonlySet<string> = new Set(['fetch', 'setTimeout', 'setInterval'])
 
+export const GLOBAL_OBJECTS: ReadonlySet<string> = new Set(['globalThis', 'window', 'self'])
+
 /** The members of `Effect` and `Match` that choose a path. */
 export const CHOOSING_MEMBERS: Readonly<Record<string, ReadonlySet<string>>> = {
-  Effect: new Set(['if', 'when', 'filterOrFail', 'filterOrElse', 'filterOrDie']),
+  Effect: new Set([
+    'if',
+    'when',
+    'filterOrFail',
+    'filterOrElse',
+    'filterMapOrElse',
+    'filterMapOrFail',
+  ]),
   Match: new Set(['when', 'whenOr', 'whenAnd', 'not', 'orElse']),
 }
 
@@ -69,6 +99,10 @@ export const SUPPLY_EXPECTED =
 export const SUPPLY_ACTUAL = 'a service supplied inside the read, so nothing checks that it only reads' as const
 export const SUPPLY_FIX = 'leave the service in the read, and provide it to the read layer' as const
 
+export const SIGHT_EXPECTED = 'a port function written in this file' as const
+export const SIGHT_ACTUAL = 'a port function from another file, where this rule cannot see what it does' as const
+export const SIGHT_FIX = 'move the function into this file, or call a service that holds the shared code' as const
+
 export const meta = {
   type: 'problem',
   docs: {
@@ -81,5 +115,6 @@ export const meta = {
     workOutsideAPort: MESSAGE,
     choiceInsideAPort: MESSAGE,
     serviceHiddenInARead: MESSAGE,
+    portOutOfSight: MESSAGE,
   },
 } as const

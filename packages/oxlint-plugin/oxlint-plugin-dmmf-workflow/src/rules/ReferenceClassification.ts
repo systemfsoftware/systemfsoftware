@@ -271,12 +271,24 @@ const reportUnresolved = (reports: ReferenceReport[], identifier: IdentifierLike
  * reference's own scope - the same shadow-correct walk the boundary kernel
  * uses for its callee resolution.
  */
-const variableOf = (identifier: IdentifierLike, getScope: (node: ESTree.Node) => unknown): VariableLike | null => {
+export const variableOf = (
+  identifier: IdentifierLike,
+  getScope: (node: ESTree.Node) => unknown,
+): VariableLike | null => {
   const scopeValue: unknown = getScope(identifier)
   const scope: ScopeLike | null = isScopeLike(scopeValue) ? scopeValue : null
   if (scope === null) return null
   const found = scope.references.find((reference) => reference.identifier === identifier)
   return found === undefined ? null : found.resolved
+}
+
+/** True for a use of a name that nothing in this file declares or imports: a global. */
+export const isGlobalUse = (identifier: IdentifierLike, getScope: (node: ESTree.Node) => unknown): boolean => {
+  const scope: unknown = getScope(identifier)
+  const use = isScopeLike(scope)
+    ? scope.references.find((reference) => reference.identifier === identifier)
+    : undefined
+  return use !== undefined && (use.resolved === null || use.resolved.defs.length === 0)
 }
 
 /**

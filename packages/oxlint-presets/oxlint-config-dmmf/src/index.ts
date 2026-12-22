@@ -78,6 +78,7 @@ export const rules: NonNullable<OxlintConfig['rules']> = {
 /** Every file of the package, `lib/` and `bin/` included, not only the `src/` and test files the overrides reach. */
 export const packageRules: NonNullable<OxlintConfig['rules']> = {
   '@systemfsoftware/oxlint-plugin-effect-platform/node-runtime-needs-engines': 'error',
+  ...dmmfWorkflow.configs.recommended.rules,
 }
 
 const testFilePatterns = [

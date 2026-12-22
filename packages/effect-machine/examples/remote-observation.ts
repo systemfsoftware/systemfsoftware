@@ -47,6 +47,9 @@ const absorb = (state: typeof Watching.Type, read: typeof Spans.Type, now: numbe
   })
 }
 
+const unchangedFor = ({ addedAt, spans }: typeof Watching.Type, now: number, settle: number): boolean =>
+  spans.length > 0 && now - addedAt >= settle
+
 const observe = (traceId: string, options: Options, startedAt: number) => {
   const interval = Duration.toMillis(options.interval)
   const settle = Duration.toMillis(options.settle)
@@ -66,7 +69,7 @@ const observe = (traceId: string, options: Options, startedAt: number) => {
       Match.value(fact).pipe(
         Match.tag('Served', ({ spans }) => {
           const seen = absorb(state, spans, now)
-          return Match.value(seen.spans.length > 0 && now - seen.addedAt >= settle).pipe(
+          return Match.value(unchangedFor(seen, now, settle)).pipe(
             Match.when(true, () => Machine.done(Settled.make({ spans: seen.spans }))),
             Match.when(false, () =>
               Machine.next({ state: seen, commands: [Interval.make({ at: now + interval }), deadline] })),
