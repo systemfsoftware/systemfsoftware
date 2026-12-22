@@ -42,7 +42,7 @@ export interface Call<Answer, Failure, Service> {
   readonly [CallId]: {
     readonly answer: Answer
     readonly failure: Failure
-    readonly service: Service
+    readonly service: (service: Service) => Service
   }
 }
 
@@ -457,9 +457,14 @@ type LayerAnyRefusal = {
   readonly 'pass a layer that names its services; this layer is typed any': never
 }
 
-type ServiceKey = { readonly key: string; readonly Service: object }
+type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
 
-type ProvidedServices<L extends Layer.Layer<never, object, object>> = Extract<Layer.Success<L>, ServiceKey>
+type Supplies<Provided, Service> = true extends (Provided extends infer Member ? Same<Member, Service> : never) ? true
+  : false
+
+type MissingServices<Required, Provided> = Required extends infer Member
+  ? Supplies<Provided, Member> extends true ? never : Member
+  : never
 
 type LayerGuard<L extends Layer.Layer<never, object, object>, Required> = IsAny<Required> extends true
   ? LayerRefusal<Required>
@@ -467,8 +472,8 @@ type LayerGuard<L extends Layer.Layer<never, object, object>, Required> = IsAny<
   : IsAny<Layer.Error<L>> extends true ? LayerAnyRefusal
   : IsAny<Layer.Services<L>> extends true ? LayerAnyRefusal
   : [Layer.Error<L>] extends [never]
-    ? [Layer.Services<L>] extends [never] ? [Exclude<Required, ProvidedServices<L>>] extends [never] ? object
-      : LayerRefusal<Exclude<Required, ProvidedServices<L>>>
+    ? [Layer.Services<L>] extends [never] ? [MissingServices<Required, Layer.Success<L>>] extends [never] ? object
+      : LayerRefusal<MissingServices<Required, Layer.Success<L>>>
     : LayerNeedsRefusal<Layer.Services<L>>
   : LayerFailsRefusal<Layer.Error<L>>
 

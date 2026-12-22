@@ -229,6 +229,17 @@ const otherStep = Machine.work(Asked, { ...validWork, run: otherRun })
 const otherMachine = Machine.make({ outcomes, start, states: { Asked: otherStep, Paused: pausedStep } })
 const otherLive = Other.layer({ go: () => Effect.succeed(Answered.make({ value: 'other' })) })
 
+type WideServiceKey = { readonly key: string; readonly Service: object }
+
+const widenedKeyLayer = (() => {
+  const key: Context.Key<WideServiceKey, Other['Service']> = Other
+  return Layer.effect(key, Effect.provide(Other, otherLive))
+})()
+declare const wideServiceKeyLayer: Layer.Layer<WideServiceKey>
+declare const wideShapeIdLayer: Layer.Layer<Context.ServiceClass.Shape<Store['key'], object>>
+declare const wideShapeStringLayer: Layer.Layer<Context.ServiceClass.Shape<string, object>>
+declare const wideShapeLooseLayer: Layer.Layer<Context.ServiceClass.Shape<Loose, Loose>>
+
 const SharedServiceId = '@systemfsoftware/effect-machine/test-types/test/machine-surface.tst/Shared'
 
 class Alpha extends Machine.Service<Alpha, {
@@ -450,6 +461,13 @@ describe('the complete machine', () => {
     expect(Machine.work).type.toBeCallableWith(Asked, validWork)
   })
 
+  it('Should_Refuse_When_TheCallServiceIsWidenedByAnnotation', () => {
+    type Wide = { readonly key: string; readonly Service: object }
+    expect(Store.calls.read('trace-1')).type.not.toBeAssignableTo<Machine.Call<AnswerType, SourceFailed, Wide>>()
+    expect(Store.calls.read('trace-1')).type.toBeAssignableTo<Machine.Call<AnswerType, SourceFailed, Store>>()
+    expect(Machine.work).type.toBeCallableWith(Asked, validWork)
+  })
+
   it('Should_Refuse_When_TheSignalStreamNeedsAService', () => {
     expect(Machine.run).type.not.toBeCallableWith(pollingMachine, {
       ...validRun,
@@ -555,6 +573,66 @@ describe('the complete machine', () => {
       /a service is missing[\s\S]*Store/,
     )
     expect(Machine.run({ ...validRun, layer: layerEmptyObject })(pollingMachine)).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
+  })
+
+  it('Should_Refuse_When_AWidenedKeyLayerHidesAMissingService', () => {
+    expect(Machine.run).type.not.toBeCallableWith(pollingMachine, { ...validRun, layer: widenedKeyLayer })
+    expect(Machine.run({ ...validRun, layer: widenedKeyLayer })).type.not.toBeCallableWith(pollingMachine)
+    expect(Machine.run(pollingMachine, { ...validRun, layer: widenedKeyLayer })).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run({ ...validRun, layer: widenedKeyLayer })(pollingMachine)).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
+  })
+
+  it('Should_Refuse_When_TheLayerServiceKeyIsWidened', () => {
+    expect(Machine.run).type.not.toBeCallableWith(pollingMachine, { ...validRun, layer: wideServiceKeyLayer })
+    expect(Machine.run({ ...validRun, layer: wideServiceKeyLayer })).type.not.toBeCallableWith(pollingMachine)
+    expect(Machine.run(pollingMachine, { ...validRun, layer: wideServiceKeyLayer })).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run({ ...validRun, layer: wideServiceKeyLayer })(pollingMachine)).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
+  })
+
+  it('Should_Refuse_When_TheLayerServiceShapeIdIsWidened', () => {
+    expect(Machine.run).type.not.toBeCallableWith(pollingMachine, { ...validRun, layer: wideShapeIdLayer })
+    expect(Machine.run({ ...validRun, layer: wideShapeIdLayer })).type.not.toBeCallableWith(pollingMachine)
+    expect(Machine.run(pollingMachine, { ...validRun, layer: wideShapeIdLayer })).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run({ ...validRun, layer: wideShapeIdLayer })(pollingMachine)).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
+  })
+
+  it('Should_Refuse_When_TheLayerServiceShapeIsWide', () => {
+    expect(Machine.run).type.not.toBeCallableWith(pollingMachine, { ...validRun, layer: wideShapeStringLayer })
+    expect(Machine.run({ ...validRun, layer: wideShapeStringLayer })).type.not.toBeCallableWith(pollingMachine)
+    expect(Machine.run(pollingMachine, { ...validRun, layer: wideShapeStringLayer })).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run({ ...validRun, layer: wideShapeStringLayer })(pollingMachine)).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
+  })
+
+  it('Should_Refuse_When_TheLayerServiceShapeIsLoose', () => {
+    expect(Machine.run).type.not.toBeCallableWith(pollingMachine, { ...validRun, layer: wideShapeLooseLayer })
+    expect(Machine.run({ ...validRun, layer: wideShapeLooseLayer })).type.not.toBeCallableWith(pollingMachine)
+    expect(Machine.run(pollingMachine, { ...validRun, layer: wideShapeLooseLayer })).type.toRaiseError(
+      /a service is missing[\s\S]*Store/,
+    )
+    expect(Machine.run({ ...validRun, layer: wideShapeLooseLayer })(pollingMachine)).type.toRaiseError(
       /a service is missing[\s\S]*Store/,
     )
     expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)

@@ -96,7 +96,7 @@ A service method is an opaque call that only the library executes. Declare the s
 
 `Machine.work(StateSchema, { run, answer, within, decide, on })` declares a state that does outside work:
 
-- `run(state)` returns one `Machine.Service` call, such as `Payments.calls.charge(order)`. It is a `Call`, not an Effect: it cannot be yielded, piped, provided or run outside a machine.
+- `run(state)` returns one `Machine.Service` call, such as `Payments.calls.charge(order)`. It is a `Call`, not an Effect: it cannot be yielded, piped, provided or run outside a machine. A run whose branches call two different services is refused: one state calls one service; to choose between two, use two states.
 - `answer` is the schema the library decodes the call's answer with. If it does not decode, the state sees an `Undecodable` fact with the decode message instead of an answer.
 - `within(state)` is the state's required deadline, as a `Duration.Input`. It must be finite; a non-finite deadline fails the run with a message naming the state. Zero or a negative duration means already expired.
 - `decide` is required. Its `workflow` is a `Workflow` made by this package, and its `command(state, answer)` maps the decoded answer to that workflow's command. The machine runs the workflow decision itself.
