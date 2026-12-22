@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": [
+    "@systemfsoftware/tsconfig/tsc/dom/library-monorepo",
+    "@systemfsoftware/tsconfig/effect/entrypoint"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "node_modules/.cache/tsconfig.test.tsbuildinfo",
+    "customConditions": [
+      "@systemfsoftware/source"
+    ],
+    "paths": {
+      "xstate": [
+        "../../repos/xstate/packages/core/src/index.ts"
+      ],
+      "xstate/durable": [
+        "../../repos/xstate/packages/core/src/durable/index.ts"
+      ],
+      "@xstate/effect": [
+        "../../repos/xstate/packages/xstate-effect/src/index.ts"
+      ]
+    },
+    "emitDeclarationOnly": true,
+    "outDir": "node_modules/.cache/tsc/test"
+  },
+  "include": [
+    "src/**/*.test.ts"
+  ],
+  "references": [
+    {
+      "path": "./tsconfig.app.json"
+    },
+    {
+      "path": "./tsconfig.vendor.json"
+    }
+  ]
+}
