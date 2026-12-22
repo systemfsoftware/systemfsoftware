@@ -54,7 +54,7 @@ The XState Effect beta supplies the missing actor, timer, transition and persist
 **Vendoring and package closure**
 
 - R1. A fixed upstream revision of the XState v6 beta and `@xstate/effect` beta is vendored as read-only third-party source outside the workspace's lint and review coverage, with updates only through the repository's vendoring mechanism and an integrity check refusing local edits against the recorded upstream revision.
-- R2. Only `@systemfsoftware/effect-machine/src/internal/vendor-bridge.ts` may import the vendored runtime, and that module forbids pass-through re-exports while every other source file refuses static, type-only, dynamic, CommonJS, `createRequire`, triple-slash, `tsconfig`-path and relative-traversal imports of the beta.
+- R2. Only `@systemfsoftware/effect-machine/src/internal/vendor-bridge.ts` may import the vendored runtime, and that module re-exports nothing from it. Every other source file in the package refuses static, type-only, re-exported, dynamic and relative-path imports of the beta through the built-in `no-restricted-imports` rule. No other package can name it: the beta is not an installed dependency, and only this package's `tsconfig` maps it.
 - R3. The owned package lives in the dependency graph's `core` layer, and its API Extractor rollup, attw resolution, `.d.ts`, `.d.ts.map` and published dependency fields contain no vendored names, paths or types; private bundled runtime JS is outside that textual prohibition.
 
 **Machine definition and type safety**
@@ -227,8 +227,8 @@ This matrix is an index to the owning requirements, not a second statement of th
   - **Covers R7, R11, R18, R20.**
 
 - AE9. **A raw beta import cannot hide behind syntax**
-  - **Given:** A consumer uses an aliased type import, dynamic import, `createRequire` or a relative path that leaves and re-enters `repos/`.
-  - **When:** The import-boundary rule runs outside the private bridge.
+  - **Given:** A module of the package uses an aliased type import, a re-export, a dynamic import or a relative path into `repos/`.
+  - **When:** The package's lint runs outside the private bridge.
   - **Then:** Each form is rejected, while the bridge's explicit owned annotations remain valid.
   - **Covers R2, R14.**
 
