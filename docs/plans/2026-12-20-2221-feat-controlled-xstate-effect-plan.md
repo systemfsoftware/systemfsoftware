@@ -32,7 +32,7 @@ Earlier designs of this package are removed. The current design declares each st
 
 - **One `Workflow` decision, not one callback for each transition.** `Machine.work` requires `decide: { workflow, command }`; the library decodes the answer and passes it to the `Workflow` decision. The `on` record answers every decision tag, every failure tag, `Undecodable` and `TimedOut`. Governs R34, R35, R42.
 - **Every state is bounded.** `Machine.work` requires `within`; `Machine.wait` requires `within` and declares its accepted signals. A signal sent while no state waits for it is dropped. Governs R35, R39.
-- **Services run only inside a machine.** A service is declared with `Machine.Service<Self, Shape>()('id')`, and `X.layer(live)` supplies its implementation. The type requires the machine context, so a service method cannot run outside a machine. Governs R35, R42.
+- **Services run only inside a machine.** A service is declared with `Machine.Service<Self, Shape>()('id')`, and `X.layer(live)` supplies its implementation. `X.calls.method(args)` returns an opaque call, not an Effect, and `run` must return exactly one, so a service method cannot run outside a machine. `signals` needs no service. Governs R35, R42.
 - **`Machine.make` finishes a machine, and `Machine.run` takes only a finished machine.** `Machine.run(machine, { input, signals, layer })` returns an Effect with no error and no requirement left. Governs R34, R32.
 - **Nothing is saved.** A process that dies loses the run. Snapshot restore (R9, R18), keyed writes (R10) and the remaining filename rules (R12 to R14) are deferred, not done and not dropped. Governs Deferred.
 - **`RemoteObservation` is the real caller.** It runs on the machine in `packages/trace/trace-spec`; no example stands in for it. Governs R41.
@@ -49,7 +49,7 @@ Earlier designs of this package are removed. The current design declares each st
 **The machine**
 
 - R34. `Machine.make({ outcomes, start, states })` builds the one value `Machine.run` accepts. Every state declares its tag and its `Machine.work` or `Machine.wait`; every transition target is a declared state or outcome. `Machine.work(State, { run, answer, within, decide, on })` runs outside work with a required deadline, decodes what came back with the `answer` schema, passes the decoded answer to the required `Workflow` decision named by `decide: { workflow, command }`, and names one handler in `on` for every decision tag, every failure tag, `Undecodable` and `TimedOut`. `Machine.wait(State, { signals, within, on })` waits for its declared signals or its required deadline and names one handler in `on` for every signal tag and `TimedOut`. A missing case does not compile, and a default case or open matcher does not lint.
-- R35. A service is declared with `Machine.Service<Self, Shape>()('id')`; its methods type-check only inside a machine and `X.layer(live)` supplies the implementation. `Machine.work` takes `run`, `answer`, `within` and `on`, where `within` is required and `answer` is the schema that decodes what `run` returned. `Machine.wait` takes `signals`, `within` and `on`, where `within` is required. A signal sent while no state waits for it is dropped. No public member runs a service method outside a machine.
+- R35. A service is declared with `Machine.Service<Self, Shape>()('id')`; `X.calls.method(args)` returns an opaque call that only the machine can run, and `X.layer(live)` supplies the implementation. `Machine.work` takes `run`, `answer`, `within` and `on`, where `within` is required and `answer` is the schema that decodes what `run` returned. `Machine.wait` takes `signals`, `within` and `on`, where `within` is required. A signal sent while no state waits for it is dropped. No public member runs a service method outside a machine.
 - R36. A state's work and deadline stop when the state exits, and a finished machine interrupts everything that is still running.
 - R39. When a deadline and a work answer or signal race, the first to arrive is decided on and the other is cancelled or ignored. Interrupting the machine waits for its work to stop.
 - R41. `RemoteObservation` in `packages/trace/trace-spec` runs on the machine as the real caller, with the same outcomes and read timing as the hand-written loop; no example stands in for it.
@@ -68,7 +68,7 @@ Earlier designs of this package are removed. The current design declares each st
 
 **Existing consumers**
 
-- R32. `trace-spec` runs `RemoteObservation` on `@systemfsoftware/effect-machine` and depends on it; every other workspace package changes only in its npm dependency lines. `trace-spec` and `differential-spec` depend on the published `@systemfsoftware/effect-cell-types` `^12.2.7`, and every package except `effect-machine` lints with the published `@systemfsoftware/oxlint-config-recommended` `^10.0.2`.
+- R32. `trace-spec` runs `RemoteObservation` on `@systemfsoftware/effect-machine` and depends on it; every other workspace package changes only in its npm dependency lines. `trace-spec` and `differential-spec` depend on the published `@systemfsoftware/effect-cell-types` `^12.2.7`, and every package except `effect-machine` and `trace-spec` lints with the published `@systemfsoftware/oxlint-config-recommended` `^10.0.2`.
 
 ### Deferred
 
@@ -121,7 +121,7 @@ flowchart LR
   - **Depends on:** U2.
   - **Files:** `packages/trace/trace-spec/src/RemoteObservation.ts`; `packages/trace/trace-spec/src/RemoteObservation.schema.ts`; `packages/trace/trace-spec/tests/`.
 - U4. **Keep existing consumers on the published versions**
-  - **Files:** `package.json` of every package that lints with the workspace preset, except `effect-machine`; `packages/trace/trace-spec/package.json`; `pnpm-lock.yaml`.
+  - **Files:** `package.json` of every package that lints with the workspace preset, except `effect-machine` and `trace-spec`; `packages/trace/trace-spec/package.json`; `pnpm-lock.yaml`.
 - U5. **Find decisions by the call that takes them, and refuse the ways around a machine**
   - **Depends on:** U2, U4.
   - **Files:** `packages/oxlint-plugin/make-boundary/`; `packages/oxlint-plugin/oxlint-plugin-dmmf-workflow/`; `packages/oxlint-plugin/oxlint-plugin-cell-architecture/`; `packages/oxlint-presets/oxlint-config-dmmf/`; `packages/oxlint-presets/oxlint-config-recommended/`; `.changeset/`.

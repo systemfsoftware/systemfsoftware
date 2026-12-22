@@ -10,8 +10,8 @@ tags: [machine, scope, layer, services]
 
 Never import `xstate` or an `@xstate/*` package in any form, type-only and dynamic imports included. `@systemfsoftware/effect-machine` wraps it, and inside that package one module, `vendor-bridge.ts`, imports it.
 
-`Machine.run(machine, { input, signals, layer })` returns an ordinary Effect whose result has no error and no requirement left: the layer supplies every service the machine and its signals need. Interrupting it stops its work and its timers.
+`Machine.run(machine, { input, signals, layer })` returns an ordinary Effect whose result has no error and no requirement left: the layer supplies every service the machine needs, and `signals` is a stream that needs none. Interrupting it stops its work and its timers.
 
-Declare a machine's services with `Machine.Service`. The class names its methods and `X.layer(live)` gives the implementation; the type requires the machine's own context, so a service method cannot run outside a machine. Pass that layer to `Machine.run`. A missing service is reported by the compiler and names the missing service.
+Declare a machine's services with `Machine.Service`. The class names its methods and `X.layer(live)` gives the implementation; `X.calls.method(args)` returns a call, not an Effect, so code outside a machine has nothing it can run. Pass that layer to `Machine.run`. A missing service is reported by the compiler and names the missing service.
 
 Nothing is saved between states. A process that dies loses the run; do not rely on a later call to continue it.
