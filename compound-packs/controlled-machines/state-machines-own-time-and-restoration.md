@@ -8,7 +8,7 @@ applies_when:
 tags: [state-machine, xstate, effect, workflow, timers, restoration]
 ---
 
-Use `Machine.define` when both hold: the workflow has named states a caller can observe, and it has at least one of a delay or recurring timer, competing external events, a wait that can be interrupted, or a snapshot it resumes from. Never hand-roll such a workflow from a `Ref`, `Effect.sleep` and recursion, or from a status field.
+Use `Machine.define` when both hold: the workflow has named states a caller can observe, and it has at least one of a delay or recurring timer, competing external events, a wait for a signal from outside the program, or a snapshot it resumes from. Never hand-roll such a workflow from a `Ref`, `Effect.sleep` and recursion, or from a status field.
 
 Keep everything else a plain Effect program:
 

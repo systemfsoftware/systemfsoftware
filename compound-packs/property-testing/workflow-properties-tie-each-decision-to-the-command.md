@@ -9,7 +9,7 @@ tags: [property-test, workflow, decider, postcondition, metamorphic, model]
 
 Pass the workflow's `.decide` as the `subject`; it reads only its command, so a property needs no service or fake. The Effect program or machine that acts on a decision is proven by behaviour tests. Produce the value the claim is about with the `subject` parameter; never compute a decision in the predicate by calling the workflow or its helpers directly.
 
-First check that the decision warrants a property at all (properties-state-what-the-contract-claims.md); many need only a few example tests. There is no quota per tag. A property that does exist states when its tag is chosen and when it is not, and where two refusals can both apply, which wins.
+First check that the decision warrants a property at all (properties-state-what-the-contract-claims.md); many need only a few example tests. There is no quota per tag. A property about which tag is chosen takes its expectation from the requirement or a separate model, never from the decision's own condition written again; it covers both when the tag is chosen and when it is not, and which refusal wins where two can apply.
 
 Compare a payload tag's exact payload by equality. A bound, prefix, substring, length, count, one sampled field or "not tag X" is only a counter-check. Draw a payload that names a position or member (the first offender, any divergence) with several candidates at varying positions, and a string predicate with near misses (for a loopback check: `127.evil.example`, `localhost`, `::1`). Draw a state carried as a command field across its whole union.
 

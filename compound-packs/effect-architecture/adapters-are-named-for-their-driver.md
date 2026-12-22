@@ -11,7 +11,7 @@ A driver is a package or platform module that does I/O outside the process: a da
 
 Name an adapter for its driver (`postgres`, `sqlite`, `file`, `http`, or the third party's product name) and the service it implements.
 
-Never use a generic name (`ledger-impl.ts`, `ledger-live.ts`, `adapter.ts`).
+Never use a generic name (`ledger-impl.ts`, `ledger-live.ts`, `adapter.ts`) or a dotted role suffix (`cache.adapter.ts`).
 
 ```
 WRONG  src/ledger-impl.ts      // imports a Postgres client; the name says neither

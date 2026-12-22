@@ -14,14 +14,14 @@ A module-level `const` may hold only what never changes after the module loads:
 
 - a primitive, or a pure function that captures nothing mutable
 - an `Object.freeze`d object or array whose contents are also immutable; a `Map`, `Set`, `WeakMap` or `WeakSet` never qualifies, frozen or not
-- a description: a Schema, a Layer, a service key, or an Atom (`Atom.make`, `Atom.map`, `Atom.family`), whose values live in the registry the UI provides
+- a description: a Schema, a Layer, a service key, a `Workflow.make` decision, a finalized machine, or an Atom (`Atom.make`, `Atom.map`, `Atom.family`), whose values live in the registry the UI provides
 
-Everything else at module level is state: `let`, `var`, a collection, a `Ref`, a client, a class instance, or a closure that remembers a value.
+Everything else at module level is state: `let`, `var`, a collection, a `Ref`, a client, a class instance, a running actor, or a function that changes a value it captured.
 
 Choose the representation by what the service owns:
 
-- Named states with a timer, competing events, waits or restoration: a machine (pack: controlled-machines, state-machines-own-time-and-restoration.md).
-- A value that others subscribe to: `@systemfsoftware/xstate-store`. It is not on npm; a repository consumes it through a `github:systemfsoftware/xstate` flake input exposed as a pnpm `file:` catalog entry.
+- A workflow that meets the test in state-machines-own-time-and-restoration.md (pack: controlled-machines): a machine. The service starts one actor per Scope that needs it; never one shared actor for every caller.
+- A value that others subscribe to: `@systemfsoftware/xstate-store`. It is not on npm; a repository consumes it through a `github:systemfsoftware/xstate` flake input exposed as a pnpm `file:` catalog entry. It is a store, separate from the `xstate` packages that only `effect-machine` may import.
 - Any other value that changes: a `Ref`.
 - A lookup table: a `Map` filled while the Layer builds and never changed afterwards.
 

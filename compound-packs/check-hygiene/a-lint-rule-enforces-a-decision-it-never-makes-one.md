@@ -16,7 +16,7 @@ One occurrence earns a fix, not a rule.
 
 No escape hatch: nothing an author can write or configure whose only effect is to silence the rule on their own code. A rule that needs one is a judgement.
 
-A rule selects code by what it is, never by a file's name or location: the constructor it calls, the module an import resolves to, or the calls reachable from either. Recognizing a test file by the test runner's own file pattern is the one exception. A rule about everything reachable from a construct follows imports, re-exports and workspace packages to the end, and reports an import it cannot resolve instead of treating the unread code as clean.
+A rule selects code by what it is, never by a file's name or location: the constructor it calls, the module an import resolves to, or the calls reachable from either. Two paths may be named: the test runner's own file pattern, and the one module a rule exists to protect (the only file allowed to import a wrapped dependency). A rule about everything reachable from a construct follows imports, re-exports and workspace packages to the end, stops at packages outside the workspace, and reports a dynamic import whose target it cannot read instead of treating that code as clean.
 
 A rule is on at error over a clean tree, or it is off.
 

@@ -11,7 +11,7 @@ tags: [effect, workflow, decision, purity, presentation]
 Write a use case as one Effect program with three steps in order:
 
 1. **Gather.** Read every fact the rule needs from services, the clock and random sources, decoded to domain values.
-2. **Decide.** Pass them to a `Workflow.make` decision and call its `.decide(command)`. The decision is a synchronous function that returns a `Result`. It calls no service, reads no clock or random source, and builds no layer. Comparisons, exhaustive matching and helper functions are all fine inside it.
+2. **Decide.** Pass them to a `Workflow.make` decision and call its `.decide(command)`. `.decide` is synchronous and returns a `Result`. It calls no service, reads no clock or random source, and builds no layer. Comparisons, exhaustive matching and helper functions are all fine inside it.
 3. **Carry out.** Match the outcome exhaustively, one branch per variant, and perform that variant's effects.
 
 A rule that chooses between domain outcomes belongs in the decision, never in the program around it. When the first outcome determines which facts to read next, gather and decide again in the same program. A program that makes no such choice needs no `Workflow.make`; never add one to a plain read or a plain write.
