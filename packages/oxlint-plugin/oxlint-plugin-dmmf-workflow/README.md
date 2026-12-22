@@ -62,13 +62,13 @@ To adopt gradually, drop the spread and name rules individually as `'@systemfsof
 
 Test files are exempt from the last four.
 
-| Rule                              | Refuses                                                                                                                                                                                                                        |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `machine-decide-names-every-case` | A `default` case, or `Match.orElse`, `orElseAbsurd`, `option`, `result`, `any`, `defined`, `not` or `notUndefined`, in a handler of the `on` record of `Machine.work` or `Machine.wait`, or in same-file code a handler calls  |
-| `work-belongs-to-ports`           | `fetch`, timers, and the members of `Effect` and `Stream` that wrap a promise, wait, repeat, retry or time out, anywhere but inside the `X.layer({ … })` of a `Machine.Service` class; and `Effect.run*` everywhere            |
-| `decision-answer-is-used`         | A statement that calls `X.decide(…)` or `Machine.run(…)` and throws the answer away, including through `void`                                                                                                                  |
-| `machine-built-is-run`            | A `Machine.make` result that does not reach `Machine.run` in the same file, directly, through a constant, or through a function that returns it; and `void machine`. Export the program that runs the machine, not the machine |
-| `no-layer-any`                    | `Layer.Any`, and `any` in a type argument of `Layer.Layer`. Either one hides a missing service from the compiler                                                                                                               |
+| Rule                              | Refuses                                                                                                                                                                                                                                                                |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `machine-decide-names-every-case` | A `default` case, or `Match.orElse`, `orElseAbsurd`, `option`, `result`, `any`, `defined`, `not` or `notUndefined`, in a handler of the `on` record of `Machine.work` or `Machine.wait`, in the `command` of `Machine.work`'s `decide`, or in same-file code they call |
+| `work-belongs-to-ports`           | `fetch`, timers, and the members of `Effect` and `Stream` that wrap a promise, wait, repeat, retry or time out, anywhere but inside the `X.layer({ … })` of a `Machine.Service` class; and `Effect.run*` everywhere                                                    |
+| `decision-answer-is-used`         | A statement that calls `X.decide(…)` or `Machine.run(…)` and throws the answer away, including through `void`                                                                                                                                                          |
+| `machine-built-is-run`            | A `Machine.make` result that does not reach `Machine.run` in the same file, directly, through a constant, or through a function that returns it; and `void machine`. Export the program that runs the machine, not the machine                                         |
+| `no-layer-any`                    | `Layer.Any`, and `any` in a type argument of `Layer.Layer`. Either one hides a missing service from the compiler                                                                                                                                                       |
 
 `work-belongs-to-ports` also finds a `fetch` reached through `globalThis`, `global`, `window` or `self`, an alias, destructuring, or an import from a package. A helper counts as part of a layer only while nothing outside the layer can reach it: export the helper, or call it from anywhere else, and its `fetch` is reported.
 
@@ -89,7 +89,7 @@ A: `Source` is imported. A rule reads one file, so it cannot tell that an import
 A: A host that calls your code, such as a web framework, needs one.
 
 **Q: What gets past these rules?**
-A: `Reflect.get(globalThis, 'fetch')`, a dependency that does the work itself under another name (an HTTP client, for example), and a lint-disable comment.
+A: `Reflect.get(globalThis, 'fetch')`, a dependency that does the work itself under another name (an HTTP client, for example), a lint-disable comment, an open match in a helper imported from another file (each rule reads one file), and a `command` that leaves out part of the answer it receives.
 
 ## Requirements
 
