@@ -1,5 +1,5 @@
 import { Workflow } from '@systemfsoftware/effect-cell-types'
-import type * as Result from 'effect/Result'
+import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 import { describe, expect, it } from 'tstyche'
 
@@ -18,15 +18,7 @@ import {
   Malformed,
   Rejected,
 } from '../tests/__fixtures__/admit-decoded-command.workflow.js'
-import {
-  BadKeyCmd,
-  BadValueCmd,
-  CommandRefused,
-  StructCmd,
-  UnstampedCmd,
-  UntaggedCmd,
-  UntaggedEventList,
-} from '../tests/__fixtures__/Command.fixture.js'
+import { CommandRefused, StructCmd, UntaggedCmd, UntaggedEventList } from '../tests/__fixtures__/Command.fixture.js'
 import {
   DecisionError,
   ErrorClassDecision,
@@ -67,6 +59,21 @@ interface SplitTwo {
   readonly [FamilyTwo]: typeof FamilyTwo
 }
 
+interface EncodingCommand extends Schema.Constraint {
+  readonly Type: { readonly value: number }
+  readonly DecodingServices: never
+  readonly EncodingServices: 'EncodeCommand'
+}
+
+interface DecodingCommand extends Schema.Constraint {
+  readonly Type: { readonly value: number }
+  readonly DecodingServices: 'DecodeCommand'
+}
+
+declare const encodingCommand: EncodingCommand
+declare const decodingCommand: DecodingCommand
+declare const unbrandedDecision: { readonly decide: typeof acceptTaggedCommand.decide }
+
 declare const NarrowSlotBrandTypeId: unique symbol
 
 interface NarrowSlotOne {
@@ -90,10 +97,9 @@ interface WidenedSlotTwo {
 }
 
 declare const decideOverTagged: (command: TaggedCmd) => Result.Result<DecisionVariants, CommandRefused>
-declare const decideOverUntagged: (command: UntaggedCmd) => Result.Result<DecisionVariants, CommandRefused>
-declare const decideOverUnstamped: (command: UnstampedCmd) => Result.Result<DecisionVariants, CommandRefused>
-declare const decideOverBadKey: (command: BadKeyCmd) => Result.Result<DecisionVariants, CommandRefused>
-declare const decideOverBadValue: (command: BadValueCmd) => Result.Result<DecisionVariants, CommandRefused>
+declare const decideOverStruct: (
+  command: Schema.Schema.Type<typeof StructCmd>,
+) => Result.Result<DecisionVariants, CommandRefused>
 declare const decidePromiseOverTagged: (command: TaggedCmd) => Promise<DecisionOne>
 declare const decideNeverOverTagged: (command: TaggedCmd) => Result.Result<DecisionVariants, never>
 declare const decideLoneOverTagged: (command: TaggedCmd) => Result.Result<LoneDecision, never>
@@ -140,8 +146,8 @@ type AcceptSchemas = typeof acceptTaggedCommand[Workflow.WorkflowSchemasKey]
 
 describe('the workflow the constructor publishes', () => {
   it('Should_BrandTheWorkflow_When_TheCommandDecisionErrorSchemasAreDeclared', () => {
-    expect(acceptTaggedCommand).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
-    expect(acceptTaggedCommand(TaggedCmd.make({ value: 1 }))).type.toBe<
+    expect(acceptTaggedCommand.decide).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
+    expect(acceptTaggedCommand.decide(TaggedCmd.make({ value: 1 }))).type.toBe<
       Result.Result<DecisionOne | DecisionTwo, CommandRefused>
     >()
   })
@@ -168,56 +174,13 @@ describe('the workflow the constructor publishes', () => {
   })
 })
 
-describe('the commands the constructor refuses', () => {
-  it('Should_RefuseAMissingInstrumentationMap_When_TheCommandDeclaresNone', () => {
+describe('the commands the constructor accepts', () => {
+  it('Should_AcceptAPlainStructCommand_When_TheConstraintIsASchema', () => {
     expect<typeof Workflow.make>().type.toBeCallableWith({
-      command: UntaggedCmd,
-      decision: Decision,
-      error: CommandRefused,
-      decide: decideOverUntagged,
-    })
-    expect<typeof Workflow.make>().type.not.toBeCallableWith({
-      command: UnstampedCmd,
-      decision: Decision,
-      error: CommandRefused,
-      decide: decideOverUnstamped,
-    })
-  })
-
-  it('Should_RefuseAnInstrumentationValue_When_TheKeyIsNotOtel', () => {
-    expect<typeof Workflow.make>().type.toBeCallableWith({
-      command: TaggedCmd,
-      decision: Decision,
-      error: CommandRefused,
-      decide: decideOverTagged,
-    })
-    expect<typeof Workflow.make>().type.not.toBeCallableWith({
-      command: BadValueCmd,
-      decision: Decision,
-      error: CommandRefused,
-      decide: decideOverBadValue,
-    })
-  })
-
-  it('Should_DeriveTheSpanAttributes_When_TheMapRemapsTheFields', () => {
-    expect<Workflow.SpanAttributes<typeof TaggedCmd>>().type.toBe<{ readonly 'tests.command.value': number }>()
-  })
-
-  it('Should_RefuseAnUnknownInstrumentationKey_When_TheMapNamesANonField', () => {
-    expect<typeof Workflow.make>().type.not.toBeCallableWith({
-      command: BadKeyCmd,
-      decision: Decision,
-      error: CommandRefused,
-      decide: decideOverBadKey,
-    })
-  })
-
-  it('Should_RefuseANonClassCommand_When_TheConstraintIsASchema', () => {
-    expect<typeof Workflow.make>().type.not.toBeCallableWith({
       command: StructCmd,
       decision: Decision,
       error: CommandRefused,
-      decide: decideOverTagged,
+      decide: decideOverStruct,
     })
   })
 })
@@ -431,12 +394,12 @@ describe('the channels the declared schemas pin', () => {
 
 describe('the command channel the widened decider keeps', () => {
   it('Should_KeepTheClassCommand_When_TheDeciderWidensItsParameter', () => {
-    expect(refuseWidenedCommand).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
-    expect(refuseWidenedCommand).type.not.toBeCallableWith(UntaggedCmd.make({ value: 1 }))
+    expect(refuseWidenedCommand.decide).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
+    expect(refuseWidenedCommand.decide).type.not.toBeCallableWith(UntaggedCmd.make({ value: 1 }))
   })
 
   it('Should_PublishTheWidenedDecision_When_TheCommandChannelStaysTheClass', () => {
-    expect(refuseWidenedCommand(TaggedCmd.make({ value: 1 }))).type.toBe<
+    expect(refuseWidenedCommand.decide(TaggedCmd.make({ value: 1 }))).type.toBe<
       Result.Result<WidenedOne | WidenedTwo, CommandRefused>
     >()
   })
@@ -520,9 +483,38 @@ describe('the decision-shape markers as measured', () => {
   })
 })
 
+describe('the branded decision object', () => {
+  it('Should_SupportOnlyPropertyDecisionConsumers', () => {
+    expect(acceptTaggedCommand.decide).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
+    expect(acceptTaggedCommand).type.not.toBeAssignableTo<(command: TaggedCmd) => typeof acceptTaggedCommand>()
+  })
+
+  it('Should_RefuseAnUnbrandedDecisionObject', () => {
+    expect(unbrandedDecision).type.not.toBeAssignableTo<typeof acceptTaggedCommand>()
+    expect(unbrandedDecision).type.not.toBeAssignableTo<
+      Workflow.Workflow<TaggedCmd, DecisionVariants, CommandRefused>
+    >()
+  })
+
+  it('Should_AllowEncodingServices_ButRefuseDecodingServices', () => {
+    expect(Workflow.make).type.toBeCallableWith({
+      command: encodingCommand,
+      decision: Decision,
+      error: CommandRefused,
+      decide: ({ value }: EncodingCommand['Type']) => Result.succeed(DecisionOne.make({ value })),
+    })
+    expect(Workflow.make).type.not.toBeCallableWith({
+      command: decodingCommand,
+      decision: Decision,
+      error: CommandRefused,
+      decide: ({ value }: DecodingCommand['Type']) => Result.succeed(DecisionOne.make({ value })),
+    })
+  })
+})
+
 describe('the decoded-command workflow the fixtures publish', () => {
   it('Should_BrandTheAdmissionWorkflow_When_TheDecisionAndErrorSchemasAreDeclared', () => {
-    expect(admitDecodedCommand).type.toBeCallableWith(Decoded.make({ length: 4 }))
-    expect(admitDecodedCommand).type.not.toBeCallableWith(TaggedCmd.make({ value: 0 }))
+    expect(admitDecodedCommand.decide).type.toBeCallableWith(Decoded.make({ length: 4 }))
+    expect(admitDecodedCommand.decide).type.not.toBeCallableWith(TaggedCmd.make({ value: 0 }))
   })
 })

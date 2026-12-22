@@ -1,41 +1,16 @@
 import type { Result } from 'effect/Result'
 import type * as Schema from 'effect/Schema'
 
-const WorkflowTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-cell-types/Workflow')
+const WorkflowTypeId: unique symbol = Symbol('Workflow')
 type WorkflowTypeId = typeof WorkflowTypeId
 
 export const WorkflowSchemasKey: unique symbol = Symbol.for('@systemfsoftware/effect-cell-types/WorkflowSchemas')
 export type WorkflowSchemasKey = typeof WorkflowSchemasKey
 
-export const InstrumentationBrand: unique symbol = Symbol.for('@systemfsoftware/effect-cell-types/instrumentation')
-export type InstrumentationBrand = typeof InstrumentationBrand
+export type CommandSchema = Schema.Constraint & { readonly DecodingServices: never }
 
-/**
- * The literal map a command or decision class declares: each entry names a schema field and
- * the OpenTelemetry attribute key the field's value is copied onto the parent span as.
- */
-export type InstrumentationMap = { readonly [field: string]: string }
+export type DecisionSchema = Schema.Constraint
 
-export type CommandSchema = Schema.Constraint & {
-  readonly fields: Schema.Struct.Fields
-  readonly Type: object
-  readonly DecodingServices: never
-}
-
-export type InstrumentedCommandSchema = CommandSchema & {
-  readonly [InstrumentationBrand]: InstrumentationMap
-}
-
-export type DecisionSchema = Schema.Constraint & {
-  readonly EncodingServices: never
-}
-
-/**
- * The three schemas a workflow declares — the command it receives, the decision it publishes
- * and the error it refuses with — beside the raw call stack `make` was called on. This is what
- * {@link WorkflowBrand} carries and what the sandwich derives its decode and encode steps from;
- * the runner's renderer resolves the author's decide site from that stack.
- */
 export interface WorkflowSchemas<
   Command extends Schema.Constraint = Schema.Constraint,
   Decision extends Schema.Constraint = Schema.Constraint,
@@ -44,7 +19,6 @@ export interface WorkflowSchemas<
   readonly command: Command
   readonly decision: Decision
   readonly error: Error
-  readonly decideStacktrace: string
 }
 
 export interface WorkflowBrand<
@@ -55,54 +29,6 @@ export interface WorkflowBrand<
   readonly [WorkflowTypeId]: WorkflowTypeId
   readonly [WorkflowSchemasKey]: WorkflowSchemas<Command, Decision, Error>
 }
-
-type ClassKeys<C> = C extends { readonly Type: infer T } ? keyof T & string : never
-
-export type MissingInstrumentationAnnotation = {
-  readonly __CELL_SCHEMA_MISSING_INSTRUMENTATION_ANNOTATION__:
-    'a cell command must declare its instrumentation: static readonly [Workflow.InstrumentationBrand] = { fieldName: "app.attribute.key" } as const'
-}
-
-export type InvalidInstrumentationKey<K extends string> = {
-  readonly __CELL_SCHEMA_INVALID_INSTRUMENTATION_KEY__: `instrumentation key '${K}' is not a field of this schema class`
-}
-
-export type InvalidInstrumentationValue<V extends string> = {
-  readonly __CELL_SCHEMA_INVALID_INSTRUMENTATION_VALUE__:
-    `instrumentation value '${V}' is not an OpenTelemetry attribute key; use lowercase dot-separated segments like 'app.order.id'`
-}
-
-/** An attribute key is lowercase and carries at least one dot-separated segment. */
-type AttributeKeyIsOtel<V extends string> = [V] extends [Lowercase<V>] ? [V] extends [`${string}.${string}`] ? true
-  : false
-  : false
-
-type InvalidAttributeValues<Map extends InstrumentationMap> = {
-  [K in keyof Map]: AttributeKeyIsOtel<Map[K]> extends true ? never : Map[K]
-}[keyof Map]
-
-/**
- * The command class the constructor accepts: it must carry the instrumentation map, every
- * field it names must be a field of the class, and every attribute key must be an
- * OpenTelemetry key.
- */
-export type CheckCommandClass<C> = C extends { readonly [InstrumentationBrand]: infer Map extends InstrumentationMap }
-  ? [Exclude<keyof Map & string, ClassKeys<C>>] extends [never]
-    ? ([InvalidAttributeValues<Map>] extends [never] ? object
-      : InvalidInstrumentationValue<InvalidAttributeValues<Map>>)
-  : InvalidInstrumentationKey<Exclude<keyof Map & string, ClassKeys<C>>>
-  : MissingInstrumentationAnnotation
-
-/**
- * The span attribute record a command class declares, keyed by the OpenTelemetry attribute
- * keys its instrumentation map states and valued by the mapped fields' schema types. This is
- * the type a span declaration pins its `attrs` schema against, so a map edit and a span
- * declaration can only drift apart by failing the compile.
- */
-export type SpanAttributes<C> = C extends
-  { readonly Type: infer T; readonly [InstrumentationBrand]: infer Map extends InstrumentationMap }
-  ? { readonly [K in keyof Map as Map[K]]: K extends keyof T ? T[K] : never }
-  : never
 
 export interface UninhabitedDecision {
   readonly __WORKFLOW_DECISION_CHANNEL_IS_NEVER__:
@@ -191,28 +117,29 @@ export type Inhabited<Decision, DecisionError> = [Decision] extends [never] ? Un
   : DecisionLaw<Decision, DecisionError> & ErrorLaw<DecisionError>
 
 export type Workflow<Command, Decision, DecisionError> = [Decision] extends [never] ? UninhabitedDecision
-  : ((command: Command) => Result<Decision, DecisionError>) & WorkflowBrand
+  : {
+    readonly decide: (command: Command) => Result<Decision, DecisionError>
+  } & WorkflowBrand
 
 /**
- * What {@link make} publishes: the callable value plus the three schemas it declares, so the
- * sandwich can derive decode and encode and the handler record can be held exhaustive over the
- * encoded tags.
+ * What {@link make} publishes: the branded decision object plus the three schemas it declares.
+ * Machine construction uses those schemas to decode inputs and validate directive outcomes.
  */
-export type MadeWorkflow<
+export interface MadeWorkflow<
   Command extends CommandSchema,
   Decision extends DecisionSchema,
   Error extends DecisionSchema,
-> =
-  & ((command: Command['Type']) => Result<Decision['Type'], Error['Type']>)
-  & WorkflowBrand<Command, Decision, Error>
+> extends WorkflowBrand<Command, Decision, Error> {
+  readonly decide: (command: Command['Type']) => Result<Decision['Type'], Error['Type']>
+}
 
 export const make = <
-  Command extends InstrumentedCommandSchema,
+  Command extends CommandSchema,
   Decision extends DecisionSchema,
   Error extends DecisionSchema,
 >(
   options: {
-    readonly command: Command & CheckCommandClass<Command>
+    readonly command: Command
     readonly decision: Decision
     readonly error: Error
     readonly decide: (command: Command['Type']) =>
@@ -221,17 +148,9 @@ export const make = <
   },
 ): MadeWorkflow<Command, Decision, Error> => {
   const { command, decision, error, decide } = options
-  assertWorkflow<Command, Decision, Error>(decide)
-  Object.assign(decide, {
-    [WorkflowSchemasKey]: { command, decision, error, decideStacktrace: String(new Error().stack) },
-  })
-  return decide
+  return {
+    [WorkflowTypeId]: WorkflowTypeId,
+    [WorkflowSchemasKey]: { command, decision, error },
+    decide: (input: Command['Type']) => decide(input),
+  }
 }
-
-function assertWorkflow<
-  Command extends CommandSchema,
-  Decision extends DecisionSchema,
-  Error extends DecisionSchema,
->(
-  _decide: (command: Command['Type']) => Result<Decision['Type'], Error['Type']>,
-): asserts _decide is MadeWorkflow<Command, Decision, Error> {}
