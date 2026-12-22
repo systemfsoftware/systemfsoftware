@@ -21,25 +21,19 @@ _Gate:_ Typecheck and structural `@systemfsoftware/oxlint-plugin-dmmf-workflow` 
 
 ### Controlled Machine
 
-A program that waits, run by `Machine.run` from `@systemfsoftware/effect-machine`. One pure `decide` function turns the current state and one fact into the next state with its commands, or into an outcome. Commands name ports: a read, a write or a timer. Each step is saved in the caller's `Store` before its commands start, and a write carries an idempotency key made from the run's id, the step and the command's place in it. The vendored XState runtime supervises the running commands and holds the saved position; no XState name reaches a consumer. One-shot linear Effects are not Controlled Machines and are not compelled to become one.
+A program that waits and does outside work over time, built with `Machine.make` and run by `Machine.run` from `@systemfsoftware/effect-machine`. Each state declares `Machine.work` or `Machine.wait` with a required deadline. `Machine.work` runs outside work through a `Machine.Service`, decodes its answer with the declared schema, passes the answer to a `Workflow` decision, and answers every decision tag, failure tag, `Undecodable` and `TimedOut` with a next state or outcome. `Machine.wait` waits for its declared signals or its deadline; a signal sent while no state waits is dropped. Services declared with `Machine.Service` run only inside a machine, and `Machine.run` supplies them through its layer so the result has no error and no requirement left. Nothing is saved: a process that dies loses the run. The vendored XState runtime supervises the running work; no XState name reaches a consumer. One-shot linear Effects are not Controlled Machines and are not compelled to become one.
 
-_Gate:_ Type tests in `packages/effect-machine/test-types/`, runtime tests on the real vendored runtime, including a process killed with SIGKILL, and the `Machine.run` rules of `@systemfsoftware/oxlint-plugin-dmmf-workflow`.
+_Gate:_ Type tests in `packages/effect-machine/test-types/`, runtime tests on the real vendored runtime, and the machine rules of `@systemfsoftware/oxlint-plugin-dmmf-workflow`.
 
 ### Domain Guard
 
-A branch on domain data outside a pure decision: in a port's layer, in a read, or in the Effect that starts a machine. It belongs in `decide`. A pure predicate that a decision calls is not a Domain Guard.
+A branch on domain data outside a pure decision: in a `Machine.Service` layer, in a state's work, or in the Effect that starts a machine. It belongs in the `Workflow` decision. A pure predicate that a decision calls is not a Domain Guard.
 
-_Gate:_ `work-belongs-to-ports` reports a choice inside a port layer.
-
-### Revision Conflict
-
-The typed failure a machine ends with when another process saved a step for the same run first. The caller's `Store` detects it with a conditional save against the expected revision, and the losing process starts none of that step's commands.
-
-_Gate:_ The conflict test in `packages/effect-machine/src/Machine.test.ts`.
+_Gate:_ `review`; `work-belongs-to-ports` keeps outside work and waiting inside a `Machine.Service` layer and refuses `Effect.run*`.
 
 ### Decision Family Brand
 
-A shared symbol key carried by every variant of one exclusive decision family. Machine directive schemas carry an internal family identity, so their consumers declare no `Symbol.for` token. The identity grants no filename or discovery semantics.
+A shared symbol key carried by every variant of one exclusive decision family. The identity grants no filename or discovery semantics.
 
 _Gate:_ `Workflow.make` rejects exclusive outcomes that do not share the family identity.
 
@@ -182,7 +176,7 @@ _Gate:_ Turbo task cache configuration in `turbo.json`.
 
 ### Mutated Set
 
-The pure decision bodies mutation testing mutates: `Workflow.make` and `Machine.run` decision callbacks, discovered structurally through resolved imports and constructor boundaries. No filename suffix, checked-in manifest or generated source grants membership. A package with no such bodies carries no mutation script; an enrolled package whose discovery returns zero targets fails instead of reporting a vacuous pass.
+The pure decision bodies mutation testing mutates: `Workflow.make` decision callbacks, discovered structurally through resolved imports and constructor boundaries. No filename suffix, checked-in manifest or generated source grants membership. A package with no such bodies carries no mutation script; an enrolled package whose discovery returns zero targets fails instead of reporting a vacuous pass.
 
 _Gate:_ CI-only structural discovery and the Mutation workflow; discovery inputs enter Turbo's cache key, and no local mutation run is permitted.
 
