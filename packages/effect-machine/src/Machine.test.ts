@@ -57,6 +57,30 @@ const pay = (version = 1, events: Stream.Stream<typeof Cancelled.Type> = Stream.
       ),
   })
 
+const Racing = Schema.TaggedStruct('Racing', { winners: Schema.Array(Schema.String) })
+const Raced = Schema.TaggedStruct('Raced', { winners: Schema.Array(Schema.String) })
+
+/** Races a write against a timer, then goes on for a while after the first of them answers. */
+const race = Machine.run({
+  id: 'race',
+  version: 1,
+  state: Racing,
+  outcome: Raced,
+  ports: [Charge, Confirm, Deadline],
+  start: Machine.next({ state: Racing.make({ winners: [] }), commands: [charge, deadline] }),
+  decide: ({ winners }, fact) =>
+    Match.value(fact).pipe(
+      Match.tag('Charged', 'Declined', 'Deadline', ({ _tag }) =>
+        Machine.next({
+          state: Racing.make({ winners: [...winners, _tag] }),
+          commands: [Confirm.make({ receipt: 'r-1' })],
+        })),
+      Match.tag('Confirmed', () => Machine.done(Raced.make({ winners }))),
+      Match.exhaustive,
+    ),
+})
+
+const confirmedLater = Confirm.readLayer(() => Effect.delay(Effect.succeed(Confirmed.make({})), '1 second'))
 const confirmed = Confirm.readLayer(() => Effect.succeed(Confirmed.make({})))
 const paid = Paid.make({ receipt: 'r-1' })
 
@@ -170,6 +194,31 @@ describe('Machine.run', () => {
     yield* expect({ again, extra: log.length - work }).toEqual({ again: paid, extra: 0 })
   })
 
+  it('Should_HandDecideOneWinner_When_TheWriteAndTheTimerAnswerInTheSameInstant', function*({ expect }) {
+    const { layer, log } = yield* shared
+    const answersAtTheDeadline = charges(log, Effect.delay(receipt, '1 second'))
+    const run = yield* Effect.forkScoped(race.pipe(Effect.provide([layer, answersAtTheDeadline, confirmedLater])))
+    yield* TestClock.adjust('1 second')
+    yield* TestClock.adjust('1 second')
+    const { winners } = yield* Fiber.join(run)
+    yield* expect({ winners: winners.length, log }).toEqual({
+      winners: 1,
+      log: ['save 1', 'charge order-7 race/1/0', 'save 2', 'save 3'],
+    })
+  })
+
+  it('Should_StopTheLoserAtOnce_When_TheMachineGoesOn', function*({ expect }) {
+    const { layer, log } = yield* shared
+    const hanging = Effect.onInterrupt(Effect.never, () => Effect.sync(() => log.push('charge stopped')))
+    const run = yield* Effect.forkScoped(race.pipe(Effect.provide([layer, charges(log, hanging), confirmedLater])))
+    yield* TestClock.adjust('1 second')
+    yield* TestClock.adjust('1 second')
+    yield* expect({ outcome: yield* Fiber.join(run), log }).toEqual({
+      outcome: Raced.make({ winners: ['Deadline'] }),
+      log: ['save 1', 'charge order-7 race/1/0', 'save 2', 'charge stopped', 'save 3'],
+    })
+  })
+
   it('Should_StopTheWrite_When_TheTimerWins', function*({ expect }) {
     const { layer, log } = yield* shared
     const stopped = yield* Deferred.make<void>()
@@ -197,14 +246,16 @@ describe('Machine.run', () => {
   it('Should_KeepTheOriginalDeadline_When_TheRunIsResumed', function*({ expect }) {
     const { layer, log } = yield* shared
     const run = pay().pipe(Effect.provide([layer, charges(log, Effect.never), confirmed]))
-    yield* Effect.forkScoped(run)
+    const killed = yield* Effect.forkScoped(run)
     yield* TestClock.adjust('600 millis')
-    const resumed = yield* Effect.forkScoped(Effect.result(run))
+    yield* Fiber.interrupt(killed)
+    yield* Effect.forkScoped(run)
     yield* TestClock.adjust('399 millis')
+    yield* Effect.andThen(roundTrip, roundTrip)
     const early = log.length
     yield* TestClock.adjust('1 millis')
-    yield* Fiber.join(resumed)
-    yield* expect({ early, last: log.at(-1) }).toEqual({ early: 3, last: 'save 2' })
+    yield* Effect.andThen(roundTrip, roundTrip)
+    yield* expect({ early, late: log.slice(early) }).toEqual({ early: 3, late: ['save 2'] })
   })
 
   it('Should_InterruptTheWork_When_TheCallerStops', function*({ expect }) {
