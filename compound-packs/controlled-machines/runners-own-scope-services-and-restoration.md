@@ -1,15 +1,27 @@
 ---
-title: The controlled runner owns actor lifetime and closes services and Scope at the composition root
+title: A running machine belongs to its caller's Scope, keeps its services in its type, and resumes only from a snapshot that is checked first
 applies_when:
-  - spawning, restoring or running a controlled machine
-  - providing layers to a machine
-  - restoring a native XState snapshot
-  - disposing an actor or closing its Scope
+  - spawning, running or restoring a machine
+  - providing layers to a machine or running one at an application's entry point
+  - storing or loading a machine's snapshot
+  - importing xstate or an @xstate package
 tags: [machine, scope, layer, snapshot, restoration, services]
 ---
 
-Use the controlled package's spawn, restore, run-until-final and run-main boundaries; never import native XState runtime constructors in application code. The actor and every timer belong to the owning Effect Scope. Closing that Scope stops the actor, cancels timers and settles pending callers; no later event can transition it.
+Never import `xstate` or an `@xstate/*` package in any form, type-only and dynamic imports included. `@systemfsoftware/effect-machine` is the only code that touches the native runtime.
 
-Preserve every machine requirement in `R`. `runMain` takes a self-contained, non-erroring layer covering those requirements and owns `Effect.scoped`; it never accepts an erased, unknown or any service claim. Lower-level spawn, restore and run-until-final operations retain `R | Scope` so their caller can compose them.
+Run a machine through one of its runners, chosen by who owns the lifetime:
 
-Snapshots use XState's native codec inside the owned envelope. Restore validates the envelope and embedded machine identity and version before starting an actor. Schema codecs own payload conversion, not machine identity or version equality.
+- `Machine.runMain(machine, { input, layer })` at a composition root. It owns the Scope and takes one complete layer: no missing service, no construction error, no unmet input. Never widen or cast a layer to satisfy it.
+- `Machine.runUntilFinal`, `Machine.spawn` and `Machine.restore` inside a larger program. They leave the machine's services and `Scope` in the requirement type for that program's root to supply (pack: effect-architecture, services-are-provided-once-at-the-composition-root.md).
+
+The actor and its timers live exactly as long as the Scope that spawned it. Never keep an actor past that Scope, and never add a stop method beside it.
+
+Store the value of `actor.snapshot` whole and hand it back to `Machine.restore` unedited. Restore refuses a snapshot whose machine id, version, state or context does not match the machine, before any actor starts. Raise the machine's `version` when a change makes stored snapshots unreadable, and convert older snapshots in an explicit step before restore, never inside a decode.
+
+```typescript
+// WRONG: services provided inside a task, and an actor that outlives its Scope
+const actor = yield * Effect.scoped(Machine.spawn(payment, input))
+// RIGHT: main.ts
+await Machine.runMain(payment, { input, layer: AppLive })
+```

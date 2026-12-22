@@ -61,9 +61,3 @@ export default function PromoBanner(props: Props) {
   )
 }
 ```
-
-**Gate:**
-
-- `oxlint` banning every way of reaching `Theme` (named, aliased, namespace, destructured, re-exported, dynamic) outside the modules that only single-root trees render.
-- A built-page check that records every `<html>` attribute from first paint through the last hydration and fails when one takes two values or a script writes `data-astryx-theme`.
-- `review` for a new root's providers.

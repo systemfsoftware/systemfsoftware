@@ -8,7 +8,7 @@ applies_when:
 tags: [config, context, service, layer, config-provider]
 ---
 
-A feature's settings are one `Context.Service` named `<Feature>Config`, declared in src/config.ts beside the Configs its layer reads. This is a configuration location, not a suffix taxonomy.
+A feature's settings are one `Context.Service` named `<Feature>Config`, declared in src/config.ts beside the Configs its layer reads.
 
 Application code reads settings with `yield* <Feature>Config` and never takes a setting as a function or constructor parameter. A library adapter's layer options follow the effect-architecture pack, layers-are-named-layer-and-layerConfig.md.
 

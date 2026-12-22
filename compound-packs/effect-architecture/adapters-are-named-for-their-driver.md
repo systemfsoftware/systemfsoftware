@@ -9,7 +9,7 @@ tags: [adapter, driver, naming]
 
 A driver is a package or platform module that does I/O outside the process: a database client, the filesystem, a network or HTTP client, a child process, a runtime platform binding, or a third party's SDK. A module under src/ that imports a driver and builds a Layer for a `Context.Service` is an adapter.
 
-Name an adapter for its driver (`postgres`, `sqlite`, `file`, `http`, or the third party's product name) and the service it implements. Names communicate; they never select lint, mutation or runtime behavior.
+Name an adapter for its driver (`postgres`, `sqlite`, `file`, `http`, or the third party's product name) and the service it implements.
 
 Never use a generic name (`ledger-impl.ts`, `ledger-live.ts`, `adapter.ts`).
 

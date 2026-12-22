@@ -30,19 +30,20 @@ A pack's `README.md` describes the pack. The resolver ignores it.
 
 ## Packs
 
-| Pack                  | Holds                                                                                           |
-| --------------------- | ----------------------------------------------------------------------------------------------- |
-| `controlled-machines` | XState adoption, pure decisions, actor Scope, service closure, snapshots and module-graph rules |
-| `effect-architecture` | Adapter names, driver loading, instance state, layer naming and service wiring for Effect 4     |
-| `schema-modelling`    | When to declare a schema, invariants, states, schema kinds, wire shapes and codecs              |
-| `configuration`       | How settings are declared, redacted and reach code                                              |
-| `package-surface`     | What a package exports, and the bump a surface change takes                                     |
-| `testing`             | Behaviour tests, tiered integration I/O, fakes, adapters, mutants, and no-test configuration    |
-| `property-testing`    | What makes a property a real property                                                           |
-| `ui-state`            | Atoms, commands and derivations in React code                                                   |
-| `ui-testing`          | Storybook journeys, the preview's two stand-ins (I/O layer, router) and queries                 |
-| `page-accessibility`  | Accessibility tests of a static or island site's built pages                                    |
-| `design-system`       | Building and styling UI with Astryx                                                             |
-| `screen-content`      | What screens show and say                                                                       |
-| `check-hygiene`       | What a CI check is for, and when a lint rule may be proposed and the shape it ships in          |
-| `public-repository`   | What a public repository never publishes                                                        |
+| Pack                  | Holds                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------- |
+| `planning`            | What a plan, research note or review cites before it scopes work                                  |
+| `effect-architecture` | Use cases around pure decisions, state, caches, live instances, adapters and layers in Effect 4   |
+| `controlled-machines` | When a workflow becomes a state machine, what its entries may do, and how it runs and resumes     |
+| `schema-modelling`    | When to declare a schema, invariants, states, schema kinds, wire shapes and codecs                |
+| `configuration`       | How settings are declared, redacted and reach code                                                |
+| `package-surface`     | What a package exports, and the bump a surface change takes                                       |
+| `testing`             | Behaviour tests, test seams, integration I/O, fakes, adapters, mutants, and no-test configuration |
+| `property-testing`    | What makes a property a real property                                                             |
+| `ui-state`            | Atoms, commands and derivations in React code                                                     |
+| `ui-testing`          | Storybook journeys, the preview's two stand-ins (I/O layer, router) and queries                   |
+| `page-accessibility`  | Accessibility tests of a static or island site's built pages                                      |
+| `design-system`       | Building and styling UI with Astryx                                                               |
+| `screen-content`      | What screens show and say                                                                         |
+| `check-hygiene`       | What a CI check is for, and when a lint rule may be proposed and the shape it ships in            |
+| `public-repository`   | What a public repository never publishes                                                          |

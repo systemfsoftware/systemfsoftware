@@ -8,9 +8,9 @@ applies_when:
 tags: [schema, schema-class, module-functions, brand]
 ---
 
-Declare `Schema.Class` and `TaggedClass` only for a command passed to `Workflow.make`, a variant of a decision union `Workflow.make` checks, or a `Schema.TaggedError`. Every other type is `S.Struct`, `S.TaggedStruct` or a tagged union. Brand every exported struct (`.pipe(S.brand('<Name>'))`), so two records with the same fields are different types; the effect-tsgo `schemaClassMissingBrand` rule covers classes only, never structs.
+Declare `Schema.Class` and `TaggedClass` only for a command passed to `Workflow.make`, a variant of a decision union `Workflow.make` checks, or a `Schema.TaggedError`. A command may equally be a struct; a decision variant is a class because its variants share a family symbol. Every other type is `S.Struct`, `S.TaggedStruct` or a tagged union. Brand every exported struct (`.pipe(S.brand('<Name>'))`), so two records with the same fields are different types; the effect-tsgo `schemaClassMissingBrand` rule covers classes only, never structs.
 
-A schema class defines no instance method, no getter other than a TaggedError's message, and no instrumentation static. Workflow construction reads schemas and the pure decision, never telemetry metadata.
+A schema class defines no instance method, no static, and no getter other than a TaggedError's message.
 
 Write an operation that would be a method (a value derived from one instance, a copy with a changed field) as an exported function in the module that declares the type; write a decision over the data as `Workflow.make`.
 

@@ -12,7 +12,7 @@ Declare every environment variable or Worker binding the application reads as ex
 
 The schema carries a description annotation saying what the variable sets (Effect 4 has no `Config.withDescription`). When the value has domain rules, use the domain type's own schema from its module; never re-declare the check in src/config.ts.
 
-Keep application settings out of domain wire and storage schemas. The application's `src/config.ts` owns the setting declaration; this location is organizational, never an architectural selection mechanism.
+Never declare a setting in a domain, wire or storage schema module.
 
 ```typescript
 // RIGHT

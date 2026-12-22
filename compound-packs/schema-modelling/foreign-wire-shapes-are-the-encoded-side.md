@@ -14,7 +14,7 @@ A wire shape need not match one domain type. Use `S.decodeTo` when a pure schema
 
 Keep the wire shapes and codecs in the adapter's schema module. No module outside that adapter reads a raw foreign field (`code?`, `errno?`, a status line string) or holds the provider's grammar.
 
-A third-party parser (an AST parser, a JSONC or YAML parser) runs in the adapter's implementation module before `Schema.decode`. The schema module declares only wire schemas and pure Schema codecs over the parsed value; it never imports a parser (pack: controlled-machines, decisions-stay-pure-and-separate.md).
+A third-party parser (an AST parser, a JSONC or YAML parser) runs in the adapter's implementation module before `Schema.decode`. The schema module declares only wire schemas and pure Schema codecs over the parsed value; it never imports a parser.
 
 Decoding refuses only input the domain cannot represent. Never refuse valid but unwelcome foreign input: an "unavailable" answer decodes to a domain value the decider judges.
 

@@ -7,7 +7,7 @@ applies_when:
 tags: [property-test, workflow, decider, postcondition, metamorphic, model]
 ---
 
-Target `decide` through the `Workflow.make` value; it reads only its command, so a property needs no service or fake. The shell that acts on a decision is proven by behaviour tests. Produce the value the claim is about with the `subject` parameter; never compute a decision in the predicate by calling the workflow or its helpers directly.
+Pass the workflow's `.decide` as the `subject`; it reads only its command, so a property needs no service or fake. The Effect program or machine that acts on a decision is proven by behaviour tests. Produce the value the claim is about with the `subject` parameter; never compute a decision in the predicate by calling the workflow or its helpers directly.
 
 Give each decision tag and each error tag a property that states when it must be chosen and one (or the same) that states when it must not. Where two refusals can both apply, state which wins.
 
@@ -21,7 +21,7 @@ Validity, `it.law.invariant`, bound checks, `it.law.idempotent`, `it.law.determi
 // WRONG: a constant or identity decide passes every property
 it.prop(
   '∀u_AdmitUpload_∈UploadAdmission',
-  { of: [AdmitUpload], subject: admitUpload },
+  { of: [AdmitUpload], subject: admitUpload.decide },
   (subject, [command]) => Schema.is(UploadAdmission)(Result.getOrThrow(subject(command))),
 )
 // RIGHT: table, boundary, exact-payload and ignored-field properties

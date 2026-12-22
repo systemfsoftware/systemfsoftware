@@ -20,7 +20,7 @@ A case with fixed values is an example test at the narrowest seam that observes 
 // WRONG: the drawn name never reaches the decision; mode, size, seed and runs are pinned
 it.prop(
   '∀u_AdmitUpload_→OversizedPastCap',
-  { of: [UploadName], subject: admitUpload, runs: 100, arbitrary: { seed: 500_012 } },
+  { of: [UploadName], subject: admitUpload.decide, runs: 100, arbitrary: { seed: 500_012 } },
   (subject, [name]) =>
     Result.getOrThrow(subject(new AdmitUpload({ name, mode: 'read-write', body: 'a'.repeat(CAP + 1) })))._tag ===
       'UploadRefused',
