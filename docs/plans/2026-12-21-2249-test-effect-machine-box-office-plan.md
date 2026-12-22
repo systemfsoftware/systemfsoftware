@@ -159,7 +159,7 @@ Deferred for later:
 ### Dependencies / Assumptions
 
 - The pull request that adds `effect-machine` stays open below this one. If the package's public API changes there, the application follows it.
-- Node's built-in SQLite holds the seats, tickets, cancellations and saved steps. It gives several processes one safe conditional write and survives SIGKILL, with no new dependency.
+- SQLite holds the seats, tickets, cancellations and saved steps. It gives several processes one safe conditional write and survives SIGKILL. Drizzle's Effect driver reads and writes it, over `@effect/sql-sqlite-node`. Both are development dependencies of this package only.
 - The provider honours idempotency keys, as real ones do. A provider that ignores them is a limit the package already states.
 - A seed chooses which orders meet which fault, so a run can be repeated closely. Process timing still varies, so an exact replay is not promised.
 
@@ -178,11 +178,11 @@ Deferred for later:
 
 ### Key Technical Decisions
 
-- KTD1. **Two databases, one owner each.** The shop's SQLite file belongs to the workers and the shop; the provider's file is written only by the provider process. The audit opens both read-only. A judge that read one shared file could be fooled by the code it judges.
+- KTD1. **Two databases, one owner each.** The shop's SQLite file belongs to the workers and the shop; the provider's file is written only by the provider process. The driver opens the provider's file read-only. A judge that read one shared file could be fooled by the code it judges.
 - KTD2. **Workers are stopped at exact moments through the `Store` layer.** The user supplies the `Store`, so a wrapper around it can print a line and wait forever just before or just after a chosen save. The driver then checks the records and sends SIGKILL. The package needs no hook.
 - KTD3. **Workers claim orders with a lease.** An order whose lease has run out may be claimed by any worker, which is how a dead worker's orders are found. Pausing a worker with SIGSTOP for longer than its lease, then waking it, makes two live workers run one order.
 - KTD4. **The first build copies the README's shapes.** The hold and the charge race, and the first answer ends the wait. An expected failure, no answer included, is a fact, and `decide` asks again. Cancellations come in through `events` from a queue that forgets a notice once it is read. Each choice names the README sentence it follows.
-- KTD5. **The second build settles every charge before it ends an order.** When the hold runs out or the buyer cancels, `decide` returns the same charge again, so it keeps running under its key. The write layer repeats an unanswered request with that same key. The ticket is issued only if no cancellation is recorded, in one database statement, so a cancellation lost in a crash still ends in a refund.
+- KTD5. **The second build settles every charge before it ends an order.** When the hold runs out or the buyer cancels, `decide` returns the same charge again, so it keeps running under its key. The write layer repeats an unanswered request with that same key. The ticket is issued only if no cancellation is recorded, in one database transaction, so a cancellation lost in a crash still ends in a refund.
 - KTD6. **Orders stay on the version that started them.** The second build records a version on the order at its first claim and passes it to `Machine.run`, so a new release still carries the old flow. The first build raises `version` for everyone, as the README says.
 - KTD7. **The verdict is a pure function with three separate answers.** `BROKEN` carries the broken rules, `NOT TESTED` carries what was missed, and `HOLDS` carries neither, so the type cannot hold a contradiction. It takes plain records, so tests can feed it known faults.
 - KTD8. **The version bump changes only the number.** The package compares nothing else, so a real change of shape would add code and test nothing more.

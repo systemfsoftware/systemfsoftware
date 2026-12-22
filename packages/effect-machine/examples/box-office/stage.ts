@@ -1,4 +1,5 @@
 import { NodeHttpClient, NodeServices } from '@effect/platform-node'
+import { asc, eq } from 'drizzle-orm'
 import {
   Clock,
   Context,
@@ -10,7 +11,6 @@ import {
   Option,
   Queue,
   Schedule,
-  Schema,
   Scope,
   Stream,
 } from 'effect'
@@ -18,26 +18,19 @@ import { HttpBody, HttpClient } from 'effect/http'
 import { ChildProcess } from 'effect/process'
 import process from 'node:process'
 import type { Records } from './audit.ts'
-import { open } from './database.ts'
-import { Shop } from './shop.ts'
+import { open, pathOf } from './database.ts'
+import {
+  behaviours,
+  charges as chargesTable,
+  refunds as refundsTable,
+  requests as requestsTable,
+} from './provider-tables.ts'
+import { openForBusiness, Shop } from './shop.ts'
 
 export type Build = 'readme' | 'careful'
 
-/** What the provider does with an order's next request; `wait` is how late a late answer is. */
-export interface Behaviour {
-  readonly how: 'normal' | 'late' | 'silent' | 'declined' | 'unreachable'
-  readonly wait: number
-}
-
-const fileOf = (name: string) => new URL(name, import.meta.url).pathname
-
-const Request = Schema.Struct({
-  order: Schema.String,
-  kind: Schema.Literals(['charge', 'refund']),
-  how: Schema.Literals(['normal', 'late', 'silent', 'declined', 'unreachable']),
-  ended: Schema.Literals([0, 1]),
-})
-const Money = Schema.Struct({ order: Schema.String, amount: Schema.Finite })
+/** What the provider does with an order's next request of a kind. */
+export type Behaviour = Readonly<Pick<typeof behaviours.$inferSelect, 'kind' | 'how' | 'wait'>>
 
 const make = (build: Build, folder: string) =>
   Effect.gen(function*() {
@@ -49,7 +42,7 @@ const make = (build: Build, folder: string) =>
     /** Starts a program of this folder in its own process and hands over the lines it prints. */
     const start = (program: string, env: Record<string, string>) =>
       Effect.gen(function*() {
-        const child = yield* ChildProcess.make('node', [fileOf(program)], {
+        const child = yield* ChildProcess.make('node', [pathOf(program)], {
           env: { FOLDER: folder, ...env },
           extendEnv: true,
           stderr: 'inherit',
@@ -68,11 +61,11 @@ const make = (build: Build, folder: string) =>
 
     const provider = yield* start('./provider.ts', {})
     const url = yield* provider.line
-    const ledger = yield* open({ path: `${folder}/provider.sqlite`, tables: '' })
+    const ledger = yield* open({ filename: `${folder}/provider.sqlite`, readonly: true })
 
-    const requests = ledger.rows(Request, 'select order_id as "order", kind, how, ended from requests order by n')
-    const charges = ledger.rows(Money, 'select order_id as "order", amount from charges where taken = 1')
-    const refunds = ledger.rows(Money, 'select order_id as "order", amount from refunds')
+    const requests = Effect.orDie(ledger.select().from(requestsTable).orderBy(asc(requestsTable.n)))
+    const charges = Effect.orDie(ledger.select().from(chargesTable).where(eq(chargesTable.taken, true)))
+    const refunds = Effect.orDie(ledger.select().from(refundsTable))
 
     /** Waits until something is so. Answers false when it still is not after the limit. */
     const until = (check: Effect.Effect<boolean>, limit: Duration.Input) =>
@@ -107,8 +100,15 @@ const make = (build: Build, folder: string) =>
             wake: Effect.sync(() => process.kill(Number(child.pid), 'SIGCONT')),
           }
         }),
-      plan: (order: string, behaviours: ReadonlyArray<Behaviour>) =>
-        Effect.orDie(client.post(`${url}/plans`, { body: HttpBody.jsonUnsafe({ order, behaviours }) })),
+      plan: (order: string, next: ReadonlyArray<Behaviour>) =>
+        Effect.when(
+          Effect.orDie(
+            client.post(`${url}/plans`, {
+              body: HttpBody.jsonUnsafe(next.map((behaviour) => ({ order, ...behaviour }))),
+            }),
+          ),
+          Effect.succeed(next.length > 0),
+        ),
       until,
       wait: (time: Duration.Input) => Effect.sleep(time),
       requests,
@@ -116,7 +116,7 @@ const make = (build: Build, folder: string) =>
       /** Orders whose charge or refund the provider has received and not answered. */
       inFlight: Effect.map(
         requests,
-        (all) => all.filter(({ ended }) => ended === 0).map(({ order }) => order),
+        (all) => all.filter(({ ended }) => !ended).map(({ order }) => order),
       ),
       /** Waits until every order has ended and nothing is on its way, or for two minutes, and then reads the records. */
       records: Effect.gen(function*() {
@@ -149,7 +149,9 @@ export class Stage extends Context.Service<Stage, Effect.Success<ReturnType<type
     Layer.unwrap(
       Effect.map(
         Effect.orDie(
-          Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeTempDirectoryScoped({ prefix: 'box-office-' })),
+          Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeTempDirectoryScoped({ prefix: 'box-office-' })).pipe(
+            Effect.tap(openForBusiness),
+          ),
         ),
         (folder) => Layer.provideMerge(Layer.effect(Stage, make(build, folder)), Shop.layer(folder)),
       ),

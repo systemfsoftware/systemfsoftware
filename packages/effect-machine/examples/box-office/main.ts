@@ -21,7 +21,7 @@ const EXTRAS = [
     region: 'no ticket once a cancellation is recorded',
     keeps: ['cancelled'],
     help:
-      'outside the package: an event can be lost in a crash, so the check and the ticket share one database statement',
+      'outside the package: an event can be lost in a crash, so the check and the ticket share one database transaction',
   },
   {
     region: 'an unanswered request is repeated with the same key',

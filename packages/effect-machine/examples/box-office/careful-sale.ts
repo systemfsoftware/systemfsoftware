@@ -44,12 +44,12 @@ const ports = Layer.mergeAll(
 
 const ended = (outcome: typeof Ended.Type['outcome']) => Machine.done(Ended.make({ outcome }))
 
-export const carefulSale = ({ hold_ends, id: order, version }: Placed) => {
+export const carefulSale = ({ holdEnds, id: order, version }: Placed) => {
   const charge = Charge.make({ order })
   /** Goes on in a state with the work that state needs. */
   const on = (state: typeof State.Type) =>
     Match.value(state).pipe(
-      Match.tag('Charging', () => Machine.next({ state, commands: [charge, HoldEnds.make({ at: hold_ends })] })),
+      Match.tag('Charging', () => Machine.next({ state, commands: [charge, HoldEnds.make({ at: holdEnds })] })),
       // #region a charge in flight is kept running until its answer is known
       Match.tag('Settling', () => Machine.next({ state, commands: [charge] })),
       // #endregion
@@ -98,7 +98,7 @@ export const carefulSale = ({ hold_ends, id: order, version }: Placed) => {
           Match.value(fact).pipe(
             Match.tag('Issued', () => ended('Ticket')),
             Match.tag('TooLate', () => on(Refunding.make({ receipt, because: 'Cancelled' }))),
-            // The cancellation and the ticket meet in one database statement, which answers `TooLate` or `Issued`.
+            // The cancellation and the ticket each take the write lock, so one of them sees the other.
             Match.tags({
               Cancel: () => on(state),
               Charged: () => on(state),

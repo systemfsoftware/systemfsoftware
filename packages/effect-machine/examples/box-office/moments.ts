@@ -22,8 +22,8 @@ interface Moment {
 const ORDER = 'a'
 const LONG = 60_000
 const HOLD = 800
-const silent: Behaviour = { how: 'silent', wait: 0 }
-const late: Behaviour = { how: 'late', wait: 900 }
+const silent: Behaviour = { kind: 'charge', how: 'silent', wait: 0 }
+const late: Behaviour = { kind: 'charge', how: 'late', wait: 900 }
 
 const isTaken = Effect.flatMap(Stage, ({ charges }) => Effect.map(charges, (taken) => taken.length > 0))
 const moneyTaken = Effect.flatMap(
@@ -113,7 +113,7 @@ export const MOMENTS: ReadonlyArray<Moment> = [
   },
   {
     name: 'a new version was deployed during a charge',
-    plan: [silent],
+    plan: [silent, silent, silent],
     hold: LONG,
     reach: ({ stop }) =>
       Effect.gen(function*() {
@@ -133,7 +133,7 @@ export const MOMENTS: ReadonlyArray<Moment> = [
         const reached = yield* every([moneyTaken, isAtStep(1)])
         const taken = yield* Clock.currentTimeMillis
         const orders = yield* Effect.flatMap(Shop, (shop) => shop.orders)
-        return reached && orders.every(({ hold_ends }) => taken < hold_ends)
+        return reached && orders.every(({ holdEnds }) => taken < holdEnds)
       }),
     next: 1,
   },

@@ -1,24 +1,10 @@
 import { type Checkpoint, RevisionConflict, Store } from '@systemfsoftware/effect-machine'
+import { and, asc, eq, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm'
+import { migrate } from 'drizzle-orm/effect-sqlite-node/migrator'
 import { Array as Arr, Clock, Context, Effect, Layer, Schedule, Schema } from 'effect'
 import type { Outcome } from './audit.ts'
-import { open } from './database.ts'
-
-const TABLES = `
-  create table if not exists orders (
-    id text primary key, seat integer not null, hold_ends integer not null, version integer,
-    claimed_by integer, claimed_until integer not null default 0
-  ) strict;
-  create table if not exists cancellations (order_id text primary key) strict;
-  create table if not exists notices (order_id text primary key) strict;
-  create trigger if not exists notify after insert on cancellations
-    begin insert into notices values (new.order_id); end;
-  create table if not exists tickets (order_id text primary key) strict;
-  create table if not exists told (order_id text primary key, outcome text not null) strict;
-  create table if not exists steps (id text primary key, revision integer not null, body text not null) strict;
-  create table if not exists runs (
-    n integer primary key, order_id text not null, pid integer not null, version integer not null, ended text
-  ) strict;
-`
+import { open, pathOf } from './database.ts'
+import { cancellations, notices, orders, runs, steps, tickets, told } from './shop-tables.ts'
 
 /** Seats cost the same, so every charge and refund is for this much. */
 export const PRICE = 50
@@ -30,142 +16,132 @@ const POLL = Schedule.spaced('25 millis')
 
 export const Issued = Schema.TaggedStruct('Issued', {})
 export const TooLate = Schema.TaggedStruct('TooLate', {})
-const IssueAnswer = Schema.Union([Issued, TooLate])
 
-const Placed = Schema.Struct({ id: Schema.String, hold_ends: Schema.Finite, version: Schema.Finite })
-const Count = Schema.Struct({ count: Schema.Finite })
-const Named = Schema.Struct({ order: Schema.String })
+const fileIn = (folder: string) => ({ filename: `${folder}/shop.sqlite` })
 
-export type Placed = typeof Placed.Type
-
-/** A run of one order by one worker. `ended` stays null when the worker died during it. */
-export const Run = Schema.Struct({
-  n: Schema.Finite,
-  order: Schema.String,
-  pid: Schema.Finite,
-  version: Schema.Finite,
-  ended: Schema.NullOr(Schema.String),
-})
-
-export const Told = Schema.Struct({
-  order: Schema.String,
-  outcome: Schema.Literals(['Ticket', 'Declined', 'Expired', 'Cancelled']),
-})
+/** Makes the shop's tables. */
+export const openForBusiness = (folder: string) =>
+  Effect.scoped(
+    Effect.flatMap(
+      open(fileIn(folder)),
+      (db) => Effect.orDie(migrate(db, { migrationsFolder: pathOf('./shop-migrations') })),
+    ),
+  )
 
 const make = (folder: string) =>
-  Effect.map(open({ path: `${folder}/shop.sqlite`, tables: TABLES }), (db) => ({
-    /** Holds a seat for a new order. Answers false when the seat is held or sold. */
-    place: (id: string, seat: number, holdEnds: number) =>
-      Effect.map(
-        db.change(
-          `insert into orders (id, seat, hold_ends) select ?1, ?2, ?3 where not exists (
-             select 1 from orders where seat = ?2 and (id not in (select order_id from told) or id in (select order_id from tickets))
-           )`,
-          id,
-          seat,
-          holdEnds,
+  Effect.map(open(fileIn(folder)), (db) => {
+    const finished = db.select({ order: told.order }).from(told)
+
+    /** The seat's orders that still hold it or have bought it. */
+    const holding = (seat: number) =>
+      and(
+        eq(orders.seat, seat),
+        or(
+          notInArray(orders.id, finished),
+          inArray(orders.id, db.select({ order: tickets.order }).from(tickets)),
         ),
-        (placed) => placed === 1,
-      ),
-    /** Records a cancellation. Answers false, and records nothing, when the ticket came first. */
-    cancel: (order: string) =>
-      Effect.map(
-        db.change(
-          'insert into cancellations select ?1 where not exists (select 1 from tickets where order_id = ?1)',
-          order,
-        ),
-        (accepted) => accepted === 1,
-      ),
-    /** Waits for the notice of a cancellation and hands it over once, as a queue that forgets does. */
-    nextNotice: (order: string) =>
-      Effect.repeat(db.change('delete from notices where order_id = ?', order), {
-        until: (taken) => taken === 1,
-        schedule: POLL,
-      }),
-    issue: (order: string) => db.change('insert or ignore into tickets values (?)', order),
-    // #region no ticket once a cancellation is recorded
-    issueUnlessCancelled: (order: string) =>
-      Effect.andThen(
-        db.change(
-          'insert or ignore into tickets select ?1 where not exists (select 1 from cancellations where order_id = ?1)',
-          order,
-        ),
-        Effect.map(
-          db.rows(
-            IssueAnswer,
-            "select iif(count(*) = 1, 'Issued', 'TooLate') as _tag from tickets where order_id = ?",
-            order,
-          ),
-          ([answer]) => answer ?? TooLate.make({}),
-        ),
-      ),
-    // #endregion
-    tell: (order: string, outcome: Outcome) => db.change('insert or ignore into told values (?, ?)', order, outcome),
-    /** Takes orders that nobody holds and that have not ended. The first claim fixes the order's version. */
-    claim: (pid: number, version: number, limit: number) =>
-      Effect.flatMap(Clock.currentTimeMillis, (now) =>
-        db.rows(
-          Placed,
-          `update orders set claimed_by = ?1, claimed_until = ?2, version = coalesce(version, ?3) where id in (
-             select id from orders where claimed_until < ?4 and id not in (select order_id from told) order by rowid limit ?5
-           ) returning id, hold_ends, version`,
-          pid,
-          now + LEASE,
-          version,
-          now,
-          limit,
+      )
+
+    return {
+      /** Holds a seat for a new order. Answers false when the seat is held or sold. */
+      place: (id: string, seat: number, holdEnds: number) =>
+        Effect.orDie(db.transaction((tx) =>
+          Effect.gen(function*() {
+            if ((yield* tx.$count(orders, holding(seat))) > 0) return false
+            yield* tx.insert(orders).values({ id, seat, holdEnds })
+            return true
+          })
         )),
-    renew: (pid: number) =>
-      Effect.flatMap(Clock.currentTimeMillis, (now) =>
-        db.change('update orders set claimed_until = ? where claimed_by = ?', now + LEASE, pid)),
-    /** Lets go of an order, so that any worker may take it once the lease has passed. */
-    release: (pid: number, order: string) =>
-      db.change('update orders set claimed_by = null where claimed_by = ? and id = ?', pid, order),
-    runStarted: (order: string, pid: number, version: number) =>
-      db.change('insert into runs (order_id, pid, version) values (?, ?, ?)', order, pid, version),
-    runEnded: (order: string, pid: number, how: string) =>
-      db.change('update runs set ended = ? where order_id = ? and pid = ? and ended is null', how, order, pid),
-    betweenWrites: db.betweenWrites,
-    runs: db.rows(Run, 'select n, order_id as "order", pid, version, ended from runs order by n'),
-    steps: db.rows(
-      Schema.Struct({ order: Schema.String, revision: Schema.Finite }),
-      'select id as "order", revision from steps',
-    ),
-    orders: db.rows(
-      Schema.Struct({ id: Schema.String, seat: Schema.Finite, hold_ends: Schema.Finite }),
-      'select id, seat, hold_ends from orders order by rowid',
-    ),
-    tickets: db.rows(Named, 'select order_id as "order" from tickets'),
-    cancellations: db.rows(Named, 'select order_id as "order" from cancellations'),
-    told: db.rows(Told, 'select order_id as "order", outcome from told'),
-    waiting: Effect.map(
-      db.rows(Count, 'select count(*) as count from orders where id not in (select order_id from told)'),
-      Arr.reduce(0, (total, { count }) =>
-        total + count),
-    ),
-    load: (id: string) =>
-      Effect.map(
-        db.rows(
-          Schema.Struct({ id: Schema.String, revision: Schema.Finite, body: Schema.String }),
-          'select id, revision, body from steps where id = ?',
-          id,
+      /** Records a cancellation. Answers false, and records nothing, when the ticket came first. */
+      cancel: (order: string) =>
+        Effect.orDie(db.transaction((tx) =>
+          Effect.gen(function*() {
+            if ((yield* tx.$count(tickets, eq(tickets.order, order))) > 0) return false
+            yield* tx.insert(cancellations).values({ order })
+            yield* tx.insert(notices).values({ order })
+            return true
+          })
+        )),
+      /** Waits for the notice of a cancellation and hands it over once, as a queue that forgets does. */
+      nextNotice: (order: string) =>
+        db.delete(notices).where(eq(notices.order, order)).returning().pipe(
+          Effect.orDie,
+          Effect.repeat({ until: Arr.isReadonlyArrayNonEmpty, schedule: POLL }),
         ),
-        Arr.head,
-      ),
-    save: ({ body, id, revision }: Checkpoint, expected: number) =>
-      Effect.filterOrFail(
-        db.change(
-          `insert into steps select ?1, ?2, ?3 where ?4 = 0 or exists (select 1 from steps where id = ?1)
-           on conflict (id) do update set revision = excluded.revision, body = excluded.body where revision = ?4`,
-          id,
-          revision,
-          body,
-          expected,
+      issue: (order: string) => Effect.orDie(db.insert(tickets).values({ order }).onConflictDoNothing()),
+      // #region no ticket once a cancellation is recorded
+      issueUnlessCancelled: (order: string) =>
+        Effect.orDie(db.transaction((tx) =>
+          Effect.gen(function*() {
+            if ((yield* tx.$count(cancellations, eq(cancellations.order, order))) > 0) return TooLate.make({})
+            yield* tx.insert(tickets).values({ order }).onConflictDoNothing()
+            return Issued.make({})
+          })
+        )),
+      // #endregion
+      /** Writes down what a buyer was told, once for each different answer. */
+      tell: (order: string, outcome: Outcome) =>
+        Effect.orDie(db.transaction((tx) =>
+          Effect.gen(function*() {
+            const same = and(eq(told.order, order), eq(told.outcome, outcome))
+            if ((yield* tx.$count(told, same)) === 0) yield* tx.insert(told).values({ order, outcome })
+          })
+        )),
+      /** Takes orders that nobody holds and that have not ended. The first claim fixes the order's version. */
+      claim: (pid: number, version: number, limit: number) =>
+        Effect.flatMap(Clock.currentTimeMillis, (now) =>
+          Effect.orDie(
+            db.update(orders).set({
+              claimedBy: pid,
+              claimedUntil: now + LEASE,
+              version: sql`coalesce(${orders.version}, ${version})`,
+            }).where(inArray(
+              orders.id,
+              db.select({ id: orders.id }).from(orders)
+                .where(and(lt(orders.claimedUntil, now), notInArray(orders.id, finished)))
+                .orderBy(asc(orders.n)).limit(limit),
+            )).returning({
+              id: orders.id,
+              holdEnds: orders.holdEnds,
+              version: sql`${orders.version}`.mapWith(Number),
+            }),
+          )),
+      renew: (pid: number) =>
+        Effect.flatMap(Clock.currentTimeMillis, (now) =>
+          Effect.orDie(db.update(orders).set({ claimedUntil: now + LEASE }).where(eq(orders.claimedBy, pid)))),
+      /** Lets go of an order, so that any worker may take it once the lease has passed. */
+      release: (pid: number, order: string) =>
+        Effect.orDie(
+          db.update(orders).set({ claimedBy: null }).where(and(eq(orders.claimedBy, pid), eq(orders.id, order))),
         ),
-        (saved) => saved === 1,
-        () => RevisionConflict.make({ id, expected }),
-      ),
-  }))
+      runStarted: (order: string, pid: number, version: number) =>
+        Effect.orDie(db.insert(runs).values({ order, pid, version })),
+      runEnded: (order: string, pid: number, how: string) =>
+        Effect.orDie(
+          db.update(runs).set({ ended: how }).where(and(eq(runs.order, order), eq(runs.pid, pid), isNull(runs.ended))),
+        ),
+      /** Acts at a moment when no process is in the middle of a write. */
+      betweenWrites: (act: () => void) =>
+        Effect.orDie(db.transaction(() => Effect.sync(act))),
+      runs: Effect.orDie(db.select().from(runs).orderBy(asc(runs.n))),
+      steps: Effect.orDie(db.select({ order: steps.id, revision: steps.revision }).from(steps)),
+      orders: Effect.orDie(db.select().from(orders).orderBy(asc(orders.n))),
+      tickets: Effect.orDie(db.select().from(tickets)),
+      cancellations: Effect.orDie(db.select().from(cancellations)),
+      told: Effect.orDie(db.select().from(told).orderBy(asc(told.n))),
+      waiting: Effect.orDie(db.$count(orders, notInArray(orders.id, finished))),
+      load: (id: string) => Effect.map(Effect.orDie(db.select().from(steps).where(eq(steps.id, id))), Arr.head),
+      save: ({ body, id, revision }: Checkpoint, expected: number) =>
+        Effect.orDie(
+          expected === 0
+            ? db.insert(steps).values({ id, revision, body }).onConflictDoNothing().returning({ id: steps.id })
+            : db.update(steps).set({ revision, body }).where(and(eq(steps.id, id), eq(steps.revision, expected)))
+              .returning({ id: steps.id }),
+        ).pipe(
+          Effect.filterOrFail(Arr.isReadonlyArrayNonEmpty, () => RevisionConflict.make({ id, expected })),
+        ),
+    }
+  })
 
 /** Everything the shop writes down: seats, orders, cancellations, tickets, what buyers were told, and saved steps. */
 export class Shop extends Context.Service<Shop, Effect.Success<ReturnType<typeof make>>>()(
@@ -173,6 +149,9 @@ export class Shop extends Context.Service<Shop, Effect.Success<ReturnType<typeof
 ) {
   static readonly layer = (folder: string) => Layer.effect(Shop, make(folder))
 }
+
+/** An order that a worker has claimed. */
+export type Placed = Effect.Success<ReturnType<Shop['Service']['claim']>>[number]
 
 export const shopStore = Layer.effect(
   Store,

@@ -42,14 +42,14 @@ const ports = Layer.mergeAll(
 const ended = (outcome: typeof Ended.Type['outcome']) => Machine.done(Ended.make({ outcome }))
 
 export const readmeSale = (
-  { order: { hold_ends, id: order }, version }: { readonly order: Placed; readonly version: number },
+  { order: { holdEnds, id: order }, version }: { readonly order: Placed; readonly version: number },
 ) => {
   /** Goes on in a state with the work that state needs. */
   const on = (state: typeof State.Type) =>
     Match.value(state).pipe(
       // "A payment and its deadline race by being returned together, and the first to answer wins."
       Match.tag('Charging', () =>
-        Machine.next({ state, commands: [Charge.make({ order }), HoldEnds.make({ at: hold_ends })] })),
+        Machine.next({ state, commands: [Charge.make({ order }), HoldEnds.make({ at: holdEnds })] })),
       Match.tag('Issuing', () =>
         Machine.next({ state, commands: [Issue.make({ order })] })),
       Match.tag('Refunding', ({ receipt }) => Machine.next({ state, commands: [Refund.make({ order, receipt })] })),

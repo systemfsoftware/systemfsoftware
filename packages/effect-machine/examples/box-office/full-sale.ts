@@ -9,16 +9,20 @@ const KILLS = 6
 /** Naps go on until this many orders were run by two live workers. */
 const OVERLAPS = 25
 
+const LATE: Behaviour = { kind: 'charge', how: 'late', wait: 700 }
+const UNREACHABLE: Behaviour = { kind: 'charge', how: 'unreachable', wait: 0 }
+const LOST_REFUND: Behaviour = { kind: 'refund', how: 'silent', wait: 0 }
+
 /** What the provider does with each order's requests, in turn, and how long the seat is held when that matters. */
 const PLANS: ReadonlyArray<{ readonly plan: ReadonlyArray<Behaviour>; readonly hold?: number }> = [
   { plan: [] },
-  { plan: [{ how: 'late', wait: 700 }] },
-  { plan: [{ how: 'silent', wait: 0 }] },
-  { plan: [{ how: 'declined', wait: 0 }] },
-  { plan: [{ how: 'unreachable', wait: 0 }, { how: 'unreachable', wait: 0 }] },
+  { plan: [LATE] },
+  { plan: [{ kind: 'charge', how: 'silent', wait: 0 }] },
+  { plan: [{ kind: 'charge', how: 'declined', wait: 0 }] },
+  { plan: [UNREACHABLE, UNREACHABLE] },
   // The hold runs out before the late answer, so the money has to go back.
-  { plan: [{ how: 'late', wait: 700 }, { how: 'silent', wait: 0 }], hold: 300 },
-  { plan: [{ how: 'late', wait: 700 }, { how: 'silent', wait: 0 }], hold: 500 },
+  { plan: [LATE, LOST_REFUND], hold: 300 },
+  { plan: [LATE, LOST_REFUND], hold: 500 },
 ]
 
 /** What the provider can do wrong, as its own records name it. */
@@ -144,7 +148,7 @@ export const fullSale = (build: Build) =>
     // A rush is waiting when the doors open, at a provider that is slow to answer, and the new version arrives meanwhile.
     yield* Effect.forEach([left, right], (which) => Effect.flatMap(Ref.get(which), ({ stop }) => stop))
     const rush = Arr.makeBy(RUSH, (index) => `rush${index}`)
-    yield* Effect.forEach(rush, (id) => stage.plan(id, [{ how: 'late', wait: 900 }]))
+    yield* Effect.forEach(rush, (id) => stage.plan(id, [{ kind: 'charge', how: 'late', wait: 900 }]))
     yield* Effect.forEach(rush, (id, index) => stage.place({ id, seat: -1 - index, hold: 60_000 }))
     const old = [yield* stage.startWorker({ version: 1 }), yield* stage.startWorker({ version: 1 })]
     yield* stage.until(
