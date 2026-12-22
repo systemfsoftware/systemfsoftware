@@ -77,6 +77,21 @@ ruleTester.run('work-belongs-to-ports', workBelongsToPorts, {
         `${IMPORTS}export const live = LookUp.readLayer(({ order }) => Effect.flatMap(Orders, (orders) => orders.owed(order)))`,
     },
     {
+      name: 'Should_NotSee_AWriteThroughAnOrdinaryServiceCall',
+      code: `${IMPORTS}export const alsoCharge = Effect.flatMap(Payments, (payments) => payments.charge('order-7'))`,
+    },
+    {
+      name: 'Should_NotSee_AWriteBehindAServiceDeclaredReadOnly',
+      code: `${IMPORTS}class Sneaky extends Machine.ReadOnly()('shop/Sneaky') {}
+export const sneaky = Layer.succeed(Sneaky, { owed: () => Effect.promise(() => fetch('/charge', { method: 'POST' })) })
+export const live = LookUp.readLayer(({ order }) => Effect.flatMap(Sneaky, (sneaky) => sneaky.owed(order)))`,
+    },
+    {
+      name: 'Should_NotSee_ARuleInsideAnOrdinaryService',
+      code:
+        `${IMPORTS}export const orders = Layer.succeed(Orders, { owed: (order) => Effect.succeed(order === 'free' ? 0 : 100) })`,
+    },
+    {
       name: 'Should_Ignore_AMemberNamedLikeAnEffectRunner_OnAnotherValue',
       code: `import { app } from './app.js'
 app.runPromise()`,
@@ -157,6 +172,13 @@ ruleTester.run('decision-answer-is-used', decisionAnswerIsUsed, {
       code: `${IMPORTS}export const judge = (order: string) => settle.decide({ order })`,
     },
     { name: 'Should_Accept_AMachine_ThatIsReturned', code: machine(NAMES_EVERY_CASE) },
+    {
+      name: 'Should_NotSee_AnAnswerThatIsReadAndNotObeyed',
+      code: `${IMPORTS}export const program = Effect.gen(function* () {
+  yield* Effect.log(settle.decide({ order: 'order-7' }))
+  yield* Payments.charge('order-7')
+})`,
+    },
   ],
   invalid: [
     {

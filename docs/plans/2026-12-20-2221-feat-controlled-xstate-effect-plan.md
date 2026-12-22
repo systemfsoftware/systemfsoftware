@@ -83,8 +83,12 @@ flowchart LR
 
 ### What Is Not Refused
 
+The `Should_NotSee` cases in `machine-escapes.test.ts` prove the first four.
+
 - A service that is declared `ReadOnly` and writes anyway. Types and lint read the declaration, not the remote system.
-- A write made by calling the user's own service from a plain Effect. No package can see that the call should have gone through it.
+- A write made by calling the user's own service from a plain Effect. No package can see that the call should have gone through the machine.
+- A business rule inside an ordinary service. Only port layers are checked for choices.
+- A `Workflow` answer that is read and not obeyed. A machine has no such gap, because the answer is the next step.
 - An external system that ignores the idempotency key. It may do the work twice.
 - An outside event that arrives while the process is down.
 

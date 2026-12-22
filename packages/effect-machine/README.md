@@ -129,7 +129,12 @@ The compiler refuses a missing case in `decide`, a command for a port you did no
 
 `@systemfsoftware/oxlint-plugin-dmmf-workflow` refuses the rest that code can show: outside work or waiting outside a layer, `Effect.run*`, a port that chooses between outcomes, a default case in `decide`, a decision that touches anything but its inputs, and a decision whose answer is thrown away.
 
-Two things remain yours. A service declared `ReadOnly` must really only read, and a write that calls your own service directly from a plain Effect never meets the machine.
+Neither can see these, so they remain yours:
+
+- a write that calls your own service directly from a plain Effect, which never meets the machine;
+- a service declared `ReadOnly` that writes anyway;
+- a business rule inside an ordinary service;
+- a `Workflow` answer that is read and not obeyed. In a machine this cannot happen, because the answer is the next step.
 
 ## Decisions
 
