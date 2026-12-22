@@ -1,4 +1,6 @@
-import { Clock, Duration, Effect, Schema, Stream } from 'effect'
+import { Clock, Duration, Effect, Exit, Fiber, Schema, Stream } from 'effect'
+import { isSuccess } from 'effect/Result'
+import type { Result } from 'effect/Result'
 import {
   createEffectActor,
   createEffectLogic,
@@ -11,10 +13,20 @@ type TagRecord<Tag extends string> = Readonly<Record<'_tag', Tag>>
 type Tagged = TagRecord<string>
 type TaggedSchema = Schema.Codec<Tagged, Tagged, never, never>
 
+interface WorkflowRuntime {
+  readonly decide: (command: Tagged) => Result<Tagged, Tagged>
+}
+
+interface Choice {
+  readonly workflow: WorkflowRuntime
+  readonly command: (state: Tagged, answer: Tagged) => Tagged
+}
+
 interface StateSpec {
   readonly work?: {
     readonly run: (state: Tagged) => Effect.Effect<Tagged, Tagged, never>
     readonly answer: Schema.Schema<Tagged>
+    readonly choice: Choice
   }
   readonly within: (state: Tagged) => Duration.Input
   readonly signals: ReadonlyArray<string>
@@ -64,11 +76,16 @@ const workState = <
   Failure extends Tagged,
   R,
   const On extends object,
+  Command,
 >(
   spec: {
     readonly run: (state: S) => Effect.Effect<Schema.Codec.Encoded<Answer>, Failure, R>
     readonly answer: Answer
     readonly within: (state: S) => Duration.Input
+    readonly decide: {
+      readonly workflow: object
+      readonly command: (state: S, answer: Answer['Type']) => Command
+    }
     readonly on: On
   },
 ): never =>
@@ -76,6 +93,10 @@ const workState = <
     work: {
       run: spec.run as never as (state: Tagged) => Effect.Effect<Tagged, Tagged, never>,
       answer: spec.answer as never as Schema.Schema<Tagged>,
+      choice: {
+        workflow: spec.decide.workflow as never as WorkflowRuntime,
+        command: spec.decide.command as never as Choice['command'],
+      },
     },
     within: spec.within as never as (state: Tagged) => Duration.Input,
     signals: [],
@@ -123,44 +144,91 @@ const makeMachine = <Input, const States extends object>(
 }
 
 const wrapService = <Live extends object>(live: Live, inside: object): never => {
-  const methods = live as never as Readonly<
-    Record<string, (...args: never[]) => Effect.Effect<Tagged, Tagged, never>>
-  >
-  const wrapped: Record<string, (...args: never[]) => Effect.Effect<Tagged, Tagged, never>> = {}
-  for (const [name, method] of Object.entries(methods)) {
+  const names = new Set<string>()
+  let current: object | null = live
+  while (current !== null && current !== Object.prototype) {
+    for (const name of Object.getOwnPropertyNames(current)) {
+      if (name !== 'constructor') names.add(name)
+    }
+    current = Object.getPrototypeOf(current) as object | null
+  }
+  type Method = (...args: never[]) => Effect.Effect<Tagged, Tagged, never>
+  const wrapped: Record<string, Method> = {}
+  for (const name of names) {
+    const method = Reflect.get(live, name) as Method | undefined
+    if (typeof method !== 'function') continue
     wrapped[name] = (...args) =>
       Effect.flatMap(
         inside as never as Effect.Effect<boolean, never, never>,
-        () => method(...args),
+        () => method.apply(live, args),
       )
   }
   return wrapped as never
 }
 
-const runWork = (state: StateSpec, stateValue: Tagged): Effect.Effect<Tagged, never, never> => {
+const StartedEvent = '@effect-machine/internal/work-started'
+const TimeoutEvent = '@effect-machine/internal/work-deadline'
+
+type ParentActor = { readonly send?: (event: { readonly type: string }) => void }
+type ActorSelf = { readonly _parent?: ParentActor }
+
+const notifyWorkStarted = (self: ActorSelf): Effect.Effect<void> =>
+  Effect.sync(() => {
+    const parent = self._parent
+    if (parent?.send === undefined) throw new TypeError('a machine work state has no parent actor')
+    parent.send({ type: StartedEvent })
+  })
+
+const runWork = (state: StateSpec, stateValue: Tagged, self: ActorSelf): Effect.Effect<Tagged, never, never> => {
   const work = state.work
   if (work === undefined) return Effect.die(new TypeError('a wait state has no work to run'))
   const answer = Schema.decodeUnknownEffect(work.answer) as never as (
     value: Tagged,
   ) => Effect.Effect<Tagged, { readonly message: string }, never>
-  return work.run(stateValue).pipe(
+  const made = (decoded: Tagged): Tagged => {
+    const result = work.choice.workflow.decide(work.choice.command(stateValue, decoded))
+    return isSuccess(result) ? result.success : result.failure
+  }
+  const program = work.run(stateValue).pipe(
     Effect.matchEffect({
       onFailure: (failure) => Effect.succeed(failure),
       onSuccess: (value) =>
         answer(value).pipe(
           Effect.match({
             onFailure: (error) => ({ _tag: 'Undecodable', message: error.message }) as never as Tagged,
-            onSuccess: (decoded) => decoded,
+            onSuccess: made,
           }),
         ),
     }),
-  ) as never as Effect.Effect<Tagged, never, never>
+  )
+  return Effect.gen(function*() {
+    const running = yield* Effect.forkScoped(program)
+    yield* Effect.yieldNow
+    yield* notifyWorkStarted(self)
+    return yield* Fiber.join(running)
+  }) as never as Effect.Effect<Tagged, never, never>
 }
 
 type Ctx = { readonly now: Tagged }
 type DoneEvent = { readonly output: Tagged }
 type SignalEvent = { readonly signal: Tagged }
-type Setup = { readonly createMachine: (config: never) => never }
+type MachineConfig = {
+  readonly context: Ctx
+  readonly initial: string
+  readonly output: (args: { readonly context: Ctx }) => Tagged
+  readonly states: Readonly<Record<string, object>>
+}
+type Setup = { readonly createMachine: (config: MachineConfig) => object }
+type CancelEnqueue = { readonly cancel: (key: string) => void }
+type RaiseEnqueue = {
+  readonly raise: (
+    event: { readonly type: string },
+    options: { readonly id: string; readonly delay: number },
+  ) => void
+}
+
+const recordOf = (entries: ReadonlyArray<readonly [string, object]>): Readonly<Record<string, object>> =>
+  Object.fromEntries(entries) as Readonly<Record<string, object>>
 
 const runMachine = <Input, Signal extends Tagged, SignalR>(
   machine: object,
@@ -190,49 +258,87 @@ const runMachine = <Input, Signal extends Tagged, SignalR>(
       initial: first['_tag'],
       output: ({ context }: { readonly context: Ctx }) => context.now,
       states: {
-        ...Object.fromEntries(built.outcomes.map((name) => [name, { type: 'final' }])),
-        ...Object.fromEntries(
-          Object.entries(built.states).map(([name, state]) => [
-            name,
-            {
-              ...(state.work !== undefined && {
+        ...recordOf(built.outcomes.map((name) => [name, { type: 'final' }] as const)),
+        ...recordOf(
+          Object.entries(built.states).map(([name, state]) => {
+            const deadline = `@effect-machine/internal/deadline:${name}`
+            const signalOn = Object.fromEntries(
+              state.signals.map((tag) => [
+                tag,
+                ({ context, event }: { readonly context: Ctx; readonly event: SignalEvent }) =>
+                  go(state.decide(context.now, event.signal)),
+              ]),
+            )
+            const timedOut = (context: Ctx) =>
+              go(
+                state.decide(context.now, {
+                  _tag: 'TimedOut',
+                  at: clock.currentTimeMillisUnsafe(),
+                } as never as Tagged),
+              )
+            if (state.work === undefined) {
+              return [
+                name,
+                {
+                  after: {
+                    within: ({ context }: { readonly context: Ctx }) => timedOut(context),
+                  },
+                  on: signalOn,
+                },
+              ] as const
+            }
+            return [
+              name,
+              {
                 invoke: {
-                  src: createEffectLogic(({ input }: { readonly input: Tagged }) => runWork(state, input)),
+                  src: createEffectLogic(({ input, self }) =>
+                    runWork(state, input as never as Tagged, self as never as ActorSelf)
+                  ),
                   input: ({ context }: { readonly context: Ctx }) => context.now,
                   onDone: ({ context, event }: { readonly context: Ctx; readonly event: DoneEvent }) =>
                     go(state.decide(context.now, event.output)),
                 },
-              }),
-              after: {
-                within: ({ context }: { readonly context: Ctx }) =>
-                  go(
-                    state.decide(context.now, {
-                      _tag: 'TimedOut',
-                      at: clock.currentTimeMillisUnsafe(),
-                    } as never as Tagged),
-                  ),
+                exit: (_args: object, enq: CancelEnqueue) => {
+                  enq.cancel(deadline)
+                },
+                on: {
+                  ...signalOn,
+                  [StartedEvent]: (
+                    { context }: { readonly context: Ctx },
+                    enq: RaiseEnqueue,
+                  ) => {
+                    const current = built.states[context.now['_tag']]
+                    if (current === undefined) throw new TypeError('a machine reached a state that was not declared')
+                    enq.raise({ type: TimeoutEvent }, {
+                      id: deadline,
+                      delay: Duration.toMillis(current.within(context.now)),
+                    })
+                  },
+                  [TimeoutEvent]: ({ context }: { readonly context: Ctx }) => timedOut(context),
+                },
               },
-              on: Object.fromEntries(
-                state.signals.map((tag) => [
-                  tag,
-                  ({ context, event }: { readonly context: Ctx; readonly event: SignalEvent }) =>
-                    go(state.decide(context.now, event.signal)),
-                ]),
-              ),
-            },
-          ]),
+            ] as const
+          }),
         ),
       },
     } as never)
     const program = Effect.scoped(
       Effect.gen(function*() {
         const actor = yield* (createEffectActor as never as (logic: never) => Effect.Effect<object, never, never>)(
-          chart,
+          chart as never,
         )
-        yield* Effect.forkScoped(
+        const stream = yield* Effect.forkScoped(
           Stream.runForEach(signals, (signal) => send(actor as never, { type: signal['_tag'], signal } as never)),
         )
-        return yield* Effect.orDie(join(actor as never))
+        const streamFailure = Fiber.await(stream).pipe(
+          Effect.flatMap((exit) => Exit.isSuccess(exit) ? Effect.never : Effect.failCause(exit.cause)),
+        )
+        const outcome = yield* Effect.raceFirst(Effect.orDie(join(actor as never)), streamFailure)
+        const streamExit = stream.pollUnsafe()
+        if (streamExit !== undefined && !Exit.isSuccess(streamExit)) {
+          return yield* Effect.failCause(streamExit.cause)
+        }
+        return outcome
       }),
     )
     return Effect.provideService(

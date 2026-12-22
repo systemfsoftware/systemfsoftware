@@ -2,6 +2,8 @@ import { Context, Layer } from 'effect'
 import type { Duration, Effect, Schema, Stream } from 'effect'
 import { dual } from 'effect/Function'
 import { bridge } from './internal/vendor-bridge.js'
+import { WorkflowTypeId } from './WorkflowBrand.js'
+import type { WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
 
 type TagRecord<Tag extends string> = Readonly<Record<'_tag', Tag>>
 
@@ -9,6 +11,14 @@ type TagRecord<Tag extends string> = Readonly<Record<'_tag', Tag>>
 export type Tagged = TagRecord<string>
 
 type TaggedSchema = Schema.Codec<Tagged, Tagged, never, never>
+type SingleTaggedSchema = TaggedSchema & { readonly members?: never }
+
+type LiveTagGuard<Value> = [Value] extends [never]
+  ? { readonly 'each schema must carry a literal tag, not never': never }
+  : string extends TagOfFacts<Value> ? { readonly 'each schema must carry a literal tag, not string': never }
+  : object
+
+type AnswerTagGuard<Answer extends TaggedSchema> = LiveTagGuard<Answer['Type']>
 
 const TimedOutTag: TagRecord<'TimedOut'> = { _tag: 'TimedOut' }
 
@@ -26,13 +36,29 @@ class InsideMachine
   extends Context.Service<InsideMachine, true>()('@systemfsoftware/effect-machine/Machine/InsideMachine')
 {}
 
+type MachineServiceShape = { readonly '~systemfsoftware:effect-machine/service': true }
+
 type Method<A = unknown, E = unknown> = (...args: ReadonlyArray<never>) => Effect.Effect<A, E>
 
-type OnlyInside<Shape> = {
-  readonly [K in keyof Shape]: Shape[K] extends (...args: infer Args) => Effect.Effect<infer A, infer E>
-    ? (...args: Args) => Effect.Effect<A, E, InsideMachine>
-    : never
-}
+type OnlyInside<Shape> =
+  & {
+    readonly [K in keyof Shape]: Shape[K] extends (...args: infer Args) => Effect.Effect<infer A, infer E>
+      ? (...args: Args) => Effect.Effect<A, E, InsideMachine>
+      : never
+  }
+  & MachineServiceShape
+
+type MachineIdentifier = { readonly Service: MachineServiceShape }
+
+type MachineServiceAllowed = InsideMachine | MachineIdentifier
+
+type NonMachineService<R> = R extends MachineServiceAllowed ? never : R
+
+type ServiceRunGuard<R> = IsAny<R> extends true ? object
+  : [NonMachineService<R>] extends [never] ? object
+  : {
+    readonly 'only services declared with Machine.Service may run in machine work': NonMachineService<R>
+  }
 
 /**
  * A service whose methods can run only inside a machine. Declare it as a class
@@ -84,30 +110,90 @@ type Whole<States, Outcome> = {
     : { readonly 'is filed under the wrong name': Parts<States[K]>['state'] }
 }
 
-type FactOfTag<Facts extends Tagged, Tag extends string> = Facts extends TagRecord<Tag> ? Facts : never
+type BadStateKeys<States, Outcome> = {
+  readonly [K in keyof States]: [Whole<States, Outcome>[K]] extends [States[K]] ? never : K
+}[keyof States]
 
-type Handlers<S extends Tagged, Facts extends Tagged> = {
-  readonly [Tag in Facts['_tag']]: (state: S, fact: FactOfTag<Facts, Tag>) => Tagged
+type WholeGuard<States, Outcome> = [BadStateKeys<States, Outcome>] extends [never] ? object
+  : {
+    readonly 'a state transition goes to a state or outcome that does not exist': Pick<
+      Whole<States, Outcome>,
+      BadStateKeys<States, Outcome>
+    >
+  }
+
+type FactOfTag<Facts, Tag extends string> = Facts extends TagRecord<Tag> ? Facts : never
+
+type TagOfFacts<Facts> = Facts extends Readonly<Record<'_tag', infer Tag extends string>> ? Tag : never
+
+type WideTagRefusal = {
+  readonly 'a tag is widened to string; every handler key must be a literal tag': never
+}
+
+type TagGuard<Facts> = [Facts] extends [Tagged] ? string extends TagOfFacts<Facts> ? WideTagRefusal
+  : object
+  : { readonly 'every fact must carry a literal tag': never }
+
+type Handlers<S extends Tagged, Facts> = {
+  readonly [Tag in TagOfFacts<Facts>]: (state: S, fact: FactOfTag<Facts, Tag>) => Tagged
 }
 
 type HandlerReturn<Handler> = Handler extends (...args: never[]) => infer Next ? Next : never
 
 type NextOf<On> = { readonly [K in keyof On]: HandlerReturn<On[K]> }[keyof On]
 
-type WorkFacts<Answer extends Tagged, Failure extends Tagged> = Answer | Failure | Undecodable | TimedOut
+type AnyWorkflow = WorkflowBrand<Schema.Constraint, Schema.Constraint, Schema.Constraint> & {
+  readonly decide: (...args: never[]) => object
+}
+
+type WorkflowTypes<W> = W extends {
+  readonly decide: {
+    readonly [WorkflowTypeId]: WorkflowSchemas<
+      infer Command extends Schema.Constraint,
+      infer Decision extends Schema.Constraint,
+      infer Error extends Schema.Constraint
+    >
+  }
+} ? {
+    readonly command: Command['Type']
+    readonly decision: Decision['Type']
+    readonly error: Error['Type']
+  }
+  : never
+
+type WorkFlowCommand<W> = WorkflowTypes<W>['command']
+
+type WorkFacts<Decision, Error, Failure> = Decision | Error | Failure | Undecodable | TimedOut
+
+type WorkGuard<W extends AnyWorkflow, Failure extends Tagged> = TagGuard<
+  WorkFacts<WorkflowTypes<W>['decision'], WorkflowTypes<W>['error'], Failure>
+>
 
 type WorkOptions<
   S extends Tagged,
   Answer extends TaggedSchema,
+  W extends AnyWorkflow,
   Failure extends Tagged,
   R,
   On extends object,
-> = {
-  readonly run: (state: S) => Effect.Effect<Schema.Codec.Encoded<Answer>, Failure, R>
-  readonly answer: Answer
-  readonly within: (state: S) => Duration.Input
-  readonly on: On & Handlers<S, WorkFacts<Answer['Type'], Failure>>
-}
+> =
+  & {
+    readonly run: (state: S) => Effect.Effect<Schema.Codec.Encoded<Answer>, Failure, R>
+    readonly answer: Answer
+    readonly within: (state: S) => Duration.Input
+    readonly decide: {
+      readonly workflow: W
+      readonly command: (state: S, answer: Answer['Type']) => WorkFlowCommand<W>
+    }
+    readonly on:
+      & On
+      & Handlers<
+        S,
+        WorkFacts<WorkflowTypes<W>['decision'], WorkflowTypes<W>['error'], Failure>
+      >
+  }
+  & WorkGuard<W, Failure>
+  & AnswerTagGuard<Answer>
 
 type WorkState<S extends Tagged, R, On extends object> = State<
   S,
@@ -120,47 +206,53 @@ type Work = {
   <
     S extends Tagged,
     Answer extends TaggedSchema,
+    W extends AnyWorkflow,
     Failure extends Tagged = never,
-    R = never,
+    R extends MachineServiceAllowed = never,
     const On extends object = object,
   >(
     state: Schema.Schema<S>,
-    options: WorkOptions<S, Answer, Failure, R, On>,
+    options: WorkOptions<S, Answer, W, Failure, R, On>,
   ): WorkState<S, R, On>
   <
     S extends Tagged,
     Answer extends TaggedSchema,
+    W extends AnyWorkflow,
     Failure extends Tagged = never,
-    R = never,
+    R extends MachineServiceAllowed = never,
     const On extends object = object,
   >(
-    options: WorkOptions<S, Answer, Failure, R, On>,
+    options: WorkOptions<S, Answer, W, Failure, R, On>,
   ): (state: Schema.Schema<S>) => WorkState<S, R, On>
 }
 
 /**
  * Work a state does outside the machine. `run` answers with the value `answer`
- * decodes, and `within` is how long the state may wait. `on` answers every
- * decoded answer tag, every failure tag, `Undecodable` and `TimedOut`.
+ * decodes, `decide` maps that answer to a workflow command and runs the
+ * workflow, and `within` is how long the state may wait. `on` answers every
+ * decision tag, every decision error tag, every failure tag, `Undecodable`
+ * and `TimedOut`.
  */
 export const work: Work = dual(2, <
   S extends Tagged,
   Answer extends TaggedSchema,
+  W extends AnyWorkflow,
   Failure extends Tagged = never,
-  R = never,
+  R extends MachineServiceAllowed = never,
   const On extends object = object,
 >(
   _state: Schema.Schema<S>,
-  options: WorkOptions<S, Answer, Failure, R, On>,
+  options: WorkOptions<S, Answer, W, Failure, R, On>,
 ): WorkState<S, R, On> =>
   bridge.workState({
     run: options.run,
     answer: options.answer,
     within: options.within,
+    decide: options.decide,
     on: options.on,
   }))
 
-type WaitOptions<S extends Tagged, Signals extends ReadonlyArray<TaggedSchema>, On extends object> = {
+type WaitOptions<S extends Tagged, Signals extends ReadonlyArray<SingleTaggedSchema>, On extends object> = {
   readonly signals: Signals
   readonly within: (state: S) => Duration.Input
   readonly on: On & Handlers<S, Signals[number]['Type'] | TimedOut>
@@ -176,7 +268,7 @@ type WaitState<S extends Tagged, Signal extends Tagged, On extends object> = Sta
 type Wait = {
   <
     S extends Tagged,
-    const Signals extends ReadonlyArray<TaggedSchema>,
+    const Signals extends ReadonlyArray<SingleTaggedSchema>,
     const On extends object = object,
   >(
     state: Schema.Schema<S>,
@@ -184,7 +276,7 @@ type Wait = {
   ): WaitState<S, Signals[number]['Type'], On>
   <
     S extends Tagged,
-    const Signals extends ReadonlyArray<TaggedSchema>,
+    const Signals extends ReadonlyArray<SingleTaggedSchema>,
     const On extends object = object,
   >(
     options: WaitOptions<S, Signals, On>,
@@ -197,7 +289,7 @@ type Wait = {
  */
 export const wait: Wait = dual(2, <
   S extends Tagged,
-  const Signals extends ReadonlyArray<TaggedSchema>,
+  const Signals extends ReadonlyArray<SingleTaggedSchema>,
   const On extends object = object,
 >(
   _state: Schema.Schema<S>,
@@ -212,16 +304,16 @@ export const wait: Wait = dual(2, <
 /** A complete machine. Only {@link make} mints one. */
 export interface Machine<Input, Outcome, Signal extends Tagged, R> {
   readonly [Sealed]: {
-    readonly input: Input
+    readonly input: (input: Input) => Input
     readonly outcome: Outcome
-    readonly signal: Signal
+    readonly signal: (signal: Signal) => Signal
     readonly needs: (r: R) => R
   }
 }
 
 type BuiltMachine<
   Input,
-  Outcomes extends ReadonlyArray<TaggedSchema>,
+  Outcomes extends ReadonlyArray<SingleTaggedSchema>,
   States extends Readonly<Record<string, AnyState>>,
 > = Machine<
   Input,
@@ -234,13 +326,20 @@ type BuiltMachine<
  * Builds a machine once every state, every transition target and every outcome
  * is present. `run` accepts only the result of this function.
  */
+type StateMapGuard<States> = string extends keyof States
+  ? { readonly 'list every state key explicitly; a string record cannot prove a state is present': never }
+  : object
+
 export const make = <
   Input,
-  const Outcomes extends ReadonlyArray<TaggedSchema>,
-  const States extends Readonly<Record<string, AnyState>>,
+  const Outcomes extends ReadonlyArray<SingleTaggedSchema>,
+  const States extends
+    & Readonly<Record<string, AnyState>>
+    & StateMapGuard<States>
+    & WholeGuard<States, Outcomes[number]['Type']>,
 >(machine: {
   readonly outcomes: Outcomes
-  readonly states: States & Whole<States, Outcomes[number]['Type']>
+  readonly states: States
   readonly start: (input: Input) => Known<NoInfer<States>, NoInfer<Outcomes>[number]['Type']>
 }): BuiltMachine<Input, Outcomes, States> =>
   bridge.makeMachine({
@@ -251,45 +350,74 @@ export const make = <
 
 type IsAny<T> = 0 extends 1 & T ? true : false
 
-type LayerRefusal<Required> = {
-  readonly 'pass a layer that names its services': Required
+type Widened<A = unknown> = A
+
+type LayerRefusal<Missing> = {
+  readonly 'a service is missing; pass a layer that supplies it': Missing
+}
+
+type LayerNeedsRefusal<Needs> = {
+  readonly 'the layer still needs services; supply them before running the machine': Needs
+}
+
+type LayerFailsRefusal<Failure> = {
+  readonly 'the layer can fail; supply a layer that cannot fail': Failure
+}
+
+type LayerAnyRefusal = {
+  readonly 'pass a layer that names its services; this layer is typed any': never
 }
 
 type LayerGuard<L extends Layer.Layer<never, object, object>, Required> = IsAny<Required> extends true
   ? LayerRefusal<Required>
-  : IsAny<Layer.Success<L>> extends true ? LayerRefusal<Required>
-  : IsAny<Layer.Error<L>> extends true ? LayerRefusal<Required>
-  : IsAny<Layer.Services<L>> extends true ? LayerRefusal<Required>
+  : IsAny<Layer.Success<L>> extends true ? LayerAnyRefusal
+  : IsAny<Layer.Error<L>> extends true ? LayerAnyRefusal
+  : IsAny<Layer.Services<L>> extends true ? LayerAnyRefusal
   : [Layer.Error<L>] extends [never]
-    ? [Layer.Services<L>] extends [never] ? [Required] extends [Layer.Success<L>] ? object
-      : LayerRefusal<Required>
-    : LayerRefusal<Required>
-  : LayerRefusal<Required>
+    ? [Layer.Services<L>] extends [never] ? [Exclude<Required, Layer.Success<L>>] extends [never] ? object
+      : LayerRefusal<Exclude<Required, Layer.Success<L>>>
+    : LayerNeedsRefusal<Layer.Services<L>>
+  : LayerFailsRefusal<Layer.Error<L>>
 
 /**
  * Runs a machine to its outcome. `signals` feeds states declared with `wait`,
  * and `layer` supplies every service the machine's work needs, so the returned
  * Effect has no requirement or error of its own.
  */
+type InputGuard<Input> = [Widened] extends [Input]
+  ? { readonly 'the machine input is widened; name it in Machine.make start': never }
+  : object
+
+type SignalGuard<Signal extends Tagged> = string extends TagOfFacts<Signal>
+  ? { readonly 'the machine signals are widened; name every wait signal kind': never }
+  : object
+
+type ServiceLayerGuard<L extends Layer.Layer<never, object, object>> = IsAny<Layer.Success<L>> extends true ? object
+  : ServiceRunGuard<Layer.Success<L>>
+
 type RunOptions<
   Input,
   Signal extends Tagged,
   SignalR,
   R,
   L extends Layer.Layer<never, object, object>,
-> = {
-  readonly input: Input
-  readonly signals: Stream.Stream<Signal, never, SignalR>
-  readonly layer: L & LayerGuard<L, R | SignalR>
-}
+> =
+  & {
+    readonly input: Input
+    readonly signals: Stream.Stream<Signal, never, SignalR>
+    readonly layer: L & LayerGuard<L, R | SignalR>
+  }
+  & InputGuard<Input>
+  & SignalGuard<Signal>
+  & ServiceLayerGuard<L>
 
 type Run = {
   <
     Input,
     Outcome,
     Signal extends Tagged,
-    R,
-    SignalR = never,
+    R extends MachineServiceAllowed,
+    SignalR extends MachineServiceAllowed = never,
     L extends Layer.Layer<never, object, object> = Layer.Layer<never, object, object>,
   >(
     options: RunOptions<Input, Signal, SignalR, R, L>,
@@ -298,8 +426,8 @@ type Run = {
     Input,
     Outcome,
     Signal extends Tagged,
-    R,
-    SignalR = never,
+    R extends MachineServiceAllowed,
+    SignalR extends MachineServiceAllowed = never,
     L extends Layer.Layer<never, object, object> = Layer.Layer<never, object, object>,
   >(
     machine: Machine<Input, Outcome, Signal, R>,
@@ -313,8 +441,8 @@ export const run: Run = dual(
     Input,
     Outcome,
     Signal extends Tagged,
-    R,
-    SignalR = never,
+    R extends MachineServiceAllowed,
+    SignalR extends MachineServiceAllowed = never,
     L extends Layer.Layer<never, object, object> = Layer.Layer<never, object, object>,
   >(
     machine: Machine<Input, Outcome, Signal, R>,

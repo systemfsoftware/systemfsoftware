@@ -1,33 +1,13 @@
 import type { Result } from 'effect/Result'
 import type * as Schema from 'effect/Schema'
+import { WorkflowTypeId } from './WorkflowBrand.js'
+import type { WorkflowBrand } from './WorkflowBrand.js'
 
-const WorkflowTypeId: unique symbol = Symbol('Workflow')
-type WorkflowTypeId = typeof WorkflowTypeId
+export type { WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
 
 export type CommandSchema = Schema.Constraint & { readonly DecodingServices: never }
 
 export type DecisionSchema = Schema.Constraint
-
-export interface WorkflowSchemas<
-  Command extends Schema.Constraint = Schema.Constraint,
-  Decision extends Schema.Constraint = Schema.Constraint,
-  Error extends Schema.Constraint = Schema.Constraint,
-> {
-  readonly command: Command
-  readonly decision: Decision
-  readonly error: Error
-}
-
-/**
- * The brand sits on `decide` itself, so a copy with another function loses it.
- */
-export interface WorkflowBrand<
-  Command extends Schema.Constraint = Schema.Constraint,
-  Decision extends Schema.Constraint = Schema.Constraint,
-  Error extends Schema.Constraint = Schema.Constraint,
-> {
-  readonly decide: { readonly [WorkflowTypeId]: WorkflowSchemas<Command, Decision, Error> }
-}
 
 export interface UninhabitedDecision {
   readonly __WORKFLOW_DECISION_CHANNEL_IS_NEVER__:

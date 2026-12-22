@@ -1,6 +1,7 @@
 import { Machine } from '@systemfsoftware/effect-machine'
-import { Clock, Duration, Effect, Layer, Match, Result, Stream } from 'effect'
-import { absurd, dual } from 'effect/Function'
+import { Clock, Duration, Effect, Layer, Match, Stream } from 'effect'
+import { dual } from 'effect/Function'
+import type * as Schema from 'effect/Schema'
 import type * as Scope from 'effect/Scope'
 import {
   EmptyObservationError,
@@ -10,12 +11,7 @@ import {
   TransportObservationError,
 } from './Observation.service.js'
 import { Absent, Failed, Polling, Served, Settled, Unfinished, Waiting, Watch } from './RemoteObservation.schema.js'
-import {
-  ObservedSpans,
-  SettleRemoteRead,
-  settleRemoteRead,
-  type SettleRemoteReadDecision,
-} from './settle-remote-read.workflow.js'
+import { ObservedSpans, SettleRemoteRead, settleRemoteRead } from './settle-remote-read.workflow.js'
 import { SpanRecord } from './TraceGraph.schema.js'
 
 /**
@@ -41,7 +37,10 @@ export type TraceSource<R> = (
 class Source extends Machine.Service<Source, {
   readonly read: (
     traceId: string,
-  ) => Effect.Effect<typeof Served.Type, IncompleteObservationError | TransportObservationError>
+  ) => Effect.Effect<
+    Schema.Codec.Encoded<typeof Served>,
+    IncompleteObservationError | TransportObservationError
+  >
 }>()('@systemfsoftware/trace-spec/RemoteObservation/Source') {}
 
 interface Windows {
@@ -61,26 +60,18 @@ const tooLate = ({ spans }: ObservedSpans) => spans.length === 0 ? Absent.make({
 const decodeFailure = (traceId: string, message: string): TransportObservationError =>
   TransportObservationError.make({ traceId, source: 'remote trace store', detail: message })
 
-const judge = (watch: typeof Watch.Type, { at, spans }: typeof Served.Type, { settle, timeout }: Windows) => {
-  const elapsed = at - watch.startedAt
-  const command = SettleRemoteRead.make({
+const settleCommand = (
+  watch: typeof Watch.Type,
+  { at, spans }: typeof Served.Type,
+  { settle, timeout }: Windows,
+) =>
+  SettleRemoteRead.make({
     observed: watch.observed,
     read: spans,
-    elapsedMillis: elapsed,
+    elapsedMillis: at - watch.startedAt,
     settleMillis: settle,
     timeoutMillis: timeout,
   })
-  const decision = Result.getOrElse(
-    settleRemoteRead(command),
-    (never: never) => absurd<SettleRemoteReadDecision>(never),
-  )
-  return Match.valueTags(decision, {
-    ReadSettled: ({ observation }) => Settled.make({ spans: observation.spans }),
-    ReadAbsent: ({ observation }) => tooLate(observation),
-    ReadUnfinished: ({ observation }) => tooLate(observation),
-    ReadStillGrowing: ({ observation }) => Waiting.make({ watch: { ...watch, observed: observation } }),
-  })
-}
 
 const watching = (windows: Windows) =>
   Machine.make({
@@ -92,8 +83,16 @@ const watching = (windows: Windows) =>
         run: ({ watch }) => Source.use((source) => source.read(watch.traceId)),
         answer: Served,
         within: ({ elapsed }) => windows.timeout - elapsed,
+        decide: {
+          workflow: settleRemoteRead,
+          command: (state, served) => settleCommand(state.watch, served, windows),
+        },
         on: {
-          Served: (state, served) => judge(state.watch, served, windows),
+          ReadSettled: (_state, decision) => Settled.make({ spans: decision.observation.spans }),
+          ReadAbsent: (_state, decision) => tooLate(decision.observation),
+          ReadUnfinished: (_state, decision) => tooLate(decision.observation),
+          ReadStillGrowing: (state, decision) =>
+            Waiting.make({ watch: { ...state.watch, observed: decision.observation } }),
           IncompleteObservationError: (_state, error) => Failed.make({ error }),
           TransportObservationError: (_state, error) => Failed.make({ error }),
           Undecodable: (state, undecodable) =>
@@ -181,7 +180,9 @@ export const layer: {
         const live = Source.layer({
           read: (traceId) =>
             source(traceId).pipe(
-              Effect.flatMap((spans) => Effect.map(Clock.currentTimeMillis, (at) => Served.make({ spans, at }))),
+              Effect.flatMap((spans) =>
+                Effect.map(Clock.currentTimeMillis, (at) => ({ _tag: 'Served' as const, spans, at }))
+              ),
               Effect.provideContext(context),
             ),
         })

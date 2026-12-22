@@ -1,4 +1,4 @@
-import { Workflow } from '@systemfsoftware/effect-cell-types'
+import { Workflow } from '@systemfsoftware/effect-machine'
 import { Array as Arr, Match, Option, Schema } from 'effect'
 import * as Result from 'effect/Result'
 import { SpanRecord } from './TraceGraph.schema.js'
@@ -51,9 +51,7 @@ export class SettleRemoteRead
     settleMillis: Schema.Finite,
     timeoutMillis: Schema.Finite,
   })
-{
-  static readonly [Workflow.InstrumentationBrand] = {} as const
-}
+{}
 
 const sameId = (left: SpanRecord, right: SpanRecord): boolean => left.spanId === right.spanId
 

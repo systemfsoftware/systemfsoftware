@@ -1,5 +1,5 @@
-import { Machine } from '@systemfsoftware/effect-machine'
-import { Duration, Effect, Schema, Stream } from 'effect'
+import { Machine, Workflow } from '@systemfsoftware/effect-machine'
+import { Duration, Effect, Match, Result, Schema, Stream } from 'effect'
 
 // What it can be doing, and how it can end.
 const Charging = Schema.TaggedStruct('Charging', { order: Schema.String })
@@ -10,6 +10,35 @@ const Unpaid = Schema.TaggedStruct('Unpaid', { reason: Schema.Literals(['decline
 const Charged = Schema.TaggedStruct('Charged', { receipt: Schema.String })
 const Declined = Schema.TaggedStruct('Declined', {})
 const ChargeAnswer = Schema.Union([Charged, Declined])
+
+const ChargeDecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/examples/ChargeDecision')
+type ChargeDecisionTypeId = typeof ChargeDecisionTypeId
+
+class ChargeAccepted extends Schema.TaggedClass<ChargeAccepted, { readonly brand: unique symbol }>()('ChargeAccepted', {
+  receipt: Schema.String,
+}) {
+  readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
+}
+
+class ChargeRefused
+  extends Schema.TaggedClass<ChargeRefused, { readonly brand: unique symbol }>()('ChargeRefused', {})
+{
+  readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
+}
+
+const ChargeDecision = Schema.Union([ChargeAccepted, ChargeRefused])
+
+const chargeDecision = Workflow.make({
+  command: ChargeAnswer,
+  decision: ChargeDecision,
+  error: Schema.Never,
+  decide: (answer: typeof ChargeAnswer.Type) =>
+    Match.value(answer).pipe(
+      Match.tag('Charged', ({ receipt }) => Result.succeed(ChargeAccepted.make({ receipt }))),
+      Match.tag('Declined', () => Result.succeed(ChargeRefused.make({}))),
+      Match.exhaustive,
+    ),
+})
 
 class Payments extends Machine.Service<Payments, {
   readonly charge: (order: string) => Effect.Effect<typeof ChargeAnswer.Type, never>
@@ -27,9 +56,13 @@ const payOrderMachine = Machine.make({
       run: ({ order }) => Payments.use((payments) => payments.charge(order)),
       answer: ChargeAnswer,
       within: () => Duration.seconds(60),
+      decide: {
+        workflow: chargeDecision,
+        command: (_state, answer) => answer,
+      },
       on: {
-        Charged: (_state, { receipt }) => Paid.make({ receipt }),
-        Declined: () => Unpaid.make({ reason: 'declined' }),
+        ChargeAccepted: (_state, decision) => Paid.make({ receipt: decision.receipt }),
+        ChargeRefused: () => Unpaid.make({ reason: 'declined' }),
         Undecodable: () => Unpaid.make({ reason: 'unreadable' }),
         TimedOut: () => Unpaid.make({ reason: 'late' }),
       },

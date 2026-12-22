@@ -14,8 +14,8 @@ Needs `effect` 4 and Node 24.11 or later.
 Charge an order once, and give up after a minute. This is [`examples/pay-order.ts`](https://github.com/systemfsoftware/systemfsoftware/blob/main/packages/effect-machine/examples/pay-order.ts).
 
 ```typescript
-import { Machine } from '@systemfsoftware/effect-machine'
-import { Duration, Effect, Schema, Stream } from 'effect'
+import { Machine, Workflow } from '@systemfsoftware/effect-machine'
+import { Duration, Effect, Result, Schema, Stream } from 'effect'
 
 const Charging = Schema.TaggedStruct('Charging', { order: Schema.String })
 const Paid = Schema.TaggedStruct('Paid', { receipt: Schema.String })
@@ -24,6 +24,33 @@ const Unpaid = Schema.TaggedStruct('Unpaid', { reason: Schema.Literals(['decline
 const Charged = Schema.TaggedStruct('Charged', { receipt: Schema.String })
 const Declined = Schema.TaggedStruct('Declined', {})
 const ChargeAnswer = Schema.Union([Charged, Declined])
+
+const ChargeDecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/example/ChargeDecision')
+type ChargeDecisionTypeId = typeof ChargeDecisionTypeId
+
+class ChargeAccepted extends Schema.TaggedClass<ChargeAccepted, { readonly brand: unique symbol }>()('ChargeAccepted', {
+  receipt: Schema.String,
+}) {
+  readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
+}
+
+class ChargeRefused
+  extends Schema.TaggedClass<ChargeRefused, { readonly brand: unique symbol }>()('ChargeRefused', {})
+{
+  readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
+}
+
+const chargeDecision = Workflow.make({
+  command: ChargeAnswer,
+  decision: Schema.Union([ChargeAccepted, ChargeRefused]),
+  error: Schema.Never,
+  decide: (answer: typeof ChargeAnswer.Type) =>
+    Result.succeed(
+      answer._tag === 'Charged'
+        ? ChargeAccepted.make({ receipt: answer.receipt })
+        : ChargeRefused.make({}),
+    ),
+})
 
 class Payments extends Machine.Service<Payments, {
   readonly charge: (order: string) => Effect.Effect<typeof ChargeAnswer.Type, never>
@@ -41,9 +68,13 @@ const payOrderMachine = Machine.make({
       run: ({ order }) => Payments.use((payments) => payments.charge(order)),
       answer: ChargeAnswer,
       within: () => Duration.seconds(60),
+      decide: {
+        workflow: chargeDecision,
+        command: (_state, answer) => answer,
+      },
       on: {
-        Charged: (_state, { receipt }) => Paid.make({ receipt }),
-        Declined: () => Unpaid.make({ reason: 'declined' }),
+        ChargeAccepted: (_state, decision) => Paid.make({ receipt: decision.receipt }),
+        ChargeRefused: () => Unpaid.make({ reason: 'declined' }),
         Undecodable: () => Unpaid.make({ reason: 'unreadable' }),
         TimedOut: () => Unpaid.make({ reason: 'late' }),
       },
@@ -59,16 +90,17 @@ export const payOrder = (order: string) =>
   })
 ```
 
-A service method runs only inside a machine. Declare the service with `Machine.Service`, give its methods a `Machine.Service` implementation through `.layer(live)`, and pass that layer to `Machine.run`.
+A service method runs only inside a machine. Declare the service with `Machine.Service`, give its methods a `Machine.Service` implementation through `.layer(live)`, and pass that layer to `Machine.run`. Live implementations can be object literals whose methods use `this`, or class instances with prototype methods.
 
 ### `Machine.work`
 
-`Machine.work(StateSchema, { run, answer, within, on })` declares a state that does outside work:
+`Machine.work(StateSchema, { run, answer, within, decide, on })` declares a state that does outside work:
 
 - `run(state)` is the work. It runs with the machine's services and may fail with tagged errors.
 - `answer` is the schema that decodes what `run` returned. If it does not decode, the state sees an `Undecodable` fact with the decode message instead of an answer.
 - `within(state)` is the state's required deadline, as a `Duration.Input`.
-- `on` is a record with one handler per case. Each handler receives the current state and the fact, and returns the next state or outcome. The cases are every decoded answer tag, every failure tag from `run`, `Undecodable`, and `TimedOut`.
+- `decide` is required. Its `workflow` is a `Workflow` made by this package, and its `command(state, answer)` maps the decoded answer to that workflow's command. The machine runs the workflow decision itself.
+- `on` is a record with one handler per case. Each handler receives the current state and the decision or fact, and returns the next state or outcome. The cases are every decision tag, every decision error tag, every failure tag from `run`, `Undecodable`, and `TimedOut`. The answer's own tags are not handler keys.
 
 A handler that returns something other than a declared state or outcome is refused by the compiler.
 
@@ -80,7 +112,7 @@ A handler that returns something other than a declared state or outcome is refus
 - `within(state)` is the required deadline.
 - `on` has one handler for every signal tag and one for `TimedOut`. The `TimedOut` fact carries `at`, the epoch millisecond when the deadline passed.
 
-The `signals` stream passed to `Machine.run` feeds the waiting states.
+The `signals` stream passed to `Machine.run` feeds the waiting states. A signal sent while no state is waiting for it is dropped. If two signals are sent together, the first is handled and the second is dropped, because the machine has already left the waiting state. No buffer is kept.
 
 ### `Machine.make` and `Machine.run`
 
@@ -104,12 +136,16 @@ Machine.run(machine, {
 
 ## What neither the compiler nor lint refuses
 
-- whether a service or state's work does what its type says;
+- whether a service method's implementation behaves as its type promises;
 - whether a deadline is long enough for the work it bounds;
 - whether a handler picks the right next state for a fact, only that it picks one;
 - whether side effects in `start`, `within` or a handler are harmless when the program repeats them;
 - whether a signal source sends the expected signal, or sends it at the right time;
-- whether a caller of a `Workflow` decision handles its `Result` instead of ignoring it.
+- `@ts-expect-error` and lint-disable comments can silence the compiler or the linter;
+- `Reflect.get(globalThis, 'fetch')` reaches the global fetch without naming it directly;
+- an HTTP client whose name is not `fetch` is not refused;
+- a command function can leave out part of the answer it receives;
+- work can capture its context with `Effect.context()` and call a service method from outside the machine with `Effect.provideContext`; nothing in the types refuses this.
 
 ## Decisions
 

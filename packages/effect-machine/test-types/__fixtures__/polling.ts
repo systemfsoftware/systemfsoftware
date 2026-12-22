@@ -1,5 +1,7 @@
-import { Machine } from '@systemfsoftware/effect-machine'
+import { Machine, Workflow } from '@systemfsoftware/effect-machine'
 import * as Effect from 'effect/Effect'
+import * as Match from 'effect/Match'
+import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 import * as Stream from 'effect/Stream'
 
@@ -19,6 +21,42 @@ export class SourceFailed
   })
 {}
 
+const PollDecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/test-types/polling/Decision')
+type PollDecisionTypeId = typeof PollDecisionTypeId
+
+export class AnswerRead extends Schema.TaggedClass<AnswerRead, { readonly brand: unique symbol }>()('AnswerRead', {
+  value: Schema.String,
+}) {
+  readonly [PollDecisionTypeId] = PollDecisionTypeId
+}
+
+export class EchoRead extends Schema.TaggedClass<EchoRead, { readonly brand: unique symbol }>()('EchoRead', {
+  value: Schema.String,
+}) {
+  readonly [PollDecisionTypeId] = PollDecisionTypeId
+}
+
+export const PollDecision = Schema.Union([AnswerRead, EchoRead])
+export type PollDecision = typeof PollDecision.Type
+
+export class PollCommand extends Schema.TaggedClass<PollCommand, { readonly brand: unique symbol }>()('PollCommand', {
+  traceId: Schema.String,
+  value: Schema.String,
+  echo: Schema.Boolean,
+}) {}
+
+export const pollWorkflow = Workflow.make({
+  command: PollCommand,
+  decision: PollDecision,
+  error: Schema.Never,
+  decide: (command: PollCommand) =>
+    Match.value(command.echo).pipe(
+      Match.when(true, () => Result.succeed(EchoRead.make({ value: command.value }))),
+      Match.when(false, () => Result.succeed(AnswerRead.make({ value: command.value }))),
+      Match.exhaustive,
+    ),
+})
+
 export type PollingInput = { readonly traceId: string }
 export const OutcomesSchema = Schema.Union([Settled, Failed, Expired])
 export type Outcomes = typeof OutcomesSchema.Type
@@ -36,8 +74,8 @@ export const liveStore = Store.layer({
 const readStore = (state: typeof Asked.Type) => Store.use((store) => store.read(state.traceId))
 
 export const handlers = {
-  Answered: (state: typeof Asked.Type, _fact: typeof Answered.Type) => Paused.make({ traceId: state.traceId }),
-  Echo: (_state: typeof Asked.Type, fact: typeof Echo.Type) => Settled.make({ value: fact.value }),
+  AnswerRead: (state: typeof Asked.Type, _decision: AnswerRead) => Paused.make({ traceId: state.traceId }),
+  EchoRead: (_state: typeof Asked.Type, decision: EchoRead) => Settled.make({ value: decision.value }),
   SourceFailed: (_state: typeof Asked.Type, fact: SourceFailed) => Failed.make({ detail: fact.detail }),
   Undecodable: (_state: typeof Asked.Type, fact: Machine.Undecodable) => Failed.make({ detail: fact.message }),
   TimedOut: (_state: typeof Asked.Type) => Expired.make({}),
@@ -47,6 +85,19 @@ export const askedStep = Machine.work(Asked, {
   run: readStore,
   answer: Answer,
   within: () => 1000,
+  decide: {
+    workflow: pollWorkflow,
+    command: (state, answer) =>
+      PollCommand.make({
+        traceId: state.traceId,
+        value: answer.value,
+        echo: Match.value(answer).pipe(
+          Match.tag('Echo', () => true),
+          Match.tag('Answered', () => false),
+          Match.exhaustive,
+        ),
+      }),
+  },
   on: handlers,
 })
 
