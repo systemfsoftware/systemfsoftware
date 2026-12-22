@@ -19,6 +19,8 @@ const _default: {
         'machine-decide-names-every-case': Rule;
         'work-belongs-to-ports': Rule;
         'decision-answer-is-used': Rule;
+        'machine-built-is-run': Rule;
+        'no-layer-any': Rule;
     };
     configs: {
         recommended: {

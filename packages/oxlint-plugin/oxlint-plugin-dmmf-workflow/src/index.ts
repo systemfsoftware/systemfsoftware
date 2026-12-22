@@ -1,7 +1,9 @@
 import { decisionAnswerIsUsed } from './rules/decision-answer-is-used.js'
+import { machineBuiltIsRun } from './rules/machine-built-is-run.js'
 import { machineDecideNamesEveryCase } from './rules/machine-decide-names-every-case.js'
 import { makeBodyPurity } from './rules/make-body-purity.js'
 import { makeCommandSchema } from './rules/make-command-schema.js'
+import { noLayerAny } from './rules/no-layer-any.js'
 import { workBelongsToPorts } from './rules/work-belongs-to-ports.js'
 import { workflowMatchExhaustive } from './rules/workflow-match-exhaustive.js'
 import { workflowVariantConstructed } from './rules/workflow-variant-constructed.js'
@@ -11,10 +13,10 @@ const PLUGIN_NAME = '@systemfsoftware/oxlint-plugin-dmmf-workflow'
 const rule = (name: string): string => `${PLUGIN_NAME}/${name}`
 
 /**
- * The rules this plugin ships for decision construction:
+ * The rules this plugin ships for decisions and machines:
  *
  * - `make-body-purity` - the KTD3 purity gate: references inside a
- *   `Workflow.make` or `Machine.run` decision resolve to parameters, const locals, module
+ *   `Workflow.make` decision resolve to parameters, const locals, module
  *   declarations, audited-pure imports, or a relative import the body only
  *   constructs; control flow is one converging first-statement guard at most.
  * - `workflow-match-exhaustive` - decision-freedom over the dispatch,
@@ -28,11 +30,16 @@ const rule = (name: string): string => `${PLUGIN_NAME}/${name}`
  *   construction site in this file. Reads this file's AST alone: a variant
  *   whose class is imported is out of reach.
  * - `machine-decide-names-every-case` - no default case and no open matcher in
- *   a `Machine.run` decision or the same-file code it uses.
- * - `work-belongs-to-ports` - outside work and waiting sit in port or service
- *   layers, a port layer does not choose, and nothing calls `Effect.run*`.
+ *   the `on` handlers of `Machine.work` or `Machine.wait`, or the same-file code
+ *   they use.
+ * - `work-belongs-to-ports` - outside work and waiting sit inside the layer of a
+ *   `Machine.Service` class, and nothing calls `Effect.run*`.
  * - `decision-answer-is-used` - a decision's answer, or a `Machine.run`, is
  *   not thrown away.
+ * - `machine-built-is-run` - every `Machine.make` result reaches `Machine.run`
+ *   in the same file, and `void machine` is forbidden.
+ * - `no-layer-any` - `Layer.Any` and `Layer.Layer<any>` are forbidden, including
+ *   through aliases and renamed imports.
  *
  * Every rule finds a decision by the call that takes it. None reads a filename.
  */
@@ -44,6 +51,8 @@ const recommendedRules = {
   [rule('machine-decide-names-every-case')]: 'error',
   [rule('work-belongs-to-ports')]: 'error',
   [rule('decision-answer-is-used')]: 'error',
+  [rule('machine-built-is-run')]: 'error',
+  [rule('no-layer-any')]: 'error',
 } as const
 
 export default {
@@ -58,6 +67,8 @@ export default {
     'machine-decide-names-every-case': machineDecideNamesEveryCase,
     'work-belongs-to-ports': workBelongsToPorts,
     'decision-answer-is-used': decisionAnswerIsUsed,
+    'machine-built-is-run': machineBuiltIsRun,
+    'no-layer-any': noLayerAny,
   },
   configs: {
     recommended: {

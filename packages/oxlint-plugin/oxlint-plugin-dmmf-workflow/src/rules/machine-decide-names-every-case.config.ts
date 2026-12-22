@@ -16,7 +16,7 @@ export const CATCH_ALL_MATCHERS: ReadonlySet<string> = new Set([
   'notUndefined',
 ])
 
-export const EXPECTED = 'an arm for every state and fact, closed by Match.exhaustive' as const
+export const EXPECTED = 'an arm for every case, closed by Match.exhaustive' as const
 export const ACTUAL = 'a branch that swallows any case added later' as const
 export const FIX = 'name the remaining cases in Match.tag, so adding a state or a fact stops the build here' as const
 
@@ -24,7 +24,7 @@ export const meta = {
   type: 'problem',
   docs: {
     description:
-      'The decide function of Machine.run, and the same-file code it uses, names every state and fact. A default case or an open matcher would swallow a case added later.',
+      'The handlers in the on record of Machine.work and Machine.wait, and the same-file code they call, name every case. A default case or an open matcher would swallow a case added later.',
   },
   schema: [Options],
   messages: { catchAll: MESSAGE },

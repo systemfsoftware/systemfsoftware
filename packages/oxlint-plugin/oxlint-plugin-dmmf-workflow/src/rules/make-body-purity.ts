@@ -276,7 +276,7 @@ export const makeBodyPurity = defineRule({
 
     return {
       Program() {
-        boundaries = collectMakeBoundaries(context)
+        boundaries = collectMakeBoundaries(context).filter(({ taker }) => taker === 'Workflow.make')
         if (boundaries.length === 0) return
         for (const boundary of boundaries) {
           const body = boundary.resolvedBody

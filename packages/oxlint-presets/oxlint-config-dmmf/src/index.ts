@@ -23,10 +23,14 @@ export const options: NonNullable<OxlintConfig['options']> = {
   typeAware: true,
 }
 
-const stockRules: NonNullable<OxlintConfig['rules']> = {
-  'vitest/no-standalone-expect': 'off',
+const typeSafetyRules: NonNullable<OxlintConfig['rules']> = {
   'typescript/no-explicit-any': 'error',
   'typescript/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
+}
+
+const stockRules: NonNullable<OxlintConfig['rules']> = {
+  'vitest/no-standalone-expect': 'off',
+  ...typeSafetyRules,
   'typescript/no-unsafe-argument': 'error',
   'typescript/no-unsafe-assignment': 'error',
   'typescript/no-unsafe-call': 'error',
@@ -77,6 +81,7 @@ export const rules: NonNullable<OxlintConfig['rules']> = {
 
 /** Every file of the package, `lib/` and `bin/` included, not only the `src/` and test files the overrides reach. */
 export const packageRules: NonNullable<OxlintConfig['rules']> = {
+  ...typeSafetyRules,
   '@systemfsoftware/oxlint-plugin-effect-platform/node-runtime-needs-engines': 'error',
   ...dmmfWorkflow.configs.recommended.rules,
 }

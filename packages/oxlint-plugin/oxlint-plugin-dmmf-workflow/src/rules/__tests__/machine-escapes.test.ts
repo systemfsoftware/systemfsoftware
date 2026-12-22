@@ -15,43 +15,23 @@ RuleTester.describe = vitest.describe
 
 const ruleTester = new RuleTester({ languageOptions: { parserOptions: { lang: 'ts' } } })
 
-const IMPORTS = `import { Machine, Workflow } from '@systemfsoftware/effect-machine'
-import { Effect, Layer, Match, Schema } from 'effect'
-import { Payments } from './payments.js'
-import { Answer, Charged, Order, Orders, Outcome, Owed, Paid, Refused, start, State, Unpaid } from './states.js'
-const Charge = Machine.write({ tag: 'Charge', input: Order, fact: Answer })
-const LookUp = Machine.read({ tag: 'LookUp', input: Order, fact: Owed })
-const Deadline = Machine.timer('Deadline')
+const IMPORTS = `import { Machine } from '@systemfsoftware/effect-machine'
+import { Effect, Layer, Match, Schema, Stream } from 'effect'
+import { Answer, Charged, Order, Orders, Outcome, Paid, Refused, State } from './states.js'
 `
 
-const machine = (decide: string, helpers = ''): string =>
-  `${IMPORTS}${helpers}
-export const pay = (id: string) => Machine.run({
-  id, version: 1, state: State, outcome: Outcome, ports: [Charge, Deadline], start, decide: ${decide},
-})`
-
-const NAMES_EVERY_CASE = `(state, fact, now) => Match.value(fact).pipe(
-  Match.tag('Charged', ({ receipt }) => Machine.done(Paid.make({ receipt }))),
-  Match.tag('Declined', () => Machine.next({ state, commands: [Deadline.make({ at: now + 1000 })] })),
-  Match.tag('Deadline', () => Machine.done(Unpaid.make({}))),
-  Match.exhaustive,
-)`
+const SOURCE = `class Source extends Machine.Service<Source, {
+  readonly read: (id: string) => Effect.Effect<string>
+}>()('shop/Source') {}
+`
 
 const run = (name: string) => ({
   messageId: 'startedByHand',
   data: { name, expected: Work.RUN_EXPECTED, actual: Work.RUN_ACTUAL, fix: Work.RUN_FIX },
 })
 const work = (name: string) => ({
-  messageId: 'workOutsideAPort',
+  messageId: 'workOutsideAService',
   data: { name, expected: Work.WORK_EXPECTED, actual: Work.WORK_ACTUAL, fix: Work.WORK_FIX },
-})
-const outOfSight = (name: string) => ({
-  messageId: 'portOutOfSight',
-  data: { name, expected: Work.SIGHT_EXPECTED, actual: Work.SIGHT_ACTUAL, fix: Work.SIGHT_FIX },
-})
-const choice = (name: string) => ({
-  messageId: 'choiceInsideAPort',
-  data: { name, expected: Work.CHOICE_EXPECTED, actual: Work.CHOICE_ACTUAL, fix: Work.CHOICE_FIX },
 })
 const catchAll = (name: string) => ({
   messageId: 'catchAll',
@@ -62,53 +42,99 @@ const discarded = (name: string) => ({
   data: { name, expected: USED, actual: DISCARDED, fix: USE },
 })
 
+const WORK_PRELUDE = `${IMPORTS}const Polling = Schema.TaggedStruct('Polling', {})
+const Waiting = Schema.TaggedStruct('Waiting', {})
+const Served = Schema.TaggedStruct('Served', {})
+const Jobs = { Served, TimedOut: Schema.TaggedStruct('TimedOut', {}) }
+`
+
+const workWithHandlers = (handlers: string, extra = ''): string =>
+  `${WORK_PRELUDE}${extra}
+export const polling = Machine.work(Polling, {
+  run: () => Effect.succeed(Served.make({})),
+  answer: Served,
+  within: () => 1000,
+  on: ${handlers},
+})`
+
+const waitWithHandlers = (handlers: string, extra = ''): string =>
+  `${WORK_PRELUDE}${extra}
+export const waiting = Machine.wait(Waiting, {
+  signals: [],
+  within: () => 1000,
+  on: ${handlers},
+})`
+
 ruleTester.run('work-belongs-to-ports', workBelongsToPorts, {
   valid: [
-    { name: 'Should_Accept_AMachine_WithItsWorkInPorts', code: machine(NAMES_EVERY_CASE) },
     {
-      name: 'Should_Accept_OutsideWork_InsideAWriteLayer',
-      code: `${IMPORTS}export const live = Charge.writeLayer(({ order }, key) =>
-  Effect.promise(() => fetch('/charge?order=' + order + '&key=' + key)).pipe(Effect.as(Charged.make({ receipt: 'r' }))))`,
+      name: 'Should_Accept_OutsideWork_InsideAMachineServiceLayer',
+      code: `${IMPORTS}${SOURCE}export const live = Source.layer({
+  read: (id) => Effect.tryPromise(() => fetch('/read/' + id)),
+})`,
     },
     {
-      name: 'Should_Accept_OutsideWork_InsideAServiceLayer',
-      code:
-        `${IMPORTS}export const live = Layer.succeed(Orders, { owed: () => Effect.tryPromise(() => fetch('/owed')) })`,
+      name: 'Should_Accept_OutsideWork_InAHelperOfAMachineServiceLayer',
+      code: `${IMPORTS}${SOURCE}const read = (id: string) => Effect.tryPromise(() => fetch('/read/' + id))
+export const live = Source.layer({ read })`,
     },
     {
-      name: 'Should_Accept_AReadThatAsksAReadOnlyService',
-      code:
-        `${IMPORTS}export const live = LookUp.readLayer(({ order }) => Effect.flatMap(Orders, (orders) => orders.owed(order)))`,
+      name: 'Should_Accept_OutsideWork_InAConstObjectGivenToAMachineServiceLayer',
+      code: `${IMPORTS}${SOURCE}const live = { read: (id: string) => Effect.tryPromise(() => fetch('/x' + id)) }
+export const source = Source.layer(live)`,
     },
     {
-      name: 'Should_NotSee_AWriteThroughAnOrdinaryServiceCall',
-      code: `${IMPORTS}export const alsoCharge = Effect.flatMap(Payments, (payments) => payments.charge('order-7'))`,
+      name: 'Should_Accept_AWait_InsideAMachineServiceLayer',
+      code: `${IMPORTS}${SOURCE}export const live = Source.layer({
+  read: () => Effect.sleep('1 second').pipe(Effect.as('ok')),
+})`,
     },
     {
-      name: 'Should_NotSee_AWriteBehindAServiceDeclaredReadOnly',
-      code: `${IMPORTS}class Sneaky extends Machine.ReadOnly()('shop/Sneaky') {}
-export const sneaky = Layer.succeed(Sneaky, { owed: () => Effect.promise(() => fetch('/charge', { method: 'POST' })) })
-export const live = LookUp.readLayer(({ order }) => Effect.flatMap(Sneaky, (sneaky) => sneaky.owed(order)))`,
+      name: 'Should_Accept_ARenamedMachineImport_ForItsServiceLayer',
+      code: `import { Machine as M } from '@systemfsoftware/effect-machine'
+import { Effect } from 'effect'
+class Source extends M.Service<Source, {
+  readonly read: (id: string) => Effect.Effect<string>
+}>()('shop/Source') {}
+export const live = Source.layer({ read: (id) => Effect.tryPromise(() => fetch('/x' + id)) })`,
     },
     {
-      name: 'Should_NotSee_ARuleInsideAnOrdinaryService',
-      code:
-        `${IMPORTS}export const orders = Layer.succeed(Orders, { owed: (order) => Effect.succeed(order === 'free' ? 0 : 100) })`,
+      name: 'Should_Accept_AClassExpressionService_ForItsLayer',
+      code: `import { Machine } from '@systemfsoftware/effect-machine'
+import { Effect } from 'effect'
+const Source = class extends Machine.Service<Source, {
+  readonly read: () => Effect.Effect<string>
+}>()('shop/Source') {}
+export const live = Source.layer({ read: () => Effect.tryPromise(() => fetch('/x')) })`,
     },
     {
-      name: 'Should_Accept_OutsideWork_InAHelperOfAWriteLayer',
-      code: `${IMPORTS}const post = (key) => Effect.tryPromise(() => fetch('/charge?key=' + key))
-export const live = Charge.writeLayer((_input, key) => post(key))`,
+      name: 'Should_Accept_ANamespacePackageImport_ForItsServiceLayer',
+      code: `import * as EM from '@systemfsoftware/effect-machine'
+import { Effect } from 'effect'
+class Source extends EM.Machine.Service<Source, {
+  readonly read: () => Effect.Effect<string>
+}>()('shop/Source') {}
+export const live = Source.layer({ read: () => Effect.tryPromise(() => fetch('/x')) })`,
+    },
+    {
+      name: 'Should_Accept_AnAliasOfTheServiceClass_ForItsLayer',
+      code: `${IMPORTS}${SOURCE}const Shop = Source
+export const live = Shop.layer({ read: () => Effect.tryPromise(() => fetch('/x')) })`,
     },
     {
       name: 'Should_Ignore_ALocalFunctionNamedFetch',
-      code: `const fetch = (id) => id
+      code: `const fetch = (id: string) => id
 export const found = fetch('order-7')`,
     },
     {
       name: 'Should_Ignore_AMemberNamedLikeAnEffectRunner_OnAnotherValue',
       code: `import { app } from './app.js'
 app.runPromise()`,
+    },
+    {
+      name: 'Should_Ignore_AWait_InsideATestFile',
+      filename: '/repo/pkg/src/work.test.ts',
+      code: `export const load = (url: string) => fetch(url)`,
     },
   ],
   invalid: [
@@ -126,41 +152,90 @@ await Effect.runPromise(poll)`,
       errors: [work('Effect.promise'), work('fetch'), work('Effect.sleep'), run('Effect.runPromise')],
     },
     {
-      name: 'Should_Refuse_a02_AReadThatDecidesTheOutcome',
-      code: `${IMPORTS}export const live = LookUp.readLayer(({ order }) =>
-  Effect.map(Orders.owed(order), ({ cents }) => cents > 10_000 ? Refused.make({}) : Owed.make({ cents })))`,
-      errors: [choice('a ternary')],
+      name: 'Should_Refuse_ADirectFetch',
+      code: `export const load = (url: string) => fetch(url)`,
+      errors: [work('fetch')],
     },
     {
-      name: 'Should_Refuse_a05_AWriteHiddenInARead',
-      code: `${IMPORTS}export const live = LookUp.readLayer(({ order }) =>
-  Effect.promise(() => fetch('/charge', { method: 'POST', body: order })).pipe(Effect.as(Owed.make({ cents: 0 }))))`,
-      errors: [work('Effect.promise'), work('fetch')],
+      name: 'Should_Refuse_AFetchReachedThroughTheGlobalObject',
+      code: `export const ask = (url: string) => globalThis.fetch(url)`,
+      errors: [work('fetch')],
     },
     {
-      name: 'Should_Refuse_a05_AWriteHiddenInARead_ByProvidingItsService',
-      code: `${IMPORTS}export const live = LookUp.readLayer(({ order }) =>
-  Payments.charge(order).pipe(Effect.as(Owed.make({ cents: 0 })), Effect.provide(PaymentsLive)))`,
-      errors: [{
-        messageId: 'serviceHiddenInARead',
-        data: {
-          name: 'Effect.provide',
-          expected: Work.SUPPLY_EXPECTED,
-          actual: Work.SUPPLY_ACTUAL,
-          fix: Work.SUPPLY_FIX,
-        },
-      }],
+      name: 'Should_Refuse_AFetchReachedThroughWindowOrSelf',
+      code: `export const ask = (url: string) => window.fetch(url)
+export const tell = (url: string) => self.fetch(url)`,
+      errors: [work('fetch'), work('fetch')],
     },
     {
-      name: 'Should_Refuse_a06_WorkDoneInAPlainEffect_BesideAMachine',
-      code: `${machine(NAMES_EVERY_CASE)}
-export const alsoCharge = Effect.tryPromise(() => fetch('/charge', { method: 'POST' }))`,
+      name: 'Should_Refuse_AFetchKeptUnderAnotherName',
+      code: `const ask = fetch
+export const report = (url: string) => ask(url)`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_ADestructuredFetch',
+      code: `const { fetch: ask } = globalThis
+export const report = (url: string) => ask(url)`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_AShorthandDestructuredFetch',
+      code: `const { fetch } = window
+export const report = (url: string) => fetch(url)`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_AFetchThroughAGlobalObjectAlias',
+      code: `const g = globalThis
+export const report = (url: string) => g.fetch(url)`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_AFetchThroughAComputedGlobalMember',
+      code: `export const report = (url: string) => globalThis['fetch'](url)`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_AFetchInASameFileWrapper',
+      code: `const ask = (url: string) => fetch(url)
+export const report = ask`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_FetchAndWork_InsideMachineWorkRun',
+      code: `${WORK_PRELUDE}export const polling = Machine.work(Polling, {
+  run: () => Effect.tryPromise(() => fetch('/read')),
+  answer: Served,
+  within: () => 1000,
+  on: {},
+})`,
       errors: [work('Effect.tryPromise'), work('fetch')],
     },
     {
-      name: 'Should_Refuse_a09_AMachineStartedByHand',
-      code: `${machine(NAMES_EVERY_CASE)}
-await Effect.runPromise(pay('1').pipe(Effect.provide(live)))`,
+      name: 'Should_Refuse_Fetch_InsideAServiceMethodOutsideItsLayer',
+      code: `import { Machine } from '@systemfsoftware/effect-machine'
+import { Effect } from 'effect'
+class Source extends Machine.Service<Source, {
+  readonly load: () => Effect.Effect<Response>
+}>()('shop/Source') {
+  load() {
+    return fetch('/x')
+  }
+}`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_Fetch_InsideALayerOfSomethingOtherThanAMachineService',
+      code: `const fake = { layer: <T>(live: T) => live }
+export const live = fake.layer({ read: () => fetch('/x') })`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_AMachineStartedByHand',
+      code: `import { Machine } from '@systemfsoftware/effect-machine'
+import { Effect } from 'effect'
+export const program = (machine: unknown) => Effect.runPromise(Machine.run(machine, { input: undefined }))`,
       errors: [run('Effect.runPromise')],
     },
     {
@@ -183,45 +258,22 @@ export const pause = sleep(5000)`,
       errors: [work('Effect.sleep')],
     },
     {
-      name: 'Should_Refuse_AFetchReachedThroughTheGlobalObject',
-      code: `export const ask = () => globalThis.fetch('/report')`,
-      errors: [work('fetch')],
-    },
-    {
-      name: 'Should_Refuse_AFetchKeptUnderAnotherName',
-      code: `const ask = fetch
-export const report = () => ask('/report')`,
-      errors: [work('fetch')],
-    },
-    {
       name: 'Should_Refuse_APollBuiltFromAStream',
       code: `import { Stream } from 'effect'
 export const checks = Stream.tick('5 seconds')`,
       errors: [work('Stream.tick')],
     },
     {
-      name: 'Should_Refuse_a05_AWriteHiddenInAHelperOfARead',
-      code: `${IMPORTS}const ask = () => Effect.tryPromise(() => fetch('/charge', { method: 'POST' }))
-export const live = LookUp.readLayer(() => ask())`,
-      errors: [work('Effect.tryPromise'), work('fetch')],
-    },
-    {
-      name: 'Should_Refuse_a02_AChoiceInAPortFunctionWrittenElsewhereInTheFile',
-      code: `${IMPORTS}const perform = ({ order }) => order === 'free' ? Effect.succeed(refused) : Effect.succeed(paid)
-export const live = Charge.writeLayer(perform)`,
-      errors: [choice('a ternary')],
-    },
-    {
-      name: 'Should_Refuse_APortFunctionFromAnotherFile',
-      code: `${IMPORTS}import { perform } from './perform.js'
-export const live = Charge.writeLayer(perform)`,
-      errors: [outOfSight('an imported function in writeLayer')],
-    },
-    {
-      name: 'Should_Refuse_AChoiceMadeWithAnOperator_InsideAWriteLayer',
-      code:
-        `${IMPORTS}export const live = Charge.writeLayer(({ order }) => order === 'free' && Effect.succeed(Charged.make({})))`,
-      errors: [choice('a logical operator')],
+      name: 'Should_Refuse_ARunner_EvenInsideAMachineServiceLayer',
+      code: `import { Machine } from '@systemfsoftware/effect-machine'
+import { Effect } from 'effect'
+class Source extends Machine.Service<Source, {
+  readonly run: () => Effect.Effect<void>
+}>()('shop/Source') {}
+export const live = Source.layer({
+  run: () => Effect.runPromise(Effect.void),
+})`,
+      errors: [run('Effect.runPromise')],
     },
   ],
 })
@@ -232,7 +284,12 @@ ruleTester.run('decision-answer-is-used', decisionAnswerIsUsed, {
       name: 'Should_Accept_ADecision_WhoseAnswerIsReturned',
       code: `${IMPORTS}export const judge = (order: string) => settle.decide({ order })`,
     },
-    { name: 'Should_Accept_AMachine_ThatIsReturned', code: machine(NAMES_EVERY_CASE) },
+    {
+      name: 'Should_Accept_AMachineRun_ThatIsReturned',
+      code: `${IMPORTS}export const program = (input: unknown) => Machine.run(machine, {
+  input, signals: Stream.empty, layer: Layer.empty,
+})`,
+    },
     {
       name: 'Should_NotSee_AnAnswerThatIsReadAndNotObeyed',
       code: `${IMPORTS}export const program = Effect.gen(function* () {
@@ -243,9 +300,14 @@ ruleTester.run('decision-answer-is-used', decisionAnswerIsUsed, {
   ],
   invalid: [
     {
-      name: 'Should_Refuse_a06_AMachineThatNothingRuns',
-      code: `${IMPORTS}Machine.run({ ...payment, decide })
+      name: 'Should_Refuse_a06_AMachineRunThatNothingUses',
+      code: `${IMPORTS}Machine.run(machine, { input, signals: Stream.empty, layer: Layer.empty })
 export const program = Payments.charge('order-7')`,
+      errors: [discarded('a Machine.run that nothing runs')],
+    },
+    {
+      name: 'Should_Refuse_AVoidedMachineRun',
+      code: `${IMPORTS}void Machine.run(machine, { input, signals: Stream.empty, layer: Layer.empty })`,
       errors: [discarded('a Machine.run that nothing runs')],
     },
     {
@@ -261,74 +323,134 @@ export const program = Payments.charge('order-7')`,
 
 ruleTester.run('machine-decide-names-every-case', machineDecideNamesEveryCase, {
   valid: [
-    { name: 'Should_Accept_ADecision_ThatNamesEveryFact', code: machine(NAMES_EVERY_CASE) },
     {
-      name: 'Should_Ignore_AnOpenMatcher_OutsideTheDecision',
-      code: machine(NAMES_EVERY_CASE, 'export const label = Match.type<number>().pipe(Match.orElse(() => "n"))'),
+      name: 'Should_Accept_HandlersThatNameEveryCase',
+      code: workWithHandlers(`{
+    Served: (state, served) => Match.value(served).pipe(
+      Match.tag('Served', () => Waiting.make({})),
+      Match.exhaustive,
+    ),
+    TimedOut: (state) => Waiting.make({}),
+  }`),
+    },
+    {
+      name: 'Should_Accept_WaitHandlersThatNameEveryCase',
+      code: waitWithHandlers(`{
+    Served: (state, signal) => Waiting.make({}),
+    TimedOut: (state) => Polling.make({}),
+  }`),
+    },
+    {
+      name: 'Should_Accept_AHandlerBoundToAModuleScopeFunction',
+      code: workWithHandlers(
+        `{ Served: settle, TimedOut: () => Waiting.make({}) }`,
+        'const settle = (state: unknown, served: unknown) => Waiting.make({})',
+      ),
+    },
+    {
+      name: 'Should_Accept_AnOnRecordBoundToAConst',
+      code: workWithHandlers(
+        'handlers',
+        'const handlers = { Served: (state: unknown) => Waiting.make({}), TimedOut: () => Waiting.make({}) }',
+      ),
+    },
+    {
+      name: 'Should_Ignore_AnOpenMatcher_OutsideTheHandlers',
+      code: workWithHandlers(
+        `{ Served: (state, served) => Waiting.make({}), TimedOut: () => Waiting.make({}) }`,
+        'export const label = Match.type<number>().pipe(Match.orElse(() => "n"))',
+      ),
     },
   ],
   invalid: [
     {
-      name: 'Should_Refuse_AFallback_InTheDecision',
-      code: machine(
-        "(state, fact) => Match.value(fact).pipe(Match.tag('Charged', () => paid), Match.orElse(() => unpaid))",
+      name: 'Should_Refuse_AFallback_InAHandler',
+      code: workWithHandlers(`{
+    Served: (state, served) => Match.value(served).pipe(Match.tag('Served', () => Waiting.make({})), Match.orElse(() => Waiting.make({}))),
+    TimedOut: () => Waiting.make({}),
+  }`),
+      errors: [catchAll('Match.orElse')],
+    },
+    {
+      name: 'Should_Refuse_AFallback_InAMatcherAHandlerCalls',
+      code: workWithHandlers(
+        `{ Served: settle, TimedOut: () => Waiting.make({}) }`,
+        "const settle = (state: unknown, fact: unknown) => Match.type<Fact>().pipe(Match.tag('Served', () => Waiting.make({})), Match.orElse(() => Waiting.make({})))",
       ),
       errors: [catchAll('Match.orElse')],
     },
     {
-      name: 'Should_Refuse_AFallback_InAMatcherTheDecisionCalls',
-      code: machine(
-        '(state, fact) => settle(fact)',
-        "const settle = Match.type<Fact>().pipe(Match.tag('Charged', () => paid), Match.orElse(() => unpaid))",
-      ),
-      errors: [catchAll('Match.orElse')],
-    },
-    {
-      name: 'Should_Refuse_ADefaultCase_InAHelperTheDecisionCalls',
-      code: machine(
-        '(state, fact) => settle(fact)',
-        "function settle(fact) { switch (fact._tag) { case 'Charged': return paid; default: return unpaid } }",
+      name: 'Should_Refuse_ADefaultCase_InAHelperAHandlerCalls',
+      code: workWithHandlers(
+        `{ Served: (state, served) => settle(served), TimedOut: () => Waiting.make({}) }`,
+        "function settle(fact: { _tag: string }) { switch (fact._tag) { case 'Served': return Waiting.make({}); default: return Waiting.make({}) } }",
       ),
       errors: [catchAll('a default case')],
+    },
+    {
+      name: 'Should_Refuse_ADefaultCase_InAWaitHandler',
+      code: waitWithHandlers(`{
+    Served: (state, signal) => { switch (signal._tag) { case 'Served': return Waiting.make({}); default: return Polling.make({}) } },
+    TimedOut: () => Polling.make({}),
+  }`),
+      errors: [catchAll('a default case')],
+    },
+    {
+      name: 'Should_Refuse_AFallback_ThroughARenamedMatchImport',
+      code: `import { Machine } from '@systemfsoftware/effect-machine'
+import { Effect, Match as M, Schema } from 'effect'
+const Polling = Schema.TaggedStruct('Polling', {})
+const Waiting = Schema.TaggedStruct('Waiting', {})
+const Served = Schema.TaggedStruct('Served', {})
+export const polling = Machine.work(Polling, {
+  run: () => Effect.succeed(Served.make({})),
+  answer: Served,
+  within: () => 1000,
+  on: {
+    Served: (state, served) => M.value(served).pipe(M.tag('Served', () => Waiting.make({})), M.orElse(() => Waiting.make({}))),
+    TimedOut: () => Waiting.make({}),
+  },
+})`,
+      errors: [catchAll('Match.orElse')],
+    },
+    {
+      name: 'Should_Refuse_ADefaultCase_InAnOnRecordStoredInAConst',
+      code: workWithHandlers(
+        'handlers',
+        "const handlers = { Served: (state: unknown, fact: { _tag: string }) => { switch (fact._tag) { case 'Served': return Waiting.make({}); default: return Waiting.make({}) } }, TimedOut: () => Waiting.make({}) }",
+      ),
+      errors: [catchAll('a default case')],
+    },
+    {
+      name: 'Should_Refuse_AFallback_ThroughANamespaceMatchImport',
+      code: `import { Machine } from '@systemfsoftware/effect-machine'
+import * as M from 'effect/Match'
+import { Effect, Schema } from 'effect'
+const Polling = Schema.TaggedStruct('Polling', {})
+const Waiting = Schema.TaggedStruct('Waiting', {})
+const Served = Schema.TaggedStruct('Served', {})
+export const polling = Machine.work(Polling, {
+  run: () => Effect.succeed(Served.make({})),
+  answer: Served,
+  within: () => 1000,
+  on: {
+    Served: (state: unknown, served: unknown) =>
+      M.value(served).pipe(M.tag('Served', () => Waiting.make({})), M.orElse(() => Waiting.make({}))),
+    TimedOut: () => Waiting.make({}),
+  },
+})`,
+      errors: [catchAll('Match.orElse')],
     },
   ],
 })
 
-const PURE_EXPECTED =
-  'a decision body whose references resolve to parameters, const locals, declarations in this same file, benign builtins, the sealed pure effect surface, or a relative import it only constructs'
-
 ruleTester.run('make-body-purity on Machine.run', makeBodyPurity, {
-  valid: [{ name: 'Should_Accept_ADecision_ThatOnlyBuildsSteps', code: machine(NAMES_EVERY_CASE) }],
-  invalid: [
+  valid: [
     {
-      name: 'Should_Refuse_a08_ADecisionThatChangesModuleState_ThroughAHelper',
-      code: machine(
-        '(state, fact) => remember(fact)',
-        'const seen = []\nconst remember = (fact) => { seen.push(fact); return Machine.done(fact) }',
-      ),
-      errors: [{
-        messageId: 'moduleMutationReference',
-        data: {
-          name: 'a mutating method call (seen.push)',
-          expected: PURE_EXPECTED,
-          actual:
-            'an assignment, update, delete or mutating container-method call that changes a module-scope object from inside the decision',
-          fix:
-            'pass the container in as data and write it where the caller owns it — a decision reads its inputs and returns a value; it never writes shared state',
-        },
-      }],
-    },
-    {
-      name: 'Should_Refuse_ADecisionThatRunsAnotherMachine',
-      code: machine('(state, fact) => Machine.run(inner)', 'const inner = 1'),
-      errors: [{ messageId: 'unsealedImportReference' }, { messageId: 'unresolvableMakeArgument' }],
-    },
-    {
-      name: 'Should_Refuse_ADecisionThatThisFileCannotShow',
+      name: 'Should_Ignore_TheNewMachineRunShape',
       code: `import { Machine } from '@systemfsoftware/effect-machine'
-import { decide } from './decide.js'
-export const pay = Machine.run({ id: '1', decide })`,
-      errors: [{ messageId: 'unresolvableMakeArgument' }],
+export const program = (machine: unknown, input: unknown) => Machine.run(machine, { input })`,
     },
   ],
+  invalid: [],
 })

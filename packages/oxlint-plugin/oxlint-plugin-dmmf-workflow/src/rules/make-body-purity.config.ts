@@ -131,7 +131,7 @@ export const meta = {
   type: 'problem',
   docs: {
     description:
-      'A decision body, given to Workflow.make or Machine.run, performs no I/O visible in the file that declares it: an I/O import, module-level state, a mutable local, an I/O global and an unbound name are refused, and control flow is limited to one converging first-statement guard. A relative import may be constructed (new X or X.make) and used in no other way, whatever its file is called.',
+      'A decision body, given to Workflow.make, performs no I/O visible in the file that declares it: an I/O import, module-level state, a mutable local, an I/O global and an unbound name are refused, and control flow is limited to one converging first-statement guard. A relative import may be constructed (new X or X.make) and used in no other way, whatever its file is called.',
   },
   schema: [Options],
   messages: {

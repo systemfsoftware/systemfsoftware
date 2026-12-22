@@ -36,8 +36,12 @@ interface Report {
   readonly diagnostics: readonly Diagnostic[]
 }
 
-export const lintDiagnostics = async (config: string, path: string): Promise<readonly Diagnostic[]> => {
-  const { stdout, stderr } = await runOxlint({ fixture: 'ui-state-fixture/', config, format: 'json', path })
+export const lintDiagnostics = async (
+  config: string,
+  path: string,
+  fixture = 'ui-state-fixture/',
+): Promise<readonly Diagnostic[]> => {
+  const { stdout, stderr } = await runOxlint({ fixture, config, format: 'json', path })
   const report: Report = await Promise.try(() => JSON.parse(stdout)).catch(() => {
     throw new Error(`oxlint printed no JSON report for ${path} with ${config}:\n${stdout}${stderr}`)
   })
