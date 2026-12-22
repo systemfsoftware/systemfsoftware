@@ -1,4 +1,3 @@
-import type { Workflow } from '@systemfsoftware/effect-cell-types'
 import type { Effect, Schema, Scope } from 'effect'
 import type * as Result from 'effect/Result'
 import type { LateRejectionEvent } from './errors.js'
@@ -22,6 +21,7 @@ import { unchecked } from './internal/unchecked.js'
 import { restore, runMain, runUntilFinal, spawn } from './Runner.js'
 import type { RuntimeValue, UnknownInput } from './RuntimeValue.js'
 import type { TransitionDirective } from './Transition.js'
+import type * as Workflow from './Workflow.js'
 
 export type StateSchemas = Record<string, Schema.Top>
 

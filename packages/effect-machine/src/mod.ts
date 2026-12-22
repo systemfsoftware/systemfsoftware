@@ -35,3 +35,4 @@ export { SnapshotDecodeError, SnapshotVersionMismatchError } from './Snapshot.js
 export type { SnapshotWire } from './Snapshot.js'
 export { Transition } from './Transition.js'
 export type { EncodedDirective, StateContextUnion as DirectiveUnion, TransitionDirective } from './Transition.js'
+export * as Workflow from './Workflow.js'

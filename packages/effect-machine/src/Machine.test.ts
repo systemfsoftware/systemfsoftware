@@ -1,6 +1,5 @@
-import { Workflow } from '@systemfsoftware/effect-cell-types'
 import { describe, it } from '@systemfsoftware/vitest'
-import { Cause, DateTime, Deferred, Effect, Exit, Option, Ref, Result, Schema, Scope } from 'effect'
+import { Cause, DateTime, Deferred, Effect, Exit, Fiber, Option, Ref, Result, Schema, Scope } from 'effect'
 import * as FetchHttpClient from 'effect/http/FetchHttpClient'
 import * as HttpClient from 'effect/http/HttpClient'
 import { TestClock } from 'effect/testing'
@@ -11,6 +10,7 @@ import {
   SnapshotDecodeError,
   SnapshotVersionMismatchError,
   Transition,
+  Workflow,
 } from './mod.js'
 
 type HostField<A = unknown> = A
@@ -48,6 +48,7 @@ const portOf = (address: HostField): number => {
   const port: HostField = isHostObject(address) ? Reflect.get(address, 'port') : undefined
   return typeof port === 'number' ? port : 0
 }
+const keyOf = (request: HostRequest): string => new URL(request.url ?? '/', 'http://host').searchParams.get('key') ?? ''
 const closeServer = (server: HostServer): Effect.Effect<void> =>
   Effect.callback((resume) => {
     server.closeAllConnections()
@@ -62,18 +63,6 @@ const listen = (
       resume(Effect.succeed({ server, origin: `http://127.0.0.1:${portOf(server.address())}` }))
     })
   })
-
-const countingOracle = () => {
-  const answers = new Map<string, string>()
-  return {
-    executions: () => answers.size,
-    answer: (request: HostRequest, response: HostResponse) => {
-      const key = new URL(request.url ?? '/', 'http://host').searchParams.get('key') ?? ''
-      answers.set(key, answers.get(key) ?? String(answers.size + 1))
-      response.end(answers.get(key) ?? '')
-    },
-  }
-}
 
 const IdleContext = Schema.Struct({ count: Schema.Finite })
 const DoneContext = Schema.Struct({ count: Schema.Finite })
@@ -242,16 +231,116 @@ const neverTimerMachine = Machine.finalize(
   { Done: () => Result.succeed('unreachable') },
 )
 
+const LoadStates = { Loading: LoadingContext, Ready: ReadyContext, Failed: Schema.Struct({ message: Schema.String }) }
+const loader = (run: Effect.Effect<string, string>) =>
+  Machine.finalize(
+    Machine.wire(
+      Machine.define({
+        id: 'loader',
+        version: 1,
+        input: Schema.Struct({}),
+        states: LoadStates,
+        initial: 'Loading',
+        final: ['Ready', 'Failed'],
+        events: {},
+        context: () => ({}),
+        onRejected: () => Effect.void,
+      }),
+      {
+        Loading: () =>
+          Machine.read({
+            run: () => run,
+            decode: Schema.FiniteFromString,
+            decide: readWorkflow,
+            onTaskError: (error) =>
+              Transition.to('Failed', { message: typeof error === 'string' ? error : 'malformed' }),
+          }),
+      },
+    ),
+    {
+      Ready: (context) => Result.succeed(context.value),
+      Failed: (context) => Result.fail(context.message),
+    },
+  )
+
+class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>()('Refused', {
+  why: Schema.String,
+}) {}
+const OpenStates = { Open: Schema.Struct({}), Closed: Schema.Struct({}) }
+const refusingMachine = Machine.finalize(
+  Machine.wire(
+    Machine.define({
+      id: 'refusing',
+      version: 1,
+      input: Schema.Struct({}),
+      states: OpenStates,
+      initial: 'Open',
+      final: ['Closed'],
+      events: Events,
+      context: () => ({}),
+      onRejected: () => Effect.void,
+    }),
+    {
+      Open: () =>
+        Machine.on('Inc', {
+          decide: Workflow.make({
+            command: Schema.Struct({ context: OpenStates.Open, event: Events.Inc }),
+            decision: Transition.directiveSchema(OpenStates),
+            error: Refused,
+            decide: () => Result.fail(Refused.make({ why: 'closed' })),
+          }),
+        }),
+    },
+  ),
+  { Closed: () => Result.succeed('closed') },
+)
+
+const PaymentStates = {
+  Paying: Schema.Struct({ order: Schema.String }),
+  Paid: Schema.Struct({ receipt: Schema.String }),
+}
+const paymentMachine = (origin: string) =>
+  Machine.finalize(
+    Machine.wire(
+      Machine.define({
+        id: 'payment',
+        version: 1,
+        input: PaymentStates.Paying,
+        states: PaymentStates,
+        initial: 'Paying',
+        final: ['Paid'],
+        events: {},
+        context: (input) => input,
+        onRejected: () => Effect.void,
+      }),
+      {
+        Paying: () =>
+          Machine.mutate({
+            idempotencyKey: (context) => IdempotencyKey.make(`pay:${context.order}`),
+            run: (_context, key) =>
+              HttpClient.get(`${origin}/?key=${encodeURIComponent(key)}`).pipe(
+                Effect.flatMap((response) => response.text),
+                Effect.orDie,
+              ),
+            onDone: (receipt) => Transition.to('Paid', { receipt }),
+          }),
+      },
+    ),
+    { Paid: (context) => Result.succeed(context.receipt) },
+  )
+
 describe('controlled machine', () => {
-  it('Should_EnterTheTerminalState_When_TheAfterTimerElapses', function*({ expect }) {
+  it('Should_EnterTheTerminalStateAtTheDeadline_When_TheAfterTimerElapses', function*({ expect }) {
     const result = yield* Effect.scoped(
       Effect.gen(function*() {
         const actor = yield* Machine.spawn(timerMachine, { at: 1000 })
-        yield* TestClock.adjust('2 seconds')
-        return yield* actor.awaitFinal
+        yield* TestClock.adjust('999 millis')
+        const early = yield* Effect.timeoutOption(actor.awaitFinal, 0)
+        yield* TestClock.adjust('1 millis')
+        return { early, final: yield* actor.awaitFinal }
       }),
     )
-    yield* expect(result).toBe('timed-out')
+    yield* expect(result).toEqual({ early: Option.none(), final: 'timed-out' })
   })
 
   it('Should_FinishWithTheReadDecisionResult_When_TheInvokedReadCompletes', function*({ expect }) {
@@ -275,9 +364,52 @@ describe('controlled machine', () => {
   })
 
   it('Should_StopTheActor_When_TheOwningScopeCloses', function*({ expect }) {
-    const actor = yield* Effect.scoped(Machine.spawn(machine, { count: 0 }))
-    const result = yield* Effect.result(actor.send({ type: 'Inc' }))
-    yield* expect(result).toEqual(Result.fail({ _tag: 'ActorStopped' }))
+    const scope = yield* Scope.make()
+    const actor = yield* Effect.provideService(Machine.spawn(machine, { count: 0 }), Scope.Scope, scope)
+    const waiting = yield* Effect.forkChild(Effect.exit(Effect.interruptible(actor.awaitFinal)))
+    yield* Effect.yieldNow
+    yield* Scope.close(scope, Exit.void)
+    const send = yield* Effect.result(actor.send({ type: 'Inc' }))
+    const during = yield* Fiber.join(waiting)
+    const after = yield* Effect.exit(actor.awaitFinal)
+    yield* expect({ send, during: Exit.hasInterrupts(during), after: Exit.hasInterrupts(after) }).toEqual({
+      send: Result.fail({ _tag: 'ActorStopped' }),
+      during: true,
+      after: true,
+    })
+  })
+
+  it('Should_RefuseTheEventAndKeepRunning_When_ItsPayloadDoesNotDecode', function*({ expect }) {
+    const result = yield* Effect.scoped(
+      Effect.gen(function*() {
+        const actor = yield* Machine.spawn(machine, { count: 1 })
+        const refused = yield* Effect.flip(actor.send({ type: 'Nope' }))
+        const next = yield* actor.send({ type: 'Inc' })
+        return [refused, next.context]
+      }),
+    )
+    yield* expect(result).toMatchObject([{ _tag: 'EventDecodeRejected' }, { count: 2 }])
+  })
+
+  it('Should_RouteTaskAndDecodeFailuresToOnTaskError_When_ReadFails', function*({ expect }) {
+    const offline = yield* Effect.result(Effect.scoped(Machine.runUntilFinal(loader(Effect.fail('offline')), {})))
+    const malformed = yield* Effect.result(Effect.scoped(Machine.runUntilFinal(loader(Effect.succeed('x')), {})))
+    yield* expect([offline, malformed]).toEqual([Result.fail('offline'), Result.fail('malformed')])
+  })
+
+  it('Should_StopTheActorWithTheError_When_AnEventDecisionFails', function*({ expect }) {
+    const result = yield* Effect.scoped(
+      Effect.gen(function*() {
+        const actor = yield* Machine.spawn(refusingMachine, {})
+        return {
+          sent: yield* Effect.result(actor.send({ type: 'Inc' })),
+          final: yield* Effect.result(actor.awaitFinal),
+          next: yield* Effect.result(actor.send({ type: 'Inc' })),
+        }
+      }),
+    )
+    const refusal = Result.fail(Refused.make({ why: 'closed' }))
+    yield* expect(result).toEqual({ sent: refusal, final: refusal, next: Result.fail({ _tag: 'ActorStopped' }) })
   })
 
   it('Should_NotFireANonFiniteDeadline_When_TheClockAdvances', function*({ expect }) {
@@ -291,18 +423,24 @@ describe('controlled machine', () => {
     yield* expect(result).toEqual(Option.none())
   })
 
-  it('Should_RestoreANativeSnapshot_When_TheEnvelopeAndIdentityMatch', function*({ expect }) {
-    const result = yield* Effect.scoped(
+  it('Should_KeepTheOriginalDeadline_When_TimerIsRestored', function*({ expect }) {
+    const wire = yield* Effect.scoped(
       Effect.gen(function*() {
         const actor = yield* Machine.spawn(timerMachine, { at: 1000 })
-        const wire = yield* actor.snapshot
-        const restored = yield* Machine.restore(timerMachine, wire)
-        yield* restored.send({ type: 'Sync' })
-        yield* TestClock.adjust('2 seconds')
-        return yield* restored.awaitFinal
+        yield* TestClock.adjust('600 millis')
+        return yield* actor.snapshot
       }),
     )
-    yield* expect(result).toBe('timed-out')
+    const result = yield* Effect.scoped(
+      Effect.gen(function*() {
+        const restored = yield* Machine.restore(timerMachine, wire)
+        yield* TestClock.adjust('399 millis')
+        const early = yield* Effect.timeoutOption(restored.awaitFinal, 0)
+        yield* TestClock.adjust('1 millis')
+        return { early, final: yield* restored.awaitFinal }
+      }),
+    )
+    yield* expect(result).toEqual({ early: Option.none(), final: 'timed-out' })
   })
 
   it('Should_RestoreARichContext_When_TheSnapshotWasTakenDuringARead', function*({ expect }) {
@@ -421,7 +559,7 @@ describe('controlled machine', () => {
     yield* expect(encoded).toEqual({ _tag: 'Done', context: { count: 1 } })
   })
 
-  it('Should_CorrelateInterleavedReceipts_When_AnIgnoredEventAndSelfTransitionShareATimer', function*({ expect }) {
+  it('Should_RejectOnlyTheIgnoredEvent_When_TwoSendsRunTogether', function*({ expect }) {
     const result = yield* Effect.scoped(
       Effect.gen(function*() {
         const actor = yield* Machine.spawn(timerMachine, { at: 1000 })
@@ -443,50 +581,28 @@ describe('controlled machine', () => {
     })
   })
 
-  it('Should_ReturnTheFirstAnswer_When_TheMutationReplaysItsIdempotencyKey', function*({ expect }) {
-    const oracle = countingOracle()
+  it('Should_SendTheSameKeyAgain_When_CommittedMutationIsRestoredBeforeItsAnswer', function*({ expect }) {
+    const committed = yield* Deferred.make<void>()
+    const keys: string[] = []
     const server = yield* Effect.acquireRelease(
-      listen(oracle.answer),
+      listen((request, response) => {
+        keys.push(keyOf(request))
+        const answers = [() => Effect.runSync(Deferred.succeed(committed, undefined)), () => response.end('paid')]
+        answers[keys.length - 1]?.()
+      }),
       ({ server }) => closeServer(server),
     )
-    const RemoteMutationStates = { Running: Schema.Struct({}), Done: Schema.Struct({ value: Schema.Finite }) }
-    const remoteMutation = Machine.finalize(
-      Machine.wire(
-        Machine.define({
-          id: 'remote-mutation',
-          version: 1,
-          input: Schema.Struct({}),
-          states: RemoteMutationStates,
-          initial: 'Running',
-          final: ['Done'],
-          events: {},
-          context: () => ({}),
-          onRejected: () => Effect.void,
-        }),
-        {
-          Running: () =>
-            Machine.mutate({
-              idempotencyKey: () => IdempotencyKey.make('remote-operation'),
-              run: (_context, key) =>
-                HttpClient.get(`${server.origin}/?key=${encodeURIComponent(key)}`).pipe(
-                  Effect.flatMap((response) => response.text),
-                  Effect.map(Number),
-                  Effect.orDie,
-                ),
-              onDone: (value) => Transition.to('Done', { value }),
-            }),
-        },
-      ),
-      { Done: (context) => Result.succeed(context.value) },
-    )
-    const run = Effect.scoped(Effect.provide(Machine.runUntilFinal(remoteMutation, {}), FetchHttpClient.layer))
-    const first = yield* run
-    const replayed = yield* run
-    yield* expect({ first, replayed, executions: oracle.executions() }).toEqual({
-      first: 1,
-      replayed: 1,
-      executions: 1,
-    })
+    const payment = paymentMachine(server.origin)
+    const wire = yield* Effect.scoped(
+      Effect.gen(function*() {
+        const actor = yield* Machine.spawn(payment, { order: 'order-7' })
+        yield* Deferred.await(committed)
+        return yield* actor.snapshot
+      }),
+    ).pipe(Effect.provide(FetchHttpClient.layer))
+    const result = yield* Effect.scoped(Effect.flatMap(Machine.restore(payment, wire), (actor) => actor.awaitFinal))
+      .pipe(Effect.provide(FetchHttpClient.layer))
+    yield* expect({ result, keys }).toEqual({ result: 'paid', keys: ['pay:order-7', 'pay:order-7'] })
   })
 
   it('Should_InterruptAnInflightLoopbackRead_When_TheOwningScopeCloses', function*({ expect }) {

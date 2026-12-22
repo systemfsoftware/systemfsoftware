@@ -1,4 +1,3 @@
-import { Workflow } from '@systemfsoftware/effect-cell-types'
 import {
   type ActorStopped,
   type AppliedFor,
@@ -10,6 +9,7 @@ import {
   type SnapshotWire,
   Transition,
   type TransitionRejected,
+  Workflow,
 } from '@systemfsoftware/effect-machine'
 import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
@@ -322,7 +322,9 @@ const eventDecision = Workflow.make({
   error: Schema.Never,
   decide: () => Result.succeed(Transition.to('Done', {})),
 })
-declare const unbrandedEventDecision: { readonly decide: typeof eventDecision.decide }
+declare const unbrandedEventDecision: {
+  readonly decide: (command: Parameters<typeof eventDecision.decide>[0]) => ReturnType<typeof eventDecision.decide>
+}
 
 const wrongEventDecision = Workflow.make({
   command: Schema.Struct({

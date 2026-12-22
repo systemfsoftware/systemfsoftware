@@ -4,9 +4,6 @@ import type * as Schema from 'effect/Schema'
 const WorkflowTypeId: unique symbol = Symbol('Workflow')
 type WorkflowTypeId = typeof WorkflowTypeId
 
-export const WorkflowSchemasKey: unique symbol = Symbol.for('@systemfsoftware/effect-cell-types/WorkflowSchemas')
-export type WorkflowSchemasKey = typeof WorkflowSchemasKey
-
 export type CommandSchema = Schema.Constraint & { readonly DecodingServices: never }
 
 export type DecisionSchema = Schema.Constraint
@@ -22,14 +19,13 @@ export interface WorkflowSchemas<
 }
 
 /**
- * The brand sits on `decide` itself, so replacing the function or the schemas in a copy loses it.
+ * The brand sits on `decide` itself, so a copy with another function loses it.
  */
 export interface WorkflowBrand<
   Command extends Schema.Constraint = Schema.Constraint,
   Decision extends Schema.Constraint = Schema.Constraint,
   Error extends Schema.Constraint = Schema.Constraint,
 > {
-  readonly [WorkflowSchemasKey]: WorkflowSchemas<Command, Decision, Error>
   readonly decide: { readonly [WorkflowTypeId]: WorkflowSchemas<Command, Decision, Error> }
 }
 
@@ -125,8 +121,7 @@ export type Workflow<Command, Decision, DecisionError> = [Decision] extends [nev
   } & WorkflowBrand
 
 /**
- * What {@link make} publishes: the branded decision object plus the three schemas it declares.
- * Machine construction uses those schemas to decode inputs and validate directive outcomes.
+ * What {@link make} publishes: the decision under `.decide`, branded with the schemas it was declared with.
  */
 export interface MadeWorkflow<
   Command extends CommandSchema,
@@ -153,9 +148,9 @@ export const make = <
   },
 ): MadeWorkflow<Command, Decision, Error> => {
   const { command, decision, error, decide } = options
-  const schemas = { command, decision, error }
   return {
-    [WorkflowSchemasKey]: schemas,
-    decide: Object.assign((input: Command['Type']) => decide(input), { [WorkflowTypeId]: schemas } as const),
+    decide: Object.assign((input: Command['Type']) => decide(input), {
+      [WorkflowTypeId]: { command, decision, error },
+    }),
   }
 }

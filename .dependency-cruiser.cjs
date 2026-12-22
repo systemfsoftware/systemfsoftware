@@ -1,5 +1,5 @@
 const core = [
-  'packages/effect-cell-types',
+  'packages/effect-machine',
   'packages/toolchain/tsconfig',
   'packages/toolchain/tsdown-config',
   'packages/toolchain/vitest-config',

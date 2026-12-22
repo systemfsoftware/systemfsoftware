@@ -1,11 +1,11 @@
-import { Workflow } from '@systemfsoftware/effect-cell-types'
+import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
 import { CommandRefused } from './Command.fixture.js'
 
-const DecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-cell-types/tests/Decision')
+const DecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/test-types/Decision')
 type DecisionTypeId = typeof DecisionTypeId
 
 export class TaggedCmd extends S.TaggedClass<TaggedCmd, { readonly brand: unique symbol }>()('TaggedCmd', {

@@ -1,17 +1,21 @@
 # @systemfsoftware/effect-machine
 
-State machines for Effect programs that wait: named states that hold a timer, a running task, competing events or a saved position. A program that only reads, decides and writes does not need one; write it as a plain Effect.
+Two tools for Effect programs:
+
+- **`Workflow`** is a pure decision: decoded data in, one of a closed set of outcomes or a typed error out.
+- **`Machine`** is for programs that wait: named states that hold a timer, a running task, competing events or a saved position. Its states move by `Workflow` decisions.
+
+A program that only reads, decides and writes needs no machine. Write it as a plain Effect that calls a `Workflow`.
 
 Needs `effect` 4 and Node 24.11 or later.
 
-## Example
+## A machine
 
 Check for a report every five seconds, and give up after a set number of checks.
 
 ```typescript
-import { Workflow } from '@systemfsoftware/effect-cell-types'
-import { Machine, Transition } from '@systemfsoftware/effect-machine'
-import { Clock, Effect, Result, Schema } from 'effect'
+import { Machine, Transition, Workflow } from '@systemfsoftware/effect-machine'
+import { Clock, Effect, Match, Result, Schema } from 'effect'
 
 const States = {
   Checking: Schema.Struct({ checksLeft: Schema.Finite }),
@@ -28,9 +32,13 @@ const judgeReport = Workflow.make({
   error: Schema.Never,
   decide: ({ context, value }) => {
     if (value.url !== null) return Result.succeed(Transition.to('Ready', { url: value.url }))
-    if (context.checksLeft <= 1) return Result.succeed(Transition.to('GaveUp', { reason: 'no checks left' }))
-    return Result.succeed(
-      Transition.to('Waiting', { checksLeft: context.checksLeft - 1, nextCheckAt: value.checkedAt + 5_000 }),
+    return Match.value(context.checksLeft > 1).pipe(
+      Match.when(true, () =>
+        Result.succeed(
+          Transition.to('Waiting', { checksLeft: context.checksLeft - 1, nextCheckAt: value.checkedAt + 5_000 }),
+        )),
+      Match.when(false, () => Result.succeed(Transition.to('GaveUp', { reason: 'no checks left' }))),
+      Match.exhaustive,
     )
   },
 })
@@ -86,7 +94,57 @@ const url = Effect.scoped(Machine.runUntilFinal(awaitReport(findReport), { check
 2. `Machine.wire` says what each active state does: `Machine.read` runs a task and passes its result to a pure decision, `Machine.after` sets a timer, `Machine.on` handles an event. `Machine.entries` combines them.
 3. `Machine.finalize` turns each final state into a success or a failure. Only a finalized machine runs.
 
-Decisions are `Workflow.make` values from `@systemfsoftware/effect-cell-types`: they take decoded data and return the next state, with no I/O.
+## Decisions
+
+`Workflow.make({ command, decision, error, decide })` returns a decision you call with `.decide(command)`. It is synchronous, does no I/O and returns a `Result`.
+
+In a machine, `Transition.directiveSchema(States)` is the `decision` and `Transition.to` builds the outcome, as above. On its own, a decision's outcomes are tagged classes that share one family symbol:
+
+```typescript
+const Reservation: unique symbol = Symbol.for('shop/Reservation')
+
+class Reserved
+  extends Schema.TaggedClass<Reserved, { readonly brand: unique symbol }>()('Reserved', { quantity: Schema.Int })
+{
+  readonly [Reservation] = Reservation
+}
+class Backordered
+  extends Schema.TaggedClass<Backordered, { readonly brand: unique symbol }>()('Backordered', { short: Schema.Int })
+{
+  readonly [Reservation] = Reservation
+}
+
+const reserveStock = Workflow.make({
+  command: Schema.Struct({ requested: Schema.Int, onHand: Schema.Int }),
+  decision: Schema.Union([Reserved, Backordered]),
+  error: Schema.Never,
+  decide: ({ requested, onHand }) =>
+    Match.value(requested <= onHand).pipe(
+      Match.when(true, () => Result.succeed(Reserved.make({ quantity: requested }))),
+      Match.when(false, () => Result.succeed(Backordered.make({ short: requested - onHand }))),
+      Match.exhaustive,
+    ),
+})
+```
+
+`decision` can also be a `Schema.Array` of tagged events. The compiler refuses a decision that breaks these rules, and the error names the fix:
+
+| You wrote                                                        | The error names         |
+| ---------------------------------------------------------------- | ----------------------- |
+| a `decision` of `Schema.Boolean`, or an outcome without a `_tag` | `UntaggedDecision`      |
+| one outcome and `error: Schema.Never`                            | `SingleVariantDecision` |
+| outcome classes without a shared family symbol                   | `UnsharedTypeId`        |
+| an outcome that is a `Schema.TaggedError`                        | `ErrorClassDecision`    |
+| an error without a `_tag`                                        | `UntaggedError`         |
+| a `decision` of `Schema.Never`                                   | `UninhabitedDecision`   |
+
+## Coming from effect-cell-types
+
+This package replaces `@systemfsoftware/effect-cell-types`, which gets no further releases.
+
+- Import `Workflow` from here and call `workflow.decide(command)` instead of `workflow(command)`.
+- Delete `static [Workflow.InstrumentationBrand]` from command classes. A command can be any schema.
+- Replace `Cell`, `Sandwich`, `Blueprint` and `Handle` with plain Effect programs and services.
 
 ## Running a machine
 

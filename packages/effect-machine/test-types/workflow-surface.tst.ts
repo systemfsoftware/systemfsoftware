@@ -1,4 +1,4 @@
-import { Workflow } from '@systemfsoftware/effect-cell-types'
+import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 import { describe, expect, it } from 'tstyche'
@@ -9,7 +9,7 @@ import {
   DecisionOne,
   DecisionTwo,
   TaggedCmd,
-} from '../tests/__fixtures__/accept-tagged-command.workflow.js'
+} from './__fixtures__/accept-tagged-command.js'
 import {
   AdmissionDecision,
   admitDecodedCommand,
@@ -17,8 +17,8 @@ import {
   Decoded,
   Malformed,
   Rejected,
-} from '../tests/__fixtures__/admit-decoded-command.workflow.js'
-import { CommandRefused, StructCmd, UntaggedCmd, UntaggedEventList } from '../tests/__fixtures__/Command.fixture.js'
+} from './__fixtures__/admit-decoded-command.js'
+import { CommandRefused, StructCmd, UntaggedCmd, UntaggedEventList } from './__fixtures__/Command.fixture.js'
 import {
   DecisionError,
   ErrorClassDecision,
@@ -26,8 +26,8 @@ import {
   LoneDecision,
   LoneErrorEventList,
   SingleEventList,
-} from '../tests/__fixtures__/Decision.fixture.js'
-import { refuseWidenedCommand, WidenedOne, WidenedTwo } from '../tests/__fixtures__/refuse-widened-command.workflow.js'
+} from './__fixtures__/Decision.fixture.js'
+import { refuseWidenedCommand, WidenedOne, WidenedTwo } from './__fixtures__/refuse-widened-command.js'
 
 type Top<A = unknown> = A
 type DecisionVariants = DecisionOne | DecisionTwo
@@ -72,7 +72,9 @@ interface DecodingCommand extends Schema.Constraint {
 
 declare const encodingCommand: EncodingCommand
 declare const decodingCommand: DecodingCommand
-declare const unbrandedDecision: { readonly decide: typeof acceptTaggedCommand.decide }
+declare const unbrandedDecision: {
+  readonly decide: (command: TaggedCmd) => Result.Result<DecisionVariants, CommandRefused>
+}
 
 declare const NarrowSlotBrandTypeId: unique symbol
 
@@ -142,20 +144,12 @@ declare const decideLoneErrorEventsOverTagged: (
   command: TaggedCmd,
 ) => Result.Result<ReadonlyArray<DecisionError>, never>
 
-type AcceptSchemas = typeof acceptTaggedCommand[Workflow.WorkflowSchemasKey]
-
 describe('the workflow the constructor publishes', () => {
   it('Should_BrandTheWorkflow_When_TheCommandDecisionErrorSchemasAreDeclared', () => {
     expect(acceptTaggedCommand.decide).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
     expect(acceptTaggedCommand.decide(TaggedCmd.make({ value: 1 }))).type.toBe<
       Result.Result<DecisionOne | DecisionTwo, CommandRefused>
     >()
-  })
-
-  it('Should_CarryTheDeclaredSchemas_When_TheWorkflowIsMade', () => {
-    expect<AcceptSchemas['command']['Type']>().type.toBe<TaggedCmd>()
-    expect<AcceptSchemas['decision']['Type']>().type.toBe<DecisionOne | DecisionTwo>()
-    expect<AcceptSchemas['error']['Type']>().type.toBe<CommandRefused>()
   })
 
   it('Should_RefuseAPromiseDecider_When_TheReturnIsNotAResult', () => {

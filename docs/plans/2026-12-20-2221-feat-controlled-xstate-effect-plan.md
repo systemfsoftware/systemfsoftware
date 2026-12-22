@@ -13,8 +13,8 @@ execution: code
 ## Goal Capsule
 
 - **Objective:** Effect users can run explicit stateful workflows whose invalid definitions, events, snapshots and service wiring fail at a controlled boundary, while pure decisions stay small.
-- **Means:** Add one owned `@systemfsoftware/effect-machine` boundary over a fixed vendored XState v6 / `@xstate/effect` beta revision, and narrow `effect-cell-types` to the pure `Workflow` decision its machines need. Existing consumers keep the published `effect-cell-types` from npm.
-- **Product authority:** This plan covers `effect-machine` and `effect-cell-types`. Changes to any other package, including lint plugins, mutation configuration and the `RemoteObservation` migration, along with durable outbox design and cross-command transaction redesign are outside active scope.
+- **Means:** Add one owned `@systemfsoftware/effect-machine` boundary over a fixed vendored XState v6 / `@xstate/effect` beta revision, and move the pure `Workflow` decision its machines need into the same package. Existing consumers keep the published `effect-cell-types` and lint preset from npm.
+- **Product authority:** This plan covers `effect-machine`, which absorbs `effect-cell-types`, and the lint plugins and presets that enforce its rules. Mutation configuration and the `RemoteObservation` migration, along with durable outbox design and cross-command transaction redesign are outside active scope.
 - **Open blockers:** None.
 
 ---
@@ -23,7 +23,7 @@ execution: code
 
 ### Summary
 
-Introduce a thin `@systemfsoftware/effect-machine` package that exposes only owned types while XState remains the sole orchestration runtime. Narrow `effect-cell-types` to pure decisions, and leave its existing consumers on the version published to npm.
+Introduce a thin `@systemfsoftware/effect-machine` package that exposes only owned types while XState remains the sole orchestration runtime. Move `Workflow` into it, delete `effect-cell-types`, drop the lint rules that decide by filename, and leave every existing consumer on the versions published to npm.
 
 ### Problem Frame
 
@@ -68,7 +68,8 @@ The XState Effect beta supplies the missing actor, timer, transition and persist
 
 **Existing consumers**
 
-- R32. Every other workspace package stays as it is on `main`. `trace-spec` and `differential-spec` depend on the published `@systemfsoftware/effect-cell-types` `^12.2.7` from npm instead of `workspace:^`, so the breaking change here reaches them only when they choose to upgrade.
+- R32. Every other workspace package stays as it is on `main`. `trace-spec` and `differential-spec` depend on the published `@systemfsoftware/effect-cell-types` `^12.2.7`, and every package except `effect-machine` lints with the published `@systemfsoftware/oxlint-config-recommended` `^10.0.2`, both from npm instead of `workspace:^`. The breaking changes here reach a package only when it chooses to upgrade.
+- R33. No lint rule for this package decides by a role in the filename. Schemas and decisions may live in any module. The purity rule finds a decision by its `Workflow.make` import from `effect-machine`, follows same-file helpers, and lets a relative import only be constructed (`new X`, `X.make`), so a function imported from any file is reported.
 
 **Cell-types**
 
@@ -249,8 +250,8 @@ This matrix is an index to the owning requirements, not a second statement of th
 
 - U2. **Implement pure decisions, directives and typed construction**
   - **Depends on:** U1.
-  - **Files:** `packages/effect-cell-types/src/Workflow.ts`; `packages/effect-cell-types/test-types/`; `.changeset/narrow-workflow-make.md`; `packages/effect-machine/src/Transition.ts`; `packages/effect-machine/src/Machine.ts`; `packages/effect-machine/src/IdempotencyKey.ts`; `packages/effect-machine/test-types/`.
-  - **Approach:** Narrow `Workflow.make` to the R15 decision object, then implement the R25 builder and R26 correlated directive schemas. Delete Cell, Blueprint, Handle, Sandwich and their type-only surface tests and fixtures; Workflow is the package's sole remaining contract and reads no class instrumentation metadata. Preserve exact state/context inference, concrete terminal outputs and inferred error channels; only `finalize` mints `SealedMachine`. Ship the `effect-cell-types` changeset with consumer-observable REPO-R2 release intent for the narrowed `Workflow.make` contract and deleted abstractions.
+  - **Files:** `packages/effect-machine/src/Workflow.ts`; `packages/effect-machine/src/Transition.ts`; `packages/effect-machine/src/Machine.ts`; `packages/effect-machine/src/IdempotencyKey.ts`; `packages/effect-machine/test-types/`.
+  - **Approach:** Narrow `Workflow.make` to the R15 decision object, then implement the R25 builder and R26 correlated directive schemas. Delete the `effect-cell-types` package with Cell, Blueprint, Handle and Sandwich; `Workflow` moves here and reads no class instrumentation metadata. Preserve exact state/context inference, concrete terminal outputs and inferred error channels; only `finalize` mints `SealedMachine`. The `effect-machine` changeset says what replaces `effect-cell-types`.
   - **Verification:** U2's tstyche corpus covers AE3, AE13–AE16 and AE19's machine/layer types, with each negative proven red by relaxing its guard and neighboring positive controls retained.
 
 - U3. **Implement actor execution, restoration and runners**
@@ -261,19 +262,21 @@ This matrix is an index to the owning requirements, not a second statement of th
 
 - U4. **Keep existing consumers on the published version**
   - **Depends on:** None.
-  - **Files:** `packages/trace/trace-spec/package.json`; `packages/sim/differential-spec/package.json`; `pnpm-lock.yaml`.
-  - **Approach:** Replace `workspace:^` with `^12.2.7` for `@systemfsoftware/effect-cell-types`. Change nothing else in either package.
-  - **Verification:** The lockfile resolves `12.2.7` from the registry for both, and both packages typecheck, lint and pass their tests with sources unchanged.
+  - **Files:** `package.json` of every package that lints with the workspace preset, except `effect-machine`; `pnpm-lock.yaml`.
+  - **Approach:** Replace `workspace:^` with `^12.2.7` for `@systemfsoftware/effect-cell-types` and with `^10.0.2` for `@systemfsoftware/oxlint-config-recommended`. Change nothing else in those packages.
+  - **Verification:** The lockfile resolves both from the registry, and each package lints with sources unchanged.
+
+- U5. **Make the lint rules find decisions by import, not filename**
+  - **Depends on:** U2, U4.
+  - **Files:** `packages/oxlint-plugin/make-boundary/`; `packages/oxlint-plugin/oxlint-plugin-dmmf-workflow/`; `packages/oxlint-plugin/oxlint-plugin-cell-architecture/`; `packages/oxlint-presets/oxlint-config-dmmf/`; `.changeset/no-filename-rules.md`.
+  - **Approach:** Delete the rules keyed on `*.workflow.ts`, `*.cell.ts`, `*.blueprint.ts` and `*.handle.ts` and the Sandwich rule, and implement R33 in `make-body-purity`. `oxlint-plugin-effect-schema` is released from `systemfsoftware/effect-schema-law`, so the preset turns its three filename rules off instead of editing it here.
+  - **Verification:** Rule tests cover a constructed import, an imported call from a `*.schema.ts` file and a mutation hidden in a same-file helper. `effect-machine` lints clean on the rebuilt plugins.
 
 ### Verification Contract
 
 Run the narrow package checks while each unit lands, then this final sequence after the last edit:
 
 ```bash
-pnpm --filter @systemfsoftware/effect-cell-types typecheck
-pnpm --filter @systemfsoftware/effect-cell-types test:types
-pnpm --filter @systemfsoftware/effect-cell-types test
-pnpm --filter @systemfsoftware/effect-cell-types build
 pnpm --filter @systemfsoftware/effect-machine typecheck
 pnpm --filter @systemfsoftware/effect-machine test:types
 pnpm --filter @systemfsoftware/effect-machine test
@@ -292,27 +295,28 @@ Open the ordinary PR only with its unit's code and changeset, then watch its Mer
 
 - Public package declarations contain no vendored XState names or paths, and no consumer imports the vendored tree directly (R1–R3).
 - Every tstyche assertion runs on the same TypeScript 7.1 compiler as production, passes without `any`, `as` or bare `@ts-expect-error`, and fails when its guarded type is removed (R19, R24).
-- No file outside `effect-machine` and `effect-cell-types` changes in `packages/`, apart from the two npm dependency lines (R32).
+- Outside `effect-machine`, `effect-cell-types` and the lint plugins and presets, `packages/` changes only in the npm dependency lines (R32).
+- `effect-machine` lints clean on plugins built from this branch, with no rule keyed on a filename role (R33).
 - Draft, wired and raw-Effect execution, wrong initial contexts, extra wire states, missing task-error handlers, unknown final outputs, covariant-`R` erasure, partial/residual/erroring layers and `unknown` layer claims all have positive controls and red-before negative type assertions; the direct options-layer diagnostic names the missing requirement and a known service superset remains valid (R25–R27).
 - Canonical payload codecs round-trip through existing schema laws without replacing snapshot version or directive identity checks, and no consumer workflow imports low-level Schema AST/getter machinery (R8, R9, R26, R30).
-- `effect-machine` and `effect-cell-types` pass their targeted typecheck, type assertions, test, build, API and package-shape checks after the last edit (R1–R30).
+- `effect-machine` passes its targeted typecheck, type assertions, test, build, API and package-shape checks after the last edit (R1–R30).
 - Each publishable tarball change carries its REPO-R2 changeset intent with consumer-observable release text, and `pnpm check:local` exits 0 after the last edit before the queue draft is watched to green.
 
 ### Definition of Done
 
-- U1–U4 are implemented with no stubs, alternate runtime or compatibility facade.
+- U1–U5 are implemented with no stubs, alternate runtime or compatibility facade.
 - Every acceptance example passes through the mechanisms named by their owning requirements; type assertions cover statically closed states and runtime tests use the real vendored beta and real local resources.
 - No vendored name, path or type reaches the owned package's declarations or manifest.
 - Every affected publishable package has its changeset, `pnpm check:local` is green after the final edit, and the relevant Mergify queue draft is green before merge.
 
 ### Scope Boundaries
 
-- Migrating `RemoteObservation` or any other workflow, and changing lint rules or mutation selection, is separate work.
+- Migrating `RemoteObservation` or any other workflow, and changing mutation selection, is separate work.
 - One-shot linear calculations and ordinary Effect programs are not required to adopt XState.
 - A durable outbox, cross-command ACID guarantees and Store Unit of Work redesign remain separate work because XState does not provide them.
 - Production snapshot migration is not claimed.
 - No second actor runtime, compatibility facade, bespoke compiler, statechart DSL, generated source or checked-in discovery manifest is in scope.
-- `effect-cell-types` is not deleted; its pure leaf-decision role is narrowed rather than expanded into orchestration.
+- `effect-cell-types` is deleted here and stays on npm at 12.x; `Workflow` lives in `effect-machine`.
 
 ### Dependencies / Assumptions
 

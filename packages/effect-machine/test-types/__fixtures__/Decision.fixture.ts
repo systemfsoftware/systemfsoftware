@@ -1,8 +1,8 @@
 import * as S from 'effect/Schema'
 
-import { DecisionOne } from './accept-tagged-command.workflow.js'
+import { DecisionOne } from './accept-tagged-command.js'
 
-const DecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-cell-types/tests/Decision')
+const DecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/test-types/Decision')
 type DecisionTypeId = typeof DecisionTypeId
 
 export class LoneDecision extends S.TaggedClass<LoneDecision, { readonly brand: unique symbol }>()('LoneDecision', {}) {

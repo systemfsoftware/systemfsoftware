@@ -1,9 +1,9 @@
-import { Workflow } from '@systemfsoftware/effect-cell-types'
+import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
-import { TaggedCmd } from './accept-tagged-command.workflow.js'
+import { TaggedCmd } from './accept-tagged-command.js'
 import { CommandRefused } from './Command.fixture.js'
 
 /**
@@ -14,7 +14,7 @@ import { CommandRefused } from './Command.fixture.js'
  * accepting the call.
  */
 const WidenedDecisionTypeId: unique symbol = Symbol.for(
-  '@systemfsoftware/effect-cell-types/tests/WidenedCommand/Decision',
+  '@systemfsoftware/effect-machine/test-types/WidenedCommand/Decision',
 )
 type WidenedDecisionTypeId = typeof WidenedDecisionTypeId
 

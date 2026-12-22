@@ -7,9 +7,10 @@
 import { Effect } from 'effect';
 import { Layer } from 'effect';
 import * as Result from 'effect/Result';
+import { Result as Result_2 } from 'effect/Result';
 import { Schema } from 'effect';
+import * as Schema_2 from 'effect/Schema';
 import { Scope } from 'effect';
-import { Workflow } from '@systemfsoftware/effect-cell-types';
 import { YieldableError } from 'effect/Cause';
 
 // @public (undocumented)
@@ -25,7 +26,7 @@ export type AfterSpec<Context, States extends StateSchemas> = (AfterSpecBase<Con
     readonly to: (context: Context) => DirectiveFor<States>;
     readonly decide?: never;
 }) | (AfterSpecBase<Context> & {
-    readonly decide: Workflow.Workflow<Context, DirectiveFor<States>, RuntimeValue>;
+    readonly decide: Workflow_2<Context, DirectiveFor<States>, RuntimeValue>;
     readonly to?: never;
 });
 
@@ -223,7 +224,7 @@ export interface Machine {
         <Context, States extends StateSchemas, const Decode extends Schema.Top, Payload, TaskError, R, Err>(spec: {
             readonly run: (context: Context) => Effect.Effect<Payload, TaskError, R>;
             readonly decode: Decode;
-            readonly decide: Workflow.Workflow<{
+            readonly decide: Workflow_2<{
                 readonly context: Context;
                 readonly value: Schema.Schema.Type<Decode>;
             }, DirectiveFor<States>, Err>;
@@ -231,7 +232,7 @@ export interface Machine {
         }): Entry<Context, States, R | Schema.Codec.DecodingServices<Decode>, Err, never>;
         <Context, States extends StateSchemas, Payload, R, Err>(spec: {
             readonly run: (context: Context) => Effect.Effect<Payload, never, R>;
-            readonly decide: Workflow.Workflow<{
+            readonly decide: Workflow_2<{
                 readonly context: Context;
                 readonly value: Payload;
             }, DirectiveFor<States>, Err>;
@@ -240,7 +241,7 @@ export interface Machine {
         }): Entry<Context, States, R, Err, never>;
         <Context, States extends StateSchemas, Payload, TaskError, R, Err>(spec: {
             readonly run: (context: Context) => Effect.Effect<Payload, TaskError, R>;
-            readonly decide: Workflow.Workflow<{
+            readonly decide: Workflow_2<{
                 readonly context: Context;
                 readonly value: Payload;
             }, DirectiveFor<States>, Err>;
@@ -285,7 +286,7 @@ export interface NotifySpec<Context, R> {
 // @public (undocumented)
 export interface OnSpec<Context, E, Dir, Err> {
     // (undocumented)
-    readonly decide: Workflow.Workflow<{
+    readonly decide: Workflow_2<{
         readonly event: E;
         readonly context: Context;
     }, Dir, Err>;
@@ -427,11 +428,17 @@ export interface WireReturn<Context, States extends StateSchemas> {
     };
 }
 
+// @public (undocumented)
+export namespace Workflow {
+    export { CommandSchema, DecisionSchema, ErrorClassDecision, Inhabited, MadeWorkflow, SingleVariantDecision, UninhabitedDecision, UnsharedTypeId, UntaggedDecision, UntaggedError, Workflow, WorkflowBrand, WorkflowSchemas, make };
+}
+
 // Warnings were encountered during analysis:
 //
-// dist/index.d.ts:87:3 - (ae-forgotten-export) The symbol "to" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:88:3 - (ae-forgotten-export) The symbol "directiveSchema" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:240:5 - (ae-forgotten-export) The symbol "ValidWireEvents" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:88:3 - (ae-forgotten-export) The symbol "to" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:89:3 - (ae-forgotten-export) The symbol "directiveSchema" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:249:3 - (ae-forgotten-export) The symbol "Workflow_2" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:322:5 - (ae-forgotten-export) The symbol "ValidWireEvents" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

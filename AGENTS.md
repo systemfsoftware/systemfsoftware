@@ -23,7 +23,7 @@ Load docs on-demand when triggers fire; do not perform eager multi-spec reads at
 ## Stack & Conventions
 
 - Run `pnpm --filter <pkg> <cmd>` from workspace root; never `cd` into packages, never `npx`.
-- Production code must use `@systemfsoftware/effect-cell-types` for pure Workflow decision contracts.
+- Production code must use `Workflow.make` from `@systemfsoftware/effect-machine` for pure decisions. Packages still on the published `effect-cell-types` 12 keep it until they move.
 - Production code must use `@systemfsoftware/effect-schema-vite` to auto-discover Schema exports and run property tests.
 - Lint via per-package `oxlint.config.ts`; production code must use the `all` preset. Gate: `pnpm check:local`.
 

@@ -22,7 +22,7 @@ Input `I` -> Effect shell -> Effect<A, E, R>
 
 ## Quick Start
 
-`@systemfsoftware/effect-cell-types` is not on npm: nix.systemfsoftware.com is the package registry for `@systemfsoftware` packages. Add this repository as a flake input and take its tarballs through the consumer route in [pnpm-release-management](https://github.com/systemfsoftware/pnpm-release-management#distribution-through-nix), then add the peer dependency:
+`@systemfsoftware/effect-machine` is not on npm: nix.systemfsoftware.com is the package registry for `@systemfsoftware` packages. Add this repository as a flake input and take its tarballs through the consumer route in [pnpm-release-management](https://github.com/systemfsoftware/pnpm-release-management#distribution-through-nix), then add the peer dependency:
 
 ```bash
 pnpm add 'effect@^4'
@@ -30,10 +30,10 @@ pnpm add 'effect@^4'
 
 ### 1. Declare the Pure Decision Workflow
 
-Workflows have cyclomatic complexity 1 and declare schemas for commands, decisions, and domain errors. Decision variants share a family brand (`Symbol.for`), and command schemas declare their instrumentation mapping:
+A workflow is a pure function from a command to one of its declared outcomes or a typed error. Outcomes share a family brand (`Symbol.for`):
 
 ```ts
-import { Workflow } from '@systemfsoftware/effect-cell-types'
+import { Workflow } from '@systemfsoftware/effect-machine'
 import { Match, Result, Schema as S } from 'effect'
 
 // Family brand distinguishing this decision's variants
@@ -199,9 +199,9 @@ pnpm add 'effect@^4'
 
 ### Core architecture
 
-| Package                                                            | What it is                                             |
-| :----------------------------------------------------------------- | :----------------------------------------------------- |
-| [`@systemfsoftware/effect-cell-types`](packages/effect-cell-types) | The pure, Schema-branded `Workflow` decision contract. |
+| Package                                                      | What it is                                                            |
+| :----------------------------------------------------------- | :-------------------------------------------------------------------- |
+| [`@systemfsoftware/effect-machine`](packages/effect-machine) | Pure `Workflow` decisions, and state machines for programs that wait. |
 
 ### Specs and simulation
 

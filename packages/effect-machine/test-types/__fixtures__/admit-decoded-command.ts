@@ -1,4 +1,4 @@
-import { Workflow } from '@systemfsoftware/effect-cell-types'
+import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -7,7 +7,7 @@ export class Decoded extends S.Class<Decoded, { readonly brand: unique symbol }>
   length: S.Int,
 }) {}
 
-const DecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-cell-types/tests/InterpreterDecide')
+const DecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/test-types/InterpreterDecide')
 type DecisionTypeId = typeof DecisionTypeId
 
 export class Admitted extends S.TaggedClass<Admitted, { readonly brand: unique symbol }>()('Admitted', {

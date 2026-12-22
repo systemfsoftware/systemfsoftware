@@ -326,7 +326,7 @@ const makeControlledActor = (
   ): Effect.Effect<void> => {
     const waiter = (snapshot: BridgeSnapshot | undefined) => {
       if (snapshot === undefined) {
-        resume(Effect.fail({ _tag: 'ActorStopped' }))
+        resume(Effect.interrupt)
         return
       }
       resume(interpretFinal(snapshot, engine.haltedCause.value))
@@ -340,6 +340,10 @@ const makeControlledActor = (
   const awaitFinal: Effect.Effect<RuntimeValue, RuntimeValue> = Effect.callback((resume) => {
     if (settled !== undefined) {
       resume(interpretFinal(settled, engine.haltedCause.value))
+      return
+    }
+    if (disposed) {
+      resume(Effect.interrupt)
       return
     }
     return waitFinal(resume)
