@@ -16,6 +16,7 @@ const meta = {
     fusedRead:
       'Machine.read callbacks gather facts only; decoding, deciding or constructing transitions belongs to the declared Schema and pure decision.',
     directRun: 'An enrolled controlled program must execute through Machine.runMain rather than Effect execution.',
+    unresolvedImport: 'An enrolled controlled program may not contain an unresolved dynamic import.',
     transitiveIo: 'A decision reaches ambient I/O through a local or imported helper: {{detail}}.',
     decisionImport:
       'A Workflow.make module imports only Effect, the Workflow/Machine contracts, relative decision helpers, workspace schemas or type-only packages; drivers and foreign runtime packages stay outside.',
@@ -51,6 +52,8 @@ const isTest = (cwd: string, filename: string): boolean => {
 }
 
 const isRelative = (source: string): boolean => source.startsWith('./') || source.startsWith('../')
+const isTraceableSource = (source: string): boolean =>
+  isRelative(source) || (source.startsWith('@systemfsoftware/') && !isMachineSource(source))
 const isMachineSource = (source: string): boolean =>
   source === '@systemfsoftware/effect-machine' || source.startsWith('@systemfsoftware/effect-machine/')
 const isEffectSource = (source: string): boolean => source === 'effect' || source === 'effect/Effect'
@@ -249,7 +252,7 @@ export const makeMachineCallbackBoundary = (readModule: ReadModule) =>
           for (const node of program.body) {
             if (node.type !== 'ImportDeclaration') continue
             const source = node.source.value
-            if (isMachineSource(source)) {
+            if (node.importKind !== 'type' && isMachineSource(source)) {
               controlsMachine = true
               for (const specifier of node.specifiers) {
                 if (
@@ -258,8 +261,11 @@ export const makeMachineCallbackBoundary = (readModule: ReadModule) =>
                 ) machineNames.add(specifier.local.name)
                 if (specifier.type === 'ImportNamespaceSpecifier') machineNames.add(specifier.local.name)
               }
-            } else if (node.importKind !== 'type' && isRelative(source)) {
+            } else if (node.importKind !== 'type' && isTraceableSource(source)) {
               if (graph.controlsMachine(context.filename, source)) controlsMachine = true
+              if (graph.unresolvedDynamicImport(context.filename, source)) {
+                context.report({ node, messageId: 'unresolvedImport', data: {} })
+              }
             }
             if (isEffectSource(source)) {
               for (const specifier of node.specifiers) {
@@ -275,6 +281,21 @@ export const makeMachineCallbackBoundary = (readModule: ReadModule) =>
               }
             }
           }
+          walk(program, (node) => {
+            if (node.type !== 'ImportExpression') return
+            const source = node.source.type === 'Literal' && typeof node.source.value === 'string'
+              ? node.source.value
+              : undefined
+            if (source === undefined) {
+              if (controlsMachine) context.report({ node, messageId: 'unresolvedImport', data: {} })
+              return
+            }
+            if (!isTraceableSource(source)) return
+            if (graph.controlsMachine(context.filename, source)) controlsMachine = true
+            if (graph.unresolvedDynamicImport(context.filename, source)) {
+              context.report({ node, messageId: 'unresolvedImport', data: {} })
+            }
+          })
         },
         CallExpression(node: ESTree.CallExpression) {
           const member = memberCall(node)

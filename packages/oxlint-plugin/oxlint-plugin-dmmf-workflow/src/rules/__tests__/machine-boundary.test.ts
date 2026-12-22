@@ -26,6 +26,30 @@ const modules = new Map<string, string>([
   ],
   ['/repo/packages/example/src/controller/index.ts', `export * from '../machine.js'\n`],
   ['/repo/packages/example/src/reader.ts', `export const gather = () => JSON.parse('{}')\n`],
+  [
+    '/repo/packages/example/src/typed.ts',
+    'export function now(callback: () => void): number { return Date.now() }\n',
+  ],
+  [
+    '/repo/packages/example/src/dynamic.ts',
+    `export const load = () => import('./machine.js')\n`,
+  ],
+  [
+    '/repo/packages/example/src/unresolved.ts',
+    'export const load = (name: string) => import(name)\n',
+  ],
+  [
+    '/repo/packages/example/src/driver.ts',
+    `import { machine } from './machine.js'\nexport const load = () => import('@acme/chain-client')\n`,
+  ],
+  [
+    '/repo/packages/example/node_modules/@systemfsoftware/other/package.json',
+    JSON.stringify({ exports: { '.': { '@systemfsoftware/source': './src/mod.ts' } } }),
+  ],
+  [
+    '/repo/packages/example/node_modules/@systemfsoftware/other/src/mod.ts',
+    `import { Machine } from '@systemfsoftware/effect-machine'\nexport const machine = Machine.define({})\n`,
+  ],
 ])
 const readModule = (filename: string): string | undefined => modules.get(filename)
 const machineCallbackBoundary = makeMachineCallbackBoundary(readModule)
@@ -43,6 +67,18 @@ ruleTester.run('machine-callback-boundary', machineCallbackBoundary, {
       name: 'Should_IgnoreAnUnrelatedEffectRun',
       filename: '/repo/packages/example/src/one-shot.ts',
       code: `import { Effect } from 'effect'\nexport const value = Effect.runPromise(Effect.succeed(1))\n`,
+    },
+    {
+      name: 'Should_AllowADriverLoadedDynamicallyInAControlledImportGraph',
+      filename: SOURCE,
+      code: `import { load } from './driver.js'\nexport const start = load\n`,
+    },
+    {
+      name: 'Should_IgnoreATypeOnlyMachineImport',
+      filename: SOURCE,
+      code: `import type { SealedMachine } from '@systemfsoftware/effect-machine'\n` +
+        `import { Effect } from 'effect'\n` +
+        `export const value = Effect.runPromise(Effect.succeed(1))\n`,
     },
   ],
   invalid: [
@@ -109,6 +145,29 @@ ruleTester.run('machine-callback-boundary', machineCallbackBoundary, {
       errors: [{ messageId: 'directRun' }],
     },
     {
+      name: 'Should_FollowAControlledMachineThroughALiteralDynamicImport',
+      filename: SOURCE,
+      code: `import { Effect } from 'effect'\n` +
+        `export const load = () => import('./machine.js')\n` +
+        `export const run = () => Effect.runPromise(Effect.succeed(1))\n`,
+      errors: [{ messageId: 'directRun' }],
+    },
+    {
+      name: 'Should_FollowAControlledMachineThroughAWorkspacePackage',
+      filename: SOURCE,
+      code: `import { machine } from '@systemfsoftware/other'\n` +
+        `import { Effect } from 'effect'\n` +
+        `export const run = () => Effect.runPromise(Effect.succeed(1))\n`,
+      errors: [{ messageId: 'directRun' }],
+    },
+    {
+      name: 'Should_RejectAnUnresolvedDynamicEdgeInAControlledImportGraph',
+      filename: SOURCE,
+      code: `import { load } from './unresolved.js'\n` +
+        `import { machine } from './machine.js'\n`,
+      errors: [{ messageId: 'unresolvedImport' }],
+    },
+    {
       name: 'Should_NotMistakeACheckoutAncestorNamedTestForATestFile',
       filename: '/test/checkout/packages/example/src/runner.ts',
       code: `import { Machine } from '@systemfsoftware/effect-machine'\n` +
@@ -166,6 +225,14 @@ ruleTester.run('workflow-transitive-purity', workflowTransitivePurity, {
       code: `import { Workflow } from '@systemfsoftware/effect-cell-types'\n` +
         `import { now } from './clock.schema.js'\n` +
         `export const workflow = Workflow.make({ command: {}, decision: {}, error: {}, decide: () => now() })\n`,
+      errors: [{ messageId: 'transitiveIo' }],
+    },
+    {
+      name: 'Should_RejectAmbientIoInAFunctionWithACallbackTypeAnnotation',
+      filename: '/repo/packages/example/src/entry.ts',
+      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'\n` +
+        `import { now } from './typed.js'\n` +
+        `export const workflow = Workflow.make({ command: {}, decision: {}, error: {}, decide: () => now(() => 1) })\n`,
       errors: [{ messageId: 'transitiveIo' }],
     },
     {

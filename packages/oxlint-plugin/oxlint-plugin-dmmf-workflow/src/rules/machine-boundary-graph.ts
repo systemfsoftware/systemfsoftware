@@ -4,6 +4,7 @@ export type ReadModule = (filename: string) => string | undefined
 
 export interface ModuleGraph {
   readonly controlsMachine: (from: string, source: string) => boolean
+  readonly unresolvedDynamicImport: (from: string, source: string) => boolean
   readonly importedIo: (from: string, source: string, importedName: string) => string | undefined
   readonly importedFusedRead: (from: string, source: string, importedName: string) => boolean
 }
@@ -17,6 +18,12 @@ interface Module {
 interface ImportedBinding {
   readonly source: string
   readonly imported: string
+  readonly typeOnly: boolean
+}
+
+interface ModuleReference {
+  readonly source: string | undefined
+  readonly dynamic: boolean
 }
 
 const MAX_DEPTH = 32
@@ -27,7 +34,32 @@ const FUSED_PATTERN = /(?:\.\s*(?:decide|parse|stringify|decode\w*)|Transition\s
 const MODULE_REFERENCE = /(?:\bimport\b|\bexport\b)[\s\S]*?\bfrom\s*['"]([^'"]+)['"]/g
 
 const isRelative = (source: string): boolean => source.startsWith('./') || source.startsWith('../')
+const isOwnedPackage = (source: string): boolean => source.startsWith('@systemfsoftware/')
+const isTraceable = (source: string): boolean => isRelative(source) || isOwnedPackage(source)
 const escapeName = (name: string): string => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const recordOf = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const packageSource = (manifestText: string): string | undefined => {
+  const parsed: unknown = JSON.parse(manifestText)
+  if (!recordOf(parsed) || !recordOf(parsed['exports'])) return undefined
+  const root = parsed['exports']['.']
+  if (recordOf(root) && typeof root['@systemfsoftware/source'] === 'string') return root['@systemfsoftware/source']
+  return typeof root === 'string' ? root : undefined
+}
+
+const moduleReferences = (module: Module): readonly ModuleReference[] => {
+  const references: ModuleReference[] = []
+  for (const match of module.text.matchAll(MODULE_REFERENCE)) {
+    references.push({ source: match[1] ?? '', dynamic: false })
+  }
+  const dynamic = /\bimport\s*\(\s*(?:['"]([^'"]+)['"])?/g
+  for (const match of module.text.matchAll(dynamic)) {
+    references.push({ source: match[1], dynamic: true })
+  }
+  return references
+}
 
 const maskSource = (text: string): string => {
   const chars = text.split('')
@@ -107,12 +139,14 @@ const importedBindings = (module: Module): Map<string, ImportedBinding> => {
         const imported = parts[0]?.trim()
         const local = parts[1]?.trim() ?? imported
         if (imported !== undefined && local !== undefined && imported !== '') {
-          bindings.set(local, { source, imported })
+          bindings.set(local, { source, imported, typeOnly: /^import\s+type\b/.test(match[0]) })
         }
       }
     }
     const namespace = /\*\s+as\s+([\w$]+)/.exec(clause)?.[1]
-    if (namespace !== undefined) bindings.set(namespace, { source, imported: '*' })
+    if (namespace !== undefined) {
+      bindings.set(namespace, { source, imported: '*', typeOnly: /^import\s+type\b/.test(match[0]) })
+    }
   }
   return bindings
 }
@@ -128,24 +162,20 @@ const matchingBrace = (code: string, open: number): number => {
 }
 
 const functionBody = (module: Module, name: string): string | undefined => {
-  const declaration = new RegExp(
-    `(?:\\bfunction\\s+${escapeName(name)}\\b|\\b(?:const|let|var)\\s+${escapeName(name)}\\b[\\s\\S]*?=>)`,
-  ).exec(module.code)
-  if (declaration === null) return undefined
-  const start = declaration.index
-  const arrow = module.code.indexOf('=>', start)
-  if (arrow >= 0) {
-    let bodyStart = arrow + 2
-    while (module.code[bodyStart] === ' ') bodyStart++
-    if (module.code[bodyStart] !== '{') {
-      const end = module.code.indexOf('\n', bodyStart)
-      return module.code.slice(bodyStart, end < 0 ? module.code.length : end)
-    }
-    return module.code.slice(bodyStart + 1, matchingBrace(module.code, bodyStart))
+  const functionDeclaration = new RegExp(`\\bfunction\\s+${escapeName(name)}\\b`).exec(module.code)
+  if (functionDeclaration !== null) {
+    const open = module.code.indexOf('{', functionDeclaration.index + functionDeclaration[0].length)
+    return open < 0 ? undefined : module.code.slice(open + 1, matchingBrace(module.code, open))
   }
-  const open = module.code.indexOf('{', start + declaration[0].length)
-  if (open < 0) return undefined
-  return module.code.slice(open + 1, matchingBrace(module.code, open))
+  const declaration = new RegExp(`\\b(?:const|let|var)\\s+${escapeName(name)}\\b[\\s\\S]*?=>`).exec(module.code)
+  if (declaration === null) return undefined
+  let bodyStart = declaration.index + declaration[0].length
+  while (module.code[bodyStart] === ' ') bodyStart++
+  if (module.code[bodyStart] !== '{') {
+    const end = module.code.indexOf('\n', bodyStart)
+    return module.code.slice(bodyStart, end < 0 ? module.code.length : end)
+  }
+  return module.code.slice(bodyStart + 1, matchingBrace(module.code, bodyStart))
 }
 
 const reexportTarget = (
@@ -193,7 +223,22 @@ export const makeModuleGraph = (readModule: ReadModule): ModuleGraph => {
     cache.set(filename, module)
     return module
   }
+  const packageModule = (from: string, source: string): Module | undefined => {
+    let directory = dirname(from)
+    while (true) {
+      const manifestPath = resolve(directory, 'node_modules', source, 'package.json')
+      const manifest = readModule(manifestPath)
+      if (manifest !== undefined) {
+        const entry = packageSource(manifest)
+        return entry === undefined ? undefined : moduleAt(resolve(dirname(manifestPath), entry))
+      }
+      const parent = dirname(directory)
+      if (parent === directory) return undefined
+      directory = parent
+    }
+  }
   const resolveModule = (from: string, source: string): Module | undefined => {
+    if (isOwnedPackage(source)) return packageModule(from, source)
     if (!isRelative(source)) return undefined
     for (const candidate of moduleCandidates(from, source)) {
       const module = moduleAt(candidate)
@@ -208,15 +253,34 @@ export const makeModuleGraph = (readModule: ReadModule): ModuleGraph => {
       if (module === undefined || depth > MAX_DEPTH || seen.has(module.filename)) return false
       seen.add(module.filename)
       const machineNames = [...importedBindings(module)]
-        .filter(([, binding]) => binding.source === MACHINE_SOURCE && ['Machine', '*'].includes(binding.imported))
+        .filter(([, binding]) =>
+          !binding.typeOnly && binding.source === MACHINE_SOURCE && ['Machine', '*'].includes(binding.imported)
+        )
         .map(([name]) => escapeName(name))
       if (
         machineNames.length > 0 &&
         new RegExp(`\\b(?:${machineNames.join('|')})\\s*\\.\\s*(?:define|wire|finalize)\\b`).test(module.code)
       ) return true
-      for (const match of module.text.matchAll(MODULE_REFERENCE)) {
-        const nested = match[1] ?? ''
-        if (isRelative(nested) && visit(resolveModule(module.filename, nested), depth + 1)) return true
+      for (const reference of moduleReferences(module)) {
+        if (reference.source === undefined) continue
+        if (visit(resolveModule(module.filename, reference.source), depth + 1)) return true
+      }
+      return false
+    }
+    return visit(resolveModule(from, source), 0)
+  }
+
+  const unresolvedDynamicImport = (from: string, source: string): boolean => {
+    const seen = new Set<string>()
+    const visit = (module: Module | undefined, depth: number): boolean => {
+      if (module === undefined || depth > MAX_DEPTH || seen.has(module.filename)) return false
+      seen.add(module.filename)
+      for (const reference of moduleReferences(module)) {
+        if (reference.dynamic && reference.source === undefined) return true
+        if (reference.source === undefined) continue
+        const resolved = resolveModule(module.filename, reference.source)
+        if (reference.dynamic && resolved === undefined && isTraceable(reference.source)) return true
+        if (visit(resolved, depth + 1)) return true
       }
       return false
     }
@@ -235,12 +299,12 @@ export const makeModuleGraph = (readModule: ReadModule): ModuleGraph => {
     if (seen.has(key)) return undefined
     seen.add(key)
     const reexported = reexportTarget(module, exportedName)
-    if (reexported !== undefined && isRelative(reexported.source)) {
+    if (reexported !== undefined) {
       return scanExport(resolveModule(module.filename, reexported.source), reexported.imported, mode, seen, depth + 1)
     }
     const localName = localExportName(module, exportedName)
     const imported = importedBindings(module).get(localName)
-    if (imported !== undefined && isRelative(imported.source)) {
+    if (imported !== undefined) {
       return scanExport(
         resolveModule(module.filename, imported.source),
         imported.imported === '*' ? localName : imported.imported,
@@ -268,7 +332,7 @@ export const makeModuleGraph = (readModule: ReadModule): ModuleGraph => {
         }
       }
       const binding = imports.get(root)
-      if (binding === undefined || !isRelative(binding.source)) continue
+      if (binding === undefined) continue
       const importedName = member ?? (binding.imported === '*' ? root : binding.imported)
       const nested = scanExport(resolveModule(module.filename, binding.source), importedName, mode, seen, depth + 1)
       if (nested !== undefined) return nested
@@ -278,6 +342,7 @@ export const makeModuleGraph = (readModule: ReadModule): ModuleGraph => {
 
   return {
     controlsMachine,
+    unresolvedDynamicImport,
     importedIo: (from, source, importedName) =>
       scanExport(resolveModule(from, source), importedName, 'io', new Set<string>(), 0),
     importedFusedRead: (from, source, importedName) =>

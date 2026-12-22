@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
 const isAgent = process.env['AGENT'] !== undefined
@@ -18,7 +18,8 @@ const EXCLUDED_DIRS = new Set([
 const SOURCE_FILE = /\.[cm]?[jt]sx?$/
 const TEST_FILE = /\.(?:test|spec|tst)\.[cm]?[jt]sx?$/
 const DECLARATION_FILE = /\.d\.[cm]?[jt]sx?$/
-const IMPORT_FROM = /\bimport\s+(?:type\s+)?([^;'"]*?)\s+from\s*['"]([^'"]+)['"]/g
+const IMPORT_FROM = /\bimport\s*(?!type\s+[\w${*])([^;'"]*?)\s*from\s*['"]([^'"]+)['"]/g
+const COMMENT = /\/\*[\s\S]*?\*\/|(?<=^|[\s;{}(,])\/\/[^\n]*/g
 
 const isWorkflowModule = (source = '') =>
   source === '@systemfsoftware/effect-cell-types' || source.startsWith('@systemfsoftware/effect-cell-types/')
@@ -28,18 +29,12 @@ const isMachineModule = (source = '') =>
 
 const sourceFilesOf = (directory = '') => {
   const files = []
-  const pending = [directory]
+  const pending = existsSync(directory) ? [directory] : []
   while (pending.length > 0) {
     const current = pending.pop()
-    const entries = (() => {
-      try {
-        return current === undefined ? [] : readdirSync(current, { withFileTypes: true })
-      } catch {
-        return []
-      }
-    })()
-    for (const entry of entries) {
-      const path = join(current ?? '', entry.name)
+    if (current === undefined) break
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const path = join(current, entry.name)
       if (entry.isDirectory()) {
         if (!EXCLUDED_DIRS.has(entry.name)) pending.push(path)
         continue
@@ -74,20 +69,13 @@ const namespaceAliasOf = (clause = '') => {
 const escapeRegExp = (value = '') => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 
 const callsMember = (text = '', root = '', member = '') =>
-  new RegExp(`(?<![\\w$.])${escapeRegExp(root)}\\.${member}\\s*\\(`, 'u').test(text)
+  new RegExp(`(?<![\\w$.])${escapeRegExp(root)}\\s*\\.\\s*${member}\\s*(?:<[^()]*>\\s*)?\\(`, 'u').test(text)
 
 const callsNamespaceMember = (text = '', root = '', moduleName = '', member = '') =>
-  new RegExp(`(?<![\\w$.])${escapeRegExp(root)}\\.${moduleName}\\.${member}\\s*\\(`, 'u').test(text)
+  callsMember(text, `${root}.${moduleName}`, member)
 
 const hasConstructorBoundary = (file = '') => {
-  const text = (() => {
-    try {
-      return readFileSync(file, 'utf8')
-    } catch {
-      return null
-    }
-  })()
-  if (text === null) return false
+  const text = readFileSync(file, 'utf8').replace(COMMENT, ' ')
   const workflows = new Set()
   const machines = new Set()
   const workflowNamespaces = new Set()
