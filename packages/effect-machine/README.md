@@ -98,7 +98,7 @@ A service method is an opaque call that only the library executes. Declare the s
 
 - `run(state)` returns one `Machine.Service` call, such as `Payments.calls.charge(order)`. It is a `Call`, not an Effect: it cannot be yielded, piped, provided or run outside a machine.
 - `answer` is the schema the library decodes the call's answer with. If it does not decode, the state sees an `Undecodable` fact with the decode message instead of an answer.
-- `within(state)` is the state's required deadline, as a `Duration.Input`.
+- `within(state)` is the state's required deadline, as a `Duration.Input`. It must be finite; a non-finite deadline fails the run with a message naming the state. Zero or a negative duration means already expired.
 - `decide` is required. Its `workflow` is a `Workflow` made by this package, and its `command(state, answer)` maps the decoded answer to that workflow's command. The machine runs the workflow decision itself.
 - `on` is a record with one handler per case. Each handler receives the current state and the decision or fact, and returns the next state or outcome. The cases are every decision tag, every decision error tag, every failure tag from `run`, `Undecodable`, and `TimedOut`. The answer's own tags are not handler keys.
 
@@ -109,7 +109,7 @@ A handler that returns something other than a declared state or outcome is refus
 `Machine.wait(StateSchema, { signals, within, on })` declares a state that waits for one of `signals` or its deadline:
 
 - `signals` is the array of tagged signal schemas the state accepts.
-- `within(state)` is the required deadline.
+- `within(state)` is the required deadline. It must be finite; a non-finite deadline fails the run with a message naming the state. Zero or a negative duration means already expired.
 - `on` has one handler for every signal tag and one for `TimedOut`. The `TimedOut` fact carries `at`, the epoch millisecond when the deadline passed.
 
 The `signals` stream passed to `Machine.run` feeds the waiting states. A signal sent while no state is waiting for it is dropped. If two signals are sent together, the first is handled and the second is dropped, because the machine has already left the waiting state. No buffer is kept.
@@ -119,10 +119,10 @@ The `signals` stream passed to `Machine.run` feeds the waiting states. A signal 
 `Machine.make({ outcomes, start, states })` builds a complete machine:
 
 - `outcomes` lists every outcome schema;
-- `start(input)` returns the first state;
+- `start(input)` returns the first state, or an outcome, which ends the run at once;
 - `states` maps each state's tag to its `Machine.work` or `Machine.wait` declaration.
 
-The compiler requires every transition target to be a declared state or outcome, every state key to match its schema's tag, and every handler case to be present. `Machine.run` accepts only the result of `Machine.make`.
+A state may transition to itself; it exits and enters again, so its work runs again with the new state value and its deadline restarts. The compiler requires every transition target to be a declared state or outcome, every state key to match its schema's tag, and every handler case to be present. `Machine.run` accepts only the result of `Machine.make`.
 
 ```typescript
 Machine.run(machine, {
@@ -145,7 +145,9 @@ Machine.run(machine, {
 - `Reflect.get(globalThis, 'fetch')` reaches the global fetch without naming it directly;
 - an HTTP client whose name is not `fetch` is not refused;
 - a command function can leave out part of the answer it receives;
-- an implementation inside a layer can still start a detached fork that outlives the state's deadline.
+- an implementation inside a layer can still start a detached fork that outlives the state's deadline;
+- two services declared with the same id and the same method shape cannot be told apart by type, so a layer for one satisfies the other and runs its implementation;
+- work that cannot be interrupted keeps `Machine.run` open after its deadline, and its late answer is dropped.
 
 ## Decisions
 

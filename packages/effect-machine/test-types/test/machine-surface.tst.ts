@@ -113,6 +113,102 @@ const fakeWorkflow = {
 
 const Vague = Schema.Struct({ _tag: Schema.String })
 
+const CollisionId: unique symbol = Symbol.for(
+  '@systemfsoftware/effect-machine/test-types/test/machine-surface.tst/Collision',
+)
+type CollisionId = typeof CollisionId
+
+class CollisionOk extends Schema.TaggedClass<CollisionOk, { readonly brand: unique symbol }>()('CollisionOk', {}) {
+  readonly [CollisionId] = CollisionId
+}
+
+class CollisionSourceFailed
+  extends Schema.TaggedClass<CollisionSourceFailed, { readonly brand: unique symbol }>()('SourceFailed', {
+    value: Schema.String,
+  })
+{
+  readonly [CollisionId] = CollisionId
+}
+
+class CollisionUndecodable
+  extends Schema.TaggedClass<CollisionUndecodable, { readonly brand: unique symbol }>()('Undecodable', {
+    value: Schema.String,
+  })
+{
+  readonly [CollisionId] = CollisionId
+}
+
+class CollisionTimedOut extends Schema.TaggedClass<CollisionTimedOut, { readonly brand: unique symbol }>()('TimedOut', {
+  value: Schema.String,
+}) {
+  readonly [CollisionId] = CollisionId
+}
+
+class CollisionErrorSourceFailed
+  extends Schema.TaggedError<CollisionErrorSourceFailed, { readonly brand: unique symbol }>()('SourceFailed', {
+    value: Schema.String,
+  })
+{}
+
+class CollisionErrorUndecodable
+  extends Schema.TaggedError<CollisionErrorUndecodable, { readonly brand: unique symbol }>()('Undecodable', {
+    value: Schema.String,
+  })
+{}
+
+const collideFailure = Workflow.make({
+  command: Answer,
+  decision: Schema.Union([CollisionOk, CollisionSourceFailed]),
+  error: Schema.Never,
+  decide: (answer: AnswerType) => Result.succeed(CollisionSourceFailed.make({ value: answer.value })),
+})
+
+const collideUndecodable = Workflow.make({
+  command: Answer,
+  decision: Schema.Union([CollisionOk, CollisionUndecodable]),
+  error: Schema.Never,
+  decide: (answer: AnswerType) => Result.succeed(CollisionUndecodable.make({ value: answer.value })),
+})
+
+const collideTimedOut = Workflow.make({
+  command: Answer,
+  decision: Schema.Union([CollisionOk, CollisionTimedOut]),
+  error: Schema.Never,
+  decide: (answer: AnswerType) => Result.succeed(CollisionTimedOut.make({ value: answer.value })),
+})
+
+const collideErrorFailure = Workflow.make({
+  command: Answer,
+  decision: CollisionOk,
+  error: CollisionErrorSourceFailed,
+  decide: (_answer: AnswerType) => Result.succeed(CollisionOk.make({})),
+})
+
+const collideErrorUndecodable = Workflow.make({
+  command: Answer,
+  decision: CollisionOk,
+  error: CollisionErrorUndecodable,
+  decide: (_answer: AnswerType) => Result.succeed(CollisionOk.make({})),
+})
+
+const collisionOn = {
+  CollisionOk: () => Paused.make({ traceId: 'x' }),
+  SourceFailed: () => Failed.make({ detail: 'x' }),
+  Undecodable: () => Failed.make({ detail: 'x' }),
+  TimedOut: () => Expired.make({}),
+}
+
+const collisionBase = {
+  run: readStore,
+  answer: Answer,
+  within: () => 1000,
+  on: collisionOn,
+}
+
+const collisionCommand = (_state: typeof Asked.Type, answer: AnswerType) => answer
+
+const Ghost = Schema.TaggedStruct('Ghost', {})
+
 const plainEffectRun = (_state: typeof Asked.Type) => Effect.succeed(Answered.make({ value: 'x' }))
 
 class WideService extends Machine.Service<WideService, {
@@ -128,6 +224,27 @@ class Other extends Machine.Service<Other, {
 const otherRun = (_state: typeof Asked.Type) => Other.calls.go()
 const otherStep = Machine.work(Asked, { ...validWork, run: otherRun })
 const otherMachine = Machine.make({ outcomes, start, states: { Asked: otherStep, Paused: pausedStep } })
+
+const SharedServiceId = '@systemfsoftware/effect-machine/test-types/test/machine-surface.tst/Shared'
+
+class Alpha extends Machine.Service<Alpha, {
+  readonly read: () => Effect.Effect<AnswerType, SourceFailed>
+}>()(SharedServiceId) {}
+
+class Beta extends Machine.Service<Beta, {
+  readonly read: (traceId: string) => Effect.Effect<AnswerType, SourceFailed>
+}>()(SharedServiceId) {}
+
+class Gamma extends Machine.Service<Gamma, {
+  readonly read: () => Effect.Effect<AnswerType, SourceFailed>
+}>()(SharedServiceId) {}
+
+const alphaRun = (_state: typeof Asked.Type) => Alpha.calls.read()
+const alphaStep = Machine.work(Asked, { ...validWork, run: alphaRun })
+const alphaLive = Alpha.layer({ read: () => Effect.succeed(Answered.make({ value: 'alpha' })) })
+const alphaMachine = Machine.make({ outcomes, start, states: { Asked: alphaStep, Paused: pausedStep } })
+const betaLayer = Beta.layer({ read: (traceId) => Effect.succeed(Answered.make({ value: traceId })) })
+const gammaLayer = Gamma.layer({ read: () => Effect.succeed(Answered.make({ value: 'gamma' })) })
 type OtherOptions = Parameters<
   typeof Machine.run<PollingInput, Outcomes, Signals, Store | Other, typeof liveStore>
 >[1]
@@ -318,6 +435,7 @@ describe('the complete machine', () => {
   })
 
   it('Should_Refuse_When_TheCallIsHandMadeOrItsPartsAreWidened', () => {
+    expect(handMadeCall).type.not.toBeAssignableTo<Machine.Call<AnswerType, SourceFailed, Store>>()
     expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: () => handMadeCall })
     expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: () => looseAnswerCall })
     expect(Machine.work).type.not.toBeCallableWith(Asked, { ...validWork, run: () => looseFailureCall })
@@ -435,5 +553,111 @@ describe('the complete machine', () => {
     expect<LooseMachineOptions['layer']>().type.toBe<typeof liveStore & LayerRefusal<Loose>>()
     expect(Machine.run).type.not.toBeCallableWith(looseMachine, validRun)
     expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
+  })
+
+  it('Should_Refuse_When_AnOutcomeOrStateSchemaTagIsWidened', () => {
+    expect(Machine.make).type.not.toBeCallableWith({
+      outcomes: [Vague],
+      start,
+      states: { Asked: askedStep, Paused: pausedStep },
+    })
+    expect(Machine.work).type.not.toBeCallableWith(Vague, validWork)
+    expect(Machine.wait).type.not.toBeCallableWith(Vague, {
+      signals: [Tick],
+      within: () => 500,
+      on: { Tick: () => Expired.make({}), TimedOut: () => Expired.make({}) },
+    })
+    expect(Machine.make).type.toBeCallableWith({ outcomes, start, states: { Asked: askedStep, Paused: pausedStep } })
+  })
+
+  it('Should_Refuse_When_AHandlerTagIsSharedByTwoFacts', () => {
+    expect(Machine.work).type.not.toBeCallableWith(Asked, {
+      ...collisionBase,
+      decide: { workflow: collideFailure, command: collisionCommand },
+    })
+    expect(Machine.work).type.not.toBeCallableWith(Asked, {
+      ...collisionBase,
+      decide: { workflow: collideUndecodable, command: collisionCommand },
+    })
+    expect(Machine.work).type.not.toBeCallableWith(Asked, {
+      ...collisionBase,
+      decide: { workflow: collideTimedOut, command: collisionCommand },
+    })
+    expect(Machine.work).type.not.toBeCallableWith(Asked, {
+      ...collisionBase,
+      decide: { workflow: collideErrorFailure, command: collisionCommand },
+    })
+    expect(Machine.work).type.not.toBeCallableWith(Asked, {
+      ...collisionBase,
+      decide: { workflow: collideErrorUndecodable, command: collisionCommand },
+    })
+    expect(Machine.work(Asked, {
+      ...collisionBase,
+      decide: { workflow: collideFailure, command: collisionCommand },
+    })).type.toRaiseError(/SourceFailed/)
+    expect(Machine.work).type.toBeCallableWith(Asked, validWork)
+  })
+
+  it('Should_NameTheMissingStateOrOutcomeInTheError', () => {
+    expect(Machine.make({
+      outcomes,
+      start,
+      states: { Asked: askedStep },
+    })).type.toRaiseError(/Paused/)
+    expect(Machine.make({
+      outcomes: [Settled],
+      start,
+      states: { Asked: askedStep, Paused: pausedStep },
+    })).type.toRaiseError(/Failed/)
+    expect(Machine.make({
+      outcomes,
+      start: () => Ghost.make({}),
+      states: { Asked: askedStep, Paused: pausedStep },
+    })).type.toRaiseError(/Ghost/)
+    expect(Machine.make).type.toBeCallableWith({ outcomes, start, states: { Asked: askedStep, Paused: pausedStep } })
+  })
+
+  it('Should_Refuse_When_AWaitStateHasNoDeadlineOrHandler', () => {
+    expect(Machine.wait).type.not.toBeCallableWith(Paused, {
+      signals: [Tick],
+      on: { Tick: () => Expired.make({}), TimedOut: () => Expired.make({}) },
+    })
+    expect(Machine.wait).type.not.toBeCallableWith(Paused, {
+      signals: [Tick],
+      within: () => 500,
+      on: {},
+    })
+    expect(Machine.wait).type.toBeCallableWith(Paused, {
+      signals: [Tick],
+      within: () => 500,
+      on: { Tick: () => Expired.make({}), TimedOut: () => Expired.make({}) },
+    })
+  })
+
+  it('Should_Refuse_When_StartReturnsAnUndeclaredStateOrOutcome', () => {
+    expect(Machine.make).type.not.toBeCallableWith({
+      outcomes,
+      start: () => Ghost.make({}),
+      states: { Asked: askedStep, Paused: pausedStep },
+    })
+    expect(Machine.make).type.toBeCallableWith({ outcomes, start, states: { Asked: askedStep, Paused: pausedStep } })
+  })
+
+  it('Should_Accept_TheCurriedRunForm', () => {
+    expect(Machine.run(validRun)).type.toBeCallableWith(pollingMachine)
+    expect(Machine.run(validRun)).type.not.toBeCallableWith(otherMachine)
+    expect(Machine.run).type.toBeCallableWith(pollingMachine, validRun)
+  })
+
+  it('Should_Refuse_When_TwoServicesShareAnIdWithDifferentShapes', () => {
+    expect(Machine.run).type.not.toBeCallableWith(alphaMachine, { ...validRun, layer: betaLayer })
+    expect(Machine.run).type.toBeCallableWith(alphaMachine, {
+      ...validRun,
+      layer: alphaLive,
+    })
+    expect(Machine.run).type.toBeCallableWith(alphaMachine, {
+      ...validRun,
+      layer: gammaLayer,
+    })
   })
 })

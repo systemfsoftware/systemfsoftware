@@ -259,6 +259,14 @@ type RaiseEnqueue = {
 const recordOf = (entries: ReadonlyArray<readonly [string, object]>): Readonly<Record<string, object>> =>
   Object.fromEntries(entries) as Readonly<Record<string, object>>
 
+const deadlineMillis = (name: string, within: (state: Tagged) => Duration.Input, state: Tagged): number => {
+  const millis = Duration.toMillis(within(state))
+  if (!Number.isFinite(millis)) {
+    throw new TypeError(`the state "${name}" has a deadline that is not finite: ${String(millis)}`)
+  }
+  return millis
+}
+
 const runMachine = <Input, Signal extends Tagged>(
   machine: object,
   options: {
@@ -271,14 +279,14 @@ const runMachine = <Input, Signal extends Tagged>(
   if (built === undefined) return Effect.die(new TypeError('Machine.run requires a machine made by Machine.make'))
   const { input, signals, layer } = options
   return Effect.flatMap(Clock.Clock, (clock) => {
-    const go = (next: Tagged) => ({ target: next['_tag'], context: { now: next } })
+    const go = (next: Tagged) => ({ target: next['_tag'], context: { now: next }, reenter: true })
     const first = built.start(input as never)
     const chart = (setupEffect({
       delays: {
         within: ({ context }: { readonly context: Ctx }) => {
           const state = built.states[context.now['_tag']]
           if (state === undefined) throw new TypeError('a machine reached a state that was not declared')
-          return Duration.toMillis(state.within(context.now))
+          return deadlineMillis(context.now['_tag'], state.within, context.now)
         },
       },
     } as never) as never as Setup).createMachine({
@@ -339,7 +347,7 @@ const runMachine = <Input, Signal extends Tagged>(
                     if (current === undefined) throw new TypeError('a machine reached a state that was not declared')
                     enq.raise({ type: TimeoutEvent }, {
                       id: deadline,
-                      delay: Duration.toMillis(current.within(context.now)),
+                      delay: deadlineMillis(context.now['_tag'], current.within, context.now),
                     })
                   },
                   [TimeoutEvent]: ({ context }: { readonly context: Ctx }) => timedOut(context),

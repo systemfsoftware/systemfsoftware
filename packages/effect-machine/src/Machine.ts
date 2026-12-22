@@ -50,7 +50,10 @@ declare const Shut: unique symbol
 
 /** The sealed value a Machine.Service layer holds: it has no callable members. */
 export interface Closed<Shape> {
-  readonly [Shut]: Shape
+  readonly [Shut]: {
+    readonly shape: Shape
+    readonly exact: (shape: Shape) => Shape
+  }
 }
 
 type Method<A = unknown, E = unknown> = (...args: ReadonlyArray<never>) => Effect.Effect<A, E>
@@ -95,29 +98,50 @@ type Parts<T> = T extends {
 
 type Known<States, Outcome> = { readonly [K in keyof States]: Parts<States[K]>['state'] }[keyof States] | Outcome
 
-type Whole<States, Outcome> = {
-  readonly [K in keyof States]: TagOf<Parts<States[K]>['state']> extends K
-    ? [Parts<States[K]>['next']] extends [Known<States, Outcome>] ? States[K]
-    : {
-      readonly 'goes to a state or outcome that does not exist': Exclude<
-        Parts<States[K]>['next'],
-        Known<States, Outcome>
-      >
-    }
-    : { readonly 'is filed under the wrong name': Parts<States[K]>['state'] }
-}
-
-type BadStateKeys<States, Outcome> = {
-  readonly [K in keyof States]: [Whole<States, Outcome>[K]] extends [States[K]] ? never : K
+type BadNameKeys<States> = {
+  readonly [K in keyof States]: TagOf<Parts<States[K]>['state']> extends K ? never : K
 }[keyof States]
 
-type WholeGuard<States, Outcome> = [BadStateKeys<States, Outcome>] extends [never] ? object
+type WrongNameGuard<States> = [BadNameKeys<States>] extends [never] ? object
   : {
-    readonly 'a state transition goes to a state or outcome that does not exist': Pick<
-      Whole<States, Outcome>,
-      BadStateKeys<States, Outcome>
-    >
+    readonly 'a state is filed under the wrong name': {
+      readonly [K in BadNameKeys<States>]: Parts<States[K]>['state']
+    }
   }
+
+type MissingTargets<States, Outcome, K extends keyof States> = Exclude<
+  Parts<States[K]>['next'],
+  Known<States, Outcome>
+>
+
+type MissingTargetTags<States, Outcome, K extends keyof States> = TagOf<MissingTargets<States, Outcome, K>>
+
+type MissingTargetRefusalFor<States, Outcome, K extends keyof States> = [
+  MissingTargetTags<States, Outcome, K>,
+] extends [never] ? never
+  : {
+    readonly [
+      Tag in MissingTargetTags<States, Outcome, K> as `the transition from state "${
+        & K
+        & string}" goes to an undeclared state or outcome "${Tag}"`
+    ]: never
+  }
+
+type MissingTargetRefusal<States, Outcome> = {
+  readonly [K in keyof States]: MissingTargetRefusalFor<States, Outcome, K>
+}[keyof States]
+
+type WholeGuard<States, Outcome> = [MissingTargetRefusal<States, Outcome>] extends [never] ? WrongNameGuard<States>
+  : MissingTargetRefusal<States, Outcome> & WrongNameGuard<States>
+
+type StartGuard<Start extends Tagged, Known> = [
+  TagOf<Exclude<Start, Known>>,
+] extends [never] ? LiveTagGuard<Start>
+  :
+    & {
+      readonly [Tag in TagOf<Exclude<Start, Known>> as `start returns an undeclared state or outcome "${Tag}"`]: never
+    }
+    & LiveTagGuard<Start>
 
 type FactOfTag<Facts, Tag extends string> = Facts extends TagRecord<Tag> ? Facts : never
 
@@ -193,6 +217,24 @@ type WorkGuard<W extends AnyWorkflow, Failure> = TagGuard<
   WorkFacts<WorkflowTypes<W>['decision'], WorkflowTypes<W>['error'], Failure>
 >
 
+type TagsOf<Facts> = Facts extends Readonly<Record<'_tag', infer Tag extends string>> ? Tag : never
+
+type CollidingWorkTags<W extends AnyWorkflow, Failure> =
+  | Extract<
+    TagsOf<WorkflowTypes<W>['decision']>,
+    TagsOf<WorkflowTypes<W>['error']> | TagsOf<Failure> | 'Undecodable' | 'TimedOut'
+  >
+  | Extract<
+    TagsOf<WorkflowTypes<W>['error']>,
+    TagsOf<Failure> | 'Undecodable' | 'TimedOut'
+  >
+  | Extract<TagsOf<Failure>, 'Undecodable' | 'TimedOut'>
+
+type WorkCollisionGuard<W extends AnyWorkflow, Failure> = [CollidingWorkTags<W, Failure>] extends [never] ? object
+  : { readonly 'a handler tag is shared by two different facts': CollidingWorkTags<W, Failure> }
+
+type WorkStateSchemaGuard<State extends Tagged> = LiveTagGuard<State>
+
 type WorkOptions<
   S extends Tagged,
   Answer extends TaggedSchema,
@@ -218,6 +260,7 @@ type WorkOptions<
       >
   }
   & WorkGuard<W, Failure>
+  & WorkCollisionGuard<W, Failure>
   & AnswerTagGuard<Answer>
   & CallPartsGuard<ReturnedAnswer, Failure, R, Answer>
 
@@ -238,7 +281,7 @@ type Work = {
     R = never,
     const On extends object = object,
   >(
-    state: Schema.Schema<S>,
+    state: Schema.Schema<S> & WorkStateSchemaGuard<S>,
     options: WorkOptions<S, Answer, W, ReturnedAnswer, Failure, R, On>,
   ): WorkState<S, R, On>
   <
@@ -251,7 +294,7 @@ type Work = {
     const On extends object = object,
   >(
     options: WorkOptions<S, Answer, W, ReturnedAnswer, Failure, R, On>,
-  ): (state: Schema.Schema<S>) => WorkState<S, R, On>
+  ): (state: Schema.Schema<S> & WorkStateSchemaGuard<S>) => WorkState<S, R, On>
 }
 
 /**
@@ -270,7 +313,7 @@ export const work: Work = dual(2, <
   R = never,
   const On extends object = object,
 >(
-  _state: Schema.Schema<S>,
+  _state: Schema.Schema<S> & WorkStateSchemaGuard<S>,
   options: WorkOptions<S, Answer, W, ReturnedAnswer, Failure, R, On>,
 ): WorkState<S, R, On> =>
   bridge.workState({
@@ -282,10 +325,13 @@ export const work: Work = dual(2, <
   }))
 
 type WaitOptions<S extends Tagged, Signals extends ReadonlyArray<SingleTaggedSchema>, On extends object> = {
-  readonly signals: Signals
+  readonly signals: Signals & SignalsTagGuard<Signals>
   readonly within: (state: S) => Duration.Input
   readonly on: On & Handlers<S, Signals[number]['Type'] | TimedOut>
 }
+
+type SignalsTagGuard<Signals extends ReadonlyArray<SingleTaggedSchema>> = [Signals[number]] extends [never] ? object
+  : LiveTagGuard<Signals[number]['Type']>
 
 type WaitState<S extends Tagged, Signal extends Tagged, On extends object> = State<
   S,
@@ -300,7 +346,7 @@ type Wait = {
     const Signals extends ReadonlyArray<SingleTaggedSchema>,
     const On extends object = object,
   >(
-    state: Schema.Schema<S>,
+    state: Schema.Schema<S> & WorkStateSchemaGuard<S>,
     options: WaitOptions<S, Signals, On>,
   ): WaitState<S, Signals[number]['Type'], On>
   <
@@ -309,7 +355,7 @@ type Wait = {
     const On extends object = object,
   >(
     options: WaitOptions<S, Signals, On>,
-  ): (state: Schema.Schema<S>) => WaitState<S, Signals[number]['Type'], On>
+  ): (state: Schema.Schema<S> & WorkStateSchemaGuard<S>) => WaitState<S, Signals[number]['Type'], On>
 }
 
 /**
@@ -321,7 +367,7 @@ export const wait: Wait = dual(2, <
   const Signals extends ReadonlyArray<SingleTaggedSchema>,
   const On extends object = object,
 >(
-  _state: Schema.Schema<S>,
+  _state: Schema.Schema<S> & WorkStateSchemaGuard<S>,
   options: WaitOptions<S, Signals, On>,
 ): WaitState<S, Signals[number]['Type'], On> =>
   bridge.waitState({
@@ -366,11 +412,17 @@ export const make = <
     & Readonly<Record<string, AnyState>>
     & StateMapGuard<States>
     & WholeGuard<States, Outcomes[number]['Type']>,
->(machine: {
-  readonly outcomes: Outcomes
-  readonly states: States
-  readonly start: (input: Input) => Known<NoInfer<States>, NoInfer<Outcomes>[number]['Type']>
-}): BuiltMachine<Input, Outcomes, States> =>
+  Start extends Tagged,
+>(
+  machine:
+    & {
+      readonly outcomes: Outcomes
+      readonly states: States
+      readonly start: (input: Input) => Start
+    }
+    & LiveTagGuard<Outcomes[number]['Type']>
+    & StartGuard<Start, Known<NoInfer<States>, NoInfer<Outcomes>[number]['Type']>>,
+): BuiltMachine<Input, Outcomes, States> =>
   bridge.makeMachine({
     outcomes: machine.outcomes,
     start: machine.start,
@@ -406,6 +458,12 @@ type LayerGuard<L extends Layer.Layer<never, object, object>, Required> = IsAny<
     : LayerNeedsRefusal<Layer.Services<L>>
   : LayerFailsRefusal<Layer.Error<L>>
 
+type LayerAnyGuard<L extends Layer.Layer<never, object, object>> = IsAny<Layer.Success<L>> extends true
+  ? LayerAnyRefusal
+  : IsAny<Layer.Error<L>> extends true ? LayerAnyRefusal
+  : IsAny<Layer.Services<L>> extends true ? LayerAnyRefusal
+  : object
+
 /**
  * Runs a machine to its outcome. `signals` feeds states declared with `wait`,
  * and `layer` supplies every service the machine's work needs, so the returned
@@ -433,7 +491,35 @@ type RunOptions<
   & InputGuard<Input>
   & SignalGuard<Signal>
 
+type SignalFits<Signals extends Stream.Stream<Tagged, never, never>, Signal extends Tagged> = [
+  Signals,
+] extends [Stream.Stream<Signal, never, never>] ? object
+  : { readonly 'the signal stream does not carry the machine signals': never }
+
+type CurriedRunOptions<
+  Input,
+  Signals extends Stream.Stream<Tagged, never, never>,
+  L extends Layer.Layer<never, object, object>,
+> = {
+  readonly input: Input
+  readonly signals: Signals
+  readonly layer: L & LayerAnyGuard<L>
+} & InputGuard<Input>
+
 type Run = {
+  <
+    Input,
+    Signals extends Stream.Stream<Tagged, never, never>,
+    L extends Layer.Layer<never, object, object> = Layer.Layer<never, object, object>,
+  >(
+    options: CurriedRunOptions<Input, Signals, L>,
+  ): <
+    Outcome,
+    Signal extends Tagged,
+    R,
+  >(
+    machine: Machine<Input, Outcome, Signal, R> & LayerGuard<L, R> & SignalFits<Signals, Signal>,
+  ) => Effect.Effect<Outcome, never, never>
   <
     Input,
     Outcome,
