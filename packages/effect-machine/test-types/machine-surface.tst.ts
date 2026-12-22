@@ -1,4 +1,16 @@
-import { IdempotencyKey, Machine, type SealedMachine, Transition } from '@systemfsoftware/effect-machine'
+import { Workflow } from '@systemfsoftware/effect-cell-types'
+import {
+  type ActorStopped,
+  type AppliedFor,
+  type ControlledActor,
+  type EventDecodeRejected,
+  IdempotencyKey,
+  Machine,
+  type SealedMachine,
+  type SnapshotWire,
+  Transition,
+  type TransitionRejected,
+} from '@systemfsoftware/effect-machine'
 import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
@@ -6,7 +18,10 @@ import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 import type * as Scope from 'effect/Scope'
 import { describe, expect, it } from 'tstyche'
-import type { UnknownInput } from '../src/RuntimeValue.js'
+
+type UnknownInput = Schema.Schema.Type<Schema.Unknown>
+declare const rejectedWithScope: () => Effect.Effect<void, never, Scope.Scope>
+declare const rawEffect: Effect.Effect<string>
 
 const Polling = Schema.Struct({ nextPollAtMillis: Schema.Finite })
 const Waiting = Schema.Struct({ deadlineAtMillis: Schema.Finite })
@@ -27,12 +42,12 @@ const draft = Machine.define({
 })
 
 const wired = Machine.wire(draft, {
-  Polling: (context) =>
+  Polling: () =>
     Machine.after({
       name: 'poll',
       at: (inner) => {
         expect(inner).type.toBe<{ readonly nextPollAtMillis: number }>()
-        return inner.nextPollAtMillis + context.nextPollAtMillis
+        return inner.nextPollAtMillis
       },
       to: () => Transition.to('Waiting', { deadlineAtMillis: 20 }),
     }),
@@ -260,5 +275,164 @@ describe('Machine construction', () => {
       run: () => Effect.void,
       onDone: () => Transition.to('Settled', { value: 'done' }),
     })
+  })
+
+  it('Should_RefuseMissingStatesAndCurriedConstruction', () => {
+    expect(Machine.wire).type.not.toBeCallableWith(draft, {})
+    expect(Machine.wire).type.not.toBeCallableWith({})
+    expect(Machine.finalize).type.not.toBeCallableWith({})
+  })
+
+  it('Should_RequireTerminalHandlersToReturnResult', () => {
+    expect(Machine.finalize).type.not.toBeCallableWith(wired, {
+      Settled: () => Effect.succeed('not-a-result'),
+    })
+    expect(Machine.finalize).type.not.toBeCallableWith(wired, {
+      Settled: () => 'not-a-result',
+    })
+  })
+
+  it('Should_RejectScopeFromTheLateRejectionHandler', () => {
+    expect(Machine.define).type.not.toBeCallableWith({
+      id: 'scope-rejection',
+      version: 1,
+      input: Input,
+      states: States,
+      initial: 'Polling',
+      final: ['Settled'],
+      events: {},
+      context: () => ({ nextPollAtMillis: 10 }),
+      onRejected: rejectedWithScope,
+    })
+  })
+})
+
+const readDecision = Workflow.make({
+  command: Schema.Struct({ context: Polling, value: Schema.Finite }),
+  decision: Transition.directiveSchema(States),
+  error: Schema.Never,
+  decide: ({ value }) => Result.succeed(Transition.to('Settled', { value: String(value) })),
+})
+
+const EventStates = { Idle: Schema.Struct({}), Done: Schema.Struct({}) }
+const EventSchemas = { Inc: Schema.Struct({ type: Schema.Literal('Inc') }) }
+const eventDecision = Workflow.make({
+  command: Schema.Struct({ context: EventStates.Idle, event: EventSchemas.Inc }),
+  decision: Transition.directiveSchema(EventStates),
+  error: Schema.Never,
+  decide: () => Result.succeed(Transition.to('Done', {})),
+})
+declare const unbrandedEventDecision: { readonly decide: typeof eventDecision.decide }
+
+const wrongEventDecision = Workflow.make({
+  command: Schema.Struct({
+    context: EventStates.Idle,
+    event: Schema.Struct({ type: Schema.Literal('Other') }),
+  }),
+  decision: Transition.directiveSchema(EventStates),
+  error: Schema.Never,
+  decide: () => Result.succeed(Transition.to('Done', {})),
+})
+declare const exactActor: ControlledActor<typeof States, typeof EventSchemas, string, 'final-error', 'event-error'>
+
+const eventDraft = Machine.define({
+  id: 'events',
+  version: 1,
+  input: Schema.Struct({}),
+  states: EventStates,
+  initial: 'Idle',
+  final: ['Done'],
+  events: EventSchemas,
+  context: () => ({}),
+  onRejected: () => Effect.void,
+})
+
+const observe = <R>(source: Effect.Effect<number, 'down', R>) =>
+  Machine.finalize(
+    Machine.wire(draft, {
+      Polling: () =>
+        Machine.read({
+          run: () => source,
+          decide: readDecision,
+          onTaskError: (error) => Transition.to('Settled', { value: error }),
+        }),
+      Waiting: () =>
+        Machine.entries(
+          Machine.after({
+            name: 'deadline',
+            at: (context) => context.deadlineAtMillis,
+            to: () => Transition.to('Settled', { value: 'done' }),
+          }),
+          Machine.notify({ run: () => Effect.ignore(source) }),
+        ),
+    }),
+    { Settled: (context) => Result.succeed(context.value) },
+  )
+declare const httpSource: Effect.Effect<number, 'down', Http>
+
+describe('Machine decision boundaries', () => {
+  it('Should_KeepTheServicesOfAGenericTask_When_TheMachineIsWired', () => {
+    expect(Machine.runUntilFinal(observe(httpSource), { startedAtMillis: 0 })).type.toBe<
+      Effect.Effect<string, Schema.SchemaError, Http | Scope.Scope>
+    >()
+  })
+
+  it('Should_AcceptAnInfallibleReadWithoutAnErrorHandler', () => {
+    expect(Machine.read).type.toBeCallableWith({
+      run: () => Effect.succeed(1),
+      decide: readDecision,
+    })
+  })
+
+  it('Should_RequireAnErrorHandler_When_AReadCanFail', () => {
+    expect(Machine.read).type.not.toBeCallableWith({
+      run: () => Effect.fail('unreachable'),
+      decide: readDecision,
+    })
+    expect(Machine.read).type.not.toBeCallableWith({
+      run: () => Effect.succeed(1),
+      decode: Schema.Finite,
+      decide: readDecision,
+    })
+  })
+
+  it('Should_RefuseUnbrandedDecisionObjects', () => {
+    expect(Machine.on).type.not.toBeCallableWith('Inc', { decide: unbrandedEventDecision })
+    expect(Machine.after).type.not.toBeCallableWith({
+      name: 'unbranded',
+      at: () => 1,
+      decide: unbrandedEventDecision,
+    })
+  })
+
+  it('Should_RefuseUnknownEventsAndMismatchedPayloads', () => {
+    expect(Machine.wire).type.not.toBeCallableWith(eventDraft, {
+      Idle: () => Machine.on('Missing', { decide: eventDecision }),
+    })
+    expect(Machine.wire).type.not.toBeCallableWith(eventDraft, {
+      Idle: () => Machine.on('Inc', { decide: wrongEventDecision }),
+    })
+  })
+
+  it('Should_PublishExactActorChannels', () => {
+    expect(exactActor.send({ type: 'Inc' })).type.toBe<
+      Effect.Effect<
+        AppliedFor<typeof States>,
+        | TransitionRejected<Schema.Schema.Type<typeof EventSchemas.Inc>>
+        | ActorStopped
+        | EventDecodeRejected
+        | 'event-error',
+        never
+      >
+    >()
+    expect(exactActor.snapshot).type.toBe<Effect.Effect<SnapshotWire, Schema.SchemaError, never>>()
+    expect(exactActor.awaitFinal).type.toBe<Effect.Effect<string, 'final-error', never>>()
+  })
+
+  it('Should_RefuseUnsealedRunnerInputs', () => {
+    expect(Machine.runUntilFinal).type.not.toBeCallableWith(draft, { startedAtMillis: 0 })
+    expect(Machine.runUntilFinal).type.not.toBeCallableWith(wired, { startedAtMillis: 0 })
+    expect(Machine.runUntilFinal).type.not.toBeCallableWith(rawEffect, { startedAtMillis: 0 })
+    expect(Machine.runUntilFinal).type.not.toBeCallableWith(eventDecision, {})
   })
 })

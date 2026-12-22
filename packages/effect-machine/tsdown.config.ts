@@ -29,7 +29,7 @@ export default defineConfig({
     'xstate': resolve(import.meta.dirname, '../../repos/xstate/packages/core/src/index.ts'),
   },
   dts: true,
-  exports: { devExports: '@systemfsoftware/source', customExports: injectTypes },
+  exports: { customExports: injectTypes },
   tsconfig: './tsconfig.build.json',
   outExtensions: () => ({ js: '.mjs', dts: '.d.ts' }),
   deps: { onlyBundle: false },

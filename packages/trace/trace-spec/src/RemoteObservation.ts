@@ -8,7 +8,6 @@ import {
   EmptyObservationError,
   IncompleteObservationError,
   Observation,
-  type ObservationFailure,
   TransportObservationError,
 } from './Observation.service.js'
 import { deadlineDirectiveOf, pollDirectiveOf } from './RemoteObservation.schema.js'
@@ -35,7 +34,6 @@ export type TraceSource<R> = (
 const FailureSchema = Schema.Union([
   Schema.instanceOf(IncompleteObservationError),
   Schema.instanceOf(TransportObservationError),
-  Schema.instanceOf(Schema.SchemaError),
 ])
 
 const PollingContext = Schema.Struct({
@@ -138,10 +136,7 @@ const DeadlineDecision = Workflow.make({
   decide: (context) => Result.succeed(deadlineDirectiveOf(context)),
 })
 
-const readFact = <R>(
-  source: TraceSource<R>,
-): (context: PollingContext) => Effect.Effect<ReadFact, SourceError, R> =>
-(context) =>
+const readFact = <R>(source: TraceSource<R>, context: PollingContext): Effect.Effect<ReadFact, SourceError, R> =>
   Effect.gen(function*() {
     const startedAtMillis = yield* Clock.currentTimeMillis
     const remainingMillis = context.deadlineAtMillis - startedAtMillis
@@ -189,13 +184,9 @@ const observationMachine = <R>(source: TraceSource<R>) => {
   const wired = Machine.wire(draft, {
     Polling: () =>
       Machine.read({
-        run: readFact(source),
-        decode: ReadFact,
+        run: (context) => readFact(source, context),
         decide: PollDecision,
-        onTaskError: (error: SourceError | Schema.SchemaError) =>
-          Transition.to('Failed', {
-            error,
-          }),
+        onTaskError: (error) => Transition.to('Failed', { error }),
       }),
     Waiting: () =>
       Machine.entries(
@@ -252,11 +243,6 @@ const requirePositive = (options: Options): Effect.Effect<void> =>
     )
     : Effect.void
 
-const failureOf = (
-  error: ObservationFailure | Schema.SchemaError,
-): Effect.Effect<never, ObservationFailure> =>
-  error instanceof Schema.SchemaError ? Effect.die(error) : Effect.fail(error)
-
 const collector = <R>(source: TraceSource<R>, options: Options, context: Context.Context<R>): Collector => {
   const machine = observationMachine(source)
   const windows = windowsOf(options)
@@ -272,7 +258,7 @@ const collector = <R>(source: TraceSource<R>, options: Options, context: Context
       }).pipe(
         Effect.scoped,
         Effect.provideContext(context),
-        Effect.catch(failureOf),
+        Effect.catchTag('SchemaError', Effect.die),
       ),
   }
 }

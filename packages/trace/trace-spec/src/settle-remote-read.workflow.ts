@@ -83,7 +83,7 @@ const classify = (
   timeoutMillis: number,
   deadlineElapsed: boolean,
 ): SettleRemoteReadDecision =>
-  Match.value(deadlineElapsed && elapsedMillis >= timeoutMillis).pipe(
+  Match.value(deadlineElapsed).pipe(
     Match.when(true, () => refused(observation)),
     Match.when(false, () =>
       Match.value(quietForLongEnough(observation, elapsedMillis, settleMillis)).pipe(

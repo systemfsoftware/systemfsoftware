@@ -1,5 +1,5 @@
 import { Workflow } from '@systemfsoftware/effect-cell-types'
-import type * as Result from 'effect/Result'
+import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 import { describe, expect, it } from 'tstyche'
 
@@ -58,6 +58,21 @@ interface SplitTwo {
   readonly _tag: 'SplitTwo'
   readonly [FamilyTwo]: typeof FamilyTwo
 }
+
+interface EncodingCommand extends Schema.Constraint {
+  readonly Type: { readonly value: number }
+  readonly DecodingServices: never
+  readonly EncodingServices: 'EncodeCommand'
+}
+
+interface DecodingCommand extends Schema.Constraint {
+  readonly Type: { readonly value: number }
+  readonly DecodingServices: 'DecodeCommand'
+}
+
+declare const encodingCommand: EncodingCommand
+declare const decodingCommand: DecodingCommand
+declare const unbrandedDecision: { readonly decide: typeof acceptTaggedCommand.decide }
 
 declare const NarrowSlotBrandTypeId: unique symbol
 
@@ -469,9 +484,31 @@ describe('the decision-shape markers as measured', () => {
 })
 
 describe('the branded decision object', () => {
-  it('Should_SupportPropertyDecisionConsumers', () => {
+  it('Should_SupportOnlyPropertyDecisionConsumers', () => {
     expect(acceptTaggedCommand.decide).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
-    expect(acceptTaggedCommand[Workflow.WorkflowTypeId]).type.toBe<typeof Workflow.WorkflowTypeId>()
+    expect(acceptTaggedCommand).type.not.toBeAssignableTo<(command: TaggedCmd) => typeof acceptTaggedCommand>()
+  })
+
+  it('Should_RefuseAnUnbrandedDecisionObject', () => {
+    expect(unbrandedDecision).type.not.toBeAssignableTo<typeof acceptTaggedCommand>()
+    expect(unbrandedDecision).type.not.toBeAssignableTo<
+      Workflow.Workflow<TaggedCmd, DecisionVariants, CommandRefused>
+    >()
+  })
+
+  it('Should_AllowEncodingServices_ButRefuseDecodingServices', () => {
+    expect(Workflow.make).type.toBeCallableWith({
+      command: encodingCommand,
+      decision: Decision,
+      error: CommandRefused,
+      decide: ({ value }: EncodingCommand['Type']) => Result.succeed(DecisionOne.make({ value })),
+    })
+    expect(Workflow.make).type.not.toBeCallableWith({
+      command: decodingCommand,
+      decision: Decision,
+      error: CommandRefused,
+      decide: ({ value }: DecodingCommand['Type']) => Result.succeed(DecisionOne.make({ value })),
+    })
   })
 })
 

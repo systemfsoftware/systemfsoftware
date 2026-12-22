@@ -16,7 +16,7 @@ Large language models generate code with subtle integration traps: mocks on inte
 Input `I` -> Effect shell -> Effect<A, E, R>
                        │
                        ├─ Effect services and external facts
-                       ├─ Workflow.decide -> Result<Decision, DecisionError>
+                       ├─ workflow.decide -> Result<Decision, DecisionError>
                        └─ Effect writes and response `A`
 ```
 
@@ -91,7 +91,7 @@ Read through an Effect service, call the pure decision, and match its `Result` i
 
 ```ts
 import { Context, Effect, Result } from 'effect'
-import { allocateStockWorkflow } from './allocate-stock.workflow.js'
+import { AllocateStockCommand, allocateStockWorkflow } from './allocate-stock.workflow.js'
 
 export class InventoryStore extends Context.Service<InventoryStore, {
   readonly getAvailableStock: (sku: string) => Effect.Effect<{ readonly quantity: number }>
@@ -108,11 +108,11 @@ export const allocateStock = (request: OrderRequest) =>
   Effect.gen(function*() {
     const inventory = yield* InventoryStore
     const stock = yield* inventory.getAvailableStock(request.sku)
-    const outcome = allocateStockWorkflow.decide({
+    const outcome = allocateStockWorkflow.decide(AllocateStockCommand.make({
       orderId: request.orderId,
       requestedQuantity: request.requestedQuantity,
       availableQuantity: stock.quantity,
-    })
+    }))
     return yield* Result.match(outcome, {
       onSuccess: ({ orderId, quantity }) =>
         Effect.as(inventory.commitAllocation(orderId, quantity), { status: 'allocated', orderId, quantity }),

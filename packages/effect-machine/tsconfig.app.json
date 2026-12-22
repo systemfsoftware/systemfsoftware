@@ -14,12 +14,27 @@
     "emitDeclarationOnly": true,
     "allowImportingTsExtensions": true,
     "outDir": "node_modules/.cache/tsc/app",
-    "paths": {}
+    "paths": {
+      "xstate": [
+        "../../repos/xstate/packages/core/src/index.ts"
+      ],
+      "xstate/durable": [
+        "../../repos/xstate/packages/core/src/durable/index.ts"
+      ],
+      "@xstate/effect": [
+        "../../repos/xstate/packages/xstate-effect/src/index.ts"
+      ]
+    }
   },
   "include": [
     "src"
   ],
   "exclude": [
     "src/**/*.test.ts"
+  ],
+  "references": [
+    {
+      "path": "./tsconfig.vendor.json"
+    }
   ]
 }

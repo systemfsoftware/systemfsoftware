@@ -1,4 +1,4 @@
-import { Effect, Result, Schema } from 'effect'
+import { Cause, Effect, Option, Result, Schema } from 'effect'
 import type { RuntimeValue } from '../RuntimeValue.js'
 import type {
   RuntimeAfterEntry,
@@ -11,7 +11,7 @@ import type {
 } from './definition.js'
 import { unchecked } from './unchecked.js'
 import type { BridgeInvoke, BridgeMachine, BridgeState, BridgeTimer, BridgeTransitionFn } from './vendor-bridge.js'
-import { createBridgeMachine, unwrapTaskError } from './vendor-bridge.js'
+import { createBridgeMachine, taskCauseOf } from './vendor-bridge.js'
 
 const HALTED_STATE = '__effect_machine_halted__'
 
@@ -26,18 +26,26 @@ export type EngineOutcome =
     readonly kind: 'decisionError'
     readonly error: RuntimeValue
   }
+  | {
+    readonly kind: 'defect'
+    readonly cause: Cause.Cause<RuntimeValue>
+  }
 
 /** @internal */
 export interface EngineRuntime {
   readonly bridge: BridgeMachine
   readonly outcomes: WeakMap<object, EngineOutcome>
   readonly haltedError: { value: RuntimeValue }
+  readonly haltedCause: { value: Cause.Cause<RuntimeValue> | undefined }
   readonly isHalted: () => boolean
 }
 
 interface RuntimeState {
   readonly outcomes: WeakMap<object, EngineOutcome>
   readonly haltedError: { value: RuntimeValue }
+  readonly haltedCause: { value: Cause.Cause<RuntimeValue> | undefined }
+  readonly onRejected: RuntimeDefinition['onRejected']
+  currentState: string
   halted: boolean
 }
 
@@ -49,19 +57,13 @@ const property = (value: RuntimeValue, key: string): RuntimeValue => isRecord(va
 const isKnownTarget = (stateNames: ReadonlySet<string>, tag: RuntimeValue): tag is string =>
   typeof tag === 'string' && stateNames.has(tag)
 
-const directiveFailure = (stateNames: ReadonlySet<string>, tag: RuntimeValue): EngineOutcome | undefined => {
-  if (isKnownTarget(stateNames, tag)) return undefined
-  return { kind: 'decisionError', error: new Error('Unknown transition target') }
-}
-
 const directiveOutcome = (
   stateNames: ReadonlySet<string>,
   directive: RuntimeValue,
 ): EngineOutcome => {
   const tag = property(directive, '_tag')
-  const failure = directiveFailure(stateNames, tag)
-  if (failure !== undefined) return failure
-  return { kind: 'applied', target: unchecked<string>(tag), context: property(directive, 'context') }
+  if (!isKnownTarget(stateNames, tag)) return { kind: 'decisionError', error: new Error('Unknown transition target') }
+  return { kind: 'applied', target: tag, context: property(directive, 'context') }
 }
 
 const resultFailureOutcome = (result: RuntimeValue): EngineOutcome => {
@@ -93,15 +95,31 @@ const decodeValue = (
 type Evaluator = (context: RuntimeValue, event: RuntimeValue, eventKey: object | undefined) => EngineOutcome | undefined
 
 const makeTransition = (runtime: RuntimeState, evaluator: Evaluator): BridgeTransitionFn => (context, event) => {
+  if (runtime.halted) return undefined
   const outcome = outcomeFor(runtime, evaluator, context, event)
   if (outcome === undefined) return undefined
   if (outcome.kind === 'applied') {
+    runtime.currentState = outcome.target
     return { target: outcome.target, context: outcome.context }
   }
   runtime.halted = true
-  runtime.haltedError.value = outcome.error
+  if (outcome.kind === 'defect') {
+    runtime.haltedCause.value = outcome.cause
+  } else {
+    runtime.haltedError.value = outcome.error
+  }
   return { target: HALTED_STATE }
 }
+
+const makeTaskTransition = (
+  runtime: RuntimeState,
+  stateName: string,
+  evaluator: Evaluator,
+): BridgeTransitionFn =>
+  makeTransition(
+    runtime,
+    (context, event, key) => runtime.currentState === stateName ? evaluator(context, event, key) : undefined,
+  )
 
 const cachedOutcome = (
   runtime: RuntimeState,
@@ -174,12 +192,25 @@ const taskErrorOutcome = (
   return directiveOutcome(stateNames, onTaskError(error, context))
 }
 
+const taskFailureOutcome = (
+  onTaskError: RuntimeReadEntry['onTaskError'],
+  stateNames: ReadonlySet<string>,
+  context: RuntimeValue,
+  error: RuntimeValue,
+): EngineOutcome => {
+  const cause = taskCauseOf(error)
+  return Option.match(Cause.findErrorOption(cause), {
+    onNone: (): EngineOutcome => ({ kind: 'defect', cause }),
+    onSome: (failure) => taskErrorOutcome(onTaskError, stateNames, context, failure),
+  })
+}
+
 const makeReadErrorEvaluation = (
   entry: RuntimeReadEntry,
   stateNames: ReadonlySet<string>,
 ) =>
 (context: RuntimeValue, event: RuntimeValue): EngineOutcome =>
-  taskErrorOutcome(entry.onTaskError, stateNames, context, unwrapTaskError(property(event, 'error')))
+  taskFailureOutcome(entry.onTaskError, stateNames, context, property(event, 'error'))
 
 const makeMutateDoneEvaluation = (
   entry: RuntimeMutateEntry,
@@ -193,7 +224,18 @@ const makeMutateErrorEvaluation = (
   stateNames: ReadonlySet<string>,
 ) =>
 (context: RuntimeValue, event: RuntimeValue): EngineOutcome =>
-  taskErrorOutcome(entry.onTaskError, stateNames, context, unwrapTaskError(property(event, 'error')))
+  taskFailureOutcome(entry.onTaskError, stateNames, context, property(event, 'error'))
+
+const runTask = (
+  runtime: RuntimeState,
+  stateName: string,
+  name: string,
+  task: Effect.Effect<RuntimeValue, RuntimeValue, RuntimeValue>,
+): Effect.Effect<RuntimeValue, RuntimeValue, RuntimeValue> =>
+  Effect.onError(task, (cause) =>
+    runtime.currentState === stateName && !runtime.halted
+      ? Effect.void
+      : runtime.onRejected({ _tag: 'LateTaskRejection', name, state: stateName, cause }))
 
 const afterDecision = (
   entry: RuntimeAfterEntry,
@@ -222,47 +264,41 @@ const notifyInvokeOf = (id: string, entry: RuntimeNotifyEntry): BridgeInvoke => 
 
 const readInvokeOf = (
   id: string,
+  stateName: string,
   entry: RuntimeReadEntry,
   runtime: RuntimeState,
   stateNames: ReadonlySet<string>,
 ): BridgeInvoke => ({
   id,
-  run: (context) => entry.run(context),
-  onDone: makeTransition(runtime, makeReadDoneEvaluation(entry, stateNames)),
-  onError: makeTransition(runtime, makeReadErrorEvaluation(entry, stateNames)),
+  run: (context) => runTask(runtime, stateName, id, entry.run(context)),
+  onDone: makeTaskTransition(runtime, stateName, makeReadDoneEvaluation(entry, stateNames)),
+  onError: makeTaskTransition(runtime, stateName, makeReadErrorEvaluation(entry, stateNames)),
 })
 
 const mutateInvokeOf = (
   id: string,
+  stateName: string,
   entry: RuntimeMutateEntry,
   runtime: RuntimeState,
   stateNames: ReadonlySet<string>,
 ): BridgeInvoke => ({
   id,
-  run: (context) => entry.run(context, entry.idempotencyKey(context)),
-  onDone: makeTransition(runtime, makeMutateDoneEvaluation(entry, stateNames)),
-  onError: makeTransition(runtime, makeMutateErrorEvaluation(entry, stateNames)),
+  run: (context) => runTask(runtime, stateName, id, entry.run(context, entry.idempotencyKey(context))),
+  onDone: makeTaskTransition(runtime, stateName, makeMutateDoneEvaluation(entry, stateNames)),
+  onError: makeTaskTransition(runtime, stateName, makeMutateErrorEvaluation(entry, stateNames)),
 })
-
-const nonReadInvokeOf = (
-  id: string,
-  entry: RuntimeMutateEntry | RuntimeNotifyEntry,
-  runtime: RuntimeState,
-  stateNames: ReadonlySet<string>,
-): BridgeInvoke =>
-  entry.kind === 'mutate'
-    ? mutateInvokeOf(id, entry, runtime, stateNames)
-    : notifyInvokeOf(id, entry)
 
 const invokeOfKind = (
   id: string,
+  stateName: string,
   entry: RuntimeReadEntry | RuntimeMutateEntry | RuntimeNotifyEntry,
   runtime: RuntimeState,
   stateNames: ReadonlySet<string>,
-): BridgeInvoke =>
-  entry.kind === 'read'
-    ? readInvokeOf(id, entry, runtime, stateNames)
-    : nonReadInvokeOf(id, entry, runtime, stateNames)
+): BridgeInvoke => {
+  if (entry.kind === 'read') return readInvokeOf(id, stateName, entry, runtime, stateNames)
+  if (entry.kind === 'mutate') return mutateInvokeOf(id, stateName, entry, runtime, stateNames)
+  return notifyInvokeOf(id, entry)
+}
 
 const invokeFor = (
   stateName: string,
@@ -270,13 +306,12 @@ const invokeFor = (
   index: number,
   runtime: RuntimeState,
   stateNames: ReadonlySet<string>,
-): BridgeInvoke => invokeOfKind(`${stateName}:${entry.kind}:${index}`, entry, runtime, stateNames)
+): BridgeInvoke => invokeOfKind(`${stateName}:${entry.kind}:${index}`, stateName, entry, runtime, stateNames)
 
 interface StateConfigBuild {
   readonly on: Record<string, BridgeTransitionFn>
   readonly after: BridgeTimer[]
   readonly invoke: BridgeInvoke[]
-  timerIndex: number
   taskIndex: number
 }
 
@@ -286,13 +321,13 @@ const addOnEntry = (
   runtime: RuntimeState,
   stateNames: ReadonlySet<string>,
 ): void => {
-  if (entry.eventKey in build.on) return
+  if (Object.hasOwn(build.on, entry.eventKey)) throw new Error(`duplicate Machine.on handler for "${entry.eventKey}"`)
   build.on[entry.eventKey] = makeTransition(runtime, makeOnEvaluation(entry, stateNames))
 }
 
 const delayOf = (entry: RuntimeAfterEntry, context: RuntimeValue, clockNow: () => number): number => {
   const at = entry.at(context)
-  if (!Number.isFinite(at)) return 0
+  if (!Number.isFinite(at)) return Number.POSITIVE_INFINITY
   return Math.max(0, at - clockNow())
 }
 
@@ -304,11 +339,10 @@ const addAfterEntry = (
   stateNames: ReadonlySet<string>,
   clockNow: () => number,
 ): void => {
-  build.timerIndex++
   const evaluator = makeAfterEvaluation(entry, stateNames)
   let scheduledAt: number | undefined
   build.after.push({
-    name: `${stateName}:after:${build.timerIndex}`,
+    name: `${stateName}:after:${entry.name}`,
     delay: (context) => {
       scheduledAt = entry.at(context)
       return delayOf(entry, context, clockNow)
@@ -383,7 +417,7 @@ const activeStateOf = (
   stateNames: ReadonlySet<string>,
   clockNow: () => number,
 ): BridgeState => {
-  const build: StateConfigBuild = { on: {}, after: [], invoke: [], timerIndex: 0, taskIndex: 0 }
+  const build: StateConfigBuild = { on: {}, after: [], invoke: [], taskIndex: 0 }
   for (const entry of entriesOfState(definition, stateName)) {
     applyEntry(build, stateName, entry, runtime, stateNames, clockNow)
   }
@@ -422,12 +456,18 @@ export const buildEngineBridge = (options: {
   readonly initialContext: RuntimeValue
 }): EngineRuntime => {
   const { definition, clockNow, initialContext } = options
+  const context = initialContext === undefined ? {} : initialContext
+  if (!isRecord(context)) throw new Error('controlled machine context must be an object')
   const runtime: RuntimeState = {
     outcomes: new WeakMap(),
     haltedError: { value: new Error('Controlled actor halted') },
+    haltedCause: { value: undefined },
+    onRejected: definition.onRejected,
+    currentState: definition.initial,
     halted: false,
   }
   const stateNames = new Set(Object.keys(definition.states))
+  if (stateNames.has(HALTED_STATE)) throw new Error(`reserved controlled-machine state "${HALTED_STATE}"`)
   const states = Object.fromEntries(
     Object.keys(definition.states).map((stateName) => [
       stateName,
@@ -442,13 +482,14 @@ export const buildEngineBridge = (options: {
     id: definition.id,
     version: definition.version,
     initial: definition.initial,
-    context: initialContext,
+    context,
     states,
   })
   return {
     bridge,
     outcomes: runtime.outcomes,
     haltedError: runtime.haltedError,
+    haltedCause: runtime.haltedCause,
     isHalted: () => runtime.halted,
   }
 }

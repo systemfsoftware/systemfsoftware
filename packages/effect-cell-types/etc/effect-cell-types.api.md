@@ -6,7 +6,7 @@
 
 // @public (undocumented)
 export namespace Workflow {
-    export { CommandSchema, DecisionSchema, ErrorClassDecision, Inhabited, MadeWorkflow, SingleVariantDecision, UninhabitedDecision, UnsharedTypeId, UntaggedDecision, UntaggedError, Workflow, WorkflowBrand, WorkflowSchemas, WorkflowSchemasKey, WorkflowTypeId, make };
+    export { CommandSchema, DecisionSchema, ErrorClassDecision, Inhabited, MadeWorkflow, SingleVariantDecision, UninhabitedDecision, UnsharedTypeId, UntaggedDecision, UntaggedError, Workflow, WorkflowBrand, WorkflowSchemas, WorkflowSchemasKey, make };
 }
 
 // (No @packageDocumentation comment for this package)

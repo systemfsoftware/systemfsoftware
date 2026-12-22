@@ -15,7 +15,6 @@ export type AnyDirective = Pick<TransitionDirective<string, RuntimeValue>, '_tag
 /** @internal */
 export interface RuntimeReadEntry {
   readonly kind: 'read'
-  readonly name?: string | undefined
   readonly run: (context: RuntimeValue) => Effect.Effect<RuntimeValue, RuntimeValue, RuntimeValue>
   readonly decode?: Schema.Schema<RuntimeValue> | undefined
   readonly decide: AnyWorkflow
@@ -25,7 +24,6 @@ export interface RuntimeReadEntry {
 /** @internal */
 export interface RuntimeMutateEntry {
   readonly kind: 'mutate'
-  readonly name?: string | undefined
   readonly idempotencyKey: (context: RuntimeValue) => string
   readonly run: (
     context: RuntimeValue,
@@ -38,7 +36,6 @@ export interface RuntimeMutateEntry {
 /** @internal */
 export interface RuntimeNotifyEntry {
   readonly kind: 'notify'
-  readonly name?: string | undefined
   readonly run: (context: RuntimeValue) => Effect.Effect<void, never, RuntimeValue>
 }
 

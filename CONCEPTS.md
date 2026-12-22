@@ -17,7 +17,7 @@ Created exclusively via `Workflow.make({ command, decision, error, decide })`:
 - `error`: An `S.TaggedError` variant, a union of tagged errors, or `Schema.Never` if the decision cannot fail.
 - `decide`: Total decision function ending in `Match.exhaustive` or `Match.orElse`.
 
-The `WorkflowBrand` phantom type guarantees that only values produced by `Workflow.make` are accepted by a machine decision slot.
+A brand private to the package guarantees that only values produced by `Workflow.make` are accepted by a machine decision slot.
 
 _Gate:_ Typecheck and structural `@systemfsoftware/oxlint-plugin-dmmf-workflow` rules selected by the resolved `Workflow.make` constructor, never by a filename suffix.
 

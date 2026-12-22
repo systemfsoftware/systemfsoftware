@@ -9,31 +9,73 @@ import { Layer } from 'effect';
 import * as Result from 'effect/Result';
 import { Schema } from 'effect';
 import { Scope } from 'effect';
+import { Workflow } from '@systemfsoftware/effect-cell-types';
 import { YieldableError } from 'effect/Cause';
 
 // @public (undocumented)
-export type ActorStopped = Record<'_tag', 'ActorStopped'>;
+export type ActiveKeys<States extends StateSchemas, Final extends readonly (keyof States & string)[]> = Exclude<keyof States & string, FinalKeys<States, Final>>;
 
 // @public (undocumented)
-export type Applied<State extends string, Context> = Record<'_tag', 'Applied'> & {
+export type ActorStopped = Readonly<Record<'_tag', 'ActorStopped'>>;
+
+// Warning: (ae-forgotten-export) The symbol "AfterSpecBase" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type AfterSpec<Context, States extends StateSchemas> = (AfterSpecBase<Context> & {
+    readonly to: (context: Context) => DirectiveFor<States>;
+    readonly decide?: never;
+}) | (AfterSpecBase<Context> & {
+    readonly decide: Workflow.Workflow<Context, DirectiveFor<States>, RuntimeValue>;
+    readonly to?: never;
+});
+
+// @public (undocumented)
+export type Applied<State extends string, Context> = Readonly<Record<'_tag', 'Applied'>> & {
     readonly state: State;
     readonly context: Context;
 };
 
 // @public (undocumented)
+export type AppliedFor<States extends StateSchemas> = { [K in StateUnion<States>]: Applied<K, StateContext<States, K>>; }[StateUnion<States>];
+
+// @public (undocumented)
+export interface ChannelEntry<Context, States extends StateSchemas, Channels> {
+    // (undocumented)
+    readonly [EntryChannels]?: () => Channels;
+    // (undocumented)
+    readonly [EntrySlot]?: {
+        readonly context: Context;
+        readonly states: States;
+    };
+}
+
+// @public (undocumented)
+export interface ChannelSet {
+    // (undocumented)
+    readonly decisionErr: UnknownInput;
+    // (undocumented)
+    readonly events: UnknownInput;
+    // (undocumented)
+    readonly onDecisionErr: UnknownInput;
+    // (undocumented)
+    readonly r: UnknownInput;
+}
+
+// @public (undocumented)
 export interface ControlledActor<States extends StateSchemas, Events extends StateSchemas, Out, Err, OnDecisionErr> {
     // (undocumented)
     readonly awaitFinal: Effect.Effect<Out, Err, never>;
-    // Warning: (ae-forgotten-export) The symbol "UnknownInput" needs to be exported by the entry point index.d.ts
-    // Warning: (ae-forgotten-export) The symbol "StateUnion" needs to be exported by the entry point index.d.ts
-    // Warning: (ae-forgotten-export) The symbol "StateContextUnion" needs to be exported by the entry point index.d.ts
-    // Warning: (ae-forgotten-export) The symbol "EventUnion" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
-    readonly send: (rawEvent: UnknownInput) => Effect.Effect<Applied<StateUnion<States>, StateContextUnion<States>>, TransitionRejected<EventUnion<Events>> | ActorStopped | EventDecodeRejected | OnDecisionErr, never>;
+    readonly send: (rawEvent: UnknownInput) => Effect.Effect<AppliedFor<States>, TransitionRejected<EventUnion<Events>> | ActorStopped | EventDecodeRejected | OnDecisionErr, never>;
     // (undocumented)
     readonly snapshot: Effect.Effect<SnapshotWire, Schema.SchemaError, never>;
 }
+
+// @public (undocumented)
+export type DirectiveFor<States extends StateSchemas> = { [K in keyof States & string]: TransitionDirective<K, StateContext<States, K>>; }[keyof States & string];
+
+// @public (undocumented)
+export type DirectiveUnion<States extends Record<string, Schema.Top>> = { [K in keyof States & string]: TransitionDirective<K, Schema.Schema.Type<States[K]>>; }[keyof States & string];
 
 // @public (undocumented)
 export interface DraftMachine<Id extends string, Version extends number, Input extends Schema.Top, States extends StateSchemas, Initial extends keyof States & string, Final extends readonly (keyof States & string)[], Events extends StateSchemas, RejectedR> {
@@ -57,16 +99,44 @@ export interface DraftMachine<Id extends string, Version extends number, Input e
     readonly version: Version;
 }
 
+// Warning: (ae-forgotten-export) The symbol "EncodedMember" needs to be exported by the entry point index.d.ts
+//
 // @public (undocumented)
-export type EncodedDirective<States extends Record<string, Schema.Top>> = { [K in keyof States & string]: Record<'_tag', K> & {
-        readonly context: Schema.Codec.Encoded<States[K]>;
-    }; }[keyof States & string];
+export type EncodedDirective<States extends Record<string, Schema.Top>> = { [K in keyof States & string]: EncodedMember<K, Schema.Codec.Encoded<States[K]>>; }[keyof States & string];
 
 // @public (undocumented)
-export type EventDecodeRejected = Record<'_tag', 'EventDecodeRejected'> & {
+export type Entry<Context, States extends StateSchemas, R, DecisionErr, OnDecisionErr, UsedEvents = never> = KeyedResult<never, R, DecisionErr, OnDecisionErr> & ChannelEntry<Context, States, {
+    readonly r: R;
+    readonly decisionErr: DecisionErr;
+    readonly onDecisionErr: OnDecisionErr;
+    readonly events: UsedEvents;
+}>;
+
+// @public (undocumented)
+export type EventDecodeRejected = Readonly<Record<'_tag', 'EventDecodeRejected'>> & {
     readonly rawEvent: UnknownInput;
     readonly issue: Schema.SchemaError;
 };
+
+// @public (undocumented)
+export type EventUnion<Events extends StateSchemas> = { [K in keyof Events & string]: Schema.Schema.Type<Events[K]>; }[keyof Events & string];
+
+// @public (undocumented)
+export type ExactKeys<W, Keys extends PropertyKey> = { readonly [K in Exclude<keyof W, Keys>]: never; };
+
+// Warning: (ae-forgotten-export) The symbol "HandlerReturn" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type FinalError<H, States extends StateSchemas, Final extends readonly (keyof States & string)[]> = { [K in FinalKeys<States, Final>]: HandlerReturn<H, K> extends Result.Result<infer _Out, infer Err> ? Err : never; }[FinalKeys<States, Final>];
+
+// @public (undocumented)
+export type FinalHandlerMap<States extends StateSchemas, Final extends readonly (keyof States & string)[]> = { readonly [K in FinalKeys<States, Final>]: (context: StateContext<States, K>) => Result.Result<RuntimeValue, RuntimeValue>; };
+
+// @public (undocumented)
+export type FinalKeys<States extends StateSchemas, Final extends readonly (keyof States & string)[]> = Final[number] & keyof States & string;
+
+// @public (undocumented)
+export type FinalValue<H, States extends StateSchemas, Final extends readonly (keyof States & string)[]> = { [K in FinalKeys<States, Final>]: HandlerReturn<H, K> extends Result.Result<infer Out, infer _Err> ? Out : never; }[FinalKeys<States, Final>];
 
 // @public (undocumented)
 const IdempotencyKey: Schema.brand<Schema.NonEmptyString, "effect-machine/IdempotencyKey">;
@@ -88,20 +158,18 @@ export interface KeyedResult<out State extends string, out R, out DecisionErr, o
 }
 
 // @public (undocumented)
-export type LateRejectionEvent = Record<'_tag', 'LateTaskRejection' | 'LateTimerRejection'> & {
+export type LateRejectionEvent = Readonly<Record<'_tag', 'LateTaskRejection' | 'LateTimerRejection'>> & {
     readonly name: string;
     readonly state: string;
-    readonly cause: RuntimeValue_2;
+    readonly cause: RuntimeValue;
 };
 
 // @public (undocumented)
 export interface Machine {
-    // Warning: (ae-forgotten-export) The symbol "AfterSpec" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
     readonly after: <Context, States extends StateSchemas, Spec extends AfterSpec<Context, States>>(spec: Spec) => Entry<Context, States, never, Spec extends {
         readonly decide: {
-            readonly decide: (...args: never[]) => Result.Result<RuntimeValue_2, infer Err>;
+            readonly decide: (...args: never[]) => Result.Result<RuntimeValue, infer Err>;
         };
     } ? Err : never, never>;
     // (undocumented)
@@ -115,18 +183,21 @@ export interface Machine {
         readonly events: Events;
         readonly context: (input: Schema.Schema.Type<Input>) => StateContext<States, Initial>;
         readonly onRejected: (event: LateRejectionEvent) => Effect.Effect<void, never, RejectedR>;
-    }) => DraftMachine<Id, Version, Input, States, Initial, Final, Events, RejectedR>;
+    } & ([Scope.Scope] extends [RejectedR] ? {
+        readonly __MACHINE_ON_REJECTED_MUST_NOT_REQUIRE_SCOPE__: 'remove Scope from onRejected requirements';
+    } : UnknownInput)) => DraftMachine<Id, Version, Input, States, Initial, Final, Events, RejectedR>;
     // (undocumented)
     readonly entries: {
-        <Context, States extends StateSchemas, R1, DE1, ODE1>(entry1: Entry<Context, States, R1, DE1, ODE1>): Entry<Context, States, R1, DE1, ODE1>;
-        <Context, States extends StateSchemas, R1, DE1, ODE1, R2, DE2, ODE2>(entry1: Entry<Context, States, R1, DE1, ODE1>, entry2: Entry<Context, States, R2, DE2, ODE2>): Entry<Context, States, R1 | R2, DE1 | DE2, ODE1 | ODE2>;
-        <Context, States extends StateSchemas, R1, DE1, ODE1, R2, DE2, ODE2, R3, DE3, ODE3>(entry1: Entry<Context, States, R1, DE1, ODE1>, entry2: Entry<Context, States, R2, DE2, ODE2>, entry3: Entry<Context, States, R3, DE3, ODE3>): Entry<Context, States, R1 | R2 | R3, DE1 | DE2 | DE3, ODE1 | ODE2 | ODE3>;
-        <Context, States extends StateSchemas, R1, DE1, ODE1, R2, DE2, ODE2, R3, DE3, ODE3, R4, DE4, ODE4>(entry1: Entry<Context, States, R1, DE1, ODE1>, entry2: Entry<Context, States, R2, DE2, ODE2>, entry3: Entry<Context, States, R3, DE3, ODE3>, entry4: Entry<Context, States, R4, DE4, ODE4>): Entry<Context, States, R1 | R2 | R3 | R4, DE1 | DE2 | DE3 | DE4, ODE1 | ODE2 | ODE3 | ODE4>;
+        <Context, States extends StateSchemas, A extends ChannelSet>(a: ChannelEntry<Context, States, A>): MergedEntry<Context, States, A>;
+        <Context, States extends StateSchemas, A extends ChannelSet, B extends ChannelSet>(a: ChannelEntry<Context, States, A>, b: ChannelEntry<Context, States, B>): MergedEntry<Context, States, A | B>;
+        <Context, States extends StateSchemas, A extends ChannelSet, B extends ChannelSet, C extends ChannelSet>(a: ChannelEntry<Context, States, A>, b: ChannelEntry<Context, States, B>, c: ChannelEntry<Context, States, C>): MergedEntry<Context, States, A | B | C>;
+        <Context, States extends StateSchemas, A extends ChannelSet, B extends ChannelSet, C extends ChannelSet, D extends ChannelSet>(a: ChannelEntry<Context, States, A>, b: ChannelEntry<Context, States, B>, c: ChannelEntry<Context, States, C>, d: ChannelEntry<Context, States, D>): MergedEntry<Context, States, A | B | C | D>;
+        <Context, States extends StateSchemas, A extends ChannelSet, B extends ChannelSet, C extends ChannelSet, D extends ChannelSet, E extends ChannelSet>(a: ChannelEntry<Context, States, A>, b: ChannelEntry<Context, States, B>, c: ChannelEntry<Context, States, C>, d: ChannelEntry<Context, States, D>, e: ChannelEntry<Context, States, E>): MergedEntry<Context, States, A | B | C | D | E>;
+        <Context, States extends StateSchemas, A extends ChannelSet, B extends ChannelSet, C extends ChannelSet, D extends ChannelSet, E extends ChannelSet, F extends ChannelSet>(a: ChannelEntry<Context, States, A>, b: ChannelEntry<Context, States, B>, c: ChannelEntry<Context, States, C>, d: ChannelEntry<Context, States, D>, e: ChannelEntry<Context, States, E>, f: ChannelEntry<Context, States, F>): MergedEntry<Context, States, A | B | C | D | E | F>;
     };
     // (undocumented)
     readonly finalize: {
         <Id extends string, Version extends number, Input extends Schema.Top, States extends StateSchemas, Initial extends keyof States & string, Final extends readonly (keyof States & string)[], Events extends StateSchemas, R, DecisionErr, OnDecisionErr, const H extends FinalHandlerMap<States, Final>>(wired: WiredMachine<Id, Version, Input, States, Initial, Final, Events, R, DecisionErr, OnDecisionErr>, handlers: H & ExactKeys<H, FinalKeys<States, Final>>): SealedMachine<Id, Version, Input, States, Initial, Final, Events, R, FinalValue<H, States, Final>, FinalError<H, States, Final> | DecisionErr, OnDecisionErr>;
-        <Id extends string, Version extends number, Input extends Schema.Top, States extends StateSchemas, Initial extends keyof States & string, Final extends readonly (keyof States & string)[], Events extends StateSchemas, R, DecisionErr, OnDecisionErr, const H extends FinalHandlerMap<States, Final>>(handlers: H & ExactKeys<H, FinalKeys<States, Final>>): (wired: WiredMachine<Id, Version, Input, States, Initial, Final, Events, R, DecisionErr, OnDecisionErr>) => SealedMachine<Id, Version, Input, States, Initial, Final, Events, R, FinalValue<H, States, Final>, FinalError<H, States, Final> | DecisionErr, OnDecisionErr>;
     };
     // (undocumented)
     readonly mutate: {
@@ -143,39 +214,39 @@ export interface Machine {
             readonly onTaskError: (error: E, context: Context) => DirectiveFor<States>;
         }): Entry<Context, States, R, never, never>;
     };
-    // Warning: (ae-forgotten-export) The symbol "NotifySpec" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
     readonly notify: <Context, States extends StateSchemas, R>(spec: NotifySpec<Context, R>) => Entry<Context, States, R, never, never>;
-    // Warning: (ae-forgotten-export) The symbol "OnSpec" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
-    readonly on: <Context, States extends StateSchemas, E, Dir extends DirectiveFor<States>, Err>(eventKey: string, spec: OnSpec<Context, E, Dir, Err>) => Entry<Context, States, never, Err, Err>;
+    readonly on: <Context, States extends StateSchemas, E, Dir extends DirectiveFor<States>, Err, const Key extends string>(eventKey: Key, spec: OnSpec<Context, E, Dir, Err>) => Entry<Context, States, never, Err, Err, { readonly [K in Key]: E; }>;
     // (undocumented)
     readonly read: {
-        <Context, States extends StateSchemas, const Decode extends Schema.Schema<RuntimeValue_2>, Payload, TaskError, R, Err>(spec: {
+        <Context, States extends StateSchemas, const Decode extends Schema.Top, Payload, TaskError, R, Err>(spec: {
             readonly run: (context: Context) => Effect.Effect<Payload, TaskError, R>;
             readonly decode: Decode;
-            readonly decide: {
-                readonly decide: (command: {
-                    readonly context: Context;
-                    readonly value: Schema.Schema.Type<Decode>;
-                }) => Result.Result<DirectiveFor<States>, Err>;
-            };
+            readonly decide: Workflow.Workflow<{
+                readonly context: Context;
+                readonly value: Schema.Schema.Type<Decode>;
+            }, DirectiveFor<States>, Err>;
             readonly onTaskError: (error: TaskError | Schema.SchemaError, context: Context) => DirectiveFor<States>;
+        }): Entry<Context, States, R | Schema.Codec.DecodingServices<Decode>, Err, never>;
+        <Context, States extends StateSchemas, Payload, R, Err>(spec: {
+            readonly run: (context: Context) => Effect.Effect<Payload, never, R>;
+            readonly decide: Workflow.Workflow<{
+                readonly context: Context;
+                readonly value: Payload;
+            }, DirectiveFor<States>, Err>;
+            readonly decode?: never;
+            readonly onTaskError?: never;
         }): Entry<Context, States, R, Err, never>;
         <Context, States extends StateSchemas, Payload, TaskError, R, Err>(spec: {
             readonly run: (context: Context) => Effect.Effect<Payload, TaskError, R>;
-            readonly decide: {
-                readonly decide: (command: {
-                    readonly context: Context;
-                    readonly value: Payload;
-                }) => Result.Result<DirectiveFor<States>, Err>;
-            };
-            readonly onTaskError?: (error: TaskError, context: Context) => DirectiveFor<States>;
-        } & (TaskError extends never ? {} : {
+            readonly decide: Workflow.Workflow<{
+                readonly context: Context;
+                readonly value: Payload;
+            }, DirectiveFor<States>, Err>;
+            readonly decode?: never;
             readonly onTaskError: (error: TaskError, context: Context) => DirectiveFor<States>;
-        })): Entry<Context, States, R, Err, never>;
+        }): Entry<Context, States, R, Err, never>;
     };
     // Warning: (ae-forgotten-export) The symbol "restore" needs to be exported by the entry point index.d.ts
     //
@@ -195,13 +266,33 @@ export interface Machine {
     readonly spawn: typeof spawn;
     // (undocumented)
     readonly wire: {
-        <Id extends string, Version extends number, Input extends Schema.Top, States extends StateSchemas, Initial extends keyof States & string, Final extends readonly (keyof States & string)[], Events extends StateSchemas, RejectedR, const W extends WireMap<States, Final> & { readonly [K in Exclude<keyof W, ActiveKeys<States, Final>>]: never; }>(draft: DraftMachine<Id, Version, Input, States, Initial, Final, Events, RejectedR>, wiring: W): WiredMachine<Id, Version, Input, States, Initial, Final, Events, RejectedR | WireR<W>, WireDecisionErr<W>, WireOnDecisionErr<W>>;
-        <const W extends Record<string, (context: never) => WireReturn<never, StateSchemas>>>(wiring: W): <Id extends string, Version extends number, Input extends Schema.Top, States extends StateSchemas, Initial extends keyof States & string, Final extends readonly (keyof States & string)[], Events extends StateSchemas, RejectedR>(draft: DraftMachine<Id, Version, Input, States, Initial, Final, Events, RejectedR>) => WiredMachine<Id, Version, Input, States, Initial, Final, Events, RejectedR | WireR<W>, WireDecisionErr<W>, WireOnDecisionErr<W>>;
+        <Id extends string, Version extends number, Input extends Schema.Top, States extends StateSchemas, Initial extends keyof States & string, Final extends readonly (keyof States & string)[], Events extends StateSchemas, RejectedR, const W extends WireMap<States, Final> & { readonly [K in Exclude<keyof W, ActiveKeys<States, Final>>]: never; }>(draft: DraftMachine<Id, Version, Input, States, Initial, Final, Events, RejectedR>, wiring: W & ValidWireEvents<W, Events>): WiredMachine<Id, Version, Input, States, Initial, Final, Events, RejectedR | WireR<W>, WireDecisionErr<W>, WireOnDecisionErr<W>>;
     };
 }
 
 // @public (undocumented)
 export const Machine: Machine;
+
+// @public (undocumented)
+export type MergedEntry<Context, States extends StateSchemas, Channels extends ChannelSet> = Entry<Context, States, Channels['r'], Channels['decisionErr'], Channels['onDecisionErr'], Channels['events']>;
+
+// @public (undocumented)
+export interface NotifySpec<Context, R> {
+    // (undocumented)
+    readonly run: (context: Context) => Effect.Effect<void, never, R>;
+}
+
+// @public (undocumented)
+export interface OnSpec<Context, E, Dir, Err> {
+    // (undocumented)
+    readonly decide: Workflow.Workflow<{
+        readonly event: E;
+        readonly context: Context;
+    }, Dir, Err>;
+}
+
+// @public (undocumented)
+export type RuntimeValue = object | string | number | boolean | bigint | symbol | null | undefined;
 
 // @public (undocumented)
 export interface SealedMachine<Id extends string, Version extends number, Input extends Schema.Top, States extends StateSchemas, Initial extends keyof States & string, Final extends readonly (keyof States & string)[], Events extends StateSchemas, R, Out, Err, OnDecisionErr> {
@@ -251,7 +342,13 @@ export interface SnapshotWire {
 export type StateContext<States extends StateSchemas, Key extends keyof States & string> = Schema.Schema.Type<States[Key]>;
 
 // @public (undocumented)
+export type StateContextUnion<States extends StateSchemas> = { [K in keyof States & string]: StateContext<States, K>; }[keyof States & string];
+
+// @public (undocumented)
 export type StateSchemas = Record<string, Schema.Top>;
+
+// @public (undocumented)
+export type StateUnion<States extends StateSchemas> = keyof States & string;
 
 // @public (undocumented)
 export const Transition: {
@@ -260,16 +357,25 @@ export const Transition: {
 };
 
 // @public (undocumented)
-export type TransitionDirective<State extends string = string, Context = unknown> = Record<'_tag', State> & {
+export type TransitionDirective<State extends string = string, Context = unknown> = Readonly<Record<'_tag', State>> & {
     readonly context: Context;
     readonly [DirectiveBrand]: symbol;
 };
 
 // @public (undocumented)
-export type TransitionRejected<Event = unknown> = Record<'_tag', 'TransitionRejected'> & {
+export type TransitionRejected<Event = unknown> = Readonly<Record<'_tag', 'TransitionRejected'>> & {
     readonly currentState: string;
     readonly event: Event;
 };
+
+// @public (undocumented)
+export type UnknownInput = Schema.Schema.Type<Schema.Unknown>;
+
+// Warning: (ae-forgotten-export) The symbol "EntryDecisionErr" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "CallbackReturn" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type WireDecisionErr<W> = { [K in keyof W]: EntryDecisionErr<CallbackReturn<W[K]>>; }[keyof W];
 
 // @public (undocumented)
 export interface WiredMachine<Id extends string, Version extends number, Input extends Schema.Top, States extends StateSchemas, Initial extends keyof States & string, Final extends readonly (keyof States & string)[], Events extends StateSchemas, R, DecisionErr, OnDecisionErr> {
@@ -295,24 +401,37 @@ export interface WiredMachine<Id extends string, Version extends number, Input e
     readonly version: Version;
 }
 
+// @public (undocumented)
+export type WireMap<States extends StateSchemas, Final extends readonly (keyof States & string)[]> = { readonly [K in ActiveKeys<States, Final>]: () => WireReturn<StateContext<States, K>, States>; };
+
+// Warning: (ae-forgotten-export) The symbol "EntryOnDecisionErr" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type WireOnDecisionErr<W> = { [K in keyof W]: EntryOnDecisionErr<CallbackReturn<W[K]>>; }[keyof W];
+
+// Warning: (ae-forgotten-export) The symbol "EntryR" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type WireR<W> = { [K in keyof W]: EntryR<CallbackReturn<W[K]>>; }[keyof W];
+
+// @public (undocumented)
+export interface WireReturn<Context, States extends StateSchemas> {
+    // (undocumented)
+    readonly [EntrySlot]?: {
+        readonly context: Context;
+        readonly states: States;
+    };
+    // (undocumented)
+    readonly [KeyedResultBrand]: {
+        readonly state: () => never;
+    };
+}
+
 // Warnings were encountered during analysis:
 //
-// dist/index.d.ts:21:3 - (ae-forgotten-export) The symbol "RuntimeValue_2" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:85:3 - (ae-forgotten-export) The symbol "to" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:86:3 - (ae-forgotten-export) The symbol "directiveSchema" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:210:5 - (ae-forgotten-export) The symbol "WireMap" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:210:5 - (ae-forgotten-export) The symbol "ActiveKeys" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:210:5 - (ae-forgotten-export) The symbol "WireR" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:210:5 - (ae-forgotten-export) The symbol "WireDecisionErr" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:210:5 - (ae-forgotten-export) The symbol "WireOnDecisionErr" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:211:5 - (ae-forgotten-export) The symbol "WireReturn" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:214:5 - (ae-forgotten-export) The symbol "FinalHandlerMap" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:214:5 - (ae-forgotten-export) The symbol "ExactKeys" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:214:5 - (ae-forgotten-export) The symbol "FinalKeys" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:214:5 - (ae-forgotten-export) The symbol "FinalValue" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:214:5 - (ae-forgotten-export) The symbol "FinalError" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:218:5 - (ae-forgotten-export) The symbol "Entry" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:222:9 - (ae-forgotten-export) The symbol "DirectiveFor" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:87:3 - (ae-forgotten-export) The symbol "to" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:88:3 - (ae-forgotten-export) The symbol "directiveSchema" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:240:5 - (ae-forgotten-export) The symbol "ValidWireEvents" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

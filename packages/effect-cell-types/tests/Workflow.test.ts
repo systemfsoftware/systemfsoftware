@@ -29,7 +29,7 @@ it('Should_ReturnTheTypedFailure_When_TheDecisionRefuses', function*({ expect })
   )
 })
 
-it('Should_DecodeAPlainCommandSchema_When_TheWorkflowIsCalledDirectly', function*({ expect }) {
+it('Should_ForwardAPlainCommandValue_When_TheDecisionIsCalled', function*({ expect }) {
   const workflow = Workflow.make({
     command: StructCmd,
     decision: Decision,

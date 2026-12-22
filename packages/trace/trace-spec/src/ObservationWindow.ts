@@ -58,7 +58,7 @@ const spanRecorder = (): { readonly processor: SpanProcessor; readonly store: Sp
 }
 
 export const isObservationWindow = (value: unknown): value is ObservationWindow =>
-  Predicate.hasProperty(value, ObservationWindowTypeId)
+  Predicate.hasProperty(value, providerSlot)
 
 const makeWindow = (spec: ObservationWindowSpec): ObservationWindow => {
   const { processor, store } = spanRecorder()

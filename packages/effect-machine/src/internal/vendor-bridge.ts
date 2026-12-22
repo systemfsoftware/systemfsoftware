@@ -1,7 +1,15 @@
-import { causeFromError, createEffectActor, createEffectLogic, createSnapshotCodec } from '@xstate/effect'
-import { Cause, Effect, Option, Schema } from 'effect'
-import { setup } from 'xstate'
-import type { RuntimeValue } from '../RuntimeValue.js'
+import {
+  causeFromError,
+  createEffectActor,
+  createEffectLogic,
+  createSnapshotCodec,
+  type EffectActor,
+  type EffectActorLogic,
+  SnapshotCodecError,
+} from '@xstate/effect'
+import { type Cause, Effect, Schema } from 'effect'
+import { type AnyActorLogic, type AnyStateMachine, setup, type Snapshot } from 'xstate'
+import type { RuntimeValue, UnknownInput } from '../RuntimeValue.js'
 import { unchecked } from './unchecked.js'
 
 /** @internal */
@@ -45,7 +53,7 @@ export interface BridgeMachineDescriptor {
   readonly id: string
   readonly version: number
   readonly initial: string
-  readonly context: RuntimeValue
+  readonly context: Record<string, RuntimeValue>
   readonly states: Readonly<Record<string, BridgeState>>
 }
 
@@ -54,7 +62,7 @@ export interface BridgeMachine {
   readonly __bridgeMachine: symbol
   readonly id: string
   readonly version: number
-  readonly machine: RuntimeValue
+  readonly machine: AnyStateMachine & { readonly version: string }
 }
 
 /** @internal */
@@ -74,15 +82,30 @@ export interface BridgeSnapshot {
 }
 
 /** @internal */
+export interface PersistedSnapshot {
+  readonly status: Snapshot<UnknownInput>['status']
+  readonly value: RuntimeValue
+  readonly context: RuntimeValue
+  readonly children: Readonly<Record<string, RuntimeValue>>
+  readonly timers: readonly RuntimeValue[]
+  readonly machine: { readonly id: string; readonly version: string }
+}
+
+/** @internal */
+export interface SnapshotPayload {
+  readonly context: RuntimeValue
+  readonly children: Readonly<Record<string, RuntimeValue>>
+}
+
+/** @internal */
 export interface BridgeActor {
   send(event: RuntimeValue): void
   stop(): void
   getSnapshot(): BridgeSnapshot
   getSnapshotRef(): RuntimeValue
-  getPersistedSnapshot(): RuntimeValue
+  getPersistedSnapshot(): PersistedSnapshot
   onTransaction(observer: (receipt: BridgeReceipt) => void): () => void
   onSettled(observer: (snapshot: BridgeSnapshot) => void): () => void
-  taskError(error: RuntimeValue): RuntimeValue
 }
 
 const bridgeMachineBrand: unique symbol = Symbol('effect-machine/BridgeMachine')
@@ -106,7 +129,7 @@ const invokeTransition = (transition: BridgeTransitionFn | undefined): RuntimeVa
       transition(context, event)
 
 interface BridgeBuildState {
-  readonly actors: Record<string, RuntimeValue>
+  readonly actors: Record<string, EffectActorLogic<RuntimeValue, RuntimeValue, RuntimeValue, RuntimeValue>>
   readonly delays: Record<string, (args: { readonly context: RuntimeValue }) => number>
   actorIndex: number
 }
@@ -147,9 +170,9 @@ const logicOf = (
   build: BridgeBuildState,
 ): { readonly actorKey: string; readonly config: Record<string, RuntimeValue> } => {
   const actorKey = `invoke${build.actorIndex++}`
-  const logic = createEffectLogic(unchecked<Parameters<typeof createEffectLogic>[0]>({
+  const logic = createEffectLogic({
     effect: ({ input }: { readonly input: RuntimeValue }) => inv.run(input),
-  }))
+  })
   build.actors[actorKey] = logic
   const base: Record<string, RuntimeValue> = {
     id: inv.id,
@@ -217,28 +240,11 @@ const toSnapshot = (snapshot: RuntimeValue): BridgeSnapshot => ({
   error: propertyOf(snapshot, 'error'),
 })
 
-interface BridgeActorImpl {
-  readonly address: string
-  send(event: RuntimeValue): void
-  stop(): void
-  getSnapshot(): RuntimeValue
-  getSnapshotRef(): RuntimeValue
-  getPersistedSnapshot(): RuntimeValue
-  inspect?: (observer: (event: RuntimeValue) => void) => { readonly unsubscribe: () => void }
-  system: {
-    readonly inspect: (observer: (event: RuntimeValue) => void) => { readonly unsubscribe: () => void }
-  }
-  subscribe(observer: {
-    readonly next: (value: RuntimeValue) => void
-    readonly error: () => void
-    readonly complete: () => void
-  }): { readonly unsubscribe: () => void }
-}
+type BridgeActorImpl = EffectActor<AnyActorLogic>
 
 const inspectOf = (
   actor: BridgeActorImpl,
-): (observer: (event: RuntimeValue) => void) => { readonly unsubscribe: () => void } =>
-  actor.inspect === undefined ? actor.system.inspect.bind(actor.system) : actor.inspect.bind(actor)
+): (observer: (event: RuntimeValue) => void) => { readonly unsubscribe: () => void } => actor.inspect.bind(actor)
 
 interface InspectionRecord {
   readonly type: RuntimeValue
@@ -260,7 +266,7 @@ const inspectionRecordOf = (inspection: RuntimeValue): InspectionRecord => {
 const addressOf = (actorRef: RuntimeValue): RuntimeValue => propertyOf(actorRef, 'address')
 
 const receiptOfRecord = (record: InspectionRecord, actor: BridgeActorImpl): BridgeReceipt | undefined =>
-  addressOf(record.actorRef) === actor.address
+  typeof actor.address === 'string' && addressOf(record.actorRef) === actor.address
     ? {
       event: record.event,
       snapshot: toSnapshot(record.snapshot),
@@ -307,6 +313,10 @@ const settleActive = (
   settleOnce(state, next, observer)
 }
 
+const nativeOf = (actor: BridgeActorImpl): RuntimeValue => unchecked<RuntimeValue>(actor.getSnapshot())
+
+const currentOf = (actor: BridgeActorImpl): BridgeSnapshot => toSnapshot(nativeOf(actor))
+
 const settledSubscriberOf = (
   actor: BridgeActorImpl,
   observer: (snapshot: BridgeSnapshot) => void,
@@ -314,9 +324,30 @@ const settledSubscriberOf = (
   const state: SettledState = { called: false }
   return {
     next: (value: RuntimeValue) => settleActive(state, value, observer),
-    error: () => settleOnce(state, toSnapshot(actor.getSnapshot()), observer),
-    complete: () => settleOnce(state, toSnapshot(actor.getSnapshot()), observer),
+    error: (error: UnknownInput) =>
+      settleOnce(
+        state,
+        { ...currentOf(actor), status: 'error', error: unchecked<RuntimeValue>(error) },
+        observer,
+      ),
+    complete: () => settleOnce(state, currentOf(actor), observer),
   }
+}
+
+const STATUSES: ReadonlySet<RuntimeValue> = new Set(['active', 'done', 'error', 'stopped'])
+
+const isMachineIdentity = (value: RuntimeValue): boolean =>
+  typeof propertyOf(value, 'id') === 'string' && typeof propertyOf(value, 'version') === 'string'
+
+const isPersistedSnapshot = (value: UnknownInput): value is PersistedSnapshot => {
+  const record = recordOf(unchecked<RuntimeValue>(value))
+  return STATUSES.has(record['status']) && 'value' in record && 'context' in record &&
+    isObject(record['children']) && Array.isArray(record['timers']) && isMachineIdentity(record['machine'])
+}
+
+const persistedOf = (value: UnknownInput): PersistedSnapshot => {
+  if (!isPersistedSnapshot(value)) throw new Error('the native actor returned an unversioned snapshot')
+  return value
 }
 
 const bridgeActorOf = (actor: BridgeActorImpl): BridgeActor => ({
@@ -326,9 +357,9 @@ const bridgeActorOf = (actor: BridgeActorImpl): BridgeActor => ({
   stop: () => {
     actor.stop()
   },
-  getSnapshot: () => toSnapshot(actor.getSnapshot()),
-  getSnapshotRef: () => actor.getSnapshot(),
-  getPersistedSnapshot: () => actor.getPersistedSnapshot(),
+  getSnapshot: () => currentOf(actor),
+  getSnapshotRef: () => nativeOf(actor),
+  getPersistedSnapshot: () => persistedOf(actor.getPersistedSnapshot()),
   onTransaction: (observer) => {
     const subscription = inspectOf(actor)(transactionObserverOf(actor, observer))
     return () => subscription.unsubscribe()
@@ -337,99 +368,82 @@ const bridgeActorOf = (actor: BridgeActorImpl): BridgeActor => ({
     const subscription = actor.subscribe(settledSubscriberOf(actor, observer))
     return () => subscription.unsubscribe()
   },
-  taskError: (error: RuntimeValue): RuntimeValue => unwrapTaskError(error),
 })
 
-type NativeActorLogic = Parameters<typeof createEffectActor>[0]
-type NativeActorSnapshot = NonNullable<Parameters<typeof createEffectActor>[1]>['snapshot']
-type NativeSnapshotMachine = Parameters<typeof createSnapshotCodec>[0]
+const codecFor = (bridge: BridgeMachine) => createSnapshotCodec(bridge.machine, Schema.declare(isPersistedSnapshot))
+
+/** @internal */
+export type RestorableSnapshot = Effect.Success<ReturnType<ReturnType<typeof codecFor>['decode']>>
 
 /** @internal */
 export const startBridgeActor = (options: {
   readonly bridge: BridgeMachine
-  readonly snapshot?: RuntimeValue | undefined
-}): Effect.Effect<BridgeActor, never, never> => {
-  const logic = unchecked<NativeActorLogic>(options.bridge.machine)
+  readonly snapshot?: RestorableSnapshot | undefined
+}): Effect.Effect<BridgeActor, never, RuntimeValue> => {
   const program = options.snapshot === undefined
-    ? createEffectActor(logic)
-    : createEffectActor(logic, {
-      snapshot: unchecked<NativeActorSnapshot>(options.snapshot),
-    })
-  return Effect.map(
-    unchecked<Effect.Effect<BridgeActorImpl, never, never>>(program),
-    (actor) => bridgeActorOf(actor),
-  )
+    ? createEffectActor(options.bridge.machine)
+    : createEffectActor(options.bridge.machine, { snapshot: options.snapshot })
+  return Effect.map(program, (actor) => bridgeActorOf(actor))
 }
 
-interface SnapshotCodec {
-  readonly encode: (snapshot: RuntimeValue) => Effect.Effect<string, RuntimeValue, never>
-  readonly decode: (json: string) => Effect.Effect<RuntimeValue, RuntimeValue, never>
-}
+const withoutUndefined = (value: RuntimeValue): RuntimeValue =>
+  isObject(value) && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(recordOf(value)).filter(([, field]) => field !== undefined))
+    : value
 
-const codecFor = (bridge: BridgeMachine): SnapshotCodec =>
-  unchecked<SnapshotCodec>(createSnapshotCodec(unchecked<NativeSnapshotMachine>(bridge.machine), Schema.Unknown))
-
-const normalizeSnapshot = (snapshot: RuntimeValue): RuntimeValue => {
-  if (!isObject(snapshot)) return snapshot
-  const normalized: Record<string, RuntimeValue> = Object.fromEntries(
-    Object.entries(recordOf(snapshot)).filter(([, value]) => value !== undefined),
-  )
-  const children = normalized['children']
-  if (isObject(children)) {
-    normalized['children'] = Object.fromEntries(
-      Object.entries(recordOf(children)).map(([id, child]): readonly [string, RuntimeValue] => {
-        if (!isObject(child)) return [id, child]
-        const childRecord = recordOf(child)
-        const childSnapshot = childRecord['snapshot']
-        return [id, { ...childRecord, snapshot: normalizeSnapshot(childSnapshot) }]
-      }),
-    )
-  }
-  return normalized
+const jsonChild = (child: RuntimeValue): RuntimeValue => {
+  const record = recordOf(withoutUndefined(child))
+  return 'snapshot' in record ? { ...record, snapshot: withoutUndefined(record['snapshot']) } : record
 }
 
 /** @internal */
 export const encodeBridgeSnapshot = (options: {
   readonly bridge: BridgeMachine
-  readonly persisted: RuntimeValue
-}): Effect.Effect<string, RuntimeValue, never> => codecFor(options.bridge).encode(normalizeSnapshot(options.persisted))
-
-const embeddedMachineOf = (snapshot: RuntimeValue): Record<string, RuntimeValue> =>
-  recordOf(propertyOf(snapshot, 'machine'))
-
-const machineIdOf = (machine: Record<string, RuntimeValue>, fallback: string): string => {
-  const id = machine['id']
-  return typeof id === 'string' ? id : fallback
+  readonly persisted: PersistedSnapshot
+  readonly payload: SnapshotPayload
+}): Effect.Effect<string, RuntimeValue> => {
+  const children = Object.fromEntries(
+    Object.entries(options.payload.children).map(([id, child]) => [id, jsonChild(child)]),
+  )
+  return codecFor(options.bridge).encode(
+    persistedOf(withoutUndefined({ ...options.persisted, context: options.payload.context, children })),
+  )
 }
 
-const parsedNumber = (value: RuntimeValue): number => typeof value === 'number' ? value : Number(value)
+const versionOf = (version: string): Effect.Effect<number, SnapshotCodecError> => {
+  const parsed = Number(version)
+  return String(parsed) === version && Number.isFinite(parsed)
+    ? Effect.succeed(parsed)
+    : Effect.fail(
+      new SnapshotCodecError({
+        stage: 'decode',
+        path: '$.snapshot.machine.version',
+        reason: 'Expected a canonical number',
+      }),
+    )
+}
 
-const finiteOrNaN = (value: RuntimeValue): number => {
-  const parsed = parsedNumber(value)
-  return Number.isFinite(parsed) ? parsed : Number.NaN
+/** @internal */
+export interface DecodedSnapshot {
+  readonly snapshot: RestorableSnapshot
+  readonly machineId: string
+  readonly machineVersion: number
 }
 
 /** @internal */
 export const decodeBridgeSnapshot = (options: {
   readonly bridge: BridgeMachine
   readonly json: string
-}): Effect.Effect<
-  { readonly snapshot: RuntimeValue; readonly machineId: string; readonly machineVersion: number },
-  RuntimeValue,
-  never
-> =>
-  Effect.map(codecFor(options.bridge).decode(options.json), (snapshot) => {
-    const machine = embeddedMachineOf(snapshot)
-    return {
-      snapshot,
-      machineId: machineIdOf(machine, options.bridge.id),
-      machineVersion: finiteOrNaN(machine['version']),
-    }
-  })
+}): Effect.Effect<DecodedSnapshot, RuntimeValue> =>
+  Effect.flatMap(
+    codecFor(options.bridge).decode(options.json),
+    (snapshot) =>
+      Effect.map(
+        versionOf(snapshot.machine.version),
+        (machineVersion) => ({ snapshot, machineId: snapshot.machine.id, machineVersion }),
+      ),
+  )
 
 /** @internal */
-export const unwrapTaskError = (error: RuntimeValue): RuntimeValue => {
-  const cause = causeFromError(unchecked<Parameters<typeof causeFromError>[0]>(error))
-  const failure = Cause.findErrorOption(cause)
-  return Option.isSome(failure) ? failure.value : unchecked<RuntimeValue>(Cause.squash(cause))
-}
+export const taskCauseOf = (error: RuntimeValue): Cause.Cause<RuntimeValue> =>
+  unchecked<Cause.Cause<RuntimeValue>>(causeFromError(error))

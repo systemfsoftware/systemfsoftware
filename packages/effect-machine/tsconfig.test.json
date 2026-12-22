@@ -10,6 +10,17 @@
     "customConditions": [
       "@systemfsoftware/source"
     ],
+    "paths": {
+      "xstate": [
+        "../../repos/xstate/packages/core/src/index.ts"
+      ],
+      "xstate/durable": [
+        "../../repos/xstate/packages/core/src/durable/index.ts"
+      ],
+      "@xstate/effect": [
+        "../../repos/xstate/packages/xstate-effect/src/index.ts"
+      ]
+    },
     "emitDeclarationOnly": true,
     "outDir": "node_modules/.cache/tsc/test"
   },
@@ -19,6 +30,9 @@
   "references": [
     {
       "path": "./tsconfig.app.json"
+    },
+    {
+      "path": "./tsconfig.vendor.json"
     }
   ]
 }

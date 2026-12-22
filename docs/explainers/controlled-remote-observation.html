@@ -236,7 +236,7 @@ result     = no remaining service requirement</code></pre>
         <ol>
           <li><strong>Correct:</strong> the branded pure decision classifies the decoded facts; XState applies the returned transition. <strong>Gap exposed:</strong> putting tag guards in the shell moves domain routing out of the pure decision.</li>
           <li><strong>Correct:</strong> <code>Layer.Any</code> erases the relationship between the machine's <code>R</code> and the layer's actual outputs, so the runner cannot prove coverage. <strong>Gap exposed:</strong> a runtime failure is not a substitute for preserving the service requirement in the type.</li>
-          <li><strong>Correct:</strong> payload validity does not establish native envelope validity, machine identity, machine-version equality or the owned snapshot brand. <strong>Gap exposed:</strong> a codec validates representation, not orchestration identity.</li>
+          <li><strong>Correct:</strong> payload validity does not establish native envelope validity, machine identity, or machine-version equality. <strong>Gap exposed:</strong> a codec validates representation, not orchestration identity.</li>
         </ol>
       </div>
     </section>

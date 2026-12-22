@@ -83,7 +83,7 @@ const placeOrder = Workflow.make({
       ...(email === undefined ? [] : [new ReceiptRequested({ orderId, email })]),
     ]),
 })
-// a cell over placeOrder answers ['placed o-1', 'receipt to ada@example.com']
+// placeOrder.decide(...) succeeds with [OrderPlaced, ReceiptRequested], or [OrderPlaced] when there is no email
 ```
 
 The compiler refuses a decision that breaks these rules. Each refusal names the fix in the error message:

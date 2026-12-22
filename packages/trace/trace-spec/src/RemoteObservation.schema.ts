@@ -91,7 +91,7 @@ const pollSettlementInput = (command: PollRead) =>
       DeadlineElapsed: (fact) => ({
         observed: command.context.observed,
         read: [],
-        elapsedMillis: command.context.deadlineAtMillis - command.context.startedAtMillis,
+        elapsedMillis: command.context.timeoutMillis,
         settleMillis: command.context.settleMillis,
         timeoutMillis: command.context.timeoutMillis,
         deadlineElapsed: true,
@@ -129,7 +129,7 @@ export const deadlineDirectiveOf = (context: WaitingContext): RemoteDirective =>
     SettleRemoteRead.make({
       observed: context.observed,
       read: [],
-      elapsedMillis: context.deadlineAtMillis - context.startedAtMillis,
+      elapsedMillis: context.timeoutMillis,
       settleMillis: context.settleMillis,
       timeoutMillis: context.timeoutMillis,
       deadlineElapsed: true,

@@ -14,6 +14,10 @@ export type StateContextUnion<States extends StateSchemas> = {
 
 export type StateUnion<States extends StateSchemas> = keyof States & string
 
+export type AppliedFor<States extends StateSchemas> = {
+  [K in StateUnion<States>]: Applied<K, StateContext<States, K>>
+}[StateUnion<States>]
+
 export interface ControlledActor<
   States extends StateSchemas,
   Events extends StateSchemas,
@@ -24,7 +28,7 @@ export interface ControlledActor<
   readonly send: (
     rawEvent: UnknownInput,
   ) => Effect.Effect<
-    Applied<StateUnion<States>, StateContextUnion<States>>,
+    AppliedFor<States>,
     TransitionRejected<EventUnion<Events>> | ActorStopped | EventDecodeRejected | OnDecisionErr,
     never
   >

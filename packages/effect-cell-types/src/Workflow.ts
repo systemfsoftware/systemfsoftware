@@ -1,22 +1,16 @@
 import type { Result } from 'effect/Result'
 import type * as Schema from 'effect/Schema'
 
-export const WorkflowTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-cell-types/Workflow')
-export type WorkflowTypeId = typeof WorkflowTypeId
+const WorkflowTypeId: unique symbol = Symbol('Workflow')
+type WorkflowTypeId = typeof WorkflowTypeId
 
 export const WorkflowSchemasKey: unique symbol = Symbol.for('@systemfsoftware/effect-cell-types/WorkflowSchemas')
 export type WorkflowSchemasKey = typeof WorkflowSchemasKey
 
-export type CommandSchema = Schema.Constraint
+export type CommandSchema = Schema.Constraint & { readonly DecodingServices: never }
 
 export type DecisionSchema = Schema.Constraint
 
-/**
- * The three schemas a workflow declares — the command it receives, the decision it publishes
- * and the error it refuses with — beside the raw call stack `make` was called on. This is what
- * {@link WorkflowBrand} carries and what the sandwich derives its decode and encode steps from;
- * the runner's renderer resolves the author's decide site from that stack.
- */
 export interface WorkflowSchemas<
   Command extends Schema.Constraint = Schema.Constraint,
   Decision extends Schema.Constraint = Schema.Constraint,
@@ -25,7 +19,6 @@ export interface WorkflowSchemas<
   readonly command: Command
   readonly decision: Decision
   readonly error: Error
-  readonly decideStacktrace: string
 }
 
 export interface WorkflowBrand<
@@ -157,7 +150,7 @@ export const make = <
   const { command, decision, error, decide } = options
   return {
     [WorkflowTypeId]: WorkflowTypeId,
-    [WorkflowSchemasKey]: { command, decision, error, decideStacktrace: String(new Error().stack) },
+    [WorkflowSchemasKey]: { command, decision, error },
     decide: (input: Command['Type']) => decide(input),
   }
 }

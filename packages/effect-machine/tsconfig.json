@@ -3,6 +3,9 @@
   "files": [],
   "references": [
     {
+      "path": "./tsconfig.vendor.json"
+    },
+    {
       "path": "./tsconfig.app.json"
     },
     {

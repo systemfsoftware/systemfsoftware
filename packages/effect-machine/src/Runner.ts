@@ -1,7 +1,8 @@
-import { Clock, Context, Effect, Result, Schema } from 'effect'
+import { type Cause, Clock, Context, Effect, Result, Schema } from 'effect'
 import type { Layer, Scope } from 'effect'
 import { dual } from 'effect/Function'
 import { isSchemaError, SchemaError } from 'effect/Schema'
+import * as SchemaIssue from 'effect/SchemaIssue'
 import type { ControlledActor } from './ControlledActor.js'
 import { type ActorStopped, type Applied, type EventDecodeRejected, type TransitionRejected } from './errors.js'
 import { definitionOfSealed, type RuntimeDefinition } from './internal/definition.js'
@@ -12,7 +13,10 @@ import {
   type BridgeReceipt,
   type BridgeSnapshot,
   decodeBridgeSnapshot,
+  type DecodedSnapshot,
   encodeBridgeSnapshot,
+  type RestorableSnapshot,
+  type SnapshotPayload,
   startBridgeActor,
 } from './internal/vendor-bridge.js'
 import type { SealedMachine, StateSchemas } from './Machine.js'
@@ -26,27 +30,16 @@ const EnvelopeSchema = Schema.Struct({
   snapshot: Schema.String,
 })
 
-const failureSchemaError = (): SchemaError => {
-  const result = Schema.decodeUnknownResult(Schema.String)(undefined)
-  if (Result.isFailure(result)) return result.failure
-  throw new Error('Schema.String rejected undefined')
-}
-
-const schemaFailureFor = (raw: UnknownInput): SchemaError => {
-  const failed = Schema.decodeUnknownResult(EnvelopeSchema)(raw)
-  if (Result.isFailure(failed)) return failed.failure
-  return failureSchemaError()
-}
+const failureSchemaError = (input: UnknownInput): SchemaError =>
+  new SchemaError(new SchemaIssue.InvalidType(Schema.Never.ast, input, { reportInput: true }))
 
 const asSchemaError = (error: RuntimeValue): SchemaError => {
   if (isSchemaError(error)) return error
-  return failureSchemaError()
+  return failureSchemaError(error)
 }
 
 const isObject = (value: UnknownInput): value is Record<string, RuntimeValue> =>
   typeof value === 'object' && value !== null
-
-const isRuntimeArray = (value: RuntimeValue): value is readonly RuntimeValue[] => Array.isArray(value)
 
 const rawEventType = (raw: UnknownInput): RuntimeValue => isObject(raw) ? raw['type'] : undefined
 
@@ -75,7 +68,7 @@ const decodeEventType = (
   type: string,
 ): Result.Result<object, SchemaError> => {
   const schema = definition.events[type]
-  if (schema === undefined) return Result.fail(failureSchemaError())
+  if (schema === undefined) return Result.fail(failureSchemaError(raw))
   return decodeEventValue(schema, raw, type)
 }
 
@@ -84,7 +77,7 @@ const decodeEvent = (
   rawEvent: UnknownInput,
 ): Result.Result<object, SchemaError> => {
   const type = eventTypeOf(rawEvent)
-  if (type === undefined) return Result.fail(schemaFailureFor(rawEvent))
+  if (type === undefined) return Result.fail(failureSchemaError(rawEvent))
   return decodeEventType(definition, rawEvent, type)
 }
 
@@ -108,10 +101,45 @@ const interpretFinalDone = (snapshot: BridgeSnapshot): Effect.Effect<RuntimeValu
   return interpretFinalOutput(snapshot.output)
 }
 
-const interpretFinal = (snapshot: BridgeSnapshot): Effect.Effect<RuntimeValue, RuntimeValue, never> => {
+const interpretFinal = (
+  snapshot: BridgeSnapshot,
+  haltedCause: Cause.Cause<RuntimeValue> | undefined,
+): Effect.Effect<RuntimeValue, RuntimeValue, never> => {
+  if (haltedCause !== undefined) return Effect.failCause(haltedCause)
   if (snapshot.status === 'error') return Effect.die(snapshot.error)
   return interpretFinalDone(snapshot)
 }
+
+type PayloadCodec = Schema.Codec<RuntimeValue, RuntimeValue, never, never>
+
+const contextCodecOf = (definition: RuntimeDefinition, stateName: string): PayloadCodec | undefined => {
+  const schema = definition.states[stateName]
+  return schema === undefined
+    ? undefined
+    : unchecked<PayloadCodec>(Schema.toCodecJson(unchecked<PayloadCodec>(schema)))
+}
+
+const withInput = (child: RuntimeValue, input: RuntimeValue): RuntimeValue =>
+  isObject(child) ? { ...child, snapshot: { ...unchecked<object>(child['snapshot']), input } } : child
+
+const inputOf = (child: RuntimeValue): RuntimeValue => {
+  const snapshot = isObject(child) ? child['snapshot'] : undefined
+  return isObject(snapshot) ? snapshot['input'] : undefined
+}
+
+const payloadThrough = (
+  convert: (context: RuntimeValue) => Result.Result<RuntimeValue, SchemaError>,
+  payload: SnapshotPayload,
+): Result.Result<SnapshotPayload, SchemaError> =>
+  Result.gen(function*() {
+    const context = yield* convert(payload.context)
+    const children: Record<string, RuntimeValue> = {}
+    for (const [id, child] of Object.entries(payload.children)) {
+      const input = inputOf(child)
+      children[id] = input === undefined ? child : withInput(child, yield* convert(input))
+    }
+    return { context, children }
+  })
 
 interface PendingSend {
   readonly event: object
@@ -238,10 +266,8 @@ const makeControlledActor = (
   const settle = (snapshot: BridgeSnapshot): void => {
     logicalStopped = true
     settled = snapshot
-    queueMicrotask(() => {
-      drainPendingSends()
-      notifyWaiters(snapshot)
-    })
+    drainPendingSends()
+    notifyWaiters(snapshot)
   }
 
   const unsubscribeTransaction = bridgeActor.onTransaction((receipt) => {
@@ -303,7 +329,7 @@ const makeControlledActor = (
         resume(Effect.fail({ _tag: 'ActorStopped' }))
         return
       }
-      resume(interpretFinal(snapshot))
+      resume(interpretFinal(snapshot, engine.haltedCause.value))
     }
     finalWaiters.add(waiter)
     return Effect.sync(() => {
@@ -313,20 +339,24 @@ const makeControlledActor = (
 
   const awaitFinal: Effect.Effect<RuntimeValue, RuntimeValue> = Effect.callback((resume) => {
     if (settled !== undefined) {
-      resume(interpretFinal(settled))
+      resume(interpretFinal(settled, engine.haltedCause.value))
       return
     }
     return waitFinal(resume)
   })
 
-  const snapshot: Effect.Effect<SnapshotWire, SchemaError, never> = Effect.mapError(
-    encodeBridgeSnapshot({ bridge: engine.bridge, persisted: bridgeActor.getPersistedSnapshot() }),
-    asSchemaError,
-  ).pipe(Effect.map((encoded) => ({
-    machineId: definition.id,
-    version: definition.version,
-    snapshot: encoded,
-  })))
+  const snapshot: Effect.Effect<SnapshotWire, SchemaError, never> = Effect.gen(function*() {
+    const persisted = bridgeActor.getPersistedSnapshot()
+    const codec = contextCodecOf(definition, stateNameOf(persisted.value))
+    const payload = codec === undefined
+      ? persisted
+      : yield* Effect.fromResult(payloadThrough(Schema.encodeResult(codec), persisted))
+    const encoded = yield* Effect.mapError(
+      encodeBridgeSnapshot({ bridge: engine.bridge, persisted, payload }),
+      asSchemaError,
+    )
+    return { machineId: definition.id, version: definition.version, snapshot: encoded }
+  })
 
   const actor: Actor = { send, snapshot, awaitFinal }
 
@@ -362,8 +392,8 @@ const clockOf = (context: Context.Context<never>): MillisClock => {
 const startRuntime = (
   definition: RuntimeDefinition,
   initialContext: RuntimeValue,
-  snapshot: RuntimeValue | undefined,
-): Effect.Effect<InternalStart, never, Scope.Scope> =>
+  snapshot: RestorableSnapshot | undefined,
+): Effect.Effect<InternalStart, never, RuntimeValue> =>
   Effect.gen(function*() {
     const context = yield* Effect.context<never>()
     const clock = clockOf(context)
@@ -541,11 +571,9 @@ const expectedInvocationIds = (definition: RuntimeDefinition, stateName: string)
 
 const expectedTimerIds = (definition: RuntimeDefinition, stateName: string): ReadonlySet<string> => {
   const ids = new Set<string>()
-  let timerIndex = 0
   for (const entry of definition.entriesByState[stateName] ?? []) {
     if (entry.kind !== 'after') continue
-    timerIndex++
-    ids.add(`${stateName}:after:${timerIndex}`)
+    ids.add(`${stateName}:after:${entry.name}`)
   }
   return ids
 }
@@ -560,43 +588,29 @@ const timerIdOf = (timer: RuntimeValue): string | undefined => {
 const restorePreconditions = (
   definition: RuntimeDefinition,
   outer: Envelope,
-  decoded: { readonly snapshot: RuntimeValue; readonly machineId: string; readonly machineVersion: number },
-): Result.Result<RuntimeValue, SnapshotDecodeError> => {
-  if (!isObject(decoded.snapshot)) return Result.fail(decodedSnapshotError(outer, decoded.snapshot))
-  const stateName = stateNameOf(decoded.snapshot['value'])
-  const stateSchema = definition.states[stateName]
-  if (stateSchema === undefined) return Result.fail(decodedSnapshotError(outer, decoded.snapshot['value']))
-  const context = Schema.decodeResult(
-    unchecked<Schema.Codec<RuntimeValue, RuntimeValue, never, never>>(stateSchema),
-  )(decoded.snapshot['context'])
-  if (Result.isFailure(context)) return Result.fail(decodedSnapshotError(outer, context.failure))
-
-  const children = decoded.snapshot['children']
-  if (!isObject(children)) return Result.fail(decodedSnapshotError(outer, children))
+  { snapshot }: DecodedSnapshot,
+): Result.Result<RestorableSnapshot, SnapshotDecodeError> => {
+  const stateName = stateNameOf(snapshot.value)
+  const codec = contextCodecOf(definition, stateName)
+  if (codec === undefined) return Result.fail(decodedSnapshotError(outer, snapshot.value))
   const invocationIds = expectedInvocationIds(definition, stateName)
-  if (Object.keys(children).some((id) => !invocationIds.has(id))) {
-    return Result.fail(decodedSnapshotError(outer, children))
+  if (Object.keys(snapshot.children).some((id) => !invocationIds.has(id))) {
+    return Result.fail(decodedSnapshotError(outer, snapshot.children))
   }
-
-  const timers = decoded.snapshot['timers']
-  if (!isRuntimeArray(timers)) return Result.fail(decodedSnapshotError(outer, timers))
   const timerIds = expectedTimerIds(definition, stateName)
-  if (
-    timers.some((timer) => {
-      const id = timerIdOf(timer)
-      return id === undefined || !timerIds.has(id)
-    })
-  ) {
-    return Result.fail(decodedSnapshotError(outer, timers))
+  if (snapshot.timers.some((timer) => !timerIds.has(timerIdOf(timer) ?? ''))) {
+    return Result.fail(decodedSnapshotError(outer, snapshot.timers))
   }
-
-  return Result.succeed({ ...decoded.snapshot, context: context.success })
+  return Result.match(payloadThrough(Schema.decodeResult(codec), snapshot), {
+    onFailure: (error) => Result.fail(decodedSnapshotError(outer, error)),
+    onSuccess: (payload) => Result.succeed({ ...snapshot, ...payload }),
+  })
 }
 
 const restoreWithEnvelope = (
   definition: RuntimeDefinition,
   outer: Envelope,
-): Effect.Effect<Actor, SnapshotDecodeError | SnapshotVersionMismatchError, Scope.Scope> =>
+): Effect.Effect<Actor, SnapshotDecodeError | SnapshotVersionMismatchError, RuntimeValue> =>
   Effect.gen(function*() {
     const context = yield* Effect.context<never>()
     const clock = clockOf(context)
