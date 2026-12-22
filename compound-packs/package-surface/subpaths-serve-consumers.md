@@ -12,7 +12,7 @@ Never write the exports map to follow the source tree: no wildcard onto source p
 
 When a sibling package needs a module the root keeps private, either the root exports the names as a deliberate addition to the surface, or the module moves to the package that uses it. Never open a subpath for the sibling.
 
-A subpath, imports map or export added so a test can reach a module is governed by the testing pack's tests-reach-only-the-published-surface.md.
+A subpath, imports map or export added so a test can reach a module is governed by the testing pack's tests-use-the-narrowest-honest-seam.md.
 
 ```jsonc
 // WRONG
