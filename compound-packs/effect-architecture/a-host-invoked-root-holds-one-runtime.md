@@ -13,7 +13,7 @@ When its layers hold a stateful resource or a background fiber, keep one `Manage
 
 Hold exactly one. Never key runtimes by `env`, a request or any other object, because each new key keeps another runtime alive. Never put the variable in middleware, a helper, an adapter or a library, and store nothing beside it: configuration, clients and caches live in the runtime's layers.
 
-A machine that serves one call runs inside that call's program with `Machine.run`, on this same runtime (pack: controlled-machines, machines-own-scope-services-and-saved-steps.md).
+A machine that serves one call runs inside that call's program with `Machine.run`, on this same runtime (pack: controlled-machines, machines-own-scope-and-services.md).
 
 When the layers hold no stateful resource and no background fiber, keep no runtime. Run each call with `Effect.runPromise` and provide that call's configuration with `ConfigProvider.fromUnknown(env)`.
 

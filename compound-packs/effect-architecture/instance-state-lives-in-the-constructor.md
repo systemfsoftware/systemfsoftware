@@ -20,7 +20,7 @@ Everything else at module level is state: `let`, `var`, a collection, a `Ref`, a
 
 Choose the representation by what the service owns:
 
-- A workflow that meets the test in state-machines-own-time-and-restoration.md (pack: controlled-machines): a machine. The service starts one actor per Scope that needs it; never one shared actor for every caller.
+- A workflow that meets the test in state-machines-own-time-and-signals.md (pack: controlled-machines): a machine. The service runs the machine with `Machine.run` per caller; never one shared run for every caller.
 - A value that others subscribe to: `@systemfsoftware/xstate-store`. It is not on npm; a repository consumes it through a `github:systemfsoftware/xstate` flake input exposed as a pnpm `file:` catalog entry. It is a store, separate from the `xstate` packages that only `effect-machine` may import.
 - Any other value that changes: a `Ref`.
 - A lookup table: a `Map` filled while the Layer builds and never changed afterwards.

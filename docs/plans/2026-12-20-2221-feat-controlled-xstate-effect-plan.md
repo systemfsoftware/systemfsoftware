@@ -12,10 +12,11 @@ execution: code
 
 ## Goal Capsule
 
-- **Objective:** Effect users can run a program that waits, races and writes to other systems, with one pure function deciding every step, and with no work lost or repeated under a new key when the process dies.
-- **Means:** One owned package, `@systemfsoftware/effect-machine`, over a fixed vendored XState v6 beta. It also takes in the pure `Workflow` decision. Existing consumers keep the published `effect-cell-types` and lint preset from npm.
+- **Objective:** Effect users can run a program that waits, races and does outside work with named states and pure `Workflow` decisions, with every service supplied by the caller and no error or requirement left on the run.
+- **Means:** One owned package, `@systemfsoftware/effect-machine`, over a fixed vendored XState v6 beta. It takes in the pure `Workflow` decision and exposes `Machine.Service`, `Machine.work`, `Machine.wait`, `Machine.make` and `Machine.run`. `RemoteObservation` in `packages/trace/trace-spec` runs on it as the real caller. Existing consumers keep the published `effect-cell-types` and lint preset from npm.
 - **Product authority:** This plan covers `effect-machine`, which absorbs `effect-cell-types`, and the lint plugins and presets that enforce its rules.
 - **Open blockers:** None.
+- **Deferred:** Snapshot restore (R9, R18), keyed writes (R10), and the remaining filename rules (R12 to R14). See Deferred below.
 
 ---
 
@@ -23,17 +24,18 @@ execution: code
 
 ### Problem Frame
 
-A multi-step operation assembles its own state, clocks, retries and recursion. `RemoteObservation` shows the result: a pure settlement decision sits inside a hand-written polling loop whose states and transitions are implicit. XState supplies child work, cancellation and a saved position, but its raw API lets a transition be written in many places and does not say when a step is saved.
+A multi-step operation assembles its own state, clocks, retries and recursion. `RemoteObservation` shows the result: a pure settlement decision sits inside a hand-written polling loop whose states and transitions are implicit. XState supplies child work, cancellation and timers, but its raw API lets a transition be written in many places and does not bound a state's work or wait.
 
-The first design of this package kept a staged builder with one callback for each kind of transition. A review of real use found that a decision could be bypassed through those callbacks, that a write could run before its step was saved, and that the port of `RemoteObservation` grew longer. R34–R41 replace that design.
+Earlier designs of this package are removed. The current design declares each state as bounded work or a bounded wait, passes work answers through one `Workflow` decision, and saves nothing between states.
 
 ### Key Decisions
 
-- **One decision function, not one callback for each transition.** Alternatives: the staged builder, or lint over its callbacks. A single function returning the next step leaves no second place to decide. Governs R34, R35.
-- **Work is data.** `decide` returns commands that name declared ports, so a step can be saved whole before anything starts. Governs R35–R37.
-- **XState supervises, and `decide` runs outside it.** XState's durable runtime holds the position and runs each command as a child. The decision runs in the typed Effect loop, so only encoded JSON crosses into XState and no type assertion is needed. Governs R2, R37.
-- **The caller owns storage.** The package gives the conditional-save contract and an in-memory store, not a database. Governs R38.
-- **A timer carries its absolute time.** XState records a timer's start only after effects run, which would restart it when the step is saved first. Governs R39.
+- **One `Workflow` decision, not one callback for each transition.** `Machine.work` requires `decide: { workflow, command }`; the library decodes the answer and passes it to the `Workflow` decision. The `on` record answers every decision tag, every failure tag, `Undecodable` and `TimedOut`. Governs R34, R35, R42.
+- **Every state is bounded.** `Machine.work` requires `within`; `Machine.wait` requires `within` and declares its accepted signals. A signal sent while no state waits for it is dropped. Governs R35, R39.
+- **Services run only inside a machine.** A service is declared with `Machine.Service<Self, Shape>()('id')`, and `X.layer(live)` supplies its implementation. The type requires the machine context, so a service method cannot run outside a machine. Governs R35, R42.
+- **`Machine.make` finishes a machine, and `Machine.run` takes only a finished machine.** `Machine.run(machine, { input, signals, layer })` returns an Effect with no error and no requirement left. Governs R34, R32.
+- **Nothing is saved.** A process that dies loses the run. Snapshot restore (R9, R18), keyed writes (R10) and the remaining filename rules (R12 to R14) are deferred, not done and not dropped. Governs Deferred.
+- **`RemoteObservation` is the real caller.** It runs on the machine in `packages/trace/trace-spec`; no example stands in for it. Governs R41.
 - **Existing consumers stay on npm.** A breaking release must not force edits across the workspace. Governs R32.
 
 ### Requirements
@@ -46,14 +48,11 @@ The first design of this package kept a staged builder with one callback for eac
 
 **The machine**
 
-- R34. `Machine.run` takes one spec: `id`, `version`, `state`, `outcome`, `ports`, `events`, `start` and `decide`. `decide(state, fact, now)` receives every answer, timer and event, and returns the next state with its commands or an outcome. There is no other place to choose a step. A missing case does not compile, and a default case or open matcher does not lint.
-- R35. A port is a read, a write or a timer, declared with schemas. A read accepts only services declared `Machine.ReadOnly`. A write's layer receives an opaque `IdempotencyKey` that callers cannot construct. No public member performs a port outside a machine.
-- R36. A command that is running and asked for again keeps running, one that is not asked for again is interrupted, and a new one starts. A finished machine interrupts everything.
-- R37. Each step is saved before any of its commands start. A run resumed after a crash repeats unanswered work, and a write gets the same key as before.
-- R38. `Store.save` takes the expected revision and fails with `RevisionConflict` when another process saved first. The losing process starts none of that step's commands.
-- R39. When a timer and a fact race, the first to arrive is decided on and the other is cancelled or ignored. A resumed timer keeps its original time. Interrupting the machine waits for its work to stop.
-- R40. A saved step is refused with `CheckpointRefused` before any work starts when another version saved it, or when its state, outcome or commands do not decode. A finished run returns its saved outcome and does no work.
-- R41. `examples/remote-observation.ts` is `RemoteObservation` on the machine, in no more code lines than the original, with the same answers at the same times.
+- R34. `Machine.make({ outcomes, start, states })` builds the one value `Machine.run` accepts. Every state declares its tag and its `Machine.work` or `Machine.wait`; every transition target is a declared state or outcome. `Machine.work(State, { run, answer, within, decide, on })` runs outside work with a required deadline, decodes what came back with the `answer` schema, passes the decoded answer to the required `Workflow` decision named by `decide: { workflow, command }`, and names one handler in `on` for every decision tag, every failure tag, `Undecodable` and `TimedOut`. `Machine.wait(State, { signals, within, on })` waits for its declared signals or its required deadline and names one handler in `on` for every signal tag and `TimedOut`. A missing case does not compile, and a default case or open matcher does not lint.
+- R35. A service is declared with `Machine.Service<Self, Shape>()('id')`; its methods type-check only inside a machine and `X.layer(live)` supplies the implementation. `Machine.work` takes `run`, `answer`, `within` and `on`, where `within` is required and `answer` is the schema that decodes what `run` returned. `Machine.wait` takes `signals`, `within` and `on`, where `within` is required. A signal sent while no state waits for it is dropped. No public member runs a service method outside a machine.
+- R36. A state's work and deadline stop when the state exits, and a finished machine interrupts everything that is still running.
+- R39. When a deadline and a work answer or signal race, the first to arrive is decided on and the other is cancelled or ignored. Interrupting the machine waits for its work to stop.
+- R41. `RemoteObservation` in `packages/trace/trace-spec` runs on the machine as the real caller, with the same outcomes and read timing as the hand-written loop; no example stands in for it.
 
 **Workflow**
 
@@ -61,45 +60,53 @@ The first design of this package kept a staged builder with one callback for eac
 
 **Enforcement**
 
-- R33. No lint rule for this package decides by a role in the filename. A decision is found by the `Workflow.make` or `Machine.run` call that takes it. The purity rule follows same-file helpers and lets a relative import only be constructed.
-- R42. Lint refuses outside work and waiting outside a layer, `Effect.run*`, a choice or a hidden service inside a port's layer, and a decision or machine whose answer is thrown away.
+- R33. No lint rule for this package decides by a role in the filename. A decision is found by the `Workflow.make` call that takes it, and machine handlers by the `Machine.work` or `Machine.wait` call that declares them. The purity rule follows same-file helpers and lets a relative import only be constructed.
+- R42. Lint refuses outside work and waiting outside a `Machine.Service` layer (`X.layer({ ... })`), direct `fetch` and timers there, `Effect.run*` anywhere, a cast or `any`, `Layer.Any` and `Layer.Layer<any>`, a default case or open matcher in a machine handler, a decision answer or `Machine.run` result that is thrown away, a `Machine.make` machine that never reaches `Machine.run`, and a `Workflow.make` decision that touches anything but its inputs or is not exhaustive.
 - R19. Each illegal use that types refuse has a type test in `packages/effect-machine/test-types/` beside a legal use that compiles.
-- R20. Runtime tests use the real vendored runtime. One kills a real process with SIGKILL during a write and resumes it from files.
+- R20. Runtime tests use the real vendored runtime.
 - R24. The workspace uses TypeScript 7.1.2 and tstyche 8.0.0 on Node 24.11 or later.
 
 **Existing consumers**
 
-- R32. Every other workspace package stays as it is on `main`. `trace-spec` and `differential-spec` depend on the published `@systemfsoftware/effect-cell-types` `^12.2.7`, and every package except `effect-machine` lints with the published `@systemfsoftware/oxlint-config-recommended` `^10.0.2`.
+- R32. `trace-spec` runs `RemoteObservation` on `@systemfsoftware/effect-machine` and depends on it; every other workspace package changes only in its npm dependency lines. `trace-spec` and `differential-spec` depend on the published `@systemfsoftware/effect-cell-types` `^12.2.7`, and every package except `effect-machine` lints with the published `@systemfsoftware/oxlint-config-recommended` `^10.0.2`.
+
+### Deferred
+
+Deferred means not done and not dropped.
+
+- R9, R18 — Snapshot restore. Restoring a machine's state, context and timer deadlines from an encoded snapshot is deferred, as is running a pending read again in a restored machine.
+- R10 — Keyed writes. Giving a write a stable key across process death, and declaring a read-only task explicitly, is deferred.
+- R12 to R14 — The remaining filename rules. Deleting architectural role suffixes and their enforcement, selecting decisions structurally instead of by filename, and landing evaluator changes separately from the package and the migrations they judge are deferred.
 
 ```mermaid
 flowchart LR
-  Fact[Answer, timer or event] --> Decide[decide]
-  Decide --> Step[Next state and commands]
-  Step --> Save[Store.save with expected revision]
-  Save --> Start[Start new commands, stop dropped ones]
-  Start --> Fact
-  Save -- another process was first --> Conflict[RevisionConflict]
+  Work[Machine.Service work] --> Answer[answer schema]
+  Answer --> Decide[Workflow decision]
+  Decide --> On[on handlers]
+  Signal[signal or deadline] --> On
+  On --> Next[Next state or outcome]
+  Next --> Work
 ```
 
 ### What Is Not Refused
 
-The `Should_NotSee` cases in `machine-escapes.test.ts` prove the first four.
-
-- A service that is declared `ReadOnly` and writes anyway. Types and lint read the declaration, not the remote system.
-- A write made by calling the user's own service from a plain Effect. No package can see that the call should have gone through the machine.
-- A business rule inside an ordinary service. Only port layers are checked for choices.
-- A `Workflow` answer that is read and not obeyed. A machine has no such gap, because the answer is the next step.
-- An external system that ignores the idempotency key. It may do the work twice.
-- An outside event that arrives while the process is down.
+- Whether a service or a state's work does what its type says.
+- Whether a deadline is long enough for the work it bounds.
+- Whether a handler picks the right next state for a fact, only that it picks one.
+- Whether side effects in `start`, `within` or a handler are harmless when the program repeats them.
+- Whether a signal source sends the expected signal, or sends it at the right time.
+- Whether a caller of a `Workflow` decision handles its `Result` instead of ignoring it; a result that is read and not obeyed is not reported.
+- A direct call to an ordinary service from a plain Effect that never uses a machine, and a business rule inside an ordinary service.
+- A process that dies: nothing is saved, so the run is lost. A signal sent while no state waits is dropped.
 
 ### Acceptance Examples
 
-- AE21. **A crash during a write.** A process saves its step, starts a charge and is killed with SIGKILL. A new process runs the same id. The charge is sent again with the same key and the run finishes. Covers R37, R20.
-- AE22. **Two writers.** Two processes load the same step. One saves the next step. The other gets `RevisionConflict` and starts nothing. Covers R38.
-- AE23. **A race.** A deadline fires while a charge is running. The charge is interrupted, and the outcome is the deadline's. When the charge answers first, the deadline never reaches `decide`. Covers R39.
-- AE24. **A resumed deadline.** A process dies ten seconds into a minute. The resumed run ends fifty seconds later, not sixty. Covers R39.
-- AE25. **A decision that is asked and ignored.** Code calls `settle.decide(…)` as a statement and then charges anyway. Lint refuses it. Covers R42.
-- AE26. **A write hidden in a read.** A read layer uses a service that can charge. It does not compile, and providing that service inside the read does not lint. Covers R35, R42.
+- AE21. **A missing case does not compile.** A state omits a declared state or outcome, or its `Machine.work` or `Machine.wait` omits a handler for a decision tag, failure tag, `Undecodable`, `TimedOut` or signal tag. Covers R34, R19.
+- AE22. **A state has no deadline.** A `Machine.work` or `Machine.wait` omits `within`; it does not compile. Covers R35, R19.
+- AE23. **A race.** A deadline fires while a state's work is running or a signal arrives; the first fact is handled and the other is cancelled or ignored. Covers R39.
+- AE24. **A signal sent while no state waits is dropped.** A signal emitted before the machine enters a waiting state reaches no handler and is not replayed. Covers R35.
+- AE25. **A decision that is asked and ignored.** Code calls `settle.decide(…)` as a statement and then continues; lint refuses it. Covers R42.
+- AE26. **A service or machine used outside its boundary.** Calling a `Machine.Service` method outside a machine, passing a single state or an unfinished machine to `Machine.run`, giving wrong input, missing a service or widening a machine requirement to `unknown` does not compile. Outside work or waiting outside a service layer, a direct `fetch`, a cast or `any`, `Layer.Any`, a default case in a handler, or a `Machine.make` result that never reaches `Machine.run` is refused by lint. Covers R35, R42.
 
 ## Planning Contract
 
@@ -107,17 +114,17 @@ The `Should_NotSee` cases in `machine-escapes.test.ts` prove the first four.
 
 - U1. **Pin the runtime and establish the package**
   - **Files:** `subtrees.toml`; `repos/xstate/`; `packages/effect-machine/package.json`; `packages/effect-machine/tsdown.config.ts`; `packages/effect-machine/src/internal/vendor-bridge.ts`.
-- U2. **Decisions, ports and the machine**
+- U2. **Decisions, services, work, wait and the machine**
   - **Depends on:** U1.
-  - **Files:** `packages/effect-machine/src/Workflow.ts`; `src/Machine.ts`; `src/Port.ts`; `src/Store.ts`; `src/internal/runtime.ts`; `src/Machine.test.ts`; `test-types/`; `tests/process-death.test.ts`.
-- U3. **`RemoteObservation` as the worked example**
+  - **Files:** `packages/effect-machine/src/Workflow.ts`; `src/Machine.ts`; `src/internal/vendor-bridge.ts`; `src/mod.ts`; `test-types/`.
+- U3. **`RemoteObservation` as the real caller**
   - **Depends on:** U2.
-  - **Files:** `packages/effect-machine/examples/remote-observation.ts`; `packages/effect-machine/tests/remote-observation.trace.test.ts`.
+  - **Files:** `packages/trace/trace-spec/src/RemoteObservation.ts`; `packages/trace/trace-spec/src/RemoteObservation.schema.ts`; `packages/trace/trace-spec/tests/`.
 - U4. **Keep existing consumers on the published versions**
-  - **Files:** `package.json` of every package that lints with the workspace preset, except `effect-machine`; `pnpm-lock.yaml`.
+  - **Files:** `package.json` of every package that lints with the workspace preset, except `effect-machine`; `packages/trace/trace-spec/package.json`; `pnpm-lock.yaml`.
 - U5. **Find decisions by the call that takes them, and refuse the ways around a machine**
   - **Depends on:** U2, U4.
-  - **Files:** `packages/oxlint-plugin/make-boundary/`; `packages/oxlint-plugin/oxlint-plugin-dmmf-workflow/`; `packages/oxlint-plugin/oxlint-plugin-cell-architecture/`; `packages/oxlint-presets/oxlint-config-dmmf/`; `.changeset/no-filename-rules.md`.
+  - **Files:** `packages/oxlint-plugin/make-boundary/`; `packages/oxlint-plugin/oxlint-plugin-dmmf-workflow/`; `packages/oxlint-plugin/oxlint-plugin-cell-architecture/`; `packages/oxlint-presets/oxlint-config-dmmf/`; `packages/oxlint-presets/oxlint-config-recommended/`; `.changeset/`.
 
 ### Verification Contract
 
@@ -129,21 +136,25 @@ pnpm --filter @systemfsoftware/effect-machine test
 pnpm --filter @systemfsoftware/effect-machine lint
 pnpm --filter @systemfsoftware/effect-machine attw
 pnpm --filter @systemfsoftware/oxlint-plugin-dmmf-workflow test
+pnpm --filter @systemfsoftware/trace-spec typecheck
+pnpm --filter @systemfsoftware/trace-spec test
 pnpm check:local
 ```
 
 ### Definition of Done
 
-- Every requirement above holds with a committed test, or is listed under What Is Not Refused.
-- Starting work before its step is saved makes the runtime tests fail.
-- Outside `effect-machine`, `effect-cell-types` and the lint plugins and presets, `packages/` changes only in the npm dependency lines (R32).
+- Every active requirement above holds with a committed test, or is listed under What Is Not Refused.
+- A missing state, outcome, handler case or deadline fails typecheck, and a service method called outside a machine or an unfinished machine given to `Machine.run` fails typecheck.
+- `Machine.run` returns an Effect with no error and no requirement left, and a process that dies loses the run.
+- Outside `effect-machine`, `trace-spec` and the lint plugins and presets, `packages/` changes only in the npm dependency lines (R32).
 - No vendored name, path or type reaches the package's declarations or manifest.
 - Each publishable change carries its changeset.
 
 ### Scope Boundaries
 
-- Replacing `RemoteObservation` inside `trace-spec` is separate work.
-- A durable outbox, transactions across machines, and converting saved steps between versions are not provided.
+- The package saves nothing between states. Persistence of run state, process-death tests and competing-writer handling are not wanted and are removed.
+- Snapshot restore (R9, R18), keyed writes (R10), and the remaining filename rules (R12 to R14) are deferred, not done and not dropped.
+- A durable outbox, transactions across machines, and converting serialized runs between versions are not provided.
 - One-shot calculations and ordinary Effect programs are not required to use a machine.
 - `effect-cell-types` is deleted here and stays on npm at 12.x.
 
@@ -151,5 +162,5 @@ pnpm check:local
 
 - `repos/xstate/packages/core/src/durable/index.ts` and its tests: position, effects and replay.
 - `repos/xstate/packages/core/src/actors/async.ts`: child work and its abort signal.
-- `packages/trace/trace-spec/src/RemoteObservation.ts`: the hand-written loop that motivates the package.
+- `packages/trace/trace-spec/src/RemoteObservation.ts`: the real caller on the machine and the hand-written loop that motivated the package.
 - `docs/solutions/architecture-patterns/state-machines-orchestrate-time-not-every-workflow.md`.
