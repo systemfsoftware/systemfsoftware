@@ -144,8 +144,9 @@ Machine.run(machine, {
 - `@ts-expect-error` and lint-disable comments can silence the compiler or the linter;
 - `Reflect.get(globalThis, 'fetch')` reaches the global fetch without naming it directly;
 - an HTTP client whose name is not `fetch` is not refused;
-- a command function can leave out part of the answer it receives;
-- work can capture its context with `Effect.context()` and call a service method from outside the machine with `Effect.provideContext`; nothing in the types refuses this.
+- a command function can leave out part of the answer it receives.
+
+Only the linter catches work in `run`, or in same-file code it calls, that reads or attaches the machine's context (`Effect.context`, `Effect.contextWith`, `Effect.provide`, `Effect.provideContext` and related Effect members) or starts a detached fork (`Effect.forkDetach`, `Effect.forkIn`, `Effect.forkScoped`).
 
 ## Decisions
 

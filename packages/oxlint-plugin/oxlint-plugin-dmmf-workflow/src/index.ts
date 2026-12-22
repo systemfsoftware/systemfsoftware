@@ -30,10 +30,11 @@ const rule = (name: string): string => `${PLUGIN_NAME}/${name}`
  *   construction site in this file. Reads this file's AST alone: a variant
  *   whose class is imported is out of reach.
  * - `machine-decide-names-every-case` - no default case and no open matcher in
- *   the `on` handlers of `Machine.work` or `Machine.wait`, or the same-file code
- *   they use.
+ *   the `on` handlers of `Machine.work` or `Machine.wait`, the `command` of
+ *   `Machine.work`'s `decide`, or the same-file code they use.
  * - `work-belongs-to-ports` - outside work and waiting sit inside the layer of a
- *   `Machine.Service` class, and nothing calls `Effect.run*`.
+ *   `Machine.Service` class, nothing calls `Effect.run*`, and `run` does not
+ *   read or attach the machine context or start a detached fork.
  * - `decision-answer-is-used` - a decision's answer, or a `Machine.run`, is
  *   not thrown away.
  * - `machine-built-is-run` - every `Machine.make` result reaches `Machine.run`

@@ -291,7 +291,7 @@ export const reachableCode = (body: ESTree.Node, context: Context): ReadonlySet<
       if (node.type !== 'Identifier') return
       const def = variableOf(node, context.sourceCode.getScope)?.defs[0]
       if (def === undefined) return
-      if (def.type === 'FunctionName') reach(def.node)
+      if (def.type === 'FunctionName' || def.type === 'ClassName') reach(def.node)
       if (def.type === 'Variable' && isVariableDeclarator(def.node) && def.node.init !== null) reach(def.node.init)
     })
   }
