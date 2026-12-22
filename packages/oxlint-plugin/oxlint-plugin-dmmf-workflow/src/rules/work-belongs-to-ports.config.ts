@@ -48,7 +48,7 @@ export const WORK_MEMBERS: Readonly<Record<string, ReadonlySet<string>>> = {
 
 export const WORK_GLOBALS: ReadonlySet<string> = new Set(['fetch', 'setTimeout', 'setInterval'])
 
-export const GLOBAL_OBJECTS: ReadonlySet<string> = new Set(['globalThis', 'window', 'self'])
+export const GLOBAL_OBJECTS: ReadonlySet<string> = new Set(['globalThis', 'global', 'window', 'self'])
 
 export const RUN_EXPECTED = 'one NodeRuntime.runMain at the edge of the program' as const
 export const RUN_ACTUAL =

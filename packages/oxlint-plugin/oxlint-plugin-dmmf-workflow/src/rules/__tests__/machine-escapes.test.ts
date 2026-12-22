@@ -79,6 +79,12 @@ ruleTester.run('work-belongs-to-ports', workBelongsToPorts, {
 export const live = Source.layer({ read })`,
     },
     {
+      name: 'Should_Accept_OutsideWork_InAPrivateHelperChainOnlyTheLayerUses',
+      code: `${IMPORTS}${SOURCE}const read = (id: string) => fetch('/read/' + id)
+const load = (id: string) => read(id)
+export const live = Source.layer({ read: load })`,
+    },
+    {
       name: 'Should_Accept_OutsideWork_InAConstObjectGivenToAMachineServiceLayer',
       code: `${IMPORTS}${SOURCE}const live = { read: (id: string) => Effect.tryPromise(() => fetch('/x' + id)) }
 export const source = Source.layer(live)`,
@@ -200,6 +206,43 @@ export const report = (url: string) => g.fetch(url)`,
       name: 'Should_Refuse_AFetchInASameFileWrapper',
       code: `const ask = (url: string) => fetch(url)
 export const report = ask`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_Fetch_InAHelperReachableOutsideItsLayer',
+      code: `${IMPORTS}${SOURCE}const read = () => fetch('/x')
+export const live = Source.layer({ read })
+export const outside = () => read()`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_Fetch_InAnExportedConstHelperGivenToALayer',
+      code: `${IMPORTS}${SOURCE}export const read = () => fetch('/x')
+export const live = Source.layer({ read })`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_Fetch_InAHelperExportedByName',
+      code: `${IMPORTS}${SOURCE}const read = () => fetch('/x')
+export const live = Source.layer({ read })
+export { read }`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_AFetchReachedThroughTheNodeGlobalObject',
+      code: `export const ask = (url: string) => global.fetch(url)`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_AFetchImportedFromAPackage',
+      code: `import { fetch as go } from 'undici'
+export const ask = (url: string) => go(url)`,
+      errors: [work('fetch')],
+    },
+    {
+      name: 'Should_Refuse_AFetchThroughANamespaceImport',
+      code: `import * as undici from 'undici'
+export const ask = (url: string) => undici.fetch(url)`,
       errors: [work('fetch')],
     },
     {

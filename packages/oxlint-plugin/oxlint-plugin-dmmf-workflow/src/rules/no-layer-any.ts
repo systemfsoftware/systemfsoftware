@@ -83,7 +83,7 @@ const containsAny = (root: unknown, context: Context): boolean => {
   return found
 }
 
-const typeArgumentsOf = (node: ESTree.TSTypeReference, context: Context): boolean => {
+const typeArgumentsOf = (node: unknown, context: Context): boolean => {
   if (!isWalkable(node)) return false
   const typeArguments = node['typeArguments']
   if (!isWalkable(typeArguments)) return false
@@ -129,6 +129,35 @@ const layerRefusalOf = (
   return null
 }
 
+const importTypeRefusalOf = (node: ESTree.TSImportType, context: Context): string | null => {
+  const source = node.source
+  if (!isNodeLike(source) || source.type !== 'Literal' || typeof source.value !== 'string') return null
+  const qualifier = node.qualifier
+  if (qualifier === null || qualifier === undefined) return null
+  const parts = typeNamePartsOf(qualifier)
+  if (parts === null) return null
+  const path = [parts.root, ...parts.members]
+  const anyArgument = typeArgumentsOf(node, context)
+  if (source.value === 'effect') {
+    if (path[0] !== 'Layer') return null
+    const rest = path.slice(1)
+    if (rest.length === 1 && rest[0] === 'Any') return 'Layer.Any'
+    if ((rest.length === 0 || (rest.length === 1 && rest[0] === 'Layer')) && anyArgument) {
+      return 'Layer.Layer<any>'
+    }
+    return null
+  }
+  if (source.value === 'effect/Layer') {
+    const rest = path[0] === 'Layer' ? path.slice(1) : path
+    if (rest.length === 1 && rest[0] === 'Any') return 'Layer.Any'
+    if ((rest.length === 0 || (rest.length === 1 && rest[0] === 'Layer')) && anyArgument) {
+      return 'Layer.Layer<any>'
+    }
+    return null
+  }
+  return null
+}
+
 export const noLayerAny = defineRule({
   meta,
   create(context: Context) {
@@ -138,8 +167,12 @@ export const noLayerAny = defineRule({
         const imports = collectImports(context)
         const reported = new Set<ESTree.Node>()
         walkAll(context.sourceCode.ast, context.sourceCode.visitorKeys, (node) => {
-          if (node.type !== 'TSTypeReference' || reported.has(node)) return
-          const name = layerRefusalOf(node, imports, context)
+          if (reported.has(node)) return
+          const name = node.type === 'TSImportType'
+            ? importTypeRefusalOf(node, context)
+            : node.type === 'TSTypeReference'
+            ? layerRefusalOf(node, imports, context)
+            : null
           if (name === null) return
           reported.add(node)
           context.report({

@@ -32,6 +32,40 @@ it('refuses Layer.Any and Layer.Layer<any> in a program outside src', async () =
   ])
 }, 60_000)
 
+it('refuses Layer.Any and Layer<any> through import types outside src', async () => {
+  const reports = await reportsFor('import-layer-any.ts', 'no-layer-any')
+  expect(reports.map(({ severity, message }) => ({ severity, message: message.split(' is forbidden')[0] }))).toEqual([
+    { severity: 'error', message: 'Layer.Any' },
+    { severity: 'error', message: 'Layer.Layer<any>' },
+    { severity: 'error', message: 'Layer.Any' },
+    { severity: 'error', message: 'Layer.Layer<any>' },
+  ])
+}, 60_000)
+
+it('refuses a fetch helper reachable outside its layer in a program outside src', async () => {
+  const reports = await reportsFor('helper-escape.ts', 'work-belongs-to-ports')
+  expect(reports).toHaveLength(3)
+  for (const report of reports) {
+    expect(report).toMatchObject({ severity: 'error', message: expect.stringContaining('fetch is forbidden') })
+  }
+}, 60_000)
+
+it('refuses a fetch reached through the node global object outside src', async () => {
+  const reports = await reportsFor('global-fetch.ts', 'work-belongs-to-ports')
+  expect(reports.map(({ severity, message }) => ({ severity, message }))).toContainEqual({
+    severity: 'error',
+    message: expect.stringContaining('fetch is forbidden'),
+  })
+}, 60_000)
+
+it('refuses a fetch imported from a package outside src', async () => {
+  const reports = await reportsFor('imported-fetch.ts', 'work-belongs-to-ports')
+  expect(reports.map(({ severity, message }) => ({ severity, message }))).toContainEqual({
+    severity: 'error',
+    message: expect.stringContaining('fetch is forbidden'),
+  })
+}, 60_000)
+
 it('refuses a machine built and never run in a program outside src', async () => {
   const reports = await reportsFor('machine-not-run.ts', 'machine-built-is-run')
   expect(reports.map(({ severity, message }) => ({ severity, message: message.split(' is forbidden')[0] }))).toEqual([
@@ -44,6 +78,12 @@ it('refuses a machine discarded with void in a program outside src', async () =>
   expect(reports.map(({ severity, message }) => ({ severity, message: message.split(' is forbidden')[0] }))).toEqual([
     { severity: 'error', message: 'void machine' },
   ])
+}, 60_000)
+
+it('refuses a non-null assertion in a program outside src', async () => {
+  const diagnostics = await lintDiagnostics(CONFIG, 'refusals/non-null.ts', FIXTURE)
+  const rules = diagnostics.map(({ code, severity }) => `${code} ${severity}`).toSorted()
+  expect(rules).toContain('typescript(no-non-null-assertion) error')
 }, 60_000)
 
 it('reports nothing for a legal program outside src, including as const', async () => {

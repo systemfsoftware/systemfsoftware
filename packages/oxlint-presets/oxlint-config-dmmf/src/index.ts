@@ -26,6 +26,7 @@ export const options: NonNullable<OxlintConfig['options']> = {
 const typeSafetyRules: NonNullable<OxlintConfig['rules']> = {
   'typescript/no-explicit-any': 'error',
   'typescript/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
+  'typescript/no-non-null-assertion': 'error',
 }
 
 const stockRules: NonNullable<OxlintConfig['rules']> = {
@@ -36,7 +37,6 @@ const stockRules: NonNullable<OxlintConfig['rules']> = {
   'typescript/no-unsafe-call': 'error',
   'typescript/no-unsafe-member-access': 'error',
   'typescript/no-unsafe-return': 'error',
-  'typescript/no-non-null-assertion': 'error',
   'typescript/ban-ts-comment': [
     'error',
     {

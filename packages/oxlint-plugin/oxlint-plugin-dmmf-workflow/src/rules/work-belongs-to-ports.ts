@@ -7,7 +7,7 @@ import {
   resolveImportOrigin,
 } from '@systemfsoftware/oxlint-import-origin'
 import { MACHINE_IMPORT_NAME, walkNodes, WORKFLOW_SOURCE } from '@systemfsoftware/oxlint-make-boundary'
-import { isGlobalUse, reachableCode, variableOf } from './ReferenceClassification.js'
+import { isGlobalUse, variableOf } from './ReferenceClassification.js'
 import * as Config from './work-belongs-to-ports.config.js'
 import { isTestFile } from './workflow-match-exhaustive.config.js'
 
@@ -123,30 +123,163 @@ const isSameFileServiceClass = (
   })
 }
 
-/** Code owned by a same-file Machine.Service layer: its inline implementation and the helpers it calls. */
-const allowedPlacesIn = (context: Context, classes: ReadonlySet<ESTree.Node>): ReadonlySet<ESTree.Node> => {
+type Variable = NonNullable<ReturnType<typeof variableOf>>
+type Parents = ReadonlyMap<ESTree.Node, ESTree.Node>
+
+const parentNodesIn = (context: Context): Parents => {
+  const parents = new Map<ESTree.Node, ESTree.Node>()
+  const step = (value: unknown, parent: ESTree.Node | null): void => {
+    if (!isNodeLike(value)) return
+    if (parent !== null) parents.set(value, parent)
+    if (!isWalkable(value)) return
+    for (const key of context.sourceCode.visitorKeys[value.type] ?? []) {
+      const child = value[key]
+      if (Array.isArray(child)) {
+        for (const entry of child) step(entry, value)
+      } else {
+        step(child, value)
+      }
+    }
+  }
+  step(context.sourceCode.ast, null)
+  return parents
+}
+
+const isDefinitionName = (node: ESTree.Node, variable: Variable): boolean =>
+  variable.defs.some((definition) => {
+    const defNode = definition.node
+    if (defNode.type === 'VariableDeclarator') return defNode.id === node
+    if (
+      defNode.type === 'ImportSpecifier' ||
+      defNode.type === 'ImportDefaultSpecifier' ||
+      defNode.type === 'ImportNamespaceSpecifier'
+    ) {
+      return defNode.local === node
+    }
+    if (
+      defNode.type === 'FunctionDeclaration' ||
+      defNode.type === 'FunctionExpression' ||
+      defNode.type === 'ClassDeclaration' ||
+      defNode.type === 'ClassExpression'
+    ) {
+      return defNode.id === node
+    }
+    return defNode === node
+  })
+
+const referencesByVariable = (context: Context): ReadonlyMap<Variable, ReadonlyArray<ESTree.Node>> => {
+  const references = new Map<Variable, ESTree.Node[]>()
+  walkNodes(context.sourceCode.ast, context.sourceCode.visitorKeys, (node) => {
+    if (node.type !== 'Identifier') return
+    const variable = variableOf(node, context.sourceCode.getScope)
+    if (variable === null || isDefinitionName(node, variable)) return
+    const found = references.get(variable)
+    if (found === undefined) references.set(variable, [node])
+    else found.push(node)
+  })
+  return references
+}
+
+const isExportedVariable = (variable: Variable, parents: Parents): boolean =>
+  variable.defs.some((definition) => {
+    const node = definition.node
+    if (definition.type === 'Variable') {
+      const declaration = node.type === 'VariableDeclarator' ? parents.get(node) : undefined
+      return declaration?.type === 'VariableDeclaration' &&
+        (parents.get(declaration)?.type === 'ExportNamedDeclaration' ||
+          parents.get(declaration)?.type === 'ExportDefaultDeclaration')
+    }
+    const parent = parents.get(node)
+    return definition.type === 'FunctionName' || definition.type === 'ClassName'
+      ? parent?.type === 'ExportNamedDeclaration' || parent?.type === 'ExportDefaultDeclaration'
+      : false
+  })
+
+const exportedVariablesIn = (
+  context: Context,
+  references: ReadonlyMap<Variable, ReadonlyArray<ESTree.Node>>,
+  parents: Parents,
+): ReadonlySet<Variable> => {
+  const exported = new Set<Variable>()
+  for (const variable of references.keys()) {
+    if (isExportedVariable(variable, parents)) exported.add(variable)
+  }
+  walkNodes(context.sourceCode.ast, context.sourceCode.visitorKeys, (node) => {
+    if (node.type === 'ExportNamedDeclaration') {
+      for (const specifier of node.specifiers) {
+        if (specifier.type !== 'ExportSpecifier' || specifier.local.type !== 'Identifier') continue
+        const variable = variableOf(specifier.local, context.sourceCode.getScope)
+        if (variable !== null) exported.add(variable)
+      }
+      return
+    }
+    if (node.type === 'ExportDefaultDeclaration' && node.declaration.type === 'Identifier') {
+      const variable = variableOf(node.declaration, context.sourceCode.getScope)
+      if (variable !== null) exported.add(variable)
+    }
+  })
+  return exported
+}
+
+const helperRootsOf = (variable: Variable): ReadonlyArray<ESTree.Node> => {
+  const roots: ESTree.Node[] = []
+  for (const definition of variable.defs) {
+    const node = definition.node
+    if (definition.type === 'Variable') {
+      if (node.type === 'VariableDeclarator' && node.init !== null) roots.push(node.init)
+    } else if (definition.type === 'FunctionName' || definition.type === 'ClassName') {
+      roots.push(node)
+    }
+  }
+  return roots
+}
+
+const isInsideAllowedPlace = (node: ESTree.Node, places: ReadonlySet<ESTree.Node>, parents: Parents): boolean => {
+  let at: ESTree.Node | undefined = node
+  while (at !== undefined) {
+    if (places.has(at)) return true
+    at = parents.get(at)
+  }
+  return false
+}
+
+/** Code owned by a same-file Machine.Service layer: its inline implementation and the private helpers only it reaches. */
+const allowedPlacesIn = (
+  context: Context,
+  classes: ReadonlySet<ESTree.Node>,
+  parents: Parents,
+): ReadonlySet<ESTree.Node> => {
   const places = new Set<ESTree.Node>()
   walkNodes(context.sourceCode.ast, context.sourceCode.visitorKeys, (node) => {
     if (node.type !== 'CallExpression') return
     const object = layerCallObject(node)
     if (object === null || !isSameFileServiceClass(object, classes, context)) return
-    for (const argument of node.arguments) {
-      for (const code of reachableCode(argument, context)) places.add(code)
-    }
+    for (const argument of node.arguments) places.add(argument)
   })
-  return places
-}
-
-const isInsideAllowedPlace = (node: ESTree.Node, places: ReadonlySet<ESTree.Node>): boolean => {
-  for (let at: ESTree.Node | null = node; at !== null; at = at.parent) {
-    if (places.has(at)) return true
+  if (places.size === 0) return places
+  const references = referencesByVariable(context)
+  const exported = exportedVariablesIn(context, references, parents)
+  const owned = new Set<Variable>()
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const [variable, referencedAt] of references) {
+      if (owned.has(variable) || exported.has(variable) || referencedAt.length === 0) continue
+      if (!referencedAt.every((reference) => isInsideAllowedPlace(reference, places, parents))) continue
+      owned.add(variable)
+      for (const root of helperRootsOf(variable)) {
+        if (places.has(root)) continue
+        places.add(root)
+        grew = true
+      }
+    }
   }
-  return false
+  return places
 }
 
 const GLOBAL_OBJECTS = Config.GLOBAL_OBJECTS
 
-/** The global object a value denotes: `globalThis`, `window`, `self`, or a local alias of one. */
+/** The global object a value denotes: `globalThis`, `global`, `window`, `self`, or a local alias of one. */
 const globalObjectOf = (
   node: ESTree.Node,
   context: Context,
@@ -180,6 +313,41 @@ const isUseOfAName = (node: ESTree.Node, context: Context): boolean => {
     definition.node.id.type === 'Identifier')
 }
 
+const importedFetchName = (node: ESTree.Node, context: Context): string | null => {
+  if (node.type !== 'Identifier') return null
+  const variable = variableOf(node, context.sourceCode.getScope)
+  if (variable === null) return null
+  for (const definition of variable.defs) {
+    if (definition.type !== 'ImportBinding') continue
+    const specifier = definition.node
+    if (specifier.type === 'ImportSpecifier') {
+      const imported = specifier.imported
+      const importedName = imported.type === 'Identifier'
+        ? imported.name
+        : imported.type === 'Literal' && typeof imported.value === 'string'
+        ? imported.value
+        : null
+      if (importedName === 'fetch' || specifier.local.name === 'fetch') return 'fetch'
+    } else if (
+      (specifier.type === 'ImportDefaultSpecifier' || specifier.type === 'ImportNamespaceSpecifier') &&
+      specifier.local.name === 'fetch'
+    ) {
+      return 'fetch'
+    }
+  }
+  return null
+}
+
+const isNamespaceImportObject = (node: ESTree.Node, context: Context): boolean => {
+  const current = unwrapExpression(node)
+  if (current.type !== 'Identifier') return false
+  const variable = variableOf(current, context.sourceCode.getScope)
+  if (variable === null) return false
+  return variable.defs.some((definition) =>
+    definition.type === 'ImportBinding' && definition.node.type === 'ImportNamespaceSpecifier'
+  )
+}
+
 type PropertyNode = ESTree.Node & PropertyLike
 
 const destructuredPropertiesOf = (pattern: ESTree.Node): ReadonlyArray<PropertyNode> => {
@@ -197,8 +365,9 @@ export const workBelongsToPorts = defineRule({
     if (isTestFile(context.filename)) return {}
     return {
       Program() {
+        const parents = parentNodesIn(context)
         const classes = serviceClassNodesIn(context)
-        const places = allowedPlacesIn(context, classes)
+        const places = allowedPlacesIn(context, classes, parents)
         const reported = new Set<string>()
 
         const isNewlyReported = (node: ESTree.Node): boolean => {
@@ -209,7 +378,7 @@ export const workBelongsToPorts = defineRule({
         }
 
         const reportWork = (node: ESTree.Node, name: string): void => {
-          if (isInsideAllowedPlace(node, places) || !isNewlyReported(node)) return
+          if (isInsideAllowedPlace(node, places, parents) || !isNewlyReported(node)) return
           context.report({
             node,
             messageId: 'workOutsideAService',
@@ -258,10 +427,10 @@ export const workBelongsToPorts = defineRule({
           }
           if (node.type === 'MemberExpression') {
             const name = staticMemberName(node)
-            if (
-              name !== null && Config.WORK_GLOBALS.has(name) && globalObjectOf(node.object, context, new Set()) !== null
-            ) {
-              reportWork(node, name)
+            if (name !== null && Config.WORK_GLOBALS.has(name)) {
+              const isGlobal = globalObjectOf(node.object, context, new Set()) !== null
+              const isImportedNamespace = name === 'fetch' && isNamespaceImportObject(node.object, context)
+              if (isGlobal || isImportedNamespace) reportWork(node, name)
             }
             checkEffectMember(node)
             return
@@ -269,6 +438,11 @@ export const workBelongsToPorts = defineRule({
           if (node.type === 'Identifier') {
             if (Config.WORK_GLOBALS.has(node.name) && isGlobalUse(node, context.sourceCode.getScope)) {
               reportWork(node, node.name)
+              return
+            }
+            const importedFetch = importedFetchName(node, context)
+            if (importedFetch !== null) {
+              reportWork(node, importedFetch)
               return
             }
             if (isUseOfAName(node, context)) checkEffectMember(node)

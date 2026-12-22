@@ -43,6 +43,14 @@ export type NotALayer = Layer.Any`,
       code: `import { Layer } from 'effect'
 export type Loose = Layer.Any`,
     },
+    {
+      name: 'Should_Accept_ALayerWithNamedServicesThroughAnImportTypeFromEffect',
+      code: `export type Live = import('effect').Layer.Layer<Services>`,
+    },
+    {
+      name: 'Should_Accept_ALayerTypeFromTheModuleSubpathThroughAnImportType',
+      code: `export type Live = import('effect/Layer').Layer<Services>`,
+    },
   ],
   invalid: [
     {
@@ -122,6 +130,36 @@ export type Worse = Bad`,
       name: 'Should_Refuse_LayerAnyInsideANestedTypeArgument',
       code: `import { Layer } from 'effect'
 export type Loose = Layer.Layer<Layer.Any>`,
+      errors: [layerAny('Layer.Any')],
+    },
+    {
+      name: 'Should_Refuse_LayerAnyThroughAnImportTypeFromEffect',
+      code: `export type Loose = import('effect').Layer.Any`,
+      errors: [layerAny('Layer.Any')],
+    },
+    {
+      name: 'Should_Refuse_LayerLayerWithAnyThroughAnImportTypeFromEffect',
+      code: `export type Loose = import('effect').Layer.Layer<any>`,
+      errors: [layerAny('Layer.Layer<any>')],
+    },
+    {
+      name: 'Should_Refuse_LayerWithAnyThroughAnImportTypeFromEffect',
+      code: `export type Loose = import('effect').Layer<any>`,
+      errors: [layerAny('Layer.Layer<any>')],
+    },
+    {
+      name: 'Should_Refuse_LayerAnyThroughAnImportTypeFromTheLayerModule',
+      code: `export type Loose = import('effect/Layer').Any`,
+      errors: [layerAny('Layer.Any')],
+    },
+    {
+      name: 'Should_Refuse_LayerWithAnyThroughAnImportTypeFromTheLayerModule',
+      code: `export type Loose = import('effect/Layer').Layer<any>`,
+      errors: [layerAny('Layer.Layer<any>')],
+    },
+    {
+      name: 'Should_Refuse_LayerAnyThroughAnImportTypeFromTheLayerModuleNamespace',
+      code: `export type Loose = import('effect/Layer').Layer.Any`,
       errors: [layerAny('Layer.Any')],
     },
   ],
