@@ -30,7 +30,7 @@
     "api:update": "api-extractor run --local"
   },
   "dependencies": {
-    "@systemfsoftware/effect-cell-types": "workspace:^",
+    "@systemfsoftware/effect-cell-types": "^12.2.7",
     "@systemfsoftware/effect-sim-kernel": "workspace:^",
     "@systemfsoftware/vitest": "workspace:^",
     "effect": "catalog:",

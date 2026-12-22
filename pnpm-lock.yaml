@@ -437,6 +437,55 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
 
+  packages/effect-machine:
+    dependencies:
+      '@systemfsoftware/effect-cell-types':
+        specifier: workspace:^
+        version: link:../effect-cell-types
+    devDependencies:
+      '@microsoft/api-extractor':
+        specifier: 'catalog:'
+        version: 7.60.2(@types/node@26.6.11)
+      '@systemfsoftware/arethetypeswrong-cli':
+        specifier: 'catalog:'
+        version: 4.2.0
+      '@systemfsoftware/oxlint-config-recommended':
+        specifier: workspace:^
+        version: link:../oxlint-presets/oxlint-config-recommended
+      '@systemfsoftware/tsconfig':
+        specifier: workspace:^
+        version: link:../toolchain/tsconfig
+      '@systemfsoftware/tsdown-config':
+        specifier: workspace:^
+        version: link:../toolchain/tsdown-config
+      '@systemfsoftware/vitest':
+        specifier: workspace:^
+        version: link:../runner/vitest
+      '@systemfsoftware/vitest-config':
+        specifier: workspace:^
+        version: link:../toolchain/vitest-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.93.0(oxlint-tsgolint@7.0.2007)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.4
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.8(oxc-resolver@11.21.2)(tsrs@7.1.0)(tsx@4.23.13)(typescript@7.1.2)(unrun@0.2.39)
+      tstyche:
+        specifier: 'catalog:'
+        version: 8.0.0(typescript@7.1.2)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
+
   packages/effect-spec-runtime:
     dependencies:
       '@systemfsoftware/effect-sim-kernel':
@@ -1250,8 +1299,8 @@ importers:
   packages/sim/differential-spec:
     dependencies:
       '@systemfsoftware/effect-cell-types':
-        specifier: workspace:^
-        version: link:../../effect-cell-types
+        specifier: ^12.2.7
+        version: 12.2.7(effect@4.2.1)
       '@systemfsoftware/effect-sim-kernel':
         specifier: workspace:^
         version: link:../effect-sim-kernel
@@ -1485,8 +1534,8 @@ importers:
         specifier: 'catalog:'
         version: 1.45.0
       '@systemfsoftware/effect-cell-types':
-        specifier: workspace:^
-        version: link:../../effect-cell-types
+        specifier: ^12.2.7
+        version: 12.2.7(effect@4.2.1)
       '@systemfsoftware/effect-spec-runtime':
         specifier: workspace:^
         version: link:../../effect-spec-runtime
@@ -3580,6 +3629,11 @@ packages:
     resolution: {integrity: sha512-mdHrpcy9N2RD6zBOlJnLD03fH2DcA7S1wabKDWv5TOsnyJCZR+m/Khd1yUFI9siI6az+oqHTVfJVgRTS4Sw0XA==}
     engines: {node: '>=24'}
     hasBin: true
+
+  '@systemfsoftware/effect-cell-types@12.2.7':
+    resolution: {integrity: sha512-rSI6soZTj8N9s+/KpP/6TaLocokxbrPJSXzg+EgCisVG0v6eJnODUpUalIKH3LV8akoOpnm2Nkkm94OOODrPyw==}
+    peerDependencies:
+      effect: ^4.1.4
 
   '@systemfsoftware/effect-schema-discovery@2.1.6':
     resolution: {integrity: sha512-Tmm1MnO4evA2y0rU6Dns06mQ9C47Yo6Y2TcR29mgTANTpsnNFYpukz59/rlnm2VfyvavGsrME7R3g5DVb+uUGQ==}
@@ -6893,6 +6947,10 @@ snapshots:
   '@sindresorhus/merge-streams@4.0.0': {}
 
   '@systemfsoftware/arethetypeswrong-cli@4.2.0': {}
+
+  '@systemfsoftware/effect-cell-types@12.2.7(effect@4.2.1)':
+    dependencies:
+      effect: 4.2.1
 
   '@systemfsoftware/effect-schema-discovery@2.1.6':
     dependencies:
