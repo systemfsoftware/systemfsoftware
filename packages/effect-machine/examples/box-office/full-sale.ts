@@ -9,18 +9,26 @@ const KILLS = 6
 /** Naps go on until this many orders were run by two live workers. */
 const OVERLAPS = 25
 
-/** What the provider does with each order's requests, in turn. */
-const PLANS: ReadonlyArray<{ readonly name: string; readonly plan: ReadonlyArray<Behaviour> }> = [
-  { name: 'answered normally', plan: [] },
-  { name: 'answered late', plan: [{ how: 'late', wait: 700 }] },
-  { name: 'never answered', plan: [{ how: 'silent', wait: 0 }] },
-  { name: 'declined', plan: [{ how: 'declined', wait: 0 }] },
-  { name: 'unreachable', plan: [{ how: 'unreachable', wait: 0 }, { how: 'unreachable', wait: 0 }] },
-  {
-    name: 'answered late, and the refund never answered',
-    plan: [{ how: 'late', wait: 700 }, { how: 'silent', wait: 0 }],
-  },
+/** What the provider does with each order's requests, in turn, and how long the seat is held when that matters. */
+const PLANS: ReadonlyArray<{ readonly plan: ReadonlyArray<Behaviour>; readonly hold?: number }> = [
+  { plan: [] },
+  { plan: [{ how: 'late', wait: 700 }] },
+  { plan: [{ how: 'silent', wait: 0 }] },
+  { plan: [{ how: 'declined', wait: 0 }] },
+  { plan: [{ how: 'unreachable', wait: 0 }, { how: 'unreachable', wait: 0 }] },
+  // The hold runs out before the late answer, so the money has to go back.
+  { plan: [{ how: 'late', wait: 700 }, { how: 'silent', wait: 0 }], hold: 300 },
+  { plan: [{ how: 'late', wait: 700 }, { how: 'silent', wait: 0 }], hold: 500 },
 ]
+
+/** What the provider can do wrong, as its own records name it. */
+const FAULTS = [
+  { name: 'the charge was answered late', kind: 'charge', how: 'late' },
+  { name: 'the charge was never answered', kind: 'charge', how: 'silent' },
+  { name: 'the charge was declined', kind: 'charge', how: 'declined' },
+  { name: 'the charge found nobody there', kind: 'charge', how: 'unreachable' },
+  { name: 'the refund was never answered', kind: 'refund', how: 'silent' },
+] as const
 
 const NAMES = {
   killed: 'its worker was killed',
@@ -56,12 +64,11 @@ export const fullSale = (build: Build) =>
       Effect.gen(function*() {
         const id = `o${index}`
         const planned = plans[index % ORDERS]
-        const hold = yield* Random.nextIntBetween(400, 3000)
+        const hold = planned?.hold ?? (yield* Random.nextIntBetween(400, 3000))
         const patience = yield* Random.nextIntBetween(0, 1500)
         yield* stage.plan(id, planned?.plan ?? [])
         // Some buyers want a seat that an earlier buyer had, and get it only if that order gave it back.
         yield* stage.place({ id, seat: index >= 100 && index % 10 === 0 ? index - 100 : index, hold })
-        yield* note(planned?.name ?? '', [id])
         yield* stage.wait(patience)
         yield* Effect.when(shop.cancel(id), Effect.succeed(cancelling[index % ORDERS] === true))
       })
@@ -71,8 +78,10 @@ export const fullSale = (build: Build) =>
       Effect.gen(function*() {
         const busy = yield* Ref.get(worker)
         yield* stage.until(Effect.map(heldBy(busy.pid), (orders) => orders.length > 4), '10 seconds')
-        yield* note(NAMES.killed, yield* heldBy(busy.pid))
+        const held = yield* heldBy(busy.pid)
         yield* busy.kill
+        const died = (yield* shop.runs).filter(({ ended, pid }) => ended === null && pid === busy.pid)
+        yield* note(NAMES.killed, held.filter((id) => died.some(({ order }) => order === id)))
         yield* Ref.set(worker, yield* stage.startWorker({ version: 1 }))
       })
 
@@ -144,19 +153,34 @@ export const fullSale = (build: Build) =>
     )
     const steps = yield* shop.steps
     const paying = yield* stage.inFlight
-    yield* note(NAMES.deployed, paying.filter((order) => steps.some((step) => step.order === `sale/${order}`)))
     yield* Effect.forEach(old, ({ stop }) => stop, { concurrency: 'unbounded' })
+    const cut = (yield* shop.runs).filter(({ ended, pid }) =>
+      ended === 'interrupted' && old.some((worker) => worker.pid === pid)
+    )
+    yield* note(
+      NAMES.deployed,
+      paying.filter((id) => steps.some((step) => step.order === `sale/${id}`) && cut.some(({ order }) => order === id)),
+    )
     yield* stage.startWorker({ version: 2 })
     yield* stage.startWorker({ version: 2 })
 
     const records = yield* stage.records
     const placed = records.orders.map(({ id }) => id)
-    const all = yield* Ref.get(met)
+    const requests = yield* stage.requests
+    const all = [
+      ...(yield* Ref.get(met)),
+      ...FAULTS.flatMap(({ how, kind, name }) =>
+        requests.filter((request) => request.how === how && request.kind === kind).map(({ order }) => ({
+          fault: name,
+          order,
+        }))
+      ),
+    ]
     return {
       records,
       steps: yield* shop.steps,
       orders: placed.length,
-      faults: [...PLANS.map(({ name }) => name), ...Object.values(NAMES)].map((name) => ({
+      faults: [...FAULTS.map(({ name }) => name), ...Object.values(NAMES)].map((name) => ({
         name,
         orders: Arr.dedupe(all.filter(({ fault }) => fault === name).map(({ order }) => order))
           .filter((order) => placed.includes(order)).length,

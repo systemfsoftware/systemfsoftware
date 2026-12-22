@@ -65,7 +65,8 @@ export const carefulSale = ({ hold_ends, id: order, version }: Placed) => {
     state: State,
     outcome: Ended,
     ports: [Charge, Issue, Refund, HoldEnds],
-    events: Stream.fromEffect(Effect.as(Effect.flatMap(Shop, (shop) => shop.whenCancelled(order)), Cancel.make({}))),
+    // A notice lost in a crash does no harm: the ticket is not issued once a cancellation is recorded.
+    events: Stream.fromEffect(Effect.as(Effect.flatMap(Shop, (shop) => shop.nextNotice(order)), Cancel.make({}))),
     start: on(Charging.make({})),
     decide: (state, fact) =>
       Match.value(state).pipe(

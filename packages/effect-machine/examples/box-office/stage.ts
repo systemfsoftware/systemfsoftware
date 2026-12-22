@@ -31,7 +31,12 @@ export interface Behaviour {
 
 const fileOf = (name: string) => new URL(name, import.meta.url).pathname
 
-const Request = Schema.Struct({ order: Schema.String, ended: Schema.Literals([0, 1]) })
+const Request = Schema.Struct({
+  order: Schema.String,
+  kind: Schema.Literals(['charge', 'refund']),
+  how: Schema.Literals(['normal', 'late', 'silent', 'declined', 'unreachable']),
+  ended: Schema.Literals([0, 1]),
+})
 const Money = Schema.Struct({ order: Schema.String, amount: Schema.Finite })
 
 const make = (build: Build, folder: string) =>
@@ -65,7 +70,7 @@ const make = (build: Build, folder: string) =>
     const url = yield* provider.line
     const ledger = yield* open({ path: `${folder}/provider.sqlite`, tables: '' })
 
-    const requests = ledger.rows(Request, 'select order_id as "order", ended from requests order by n')
+    const requests = ledger.rows(Request, 'select order_id as "order", kind, how, ended from requests order by n')
     const charges = ledger.rows(Money, 'select order_id as "order", amount from charges where taken = 1')
     const refunds = ledger.rows(Money, 'select order_id as "order", amount from refunds')
 
@@ -126,6 +131,7 @@ const make = (build: Build, folder: string) =>
           cancellations: yield* shop.cancellations,
           told: yield* shop.told,
           refused: runs.filter(({ ended }) => ended === 'CheckpointRefused'),
+          died: runs.filter(({ ended }) => ended === null),
         }
         return records
       }),

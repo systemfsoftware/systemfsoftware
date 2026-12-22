@@ -84,6 +84,20 @@ export const MOMENTS: ReadonlyArray<Moment> = [
     next: 1,
   },
   {
+    name: 'cancelled between the charge and the ticket, while no worker was running',
+    plan: [],
+    hold: LONG,
+    halt: 'after save 2',
+    reach: ({ halted, kill }) =>
+      Effect.gen(function*() {
+        const { cancel } = yield* Shop
+        const reached = yield* every([halted, isTaken, isAtStep(2), not(hasTicket)])
+        yield* kill
+        return reached && (yield* cancel(ORDER))
+      }),
+    next: 1,
+  },
+  {
     name: 'cancelled during a charge, and killed before the cancellation was saved',
     plan: [late],
     hold: LONG,
@@ -116,10 +130,10 @@ export const MOMENTS: ReadonlyArray<Moment> = [
     hold: HOLD,
     reach: () =>
       Effect.gen(function*() {
-        const placed = yield* Clock.currentTimeMillis
         const reached = yield* every([moneyTaken, isAtStep(1)])
         const taken = yield* Clock.currentTimeMillis
-        return reached && taken - placed < HOLD
+        const orders = yield* Effect.flatMap(Shop, (shop) => shop.orders)
+        return reached && orders.every(({ hold_ends }) => taken < hold_ends)
       }),
     next: 1,
   },

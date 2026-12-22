@@ -14,7 +14,7 @@ const TABLES = `
   create table if not exists behaviours (n integer primary key, order_id text not null, how text not null, wait integer not null) strict;
   create table if not exists charges (n integer primary key, key text not null unique, order_id text not null, amount integer not null, taken integer not null) strict;
   create table if not exists refunds (charge integer primary key, order_id text not null, amount integer not null) strict;
-  create table if not exists requests (n integer primary key, order_id text not null, key text not null, ended integer not null default 0) strict;
+  create table if not exists requests (n integer primary key, order_id text not null, key text not null, kind text not null, how text not null, ended integer not null default 0) strict;
 `
 
 const Id = Schema.Struct({ n: Schema.Finite })
@@ -34,20 +34,25 @@ const routes = (folder: string) =>
       const db = yield* open({ path: `${folder}/provider.sqlite`, tables: TABLES })
 
       /** Meets a request with the next behaviour planned for its order, and notes when the caller stops waiting. */
-      const meet = <E, R>(order: string, key: string, work: (declines: boolean) => Effect.Effect<Schema.Json, E, R>) =>
+      const meet = <E, R>(
+        { key, kind, order }: { readonly order: string; readonly key: string; readonly kind: 'charge' | 'refund' },
+        work: (declines: boolean) => Effect.Effect<Schema.Json, E, R>,
+      ) =>
         Effect.gen(function*() {
-          const [request] = yield* db.rows(
-            Id,
-            'insert into requests (order_id, key) values (?, ?) returning n',
-            order,
-            key,
-          )
           const [planned] = yield* db.rows(
             Behaviour,
             'delete from behaviours where n = (select min(n) from behaviours where order_id = ?) returning how, wait',
             order,
           )
           const { how, wait } = planned ?? { how: 'normal', wait: 0 }
+          const [request] = yield* db.rows(
+            Id,
+            'insert into requests (order_id, key, kind, how) values (?, ?, ?, ?) returning n',
+            order,
+            key,
+            kind,
+            how,
+          )
           const answer = Effect.map(work(how === 'declined'), (body) => HttpServerResponse.jsonUnsafe(body))
           return yield* Match.value(how).pipe(
             Match.whenOr('normal', 'declined', () => answer),
@@ -80,7 +85,7 @@ const routes = (folder: string) =>
           const { amount, order } = yield* HttpServerRequest.schemaBodyJson(
             Schema.Struct({ order: Schema.String, amount: Schema.Finite }),
           )
-          return yield* meet(order, key, (declines) =>
+          return yield* meet({ order, key, kind: 'charge' }, (declines) =>
             Effect.gen(function*() {
               yield* db.change(
                 'insert or ignore into charges (key, order_id, amount, taken) values (?, ?, ?, ?)',
@@ -103,7 +108,7 @@ const routes = (folder: string) =>
           const { order, receipt } = yield* HttpServerRequest.schemaBodyJson(
             Schema.Struct({ order: Schema.String, receipt: Schema.Finite }),
           )
-          return yield* meet(order, key, () =>
+          return yield* meet({ order, key, kind: 'refund' }, () =>
             Effect.as(
               db.change(
                 'insert or ignore into refunds select n, order_id, amount from charges where n = ? and taken = 1',

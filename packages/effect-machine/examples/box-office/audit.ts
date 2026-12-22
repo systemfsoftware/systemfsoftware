@@ -9,6 +9,8 @@ export interface Records {
   readonly told: ReadonlyArray<{ readonly order: string; readonly outcome: Outcome }>
   /** Orders whose saved step a new version would not read. */
   readonly refused: ReadonlyArray<{ readonly order: string }>
+  /** Orders whose worker died while it ran them. */
+  readonly died: ReadonlyArray<{ readonly order: string }>
 }
 
 export type Outcome = 'Ticket' | 'Declined' | 'Expired' | 'Cancelled'
@@ -72,12 +74,13 @@ export const broken = (records: Records): ReadonlyArray<Broken> =>
       told: told.every(({ outcome }) => isTrue[outcome]),
       ended: told.length > 0,
     }
-    // The README says that a new version refuses a step saved by an old one.
+    // The README says that events are not saved, and that a new version refuses a step saved by an old one.
+    const forgotten = refunds.length === 0 && of(records.died).length > 0
     const stranded = told.length === 0 && of(records.refused).length > 0
     const inReadme: Record<Rule, boolean> = {
       paidOnce: false,
       moneyBack: stranded,
-      cancelled: true,
+      cancelled: forgotten,
       told: false,
       ended: stranded,
     }

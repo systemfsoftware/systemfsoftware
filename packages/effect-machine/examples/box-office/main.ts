@@ -18,19 +18,16 @@ const TITLES: Record<Build, string> = {
 /** What the careful build added, whether the package helped with it, and the rules it keeps. */
 const EXTRAS = [
   {
-    region: 'a cancellation is read again after a crash',
-    keeps: ['cancelled'],
-    help: 'worked around: a machine reads an event into memory and cannot confirm that it was saved',
-  },
-  {
     region: 'no ticket once a cancellation is recorded',
     keeps: ['cancelled'],
-    help: 'outside the package: the check and the ticket share one database statement',
+    help:
+      'outside the package: an event can be lost in a crash, so the check and the ticket share one database statement',
   },
   {
     region: 'an unanswered request is repeated with the same key',
     keeps: ['paidOnce', 'moneyBack'],
-    help: 'worked around: asking again from `decide` gets a new key, so the repeat hides in the write layer',
+    help:
+      'worked around: asking again from `decide` gets a new key, so the write layer repeats it; a run that crashes instead and starts again also keeps the key',
   },
   {
     region: 'a charge in flight is kept running until its answer is known',
@@ -40,7 +37,8 @@ const EXTRAS = [
   {
     region: 'a charge that settles after the buyer is gone is refunded',
     keeps: ['moneyBack', 'told'],
-    help: 'helped: `decide` must name the case, but nothing says the case exists',
+    help:
+      'helped: `decide` must answer a charge in every state, but nothing says that money can arrive after the buyer is gone',
   },
   {
     region: 'an order stays on the version that started it',
@@ -131,7 +129,7 @@ NodeRuntime.runMain(
       ['./careful-sale.ts', './shop.ts'],
       (file) => fs.readFileString(new URL(file, import.meta.url).pathname),
     )
-    yield* Console.log('\nWhat the careful build had to add:')
+    yield* Console.log('\nWhat the careful build adds:')
     yield* Effect.forEach(EXTRAS, ({ help, keeps, region }) =>
       Console.log(
         `  ${

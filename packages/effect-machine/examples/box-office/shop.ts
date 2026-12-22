@@ -82,14 +82,6 @@ const make = (folder: string) =>
         until: (taken) => taken === 1,
         schedule: POLL,
       }),
-    // #region a cancellation is read again after a crash
-    /** Waits until a cancellation is recorded. It stays recorded, so asking again answers again. */
-    whenCancelled: (order: string) =>
-      Effect.repeat(db.rows(Named, 'select order_id as "order" from cancellations where order_id = ?', order), {
-        until: Arr.isReadonlyArrayNonEmpty,
-        schedule: POLL,
-      }),
-    // #endregion
     issue: (order: string) => db.change('insert or ignore into tickets values (?)', order),
     // #region no ticket once a cancellation is recorded
     issueUnlessCancelled: (order: string) =>
@@ -140,8 +132,8 @@ const make = (folder: string) =>
       'select id as "order", revision from steps',
     ),
     orders: db.rows(
-      Schema.Struct({ id: Schema.String, seat: Schema.Finite }),
-      'select id, seat from orders order by rowid',
+      Schema.Struct({ id: Schema.String, seat: Schema.Finite, hold_ends: Schema.Finite }),
+      'select id, seat, hold_ends from orders order by rowid',
     ),
     tickets: db.rows(Named, 'select order_id as "order" from tickets'),
     cancellations: db.rows(Named, 'select order_id as "order" from cancellations'),

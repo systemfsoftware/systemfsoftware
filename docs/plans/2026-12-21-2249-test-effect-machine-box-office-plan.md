@@ -97,8 +97,8 @@ A throwaway script ran five situations against the built package before this pla
 - R14. The report gives each build one verdict: `BROKEN` with at least one broken rule, `NOT TESTED` with none but R16 not met, or `HOLDS`.
 - R15. For each broken rule the report shows one order from start to end, with its charges, refunds and ticket. Its saved steps are added after the verdict, for debugging only.
 - R16. A verdict of `HOLDS` needs both of these:
-  - Every one of these moments was hit on purpose and confirmed from the records: after a step is saved and before its request is sent; after the provider takes the money and before the answer is saved; between the charge and the ticket; a cancellation during a charge; a deploy during a charge.
-  - At least 200 further orders ran with random faults, and each fault in R6 to R9 hit at least 20 of them.
+  - Every one of these moments was hit on purpose and confirmed from the records: after a step is saved and before its request is sent; after the provider takes the money and before the answer is saved; between the charge and the ticket; a cancellation during a charge; a cancellation between the charge and the ticket; a deploy during a charge.
+  - At least 200 further orders ran with random faults, and each fault in R6 to R9 hit at least 20 of them. A fault counts for an order only when the provider's or the workers' records show that it happened.
 - R22. The report marks each broken rule as either a limit the README states or one it does not state. The mark never changes the verdict.
 
 **Fairness**
@@ -182,7 +182,7 @@ Deferred for later:
 - KTD2. **Workers are stopped at exact moments through the `Store` layer.** The user supplies the `Store`, so a wrapper around it can print a line and wait forever just before or just after a chosen save. The driver then checks the records and sends SIGKILL. The package needs no hook.
 - KTD3. **Workers claim orders with a lease.** An order whose lease has run out may be claimed by any worker, which is how a dead worker's orders are found. Pausing a worker with SIGSTOP for longer than its lease, then waking it, makes two live workers run one order.
 - KTD4. **The first build copies the README's shapes.** The hold and the charge race, and the first answer ends the wait. An expected failure, no answer included, is a fact, and `decide` asks again. Cancellations come in through `events` from a queue that forgets a notice once it is read. Each choice names the README sentence it follows.
-- KTD5. **The second build settles every charge before it ends an order.** When the hold runs out or the buyer cancels, `decide` returns the same charge again, so it keeps running under its key. The write layer repeats an unanswered request with that same key. The ticket is issued only if no cancellation is recorded, in one database statement.
+- KTD5. **The second build settles every charge before it ends an order.** When the hold runs out or the buyer cancels, `decide` returns the same charge again, so it keeps running under its key. The write layer repeats an unanswered request with that same key. The ticket is issued only if no cancellation is recorded, in one database statement, so a cancellation lost in a crash still ends in a refund.
 - KTD6. **Orders stay on the version that started them.** The second build records a version on the order at its first claim and passes it to `Machine.run`, so a new release still carries the old flow. The first build raises `version` for everyone, as the README says.
 - KTD7. **The verdict is a pure function with three separate answers.** `BROKEN` carries the broken rules, `NOT TESTED` carries what was missed, and `HOLDS` carries neither, so the type cannot hold a contradiction. It takes plain records, so tests can feed it known faults.
 - KTD8. **The version bump changes only the number.** The package compares nothing else, so a real change of shape would add code and test nothing more.
@@ -268,9 +268,9 @@ stateDiagram-v2
 - **Requirements:** R6, R7, R8, R9, R16
 - **Dependencies:** U1, U2, U3
 - **Files:** `packages/effect-machine/examples/box-office/moments.ts`, `packages/effect-machine/tests/box-office.test.ts`
-- **Approach:** KTD2. A moment counts as hit only after the records confirm it, before the kill. The list is R16's five, plus the hold running out during a charge, a reply that never comes, and two live workers on one order.
+- **Approach:** KTD2. A moment counts as hit only after the records confirm it, before the kill. The list is R16's six, plus the hold running out during a charge, a reply that never comes, and two live workers on one order.
 - **Test scenarios:** For every moment, the second build ends with no broken rule. Covers AE1, AE2, AE3, AE4, AE6.
-- **Verification:** The first build shows the four known failures from the Problem Frame.
+- **Verification:** The first build shows the four known failures from the Problem Frame. Taking a safeguard out of the second build makes a moment `BROKEN`; the exception is repeating a request, where a run that crashes and starts again keeps the key as well.
 
 ### U5. The full run and its report
 

@@ -1,5 +1,5 @@
 import { describe, it } from '@systemfsoftware/vitest'
-import { type Coverage, type Records, seatsSoldTwice, verdict } from '../examples/box-office/audit.ts'
+import { broken, type Coverage, type Records, seatsSoldTwice, verdict } from '../examples/box-office/audit.ts'
 
 const paid: Records = {
   orders: [{ id: 'a', seat: 1 }],
@@ -9,6 +9,7 @@ const paid: Records = {
   cancellations: [],
   told: [{ order: 'a', outcome: 'Ticket' }],
   refused: [],
+  died: [],
 }
 
 const refunded: Records = {
@@ -56,6 +57,14 @@ describe('The box office audit', () => {
       })
     },
   )
+
+  it('Should_SayTheReadmeWarned_When_TheWorkerDiedAndTheCancellationWasLost', function*({ expect }) {
+    const lost: Records = { ...paid, cancellations: [{ order: 'a' }] }
+    yield* expect([broken(lost), broken({ ...lost, died: [{ order: 'a' }] })]).toEqual([
+      [{ order: 'a', rule: 'cancelled', inReadme: false }],
+      [{ order: 'a', rule: 'cancelled', inReadme: true }],
+    ])
+  })
 
   it('Should_AnswerHolds_When_EveryRuleHoldsAndEverythingWasTried', function*({ expect }) {
     yield* expect(verdict({ records: [paid, refunded], coverage: full })).toEqual({ answer: 'HOLDS' })
