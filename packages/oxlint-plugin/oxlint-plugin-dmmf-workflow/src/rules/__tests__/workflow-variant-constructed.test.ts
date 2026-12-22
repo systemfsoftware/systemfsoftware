@@ -35,7 +35,7 @@ ruleTester.run('workflow-variant-constructed', workflowVariantConstructed, {
       // declares is constructed, one per Match arm.
       name: 'Should_Pass_When_EveryVariantOfANamedAliasIsConstructedInAMatchArm',
       filename: '/repo/pkg/src/admit-amount.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -62,7 +62,7 @@ export const admitAmount = Workflow.make({
       // its schema's own \`make\` is constructed just the same.
       name: 'Should_Pass_When_AVariantIsConstructedThroughItsSchemaMake',
       filename: '/repo/pkg/src/choose-restart-strategy.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -89,7 +89,7 @@ export const chooseStrategy = Workflow.make({
       // not declared in this file, so this file's AST cannot decide its reach.
       name: 'Should_Pass_When_TheDeclaredVariantsAreImportedRatherThanDeclaredHere',
       filename: '/repo/pkg/src/admit-decoded-command.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 import { Admitted, Rejected } from './admit-variants.schema.js'
@@ -108,7 +108,7 @@ export const admitDecodedCommand = Workflow.make({
       // invalid fixture below is silent under this filename.
       name: 'Should_Pass_When_TheFileIsATypeTestProbe',
       filename: '/repo/pkg/test-types/Workflow.tst.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -134,7 +134,7 @@ export const admitAmount = Workflow.make({
       // so there is no declared variant set to judge.
       name: 'Should_Pass_When_TheDeciderDeclaresNoReturnAnnotation',
       filename: '/repo/pkg/src/admit-amount.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
@@ -151,7 +151,7 @@ export const admitAmount = Workflow.make({
       // is a file-wide fact, so a variant built by a file-local helper counts.
       name: 'Should_Pass_When_TheVariantsAreConstructedByAFileLocalHelper',
       filename: '/repo/pkg/src/admit-amount.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -180,7 +180,7 @@ export const admitAmount = Workflow.make({
       // is erased, so no boundary and no verdict exist in this file.
       name: 'Should_Pass_When_TheConstructorIsReferencedOnlyAsAType',
       filename: '/repo/pkg/src/admit-amount.kernel.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 
 export type AdmitSignature = typeof Workflow.make
 `,
@@ -190,7 +190,7 @@ export type AdmitSignature = typeof Workflow.make
       // the const's members are the declared variants, and both are constructed.
       name: 'Should_Pass_When_TheDeclaredUnionIsASchemaUnionConst',
       filename: '/repo/pkg/src/admit-survivors-run.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -218,7 +218,7 @@ export const admitSurvivorsRun = Workflow.make({
     {
       name: 'Should_Pass_When_TheDeclaredUnionIsANestedSchemaUnionConstAndEveryMemberIsConstructed',
       filename: '/repo/pkg/src/admit-survivors-run.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -248,7 +248,7 @@ export const admitSurvivorsRun = Workflow.make({
     {
       name: 'Should_Pass_When_TheSchemaNamespaceIsAliasedAndEveryMemberIsConstructed',
       filename: '/repo/pkg/src/admit-survivors-run.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as Sx from 'effect/Schema'
@@ -278,7 +278,7 @@ export const admitSurvivorsRun = Workflow.make({
       // rule finds no declared class under the annotation's name and falls silent.
       name: 'Should_TraceTheUnionMemberToTheValueBoundLocal_When_TheLocalIsBoundWithNew',
       filename: '/repo/pkg/src/admit-amount.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
@@ -299,7 +299,7 @@ export const admitAmount = Workflow.make({
       // assertion form of a value binding: `const` in type position, TS2749.
       name: 'Should_TraceTheUnionMemberToTheValueBoundLocal_When_TheLocalIsBoundWithAnAssertion',
       filename: '/repo/pkg/src/admit-amount.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
@@ -321,7 +321,7 @@ export const admitAmount = Workflow.make({
       // it declares is constructed here, so all three stay silent.
       name: 'Should_Pass_When_TheDecisionIsAShorthandReferencedFunctionBehindAComputedMake',
       filename: '/repo/pkg/src/admit-amount.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
@@ -350,7 +350,7 @@ export const admitAmount = Workflow['make']({
       // construction site, so exactly one report naming it must appear.
       name: 'Should_ReportTheUnconstructedVariant_When_ANamedAliasUnionIsHalfConstructed',
       filename: '/repo/pkg/src/admit-amount.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -379,7 +379,7 @@ export const admitAmount = Workflow.make({
       // unconstructed here.
       name: 'Should_ReportTheUnconstructedVariant_When_TheReturnAnnotationDeclaresTheUnionInline',
       filename: '/repo/pkg/src/admit-amount.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -406,7 +406,7 @@ export const admitAmount = Workflow.make({
       // declared by the same annotation, and Refused is never built.
       name: 'Should_ReportTheUnconstructedError_When_OneDeclaredErrorVariantIsNeverBuilt',
       filename: '/repo/pkg/src/admit-amount.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -434,7 +434,7 @@ export const admitAmount = Workflow.make({
       // in a comment and in a string literal has no construction site.
       name: 'Should_ReportTheUnconstructedVariant_When_TheOnlyMentionIsACommentOrString',
       filename: '/repo/pkg/src/admit-amount.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
@@ -458,7 +458,7 @@ export const admitAmount = Workflow.make({
       // Result — the production form — are followed one hop to the channels inside.
       name: 'Should_ReportTheUnconstructedVariant_When_TheResultIsNamedByAnInFileAlias',
       filename: '/repo/pkg/src/choose-restart-strategy.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -487,7 +487,7 @@ export const chooseStrategy = Workflow.make({
       // the const's members are the declared variants, and NoSurvivors has no site.
       name: 'Should_ReportTheUnconstructedVariant_When_TheDeclaredUnionIsASchemaUnionConst',
       filename: '/repo/pkg/src/admit-survivors-run.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -514,7 +514,7 @@ export const admitSurvivorsRun = Workflow.make({
     {
       name: 'Should_ReportTheUnconstructedVariant_When_TheOnlyConstructionIsInATypePosition',
       filename: '/repo/pkg/src/admit-amount.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
@@ -535,7 +535,7 @@ export const admitAmount = Workflow.make({
     {
       name: 'Should_ReportTheUnconstructedVariant_When_TheDeclaredUnionIsANestedSchemaUnionConst',
       filename: '/repo/pkg/src/admit-survivors-run.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -566,7 +566,7 @@ export const admitSurvivorsRun = Workflow.make({
     {
       name: 'Should_ReportTheUnconstructedVariant_When_TheSchemaNamespaceIsAliasedAndTheUnionIsHalfConstructed',
       filename: '/repo/pkg/src/admit-survivors-run.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as Sx from 'effect/Schema'
@@ -595,7 +595,7 @@ export const admitSurvivorsRun = Workflow.make({
       // must still resolve the body, or this half-constructed union goes silent.
       name: 'Should_ReportTheUnconstructedVariant_When_TheShorthandDecideHalfConstructsTheUnion',
       filename: '/repo/pkg/src/admit-amount.workflow.ts',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 

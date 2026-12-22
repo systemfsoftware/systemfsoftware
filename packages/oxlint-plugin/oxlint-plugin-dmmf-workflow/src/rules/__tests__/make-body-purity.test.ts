@@ -17,7 +17,7 @@ const ruleTester = new RuleTester({
 })
 
 const PURE_BODY_EXPECTED =
-  'a Workflow.make decision body whose references resolve to parameters, const locals, declarations in this same file, benign builtins, or the sealed pure effect surface'
+  'a Workflow.make decision body whose references resolve to parameters, const locals, declarations in this same file, benign builtins, the sealed pure effect surface, or a relative import it only constructs'
 const CONTROL_EXPECTED =
   'a single decision path: one expression of exhaustive dispatch, with at most one defensive guard as the first statement converging immediately'
 const CONTROL_ACTUAL = 'a control-flow construct that opens a second path inside the decision'
@@ -84,7 +84,7 @@ const unresolvableMakeArgumentError = {
  * object names. `decide` is the decision slot the boundary resolves; every body
  * under test is written as its value.
  */
-const PRELUDE = `import { Workflow } from '@systemfsoftware/effect-cell-types'
+const PRELUDE = `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -127,7 +127,7 @@ export const workflow = Workflow.make({
     },
     {
       name: 'Should_Pass_TheAliasedWorkflowImport',
-      code: `import { Workflow as W } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow as W } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -148,7 +148,7 @@ export const workflow = W.make({
     },
     {
       name: 'Should_Pass_TheNamespaceWorkflowImport',
-      code: `import * as Workflow from '@systemfsoftware/effect-cell-types'
+      code: `import * as Workflow from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -248,7 +248,7 @@ const outside = (path: string): string => {
     },
     {
       name: 'Should_Ignore_When_TheBoundaryIsShadowedByALocalBinding',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as fs from 'node:fs'
 
 const Workflow = { make: (options: unknown) => options }
@@ -308,7 +308,7 @@ Workflow.make({ command: null, decide: (path: string) => fs.readFileSync(path, '
     {
       // Alias resolution must make the body get *scanned*, not make aliasing illegal.
       name: 'Should_Pass_When_AnAliasedMakeBodyIsPure',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
@@ -325,7 +325,7 @@ export const workflow = W.make({
     },
     {
       name: 'Should_Pass_When_AComputedMakeBodyIsPure',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
@@ -341,7 +341,7 @@ export const workflow = Workflow['make']({
     },
     {
       name: 'Should_Pass_When_ABoundMakeBodyIsPure',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
@@ -357,7 +357,7 @@ export const workflow = Workflow.make.bind(Workflow)({
     },
     {
       name: 'Should_Pass_When_ADestructuredMakeBodyIsPure',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
@@ -374,7 +374,7 @@ export const workflow = make({
     },
     {
       name: 'Should_Pass_When_ADestructuredRenamedMakeBodyIsPure',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
@@ -391,7 +391,7 @@ export const workflow = m({
     },
     {
       name: 'Should_Pass_When_AnAliasChainBodyIsPure',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
@@ -449,35 +449,104 @@ export const workflow = V.make({
 }`),
     },
     {
-      name: 'Should_Pass_When_BodyCallsABindingImportedFromASchemaFile',
+      name: 'Should_Pass_When_BodyReturnsAMachineTransition',
       code: makeWorkflow(
-        `(offset: number): Result.Result<number, never> => Result.succeed(positionAt(offset))`,
-        `import { positionAt } from './line-map.schema.js'`,
+        `(count: number) => Result.succeed(Transition.to('Done', { count }))`,
+        `import { Transition } from '@systemfsoftware/effect-machine'`,
       ),
     },
     {
-      name: 'Should_Pass_When_BodyCallsABindingImportedFromAParentRelativeSchemaFile',
+      name: 'Should_Pass_When_BodyConstructsAnImportedClassWithNew',
       code: makeWorkflow(
-        `(offset: number): Result.Result<number, never> => Result.succeed(positionAt(offset))`,
-        `import { positionAt } from '../line-map/line-map.schema.js'`,
+        `(offset: number): Result.Result<Position, never> => Result.succeed(new Position({ offset }))`,
+        `import { Position } from './positions.js'`,
       ),
     },
     {
-      name: 'Should_Pass_When_BodyCallsABindingImportedFromASchemaTsSpecifier',
+      name: 'Should_Pass_When_BodyConstructsAnImportedSchemaWithMake',
       code: makeWorkflow(
-        `(offset: number): Result.Result<number, never> => Result.succeed(positionAt(offset))`,
-        `import { positionAt } from './line-map.schema.ts'`,
+        `(offset: number): Result.Result<Position, never> => Result.succeed(Position.make({ offset }))`,
+        `import { Position } from '../line-map/positions.js'`,
       ),
     },
     {
-      name: 'Should_Pass_When_ASchemaFileImportIsReadOnlyAsATypeAnnotation',
+      name: 'Should_Pass_When_BodyConstructsThroughANamespaceImport',
+      code: makeWorkflow(
+        `(offset: number): Result.Result<Positions.Position, never> => Result.succeed(Positions.Position.make({ offset }))`,
+        `import * as Positions from './positions.js'`,
+      ),
+    },
+    {
+      name: 'Should_Pass_When_ARelativeImportIsReadOnlyAsATypeAnnotation',
       code: makeWorkflow(
         `(lineStarts: LineStarts): Result.Result<number, never> => Result.succeed(lineStarts.length)`,
-        `import { LineStarts } from './line-map.schema.js'`,
+        `import { LineStarts } from './line-map.js'`,
       ),
     },
   ],
   invalid: [
+    {
+      name: 'Should_ReportUnsealedImport_When_BodyRunsAMachine',
+      code: makeWorkflow(
+        `(input: string) => Result.succeed(Machine.runUntilFinal(payment, input))`,
+        `import { Machine } from '@systemfsoftware/effect-machine'
+const payment = {}`,
+      ),
+      errors: [
+        referenceError(
+          'unsealedImportReference',
+          'a reference to Machine',
+          UNSEALED_IMPORT_ACTUAL,
+          UNSEALED_IMPORT_FIX,
+        ),
+      ],
+    },
+    {
+      name: 'Should_ReportUnsealedImport_When_BodyCallsAFunctionFromASchemaNamedFile',
+      code: makeWorkflow(
+        `(offset: number) => Result.succeed(offset + now())`,
+        `import { now } from './clock.schema.js'`,
+      ),
+      errors: [
+        referenceError('unsealedImportReference', 'a reference to now', UNSEALED_IMPORT_ACTUAL, UNSEALED_IMPORT_FIX),
+      ],
+    },
+    {
+      name: 'Should_ReportUnsealedImport_When_AnImportedFunctionIsPassedToAConstructor',
+      code: makeWorkflow(
+        `(offset: number) => Result.succeed(new Position({ offset, read: now }))`,
+        `import { now, Position } from './positions.js'`,
+      ),
+      errors: [
+        referenceError('unsealedImportReference', 'a reference to now', UNSEALED_IMPORT_ACTUAL, UNSEALED_IMPORT_FIX),
+      ],
+    },
+    {
+      name: 'Should_ReportUnsealedImport_When_BodyCallsAnotherMemberOfAnImportedValue',
+      code: makeWorkflow(
+        `(offset: number) => Result.succeed(offset + Clock.now())`,
+        `import * as Clock from './clock.js'`,
+      ),
+      errors: [
+        referenceError('unsealedImportReference', 'a reference to Clock', UNSEALED_IMPORT_ACTUAL, UNSEALED_IMPORT_FIX),
+      ],
+    },
+    {
+      name: 'Should_ReportMutation_When_ASameFileHelperTheBodyCallsWritesModuleState',
+      code: makeWorkflow(
+        `(offset: number) => Result.succeed(remember(offset))`,
+        `const seen: number[] = []
+const remember = (offset: number): number => seen.push(offset)`,
+      ),
+      errors: [
+        referenceError(
+          'moduleMutationReference',
+          'a mutating method call (seen.push)',
+          MODULE_MUTATION_ACTUAL,
+          MODULE_MUTATION_FIX,
+        ),
+      ],
+    },
     {
       // Imports run toward the decision, never out of it: the reader imports the
       // workflow. A make body reaching a sibling module invents a layer beneath
@@ -544,7 +613,7 @@ export const workflow = V.make({
     },
     {
       name: 'Should_ReportIoImport_When_BodyReferencesANodeIoBinding',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as fs from 'node:fs'
 import * as S from 'effect/Schema'
 
@@ -724,7 +793,7 @@ export const workflow = Workflow.make({ command: Cmd, decision: Decision, error:
       // the callee object resolved to a Variable, not an ImportBinding, so the
       // body was never scanned and the construction never counted.
       name: 'Should_ReportIoGlobal_When_AnAliasedMakeBodyInvokesFetch',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as S from 'effect/Schema'
 
 class Cmd extends S.TaggedClass<Cmd>()('Cmd', {}) {}
@@ -741,7 +810,7 @@ export const d = W.make({ command: Cmd, decision: Decision, error: S.Never, deci
       // object is an ImportBinding, property is an Identifier) instead of
       // resolving where the callee comes from. Every indirection walked past.
       name: 'Should_ReportIoGlobal_When_AComputedMakeBodyInvokesFetch',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as S from 'effect/Schema'
 
 class Cmd extends S.TaggedClass<Cmd>()('Cmd', {}) {}
@@ -754,7 +823,7 @@ export const d = Workflow['make']({ command: Cmd, decision: Decision, error: S.N
     },
     {
       name: 'Should_ReportIoGlobal_When_ABoundMakeBodyInvokesFetch',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as S from 'effect/Schema'
 
 class Cmd extends S.TaggedClass<Cmd>()('Cmd', {}) {}
@@ -767,7 +836,7 @@ export const d = Workflow.make.bind(Workflow)({ command: Cmd, decision: Decision
     },
     {
       name: 'Should_ReportIoGlobal_When_ADestructuredMakeBodyInvokesFetch',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as S from 'effect/Schema'
 
 class Cmd extends S.TaggedClass<Cmd>()('Cmd', {}) {}
@@ -781,7 +850,7 @@ export const d = make({ command: Cmd, decision: Decision, error: S.Never, decide
     },
     {
       name: 'Should_ReportIoGlobal_When_AnAliasChainBodyInvokesFetch',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as S from 'effect/Schema'
 
 class Cmd extends S.TaggedClass<Cmd>()('Cmd', {}) {}
@@ -798,7 +867,7 @@ export const d = V.make({ command: Cmd, decision: Decision, error: S.Never, deci
       // The shorthand decision binds the same reference the written form does, so
       // its body is scanned like any other: the fetch inside is a finding.
       name: 'Should_ReportIoGlobal_When_AShorthandDecideBodyInvokesFetch',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as S from 'effect/Schema'
 
 class Cmd extends S.TaggedClass<Cmd>()('Cmd', {}) {}
@@ -999,27 +1068,12 @@ export const d = Workflow.make({ command: Cmd, decision: Decision, error: S.Neve
       name: 'Should_ReportUnsealedImport_When_BodyCallsABindingFromAWorkspacePackage',
       code: makeWorkflow(
         `(offset: number) => makeCommand(offset)`,
-        `import { makeCommand } from '@systemfsoftware/effect-cell-types'`,
+        `import { makeCommand } from '@systemfsoftware/effect-machine'`,
       ),
       errors: [
         referenceError(
           'unsealedImportReference',
           'a reference to makeCommand',
-          UNSEALED_IMPORT_ACTUAL,
-          UNSEALED_IMPORT_FIX,
-        ),
-      ],
-    },
-    {
-      name: 'Should_ReportUnsealedImport_When_TheRelativeBasenameIsNotASchemaFile',
-      code: makeWorkflow(
-        `(offset: number) => positionAt(offset)`,
-        `import { positionAt } from './schema.js'`,
-      ),
-      errors: [
-        referenceError(
-          'unsealedImportReference',
-          'a reference to positionAt',
           UNSEALED_IMPORT_ACTUAL,
           UNSEALED_IMPORT_FIX,
         ),

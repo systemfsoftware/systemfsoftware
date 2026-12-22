@@ -12,7 +12,7 @@ import {
  * constants; the oxlint package cannot import the stryker package, so the
  * constants are declared here.
  */
-export const WORKFLOW_SOURCE = '@systemfsoftware/effect-cell-types' as const
+export const WORKFLOW_SOURCE = '@systemfsoftware/effect-machine' as const
 
 /** The import name a specifier must carry to be the workflow value. */
 export const WORKFLOW_IMPORT_NAME = 'Workflow' as const
@@ -190,8 +190,6 @@ const variableOfReference = (
 /**
  * The package that defines `Workflow` imports it relatively, so a resolver keyed only on the
  * package specifier is blind inside that package — the one place the primitive is authored.
- * Measured 2026-08-17: `canonical-decide.workflow.ts` names `Workflow.make` and every
- * make-boundary rule reported nothing there, so its green was unearned.
  */
 const RELATIVE_WORKFLOW_MODULE = /(?:^|\/)Workflow\.js$/
 

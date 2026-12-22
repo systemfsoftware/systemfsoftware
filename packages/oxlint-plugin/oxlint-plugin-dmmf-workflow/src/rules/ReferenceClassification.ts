@@ -4,9 +4,8 @@ import {
   EFFECT_ROOT_PURE_NAMES,
   effectModulePath,
   IO_SOURCES,
-  isRelativeSchemaSpecifier,
 } from '@systemfsoftware/oxlint-import-origin'
-import type { MakeBodyKind } from '@systemfsoftware/oxlint-make-boundary'
+import { type MakeBodyKind, WORKFLOW_SOURCE } from '@systemfsoftware/oxlint-make-boundary'
 import { BENIGN_GLOBAL_NAMES, IO_GLOBAL_NAMES } from './make-body-purity.config.js'
 
 type IdentifierLike = ESTree.Node & { readonly type: 'Identifier'; readonly name: string }
@@ -14,9 +13,9 @@ type IdentifierLike = ESTree.Node & { readonly type: 'Identifier'; readonly name
 /**
  * The KTD3 verdict for one reference inside a `Workflow.make` body. The pass set
  * is parameters, const locals, module declarations, benign builtins, the sealed
- * pure `effect` surface and the schema-file edge - a binding imported from a
- * relative `*.schema.js`/`*.schema.ts` specifier; the fail set is I/O imports,
- * any other import, module-level state, locally mutable bindings, I/O globals,
+ * pure `effect` surface and a relative import the body only constructs
+ * (`new X(…)`, `X.make(…)`); the fail set is I/O imports, any other use of an
+ * import, module-level state, locally mutable bindings, I/O globals,
  * an unbound name, a runtime import, and a mutation of a module-scope container.
  */
 export type ReferenceVerdict =
@@ -24,7 +23,7 @@ export type ReferenceVerdict =
   | { readonly kind: 'localConst' }
   | { readonly kind: 'moduleValue' }
   | { readonly kind: 'importPure'; readonly source: string }
-  | { readonly kind: 'schemaImport'; readonly source: string }
+  | { readonly kind: 'constructedImport'; readonly source: string }
   | { readonly kind: 'unsealedImport'; readonly source: string }
   | { readonly kind: 'benignGlobal' }
   | { readonly kind: 'ioImport'; readonly source: string }
@@ -46,7 +45,7 @@ type PassingVerdictKind =
   | 'localConst'
   | 'moduleValue'
   | 'importPure'
-  | 'schemaImport'
+  | 'constructedImport'
   | 'benignGlobal'
 
 /** A verdict a make body must not contain - the only input the two readouts take. */
@@ -62,7 +61,7 @@ const FAILING_KIND: Readonly<Record<ReferenceVerdict['kind'], boolean>> = {
   localConst: false,
   moduleValue: false,
   importPure: false,
-  schemaImport: false,
+  constructedImport: false,
   benignGlobal: false,
   ioImport: true,
   unsealedImport: true,
@@ -176,32 +175,43 @@ const isInsideRegion = (
 ): boolean => regions.some(([regionStart, regionEnd]) => start >= regionStart && end <= regionEnd)
 
 /**
- * A decision is the innermost point of the sandwich, so imports flow toward it
- * and never out of it: the reader imports the workflow. A `Workflow.make` body
- * importing a local module inverts that, inventing a layer beneath the pure core
- * whose purity no rule decides - `make-body-purity` fires on make bodies alone,
- * so a module reached from inside one is checked by nothing. Any import outside
- * the sealed pure `effect` surface is therefore a finding, with one exception.
+ * Whether a body only builds a value from this reference: the callee of `new`,
+ * or of a `.make(…)` call, through a namespace import included.
+ */
+const isConstruction = (identifier: ESTree.Node): boolean => {
+  let callee: ESTree.Node = identifier
+  let parent: ESTree.Node | null = identifier.parent
+  let member: string | null = null
+  while (parent !== null && parent.type === 'MemberExpression' && parent.object === callee) {
+    member = memberNameOf(parent)
+    callee = parent
+    parent = parent.parent
+  }
+  if (parent === null) return false
+  if (parent.type === 'NewExpression') return parent.callee === callee
+  return parent.type === 'CallExpression' && parent.callee === callee && member === 'make'
+}
+
+const isRelativeSpecifier = (source: string): boolean => source.startsWith('./') || source.startsWith('../')
+
+const isPureOutcomeBuilder = (source: string, importedName: string | null): boolean =>
+  source === WORKFLOW_SOURCE && importedName === 'Transition'
+
+/**
+ * This rule reads one file, so it cannot tell whether an imported function is
+ * pure. A body therefore calls nothing it imported, apart from the sealed pure
+ * `effect` surface. It may still construct a type another module of the package
+ * declares, because a decision has to build its answer. The filename of that
+ * module decides nothing: renaming `clock.ts` cannot make `now()` pass.
  *
- * The exception is the schema-file edge: a static import whose specifier is
- * relative and whose basename ends `.schema.js` or `.schema.ts`. A schema file is
- * not a layer invented beneath the decision, it is the core's own home - the
- * module declaring a pure type and its operations, judged by the schema rules and
- * selected by the mutation config - and a decision imports its operations
- * straight from it. The pass is structural: it keys on the specifier's shape,
- * never on a list of paths, so no author certifies a module by typing a line and
- * no rename un-certifies one. The suffix that earns the pass is the same suffix
- * that enrolls the file in those schema rules, so it exempts no module from
- * review. Every other import stays a finding: a package specifier, a sibling
- * plain module, a cell, anything loaded at runtime - the referenced code belongs
- * in this file, in the schema file of the type it operates on, or the decision
- * belongs where that code already lives.
+ * The bound: a hand-written object whose `make` does I/O looks like a schema
+ * from here, and is left to review.
  *
  * The verdict keys on the module source and the *imported* name, never on the
  * local binding: `import { Array as Arr } from 'effect'` is the one canonical
  * way to alias a pure module, so renaming the import is not an evasion.
  */
-const classifyImportBinding = (def: DefinitionLike): ReferenceVerdict => {
+const classifyImportBinding = (def: DefinitionLike, identifier: IdentifierLike): ReferenceVerdict => {
   const declaration = def.parent
   if (declaration === null || declaration.type !== 'ImportDeclaration') {
     return { kind: 'unresolvable' }
@@ -219,7 +229,8 @@ const classifyImportBinding = (def: DefinitionLike): ReferenceVerdict => {
   if (IO_SOURCES.has(source)) return { kind: 'ioImport', source }
   if (source === 'effect' && EFFECT_ROOT_IO_NAMES.has(importedName ?? '')) return { kind: 'ioImport', source }
   if (EFFECT_ROOT_PURE_NAMES.has(effectModulePath(source, importedName) ?? '')) return { kind: 'importPure', source }
-  if (isRelativeSchemaSpecifier(source)) return { kind: 'schemaImport', source }
+  if (isPureOutcomeBuilder(source, importedName)) return { kind: 'importPure', source }
+  if (isRelativeSpecifier(source) && isConstruction(identifier)) return { kind: 'constructedImport', source }
   return { kind: 'unsealedImport', source }
 }
 
@@ -649,7 +660,7 @@ export const classifyFunctionReferences = (
         continue
       }
       if (def.type === 'ImportBinding') {
-        reports.push({ identifier, name: identifier.name, verdict: classifyImportBinding(def) })
+        reports.push({ identifier, name: identifier.name, verdict: classifyImportBinding(def, identifier) })
         continue
       }
       if (def.type === 'ClassName') {

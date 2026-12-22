@@ -62,9 +62,16 @@ const stockRules: NonNullable<OxlintConfig['rules']> = {
   'no-var': 'error',
 }
 
+const schemaRulesKeyedOnFilename = {
+  '@systemfsoftware/oxlint-plugin-effect-schema/schema-declaration-location': 'off',
+  '@systemfsoftware/oxlint-plugin-effect-schema/schema-file-exports-schemas-only': 'off',
+  '@systemfsoftware/oxlint-plugin-effect-schema/schema-file-imports-pure-modules-only': 'off',
+} as const
+
 export const rules: NonNullable<OxlintConfig['rules']> = {
   ...stockRules,
   ...effectSchema.configs.recommended.rules,
+  ...schemaRulesKeyedOnFilename,
   ...dmmfWorkflow.configs.recommended.rules,
 }
 
@@ -85,7 +92,6 @@ const complexityOverrides: NonNullable<OxlintConfig['overrides']> = [
     files: ['**/src/**'],
     rules: { complexity: ['error', { max: 2, variant: 'modified' }] },
   },
-  ...dmmfWorkflow.configs.recommended.overrides,
   {
     files: [...testFilePatterns],
     rules: { complexity: 'off' },
