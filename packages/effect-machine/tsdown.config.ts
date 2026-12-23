@@ -27,6 +27,9 @@ export default defineConfig({
   exports: { customExports: injectTypes },
   tsconfig: './tsconfig.build.json',
   alias: {
+    '@xstate/effect': fileURLToPath(
+      new URL('../../repos/xstate/packages/xstate-effect/src/index.ts', import.meta.url),
+    ),
     'xstate/durable': fileURLToPath(new URL('../../repos/xstate/packages/core/src/durable/index.ts', import.meta.url)),
     xstate: fileURLToPath(new URL('../../repos/xstate/packages/core/src/index.ts', import.meta.url)),
   },

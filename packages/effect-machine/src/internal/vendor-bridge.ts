@@ -1,13 +1,7 @@
+import { createEffectActor, createEffectLogic, join, send, setupEffect } from '@xstate/effect'
 import { Clock, Context, Duration, Effect, Exit, Fiber, Layer, Schema, Stream } from 'effect'
 import { isSuccess } from 'effect/Result'
 import type { Result } from 'effect/Result'
-import {
-  createEffectActor,
-  createEffectLogic,
-  join,
-  send,
-  setupEffect,
-} from '../../../../repos/xstate/packages/xstate-effect/src/index.ts'
 import type { Call } from '../Machine.js'
 
 type TagRecord<Tag extends string> = Readonly<Record<'_tag', Tag>>

@@ -16,7 +16,8 @@
     "outDir": "node_modules/.cache/tsc/app",
     "paths": {
       "xstate": ["../../repos/xstate/packages/core/src/index.ts"],
-      "xstate/durable": ["../../repos/xstate/packages/core/src/durable/index.ts"]
+      "xstate/durable": ["../../repos/xstate/packages/core/src/durable/index.ts"],
+      "@xstate/effect": ["../../repos/xstate/packages/xstate-effect/src/index.ts"]
     }
   },
   "include": [
