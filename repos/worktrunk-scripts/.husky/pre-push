@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
-# Refuse a push whose refs do not contain remote main.
-# Local main is not the source of truth — fetch the remote tip.
+# Run the checks. Never refuse a push because it does not contain remote main:
+# the merge queue tests against current main, so a behind-main notice is advisory.
+# Local main is not the source of truth — the remote tip is read for the notice only.
 set -e
 
 deno task check
@@ -9,16 +10,20 @@ remote=origin
 if ! git ls-remote --exit-code "$remote" refs/heads/main >/dev/null 2>&1; then
   exit 0
 fi
-main_sha=$(git ls-remote "$remote" refs/heads/main | cut -f1)
+# Best-effort: a failure to read remote main must not refuse the push
+main_sha=$(git ls-remote "$remote" refs/heads/main 2>/dev/null | cut -f1) || main_sha=""
 if [ -z "$main_sha" ]; then
   exit 0
 fi
-# Ensure we have the object locally; fetch if missing
+# Ensure we have the object locally; fetch if missing (best-effort)
 if ! git cat-file -e "$main_sha^{commit}" 2>/dev/null; then
-  git fetch --quiet "$remote" refs/heads/main || exit 1
+  git fetch --quiet "$remote" refs/heads/main 2>/dev/null || true
 fi
-if ! git merge-base --is-ancestor "$main_sha" HEAD; then
-  echo "pre-push: behind remote main ($main_sha)." >&2
-  echo "Fetch and rebase onto $remote/main before pushing." >&2
-  exit 1
+# Non-blocking notice only; never exits non-zero
+if git cat-file -e "$main_sha^{commit}" 2>/dev/null; then
+  behind=$(git rev-list --count "HEAD..$main_sha" 2>/dev/null) || behind=""
+  if [ -n "$behind" ] && [ "$behind" -gt 0 ] 2>/dev/null; then
+    echo "pre-push: HEAD is $behind commits behind $remote/main ($main_sha) (not refused; the merge queue tests against current main)." >&2
+  fi
 fi
+exit 0

@@ -23,11 +23,14 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Install dprint
+      - uses: cachix/install-nix-action@91f6a0f59e94dfb2cfed0f4000f36a68ead1d20c
+      - name: Build dprint wrapper
         run: |
-          curl -fsSL https://dprint.dev/install.sh | sh
-          echo "$HOME/.dprint/bin" >> "$GITHUB_PATH"
+          out=$(nix build --no-link --print-out-paths --option sandbox false .#dprint)
+          echo "$out/bin" >> "$GITHUB_PATH"
       - name: dprint check
+        env:
+          SANDBOX_DELEGATED: "1"
         run: dprint check
       - name: deno lint
         run: deno lint
