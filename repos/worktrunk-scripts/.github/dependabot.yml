@@ -18,3 +18,17 @@ updates:
       github-actions-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+
+  - package-ecosystem: "deno"
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 3
+    exclude-paths:
+      - "repos/**"
+    groups:
+      deno-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
