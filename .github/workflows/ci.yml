@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, beta]
   pull_request:
   workflow_dispatch:
 # Every commit on main gets its own run and verdict: grouping main by SHA keeps a newer push from cancelling it. On any
