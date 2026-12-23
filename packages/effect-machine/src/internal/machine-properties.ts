@@ -3,12 +3,6 @@ import { Cause, Clock, Duration, Effect, Exit, Layer, Match, Schema, Stream } fr
 import { TestClock } from 'effect/testing'
 import { make, run, wait } from '../Machine.js'
 
-const failureText = <A>(exit: Exit.Exit<A>) =>
-  Exit.match(exit, {
-    onSuccess: () => 'succeeded',
-    onFailure: (cause) => String(Cause.squash(cause)),
-  })
-
 const Staying = Schema.TaggedStruct('Staying', {})
 const Choice = Schema.TaggedStruct('Choice', {})
 const Expired = Schema.TaggedStruct('Expired', { at: Schema.Finite })
@@ -108,13 +102,24 @@ if (import.meta.vitest !== void 0) {
             layer: Layer.empty,
           }),
         ),
-        (exit) => failureText(exit).includes(`signal-stream-defect-after-signal-${suffix}`),
+        (exit) =>
+          Exit.match(exit, {
+            onSuccess: () => 'succeeded',
+            onFailure: (cause) => String(Cause.squash(cause)),
+          }).includes(`signal-stream-defect-after-signal-${suffix}`),
       ),
   )
 
   it.effect.prop(
     '∀t_Run_=SelfTransitionRepeats',
-    { of: [Schema.Literals([1, 2, 3, 4])], subject: run },
+    {
+      of: [Schema.Literals([1, 2, 3, 4])],
+      subject: run,
+      cover: {
+        single: [(target) => target === 1, 0.05],
+        four: [(target) => target === 4, 0.05],
+      },
+    },
     (runMachine, [target]) =>
       Effect.map(
         runMachine(countMachine, {
@@ -132,7 +137,14 @@ if (import.meta.vitest !== void 0) {
 
   it.effect.prop(
     '∀d_Run_=DeadlineRestarts',
-    { of: [Schema.Literals([1, 2, 5, 10, 20])], subject: run },
+    {
+      of: [Schema.Literals([1, 2, 5, 10, 20])],
+      subject: run,
+      cover: {
+        short: [(delay) => delay === 1, 0.05],
+        long: [(delay) => delay === 20, 0.05],
+      },
+    },
     (runMachine, [delay]) =>
       Effect.gen(function*() {
         const startedAt = yield* Clock.currentTimeMillis
@@ -160,7 +172,10 @@ if (import.meta.vitest !== void 0) {
           }),
         ),
         (exit) => {
-          const text = failureText(exit)
+          const text = Exit.match(exit, {
+            onSuccess: () => 'succeeded',
+            onFailure: (cause) => String(Cause.squash(cause)),
+          })
           const state = Match.value(isWait).pipe(
             Match.when(true, () => 'Waiting'),
             Match.when(false, () => 'Hold'),
