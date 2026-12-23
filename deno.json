@@ -1,0 +1,26 @@
+{
+  "description": "Worktrunk worktree hooks",
+  "tasks": {
+    "check": "dprint check && deno lint && deno check scripts/*.ts scripts/lib/*.ts",
+    "lint": "deno lint",
+    "fmt": "dprint fmt",
+    "fmt:check": "dprint check",
+    "test": "deno test --allow-read --allow-write --allow-run --allow-env",
+    "commitlint": "deno run --allow-read --allow-run --allow-env --allow-sys npm:@commitlint/cli@19.8.1 --edit",
+    "prepare": "deno run --allow-read --allow-write --allow-run --allow-sys --allow-env npm:husky@9.1.7"
+  },
+  "imports": {
+    "@std/assert": "jsr:@std/assert@^1.0.19",
+    "@std/fs": "jsr:@std/fs@^1.0.24",
+    "@std/path": "jsr:@std/path@^1.1.6",
+    "@commitlint/cli": "npm:@commitlint/cli@19.8.1",
+    "@commitlint/config-conventional": "npm:@commitlint/config-conventional@19.8.1"
+  },
+  "nodeModulesDir": "auto",
+  "lint": {
+    "rules": {
+      "exclude": ["no-slow-types"]
+    }
+  },
+  "exclude": [".git", "commitlint.config.ts"]
+}

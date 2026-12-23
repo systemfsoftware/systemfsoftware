@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels its older run; every commit on main keeps its own run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: cachix/install-nix-action@91f6a0f59e94dfb2cfed0f4000f36a68ead1d20c
+      - name: Build dprint wrapper
+        run: |
+          out=$(nix build --no-link --print-out-paths --option sandbox false .#dprint)
+          echo "$out/bin" >> "$GITHUB_PATH"
+      - name: dprint check
+        env:
+          SANDBOX_DELEGATED: "1"
+        run: dprint check
+      - name: deno lint
+        run: deno lint
+      - name: deno check
+        run: deno check scripts/*.ts scripts/lib/*.ts
