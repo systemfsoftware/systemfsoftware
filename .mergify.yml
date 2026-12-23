@@ -3,6 +3,23 @@
 extends: .github
 
 queue_rules:
+  - name: beta-sync
+    merge_method: merge
+    queue_conditions:
+      - base = beta
+      - head = changeset-release/sync-beta
+      - or:
+          - check-success = harness / review-gate
+          - approved-reviews-by = ryanleecode
+    merge_conditions:
+      - check-success = build · lint · typecheck · test / the gate (pnpm check:ci)
+      - check-success = nix / outputs match across systems
+      - check-success = abort on mid-run merge conflict
+      - check-success = not a plan-only pull request
+      - or:
+          - check-success = changeset · shared tooling / a publishable-package change needs an intent
+          - check-skipped = changeset · shared tooling / a publishable-package change needs an intent
+
   - name: subtree
     merge_method: merge
     queue_conditions:
