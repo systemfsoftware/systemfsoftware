@@ -23,10 +23,11 @@ tags:
 ## Context
 
 A package deleted by a change has no manifest at head to carry a version bump.
-When the shared changeset gate charged a release intent for every publishable
-package whose manifest disappeared between base and head, a package move or
-extraction failed the gate even though it moved or deleted the package's
-pending intents alongside the package itself.
+The shared changeset gate is `gateChanges` in the `@systemfsoftware/changeset-engine`
+package. When it charged a release intent for every publishable package whose
+manifest disappeared between base and head, a package move or extraction
+failed the gate even though it moved or deleted the package's pending intents
+alongside the package itself.
 
 ## Guidance
 
@@ -52,9 +53,9 @@ at head under another directory, it is still live and its demand is real.
 - A gate property over the two cases: deleting a package together with its
   intents passes, while moving a package and dropping its major intent still
   fails naming the package and the owed bump.
-- A red-before/green-after run of the shared changeset gate on a real package
-  deletion under the old and new gate revisions, plus a non-deleted package
-  change without its intent still failing.
+- A before/after run of `gateChanges` over a real package deletion, showing
+  rejection before the head-membership filter and acceptance after, while a
+  non-deleted package change without its intent still fails.
 
 ## Why This Matters
 
