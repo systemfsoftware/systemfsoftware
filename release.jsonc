@@ -5,12 +5,9 @@
   // consume the same tooling as every other repository.
   "base": "main",
   "branch": "changeset-release/main",
-  "versioning": {
-    // The root package.json keeps a `version` field although it is private and
-    // never released: `version-management bump` decodes the root manifest's version
-    // under every strategy and refuses with `VersionIntentMalformed` without it.
-    "strategy": "changesets",
-  },
+  // No `strategy` selects pnpm versioning: pnpm 12.9.0+ plans and writes versions
+  // and per-package `CHANGELOG.md` sections from the intents in `.changeset/`.
+  "versioning": {},
   // Turbo's task graph decides which packages a change touches, so an intent is
   // required for exactly the publishable packages a PR actually affects.
   "gate": { "strategy": "turbo", "task": "build" },
