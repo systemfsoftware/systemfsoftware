@@ -26,7 +26,6 @@ const _default: {
         'in-source-test-targets-private': Rule;
         'no-test-file-in-src': Rule;
         'src-property-test-cell': Rule;
-        'test-file-outside-tests-dir': Rule;
         'test-suffix-outside-src': Rule;
         'behaviour-test-requires-gherkin': Rule;
         'behaviour-exercises-use-case': Rule;
