@@ -147,7 +147,8 @@ jobs:
             # The change-intent tool from main of its own repository, the same for every caller, not whatever each dev shell
             # carries.
             if [ "$CHECK_INTENT" = true ]; then
-              nix run "github:systemfsoftware/pnpm-release-management#changeset-management" -- check "$BASE"
+              nix run "github:systemfsoftware/pnpm-release-management#changeset-management" -- check "$BASE" \
+                --target-branch "$GITHUB_BASE_REF"
             fi
             eval "$COMMAND"
           '
