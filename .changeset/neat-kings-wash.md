@@ -1,5 +1,4 @@
 ---
-"@systemfsoftware/effect-sim-kernel": none
 "@systemfsoftware/omp-typescript-discipline": none
 "@systemfsoftware/oxlint-config-cell-architecture": none
 "@systemfsoftware/oxlint-config-dmmf": none
@@ -8,7 +7,6 @@
 "@systemfsoftware/oxlint-plugin-dmmf-workflow": none
 "@systemfsoftware/oxlint-plugin-effect-schema": none
 "@systemfsoftware/oxlint-plugin-test-discipline": none
-"@systemfsoftware/stryker-config": none
 "@systemfsoftware/tsconfig": none
 "@systemfsoftware/tsdown-config": none
 ---
