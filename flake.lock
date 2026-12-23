@@ -607,17 +607,17 @@
         "tool-sandbox": "tool-sandbox_5"
       },
       "locked": {
-        "lastModified": 1798036677,
-        "narHash": "sha256-57zxKJbsCsjzB6cv2KZFdv7kDK7dipUZiJLX91K3Sqo=",
+        "lastModified": 1798053023,
+        "narHash": "sha256-MhaCVWn4OhuqnNoBl/WF0kfXKbDzZ2XGWidId7bB3bo=",
         "owner": "systemfsoftware",
         "repo": "pnpm-release-management",
-        "rev": "cf0cade12ec4b5bbba3fa080c687ed93296a88c4",
+        "rev": "1d2df0d3c8acec17aac46148c1b000fb42a6a2c3",
         "type": "github"
       },
       "original": {
         "owner": "systemfsoftware",
         "repo": "pnpm-release-management",
-        "rev": "cf0cade12ec4b5bbba3fa080c687ed93296a88c4",
+        "rev": "1d2df0d3c8acec17aac46148c1b000fb42a6a2c3",
         "type": "github"
       }
     },
@@ -1031,11 +1031,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797112377,
-        "narHash": "sha256-gZnUiymjwVJYAFI0rxnTFs0ZF+U+gyikTbfJSjqo/t8=",
+        "lastModified": 1797305036,
+        "narHash": "sha256-bBfQueVO2unDrnEKt6Qag3pBase1fuWAnPmN2j7l+4E=",
         "owner": "systemfsoftware",
         "repo": "tool-sandbox",
-        "rev": "8c88533f412b7f9529a927e11797f4d3769daf9d",
+        "rev": "d5defc77d1bf20678fb65f045ccf863dea2eab85",
         "type": "github"
       },
       "original": {

@@ -20,4 +20,11 @@ export const isInTestsImportScope = (filename: string): boolean => {
   return isTestFile(A.lastNonEmpty(segments)) || directories.some((segment) => TEST_TREE_DIRS.has(segment))
 }
 
+export const isInConfiguredTestDir = (filename: string, dirs: readonly string[]): boolean =>
+  directoriesOf(filename).some((segment) => dirs.includes(segment))
+
 export const isTestFile = (basename: string): boolean => TEST_BASENAME.test(basename)
+
+const CELL_SUFFIX = /\.([^.]+)\.[cm]?tsx?$/
+
+export const cellOf = (basename: string): string | undefined => CELL_SUFFIX.exec(basename)?.[1]
