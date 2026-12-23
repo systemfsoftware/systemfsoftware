@@ -200,18 +200,22 @@ if (import.meta.vitest !== void 0) {
     { of: [Schema.String], subject: run },
     (runMachine, [value]) =>
       Effect.gen(function*() {
-        const context = yield* Effect.scoped(
-          Layer.build(Greeter.layer(LiveGreeter.make({ prefix: value }))),
-        )
-        const forged = Layer.succeed(Greeter, Object.assign({}, Context.get(context, Greeter)))
+        const valid = Greeter.layer(LiveGreeter.make({ prefix: value }))
+        const context = yield* Effect.scoped(Layer.build(valid))
+        const copy = Object.assign({}, Context.get(context, Greeter))
+        const accepted = yield* runMachine(greeterMachine, {
+          input: undefined,
+          signals: Stream.empty,
+          layer: valid,
+        })
         const exit = yield* Effect.exit(
           runMachine(greeterMachine, {
             input: undefined,
             signals: Stream.empty,
-            layer: forged,
+            layer: Layer.succeedContext(Context.make(Greeter, copy)),
           }),
         )
-        return failureText(exit).includes('Machine.Service.layer')
+        return isDone(accepted, `${value}-world`) && failureText(exit).includes('Machine.Service.layer')
       }),
   )
 
