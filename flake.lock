@@ -607,17 +607,17 @@
         "tool-sandbox": "tool-sandbox_5"
       },
       "locked": {
-        "lastModified": 1798057768,
-        "narHash": "sha256-sfcQlKGeulUcysWuXqJRPBrC7tSJIhYaqzfEqCtj780=",
+        "lastModified": 1798060621,
+        "narHash": "sha256-grDsc/C9F211m/7+rsqHHrDAZSNAsHuwTa3CrFYedTU=",
         "owner": "systemfsoftware",
         "repo": "pnpm-release-management",
-        "rev": "28c08236c8c6e85de89f66a4b253dda4f946a85e",
+        "rev": "3bd806e15cc3a07519102614c4e90a144c3c400e",
         "type": "github"
       },
       "original": {
         "owner": "systemfsoftware",
         "repo": "pnpm-release-management",
-        "rev": "28c08236c8c6e85de89f66a4b253dda4f946a85e",
+        "rev": "3bd806e15cc3a07519102614c4e90a144c3c400e",
         "type": "github"
       }
     },

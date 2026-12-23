@@ -21,7 +21,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     pnpm-release-management = {
-      url = "github:systemfsoftware/pnpm-release-management/28c08236c8c6e85de89f66a4b253dda4f946a85e";
+      url = "github:systemfsoftware/pnpm-release-management/3bd806e15cc3a07519102614c4e90a144c3c400e";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Stryker ships only as this flake package (bin/stryker and its plugins in one
