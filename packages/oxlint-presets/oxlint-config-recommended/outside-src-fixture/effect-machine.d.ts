@@ -4,7 +4,7 @@ declare module '@systemfsoftware/effect-machine' {
     export interface ServiceClass<Shape> {
       new(): object
       readonly layer: (live: Shape) => unknown
-      readonly use: <A>(f: (service: Shape) => A) => A
+      readonly calls: Shape
     }
     export const Service: <Self, Shape>() => (id: string) => ServiceClass<Shape>
     export const work: (
