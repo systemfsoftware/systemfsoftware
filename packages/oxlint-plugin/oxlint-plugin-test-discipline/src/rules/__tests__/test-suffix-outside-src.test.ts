@@ -1,5 +1,14 @@
 import { SETTINGS_KEY } from '../lane.js'
-import { LANE_MISMATCH_ACTUAL, LANE_MISMATCH_FIX } from '../test-suffix-outside-src.config.js'
+import {
+  LANE_MISMATCH_ACTUAL,
+  LANE_MISMATCH_FIX,
+  NO_LANE_ACTUAL,
+  NO_LANE_EXPECTED,
+  NO_LANE_FIX,
+  PROPERTY_OUTSIDE_SRC_ACTUAL,
+  PROPERTY_OUTSIDE_SRC_EXPECTED,
+  PROPERTY_OUTSIDE_SRC_FIX,
+} from '../test-suffix-outside-src.config.js'
 import { testSuffixOutsideSrc } from '../test-suffix-outside-src.js'
 import { createRuleTester } from './_tester.js'
 
@@ -17,6 +26,21 @@ const RUNNER_ROLE = { [SETTINGS_KEY]: { role: 'vitest-runner' } } as const
 const laneMismatch = (name: string, expected: string) => ({
   messageId: 'laneMismatch' as const,
   data: { name, expected, actual: LANE_MISMATCH_ACTUAL, fix: LANE_MISMATCH_FIX },
+})
+
+const noLane = (name: string) => ({
+  messageId: 'noLane' as const,
+  data: { name, expected: NO_LANE_EXPECTED, actual: NO_LANE_ACTUAL, fix: NO_LANE_FIX },
+})
+
+const propertyOutsideSrc = (name: string) => ({
+  messageId: 'propertyOutsideSrc' as const,
+  data: {
+    name,
+    expected: PROPERTY_OUTSIDE_SRC_EXPECTED,
+    actual: PROPERTY_OUTSIDE_SRC_ACTUAL,
+    fix: PROPERTY_OUTSIDE_SRC_FIX,
+  },
 })
 
 ruleTester.run('test-suffix-outside-src', testSuffixOutsideSrc, {
@@ -62,50 +86,9 @@ ruleTester.run('test-suffix-outside-src', testSuffixOutsideSrc, {
       filename: '/repo/pkg/lib/helper.ts',
     },
     {
-      name: 'Should_Ignore_ATestUnderSrc',
+      name: 'Should_LeaveATestUnderSrcToThePlacementRule_When_ItSelectsNoLane',
       code: FORK_ONLY,
       filename: '/repo/pkg/src/a.test.ts',
-    },
-    {
-      name: 'Should_Allow_APlainUnitTest_When_TheTestOutsideSrcSelectsNoLane',
-      code: FORK_ONLY,
-      filename: '/repo/pkg/tests/x.test.ts',
-    },
-    {
-      name: 'Should_Allow_APlainUnitTestInATestsTree_When_NoLaneIsSelected',
-      code: FORK_ONLY,
-      filename: '/repo/pkg/__tests__/x.test.ts',
-    },
-    {
-      name: 'Should_Allow_APropertyTestOutsideSrc_When_ItsOnlyLaneIsProperty',
-      code: FAST_CHECK,
-      filename: '/repo/pkg/tests/x.property.test.ts',
-    },
-    {
-      name: 'Should_Allow_APropertyCallOutsideSrc_When_ItsOnlyLaneIsProperty',
-      code: `${FORK_ONLY}it.prop('p', { of: [arb], subject: (x) => x, runs: 100 }, (s, [v]) => v === v)`,
-      filename: '/repo/pkg/tests/x.property.test.ts',
-    },
-    {
-      name: 'Should_Allow_ATestNamedIntegration_When_ItsImportsSelectNoLane',
-      code: FORK_ONLY,
-      filename: '/repo/pkg/tests/x.integration.test.ts',
-    },
-    {
-      name: 'Should_Allow_AConformanceNamedTest_When_ItsOnlyConformanceImportIsAType',
-      code: `import type { Conformance } from '@systemfsoftware/conformance-spec'\n${FORK_ONLY}`,
-      filename: '/repo/pkg/tests/x.conformance.test.ts',
-    },
-    {
-      name: 'Should_Allow_ANonRunnerPackageTest_When_ItsRawImportSelectsNoLane',
-      code: RAW_VITEST,
-      filename: '/repo/pkg/tests/x.runner.test.ts',
-    },
-    {
-      name: 'Should_Allow_ARunnerRoleTest_When_ItImportsOnlyRunnerTypes',
-      code: `import type { TestAPI } from 'vitest'\n`,
-      filename: '/repo/pkg/tests/x.runner.test.ts',
-      settings: RUNNER_ROLE,
     },
     {
       name: 'Should_Allow_RunnerName_When_ARunnerRoleTestImportsTheFork',
@@ -182,6 +165,36 @@ ruleTester.run('test-suffix-outside-src', testSuffixOutsideSrc, {
       errors: [laneMismatch('x.integration.test.tsx', '.integration.test.ts')],
     },
     {
+      name: 'Should_ReportNoLane_When_AnIntegrationNamedTestImportsOnlyTheFork',
+      code: FORK_ONLY,
+      filename: '/repo/pkg/tests/x.integration.test.ts',
+      errors: [noLane('x.integration.test.ts')],
+    },
+    {
+      name: 'Should_ReportNoLane_When_AConformanceNamedTestImportsOnlyItsTypes',
+      code: `import type { Conformance } from '@systemfsoftware/conformance-spec'\n${FORK_ONLY}`,
+      filename: '/repo/pkg/tests/x.conformance.test.ts',
+      errors: [noLane('x.conformance.test.ts')],
+    },
+    {
+      name: 'Should_ReportNoLane_When_ABareTestLivesInATestsTree',
+      code: FORK_ONLY,
+      filename: '/repo/pkg/__tests__/x.test.ts',
+      errors: [noLane('x.test.ts')],
+    },
+    {
+      name: 'Should_ReportPropertyOutsideSrc_When_TheOnlyLaneIsFastCheck',
+      code: FAST_CHECK,
+      filename: '/repo/pkg/tests/x.property.test.ts',
+      errors: [propertyOutsideSrc('x.property.test.ts')],
+    },
+    {
+      name: 'Should_ReportPropertyOutsideSrc_When_TheOnlyLaneIsAnItPropCall',
+      code: `${FORK_ONLY}it.prop('p', { of: [arb], subject: (x) => x, runs: 100 }, (s, [v]) => v === v)`,
+      filename: '/repo/pkg/tests/x.integration.test.ts',
+      errors: [propertyOutsideSrc('x.integration.test.ts')],
+    },
+    {
       name: 'Should_NameTheRunnerSuffix_When_ARunnerRoleTestIsNamedPlainly',
       code: FORK_ONLY,
       filename: '/repo/pkg/tests/x.test.ts',
@@ -194,6 +207,19 @@ ruleTester.run('test-suffix-outside-src', testSuffixOutsideSrc, {
       filename: '/repo/pkg/tests/x.runner.test.ts',
       settings: RUNNER_ROLE,
       errors: [laneMismatch('x.runner.test.ts', '.integration.test.ts')],
+    },
+    {
+      name: 'Should_ReportNoLane_When_ANonRunnerPackageCopiesTheRunnersRawImportAndName',
+      code: RAW_VITEST,
+      filename: '/repo/pkg/tests/x.runner.test.ts',
+      errors: [noLane('x.runner.test.ts')],
+    },
+    {
+      name: 'Should_ReportNoLane_When_ARunnerRoleTestImportsOnlyRunnerTypes',
+      code: `import type { TestAPI } from 'vitest'\n`,
+      filename: '/repo/pkg/tests/x.runner.test.ts',
+      settings: RUNNER_ROLE,
+      errors: [noLane('x.runner.test.ts')],
     },
     {
       name: 'Should_TakeTheRoleAtItsWord_When_AFixturePackageDeclaresIt',
