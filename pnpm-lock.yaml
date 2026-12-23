@@ -303,9 +303,6 @@ importers:
       '@systemfsoftware/arethetypeswrong-cli':
         specifier: 'catalog:'
         version: 4.2.0
-      '@systemfsoftware/effect-gherkin-spec':
-        specifier: ^8.4.7
-        version: 8.4.7(@systemfsoftware/vitest@4.4.4(effect@4.2.1)(redis@6.2.1(@opentelemetry/api@1.10.0))(vitest@5.1.2))(effect@4.2.1)(vitest@5.1.2)
       '@systemfsoftware/oxlint-config-recommended':
         specifier: workspace:^
         version: link:../oxlint-presets/oxlint-config-recommended
@@ -2254,26 +2251,6 @@ packages:
     resolution: {integrity: sha512-mdHrpcy9N2RD6zBOlJnLD03fH2DcA7S1wabKDWv5TOsnyJCZR+m/Khd1yUFI9siI6az+oqHTVfJVgRTS4Sw0XA==}
     engines: {node: '>=24'}
     hasBin: true
-
-  '@systemfsoftware/effect-gherkin-spec@8.4.7':
-    resolution: {integrity: sha512-f3iuxAdCGlL1e7H2Ne2lbGga0ADDTM1hXPkpd/7tV8jP+v6Zmp4yLj8LAaNG7V73Ee79+FQb/ZjGy1tfmlizEg==}
-    peerDependencies:
-      '@systemfsoftware/vitest': ^4.4.4
-      effect: 4.1.4
-      vitest: ^5.1.2
-
-  '@systemfsoftware/effect-sim-kernel@2.1.5':
-    resolution: {integrity: sha512-j+nrr1wvx559XBAh07rYejRtTLQlGvGVr5Vp9Q3wZ267lBVz1S0teCLEV0VMzw0iwC5uh+FUOEOpLi/EWMybYQ==}
-    engines: {node: ^22.12.0 || ^24.0.0 || >=26.0.0}
-    peerDependencies:
-      effect: 4.1.4
-
-  '@systemfsoftware/effect-spec-runtime@1.4.7':
-    resolution: {integrity: sha512-hOYt8uGPxVw4Fasy2tdg3lNv8t704I2H0E2mFhVqwRIC6+XRc58qp2YJJ3m2Yy5ZvmyyNYbJ6Oj04AjT1SxGsQ==}
-    peerDependencies:
-      '@systemfsoftware/vitest': ^4.4.4
-      effect: 4.1.4
-      vitest: ^5.1.2
 
   '@systemfsoftware/vitest-config@0.3.0':
     resolution: {integrity: sha512-8852j25rAU3LBLR3Wht9cDh7LdBEK8NqK9dcK2k5of/OTFUxi2DZO2PpoXXwtqdvm+mddqqNcvNfZno0kslbaQ==}
@@ -4905,24 +4882,6 @@ snapshots:
   '@sindresorhus/merge-streams@4.0.0': {}
 
   '@systemfsoftware/arethetypeswrong-cli@4.2.0': {}
-
-  '@systemfsoftware/effect-gherkin-spec@8.4.7(@systemfsoftware/vitest@4.4.4(effect@4.2.1)(redis@6.2.1(@opentelemetry/api@1.10.0))(vitest@5.1.2))(effect@4.2.1)(vitest@5.1.2)':
-    dependencies:
-      '@systemfsoftware/effect-spec-runtime': 1.4.7(@systemfsoftware/vitest@4.4.4(effect@4.2.1)(redis@6.2.1(@opentelemetry/api@1.10.0))(vitest@5.1.2))(effect@4.2.1)(vitest@5.1.2)
-      '@systemfsoftware/vitest': 4.4.4(effect@4.2.1)(redis@6.2.1(@opentelemetry/api@1.10.0))(vitest@5.1.2)
-      effect: 4.2.1
-      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
-
-  '@systemfsoftware/effect-sim-kernel@2.1.5(effect@4.2.1)':
-    dependencies:
-      effect: 4.2.1
-
-  '@systemfsoftware/effect-spec-runtime@1.4.7(@systemfsoftware/vitest@4.4.4(effect@4.2.1)(redis@6.2.1(@opentelemetry/api@1.10.0))(vitest@5.1.2))(effect@4.2.1)(vitest@5.1.2)':
-    dependencies:
-      '@systemfsoftware/effect-sim-kernel': 2.1.5(effect@4.2.1)
-      '@systemfsoftware/vitest': 4.4.4(effect@4.2.1)(redis@6.2.1(@opentelemetry/api@1.10.0))(vitest@5.1.2)
-      effect: 4.2.1
-      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
 
   '@systemfsoftware/vitest-config@0.3.0(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
