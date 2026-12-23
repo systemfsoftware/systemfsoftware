@@ -5,7 +5,7 @@ export const FIRST_LOCATION = /(?:[\w.@-]+\/)*[\w.@-]+\.[cm]?[jt]sx?:\d+/u
 
 const SEED = /\bseed:? ?-?\d+/u
 const PATH = /\bpath "/u
-const REPRODUCTION = /fc\.check\(property/u
+const REPRODUCTION = /fc\.assert\(property/u
 
 export interface CorpusFixture<E> {
   readonly name: string
