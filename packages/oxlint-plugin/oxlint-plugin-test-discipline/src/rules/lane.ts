@@ -8,14 +8,18 @@ import {
   TRACE_SPEC_PACKAGE,
 } from './path.config.js'
 import { basenameOf, isTestFile } from './path.js'
+import { isPropCallee } from './prop-call.js'
 
 /**
- * What a test exercises, read from what it imports. A file is in every lane its
- * content selects, whatever its name or location (`SF-GATE-4`).
+ * What a test exercises, read from what it imports and calls. A file is in every
+ * lane its content selects, whatever its name or location (`SF-GATE-4`).
  */
-export type Lane = 'behaviour' | 'conformance' | 'differential' | 'trace'
+export type Lane = 'behaviour' | 'conformance' | 'differential' | 'trace' | 'property'
 
 export type Lanes = ReadonlySet<Lane>
+
+const isNode = (value: unknown): value is ESTree.Node =>
+  typeof value === 'object' && value !== null && 'type' in value && typeof value.type === 'string'
 
 /** An import declaration that brings in types only, so it selects no runtime module. */
 export const isTypeOnly = (node: ESTree.ImportDeclaration): boolean =>
@@ -36,13 +40,44 @@ const isPackageOrSubpath = (source: string, pkg: string): boolean => source === 
 export const harnessLaneOf = (source: string): Lane | undefined =>
   HARNESS_LANES.find(([pkg]) => isPackageOrSubpath(source, pkg))?.[1]
 
-const derive = (program: ESTree.Program): Lanes => {
+/**
+ * Where a value import brings FastCheck in: the whole declaration for the
+ * `fast-check` module (or a subpath), else each `FastCheck` named value import.
+ */
+export const fastCheckImportSites = (node: ESTree.ImportDeclaration): ReadonlyArray<ESTree.Node> =>
+  isTypeOnly(node) ? [] : isPackageOrSubpath(node.source.value, 'fast-check') ? [node] : node.specifiers.filter(
+    (specifier) =>
+      specifier.type === 'ImportSpecifier' && specifier.importKind !== 'type' &&
+      specifier.imported.type === 'Identifier' && specifier.imported.name === 'FastCheck',
+  )
+
+type VisitorKeys = Readonly<Record<string, readonly string[]>>
+
+const childrenOf = (node: ESTree.Node, keys: VisitorKeys): readonly ESTree.Node[] =>
+  (keys[node.type] ?? []).flatMap((key) => {
+    const value: unknown = Reflect.get(node, key)
+    if (Array.isArray(value)) return value.filter(isNode)
+    return isNode(value) ? [value] : []
+  })
+
+const callsProperty = (program: ESTree.Program, keys: VisitorKeys): boolean => {
+  const pending: ESTree.Node[] = [program]
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    if (node.type === 'CallExpression' && isPropCallee(node.callee)) return true
+    pending.push(...childrenOf(node, keys))
+  }
+  return false
+}
+
+const derive = (program: ESTree.Program, keys: VisitorKeys): Lanes => {
   const lanes = new Set<Lane>()
   for (const statement of program.body) {
     if (statement.type !== 'ImportDeclaration' || isTypeOnly(statement)) continue
     const lane = harnessLaneOf(statement.source.value)
     if (lane !== undefined) lanes.add(lane)
+    if (fastCheckImportSites(statement).length > 0) lanes.add('property')
   }
+  if (!lanes.has('property') && callsProperty(program, keys)) lanes.add('property')
   return lanes
 }
 
@@ -61,10 +96,24 @@ export const lanesOf = (context: Context): Lanes => {
   const program = context.sourceCode.ast
   const cached = cache.get(program)
   if (cached !== undefined) return cached
-  const lanes = derive(program)
+  const lanes = derive(program, context.sourceCode.visitorKeys)
   cache.set(program, lanes)
   return lanes
 }
+
+/**
+ * The property lane holds a file only when no differential harness does: the
+ * differential requirements already include the property ones, and a
+ * differential file imports FastCheck for its arbitraries.
+ */
+export const isPropertyFile = (lanes: Lanes): boolean => lanes.has('property') && !lanes.has('differential')
+
+/**
+ * A property test beside Gherkin, conformance or trace scenarios: the property
+ * belongs in its own workflow property file, never mixed into a harness test.
+ */
+export const mixesPropertyIntoAHarness = (lanes: Lanes): boolean =>
+  isPropertyFile(lanes) && (lanes.has('behaviour') || lanes.has('conformance') || lanes.has('trace'))
 
 /**
  * What a package is, declared once in its own lint config's `settings`:
@@ -108,4 +157,4 @@ const importsARunner = (program: ESTree.Program): boolean =>
  * subpath of one). Outside such a package the same imports select no lane.
  */
 export const isInRunnerLane = (context: Context): boolean =>
-  isRunnerPackage(context) && importsARunner(context.sourceCode.ast)
+  isTestFile(basenameOf(context.filename)) && isRunnerPackage(context) && importsARunner(context.sourceCode.ast)
