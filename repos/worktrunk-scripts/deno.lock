@@ -1,12 +1,12 @@
 {
   "version": "5",
   "specifiers": {
-    "jsr:@std/assert@^1.0.14": "1.0.19",
-    "jsr:@std/fs@^1.0.19": "1.0.24",
+    "jsr:@std/assert@^1.0.19": "1.0.19",
+    "jsr:@std/fs@^1.0.24": "1.0.24",
     "jsr:@std/internal@^1.0.12": "1.0.14",
     "jsr:@std/internal@^1.0.14": "1.0.14",
-    "jsr:@std/path@^1.0.9": "1.1.6",
     "jsr:@std/path@^1.1.5": "1.1.6",
+    "jsr:@std/path@^1.1.6": "1.1.6",
     "npm:@commitlint/cli@19.8.1": "19.8.1_@types+node@26.4.0_typescript@7.0.2",
     "npm:@commitlint/config-conventional@19.8.1": "19.8.1"
   },
@@ -689,9 +689,9 @@
   },
   "workspace": {
     "dependencies": [
-      "jsr:@std/assert@^1.0.14",
-      "jsr:@std/fs@^1.0.19",
-      "jsr:@std/path@^1.0.9",
+      "jsr:@std/assert@^1.0.19",
+      "jsr:@std/fs@^1.0.24",
+      "jsr:@std/path@^1.1.6",
       "npm:@commitlint/cli@19.8.1",
       "npm:@commitlint/config-conventional@19.8.1"
     ]
