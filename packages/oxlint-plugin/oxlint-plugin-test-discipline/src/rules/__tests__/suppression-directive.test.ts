@@ -1,4 +1,4 @@
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 
 import { type CommentText, refusedForm } from '../suppression-directive.js'
@@ -66,13 +66,14 @@ const ruledDirective = fc.oneof(
 )
 
 describe('refusedForm', () => {
-  it('∀d_RuledDirective_=form', () => {
-    const run = fc.check(fc.property(ruledDirective, ({ comment, form }) => refusedForm(comment) === form))
-    expect(run.counterexample).toBeNull()
+  it('∀d_RuledDirective_=form', async () => {
+    await expect(
+      fc.assert(fc.property(ruledDirective, ({ comment, form }) => refusedForm(comment) === form)),
+    ).resolves.toBeUndefined()
   })
 
-  it('∀l_LinterFormAfterJsDocLead_⊥', () => {
-    const run = fc.check(
+  it('∀l_LinterFormAfterJsDocLead_⊥', async () => {
+    await expect(fc.assert(
       fc.property(
         fc.constantFrom(line, block),
         jsDocLead,
@@ -81,12 +82,11 @@ describe('refusedForm', () => {
         linterTail,
         (kind, marks, lead, form, tail) => refusedForm(kind(`${marks}${lead}${form}${tail}`)) === undefined,
       ),
-    )
-    expect(run.counterexample).toBeNull()
+    )).resolves.toBeUndefined()
   })
 
-  it('∀w_ProseBeforeDirective_⊥', () => {
-    const run = fc.check(
+  it('∀w_ProseBeforeDirective_⊥', async () => {
+    await expect(fc.assert(
       fc.property(
         ruledDirective,
         lineWhitespace,
@@ -94,15 +94,13 @@ describe('refusedForm', () => {
         ({ comment }, lead, word) =>
           refusedForm({ ...comment, value: `${lead}${word} ${comment.value}` }) === undefined,
       ),
-    )
-    expect(run.counterexample).toBeNull()
+    )).resolves.toBeUndefined()
   })
 
-  it('∀n_NoCheckInBlock_⊥', () => {
-    const run = fc.check(
-      fc.property(noCheckPragma, (comment) => refusedForm(block(comment.value)) === undefined),
-    )
-    expect(run.counterexample).toBeNull()
+  it('∀n_NoCheckInBlock_⊥', async () => {
+    await expect(
+      fc.assert(fc.property(noCheckPragma, (comment) => refusedForm(block(comment.value)) === undefined)),
+    ).resolves.toBeUndefined()
   })
 
   it.each([
