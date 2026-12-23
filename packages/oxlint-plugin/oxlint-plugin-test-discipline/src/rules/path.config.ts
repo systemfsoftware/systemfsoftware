@@ -2,15 +2,12 @@ export const TEST_BASENAME = /\.(?:test|spec)\.[cm]?tsx?$/
 
 export const TYPE_TEST_BASENAME = /\.tst\.[cm]?tsx?$/
 
-export const SANCTIONED_TEST_DIRS: ReadonlySet<string> = new Set(['tests'])
-
 /**
- * The only test location sanctioned under `src/`. A workflow property test
- * earns colocation with the workflow it covers, but not adjacency: it lives in
- * a `__tests__` directory beside that workflow, never as a sibling file.
+ * Directory names that mark a tests tree: `tests/` at the package root and a
+ * `__tests__` directory beside a module.
  */
 export const NESTED_TEST_DIR = '__tests__' as const
-export const TEST_TREE_DIRS: ReadonlySet<string> = new Set([...SANCTIONED_TEST_DIRS, NESTED_TEST_DIR])
+export const TEST_TREE_DIRS: ReadonlySet<string> = new Set(['tests', NESTED_TEST_DIR])
 
 export const PROPERTY_SUFFIX = '.property.test.ts' as const
 
