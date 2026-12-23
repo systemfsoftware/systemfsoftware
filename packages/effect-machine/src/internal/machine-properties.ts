@@ -200,22 +200,27 @@ if (import.meta.vitest !== void 0) {
     { of: [Schema.String], subject: run },
     (runMachine, [value]) =>
       Effect.gen(function*() {
-        const valid = Greeter.layer(LiveGreeter.make({ prefix: value }))
-        const context = yield* Effect.scoped(Layer.build(valid))
-        const copy = Object.assign({}, Context.get(context, Greeter))
+        // Contract: only the sealed service value created by Greeter.layer is accepted.
+        const realLayer = Greeter.layer(LiveGreeter.make({ prefix: value }))
+        const context = yield* Effect.scoped(Layer.build(realLayer))
+        const sealedService = Context.get(context, Greeter)
+        // Copying the sealed value loses its identity, making this the contract's refusal case.
+        const forgedLayer = Layer.succeedContext(
+          Context.make(Greeter, Object.assign({}, sealedService)),
+        )
         const accepted = yield* runMachine(greeterMachine, {
           input: undefined,
           signals: Stream.empty,
-          layer: valid,
+          layer: realLayer,
         })
-        const exit = yield* Effect.exit(
+        const refused = yield* Effect.exit(
           runMachine(greeterMachine, {
             input: undefined,
             signals: Stream.empty,
-            layer: Layer.succeedContext(Context.make(Greeter, copy)),
+            layer: forgedLayer,
           }),
         )
-        return isDone(accepted, `${value}-world`) && failureText(exit).includes('Machine.Service.layer')
+        return isDone(accepted, `${value}-world`) && failureText(refused).includes('Machine.Service.layer')
       }),
   )
 
