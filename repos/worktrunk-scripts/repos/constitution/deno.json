@@ -6,7 +6,7 @@
     "prepare": "git config core.hooksPath .husky"
   },
   "imports": {
-    "@commitlint/config-conventional": "npm:@commitlint/config-conventional@^21.2.0"
+    "@commitlint/config-conventional": "npm:@commitlint/config-conventional@^21.2.4"
   },
   "fmt": {
     "include": [

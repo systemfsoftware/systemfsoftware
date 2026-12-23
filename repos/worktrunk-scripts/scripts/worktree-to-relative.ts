@@ -1,14 +1,18 @@
-#!/usr/bin/env -S deno run --allow-read --allow-write --allow-run
+#!/usr/bin/env -S deno run --allow-read --allow-write --allow-run=git
 import { dirname, relative } from '@std/path'
+import { type CommandRunner, createCommandRunner } from './lib/command.ts'
 import { resolvePrimaryRepo } from './lib/git.ts'
 
 /**
  * Convert all .git/worktrees/<name>/gitdir paths to relative.
- * Uses Deno APIs directly, idempotent, reports count.
+ * Idempotent, reports count.
  * CLI product output.
  */
-async function worktreeToRelative(worktreePath = Deno.cwd()): Promise<number> {
-  const primaryPath = await resolvePrimaryRepo(worktreePath)
+async function worktreeToRelative(
+  worktreePath: string,
+  run: CommandRunner,
+): Promise<number> {
+  const primaryPath = await resolvePrimaryRepo(worktreePath, run)
   if (!primaryPath) {
     console.error(`error: not a git repo at ${worktreePath}`)
     Deno.exit(1)
@@ -47,5 +51,6 @@ async function worktreeToRelative(worktreePath = Deno.cwd()): Promise<number> {
 
 if (import.meta.main) {
   const p = Deno.args[0] ?? Deno.cwd()
-  await worktreeToRelative(p)
+  const run = createCommandRunner({})
+  await worktreeToRelative(p, run)
 }

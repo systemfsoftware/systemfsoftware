@@ -19,7 +19,7 @@ Read [`CODING_STANDARDS.md`](CODING_STANDARDS.md) (the org-wide coding standards
 
 ## Commits
 
-[Conventional Commits](https://www.conventionalcommits.org), enforced by `commitlint` (commit-msg hook). The type drives the release; the scope is a package directory name (or `repo`/`deps`/`release`/`ci`) and is optional but encouraged:
+[Conventional Commits](https://www.conventionalcommits.org), enforced by `commitlint` (commit-msg hook). The change intents under `.changeset/` drive each package's next version, not the type; the scope is a package directory name (or `repo`/`deps`/`release`/`ci`) and is optional but encouraged:
 
 ```
 fix(rx-effect): handle empty observable
@@ -28,25 +28,30 @@ feat(effect-daemon-spec): add jitter backoff
 
 ## Releasing
 
-Releases are **driven by your commits' change intents**, authored under
-`.changeset/` with `pnpm change` and consumed by the shared release tooling
-configured in `release.jsonc`. The type of change drives each package's next
-version; see [`.changeset/README.md`](.changeset/README.md) for the intent
-format and the version/release flow. No manual version files.
+Releases are **driven by change intents**, authored under `.changeset/` with
+`pnpm change` and consumed by the shared release tooling configured in
+`release.jsonc`. The bump in each intent drives that package's next version; see
+[`.changeset/README.md`](.changeset/README.md) for the intent format and the
+version/release flow. No manual version files.
 
-Each package is versioned **independently**. On push to `main`, the **Release**
-workflow reads repository state and picks a phase:
+pnpm versions each package **independently**. On push to `main` or `beta`, the
+**Release** workflow reads repository state and picks a phase:
 
 - **release**: some publishable package's current version has no git tag. The
   workflow writes an annotated `<pkg>@vX.Y.Z` tag for each such version and cuts
-  a GitHub Release from its authored changelog.
+  a GitHub Release from that version's section in the package's `CHANGELOG.md`.
 - **version**: no version is owed and change intents are pending. The workflow
-  bumps every named package, writes its changelog, and opens or updates the
-  Release PR (`changeset-release/main`).
+  bumps every named package, writes its `CHANGELOG.md` section, and opens or
+  updates the Release PR (`changeset-release/main` or `changeset-release/beta`).
 - **none**: nothing to do.
+
+A push to `beta` releases `-beta.N` versions under npm's `beta` tag; `latest`
+moves only from `main`. Never merge `beta` into `main`: bring it level with
+`github-release-management beta sync` and land it with
+`github-release-management beta land`.
 
 ### Distribution: nix.systemfsoftware.com is the package registry
 
 nix.systemfsoftware.com is the package registry for `@systemfsoftware` packages: producers push their package tarballs there from `main`, consumers take them through flake inputs, and nothing is published to npm.
 
-A `<pkg>@vX.Y.Z` git tag is the durable record that a version shipped: the release set is exactly the publishable workspace versions that carry no such tag yet. A version whose tag already exists is skipped, so a release interrupted before tagging resumes on the next push to `main`.
+A `<pkg>@vX.Y.Z` git tag is the durable record that a version shipped: the release set is exactly the publishable workspace versions that carry no such tag yet. A version whose tag already exists is skipped, so a release interrupted before tagging resumes on the next push to the same branch.

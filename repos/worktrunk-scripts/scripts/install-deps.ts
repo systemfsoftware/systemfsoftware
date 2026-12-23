@@ -1,5 +1,6 @@
-#!/usr/bin/env -S deno run --allow-read --allow-run --allow-env
+#!/usr/bin/env -S deno run --allow-read --allow-run
 import { exists } from '@std/fs'
+import { type CommandResult, type CommandRunner, createCommandRunner } from './lib/command.ts'
 
 type Manager = { check: string; cmd: string[] }
 
@@ -42,40 +43,45 @@ async function declaredInstallArgs(worktreePath: string): Promise<string[]> {
   return Array.isArray(args) ? args.map(String) : []
 }
 
-async function installDeps(worktreePath: string): Promise<void> {
+const decoder = new TextDecoder()
+
+function failed(label: string, result: CommandResult, log: (line: string) => void): number {
+  const output = [decoder.decode(result.stderr), decoder.decode(result.stdout)].map((text) => text.trim())
+    .filter((text) => text !== '').join('\n')
+  log(`install-deps: ${label} exited ${result.code}${output === '' ? '' : `:\n${output}`}`)
+  return result.code
+}
+
+export async function installDeps(
+  worktreePath: string,
+  run: CommandRunner,
+  log: (line: string) => void = console.error,
+): Promise<number> {
   console.log('install-deps: installing dependencies in worktree...')
   const mgr = await pickManager(worktreePath)
   if (!mgr) {
     console.log('install-deps: no recognized package manager, skipping')
     console.log('install-deps: done')
-    return
+    return 0
   }
   if (mgr.cmd[0] === 'pip-install') {
-    let cmd = new Deno.Command('pip', { args: ['install', '-e', '.'], cwd: worktreePath })
-    let { code } = await cmd.output()
-    if (code !== 0) {
-      cmd = new Deno.Command('pip', {
+    const install = await run('pip', { args: ['install', '-e', '.'], cwd: worktreePath })
+    if (install.code !== 0) {
+      const requirements = await run('pip', {
         args: ['install', '-r', 'requirements.txt'],
         cwd: worktreePath,
       })
-      ;({ code } = await cmd.output())
-      if (code !== 0) {
-        console.error(`install-deps: pip install exited ${code}`)
-        Deno.exit(code)
-      }
+      if (requirements.code !== 0) return failed('pip install', requirements, log)
     }
     console.log('install-deps: done')
-    return
+    return 0
   }
   const extra = await declaredInstallArgs(worktreePath)
   const args = [...mgr.cmd.slice(1), ...extra]
-  const cmd = new Deno.Command(mgr.cmd[0], { args, cwd: worktreePath })
-  const { code } = await cmd.output()
-  if (code !== 0) {
-    console.error(`install-deps: ${[mgr.cmd[0], ...args].join(' ')} exited ${code}`)
-    Deno.exit(code)
-  }
+  const install = await run(mgr.cmd[0], { args, cwd: worktreePath })
+  if (install.code !== 0) return failed([mgr.cmd[0], ...args].join(' '), install, log)
   console.log('install-deps: done')
+  return 0
 }
 
 if (import.meta.main) {
@@ -84,5 +90,6 @@ if (import.meta.main) {
     console.error('worktree_path required')
     Deno.exit(1)
   }
-  await installDeps(p!)
+  const run = createCommandRunner()
+  Deno.exit(await installDeps(p!, run))
 }
