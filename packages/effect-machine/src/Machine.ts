@@ -1,12 +1,15 @@
 import { Context, Layer } from 'effect'
 import type { Duration, Effect, Schema } from 'effect'
 import { dual } from 'effect/Function'
-import type { IsAny, TagOfFacts, Widened } from './internal/types.js'
 import { bridge } from './internal/vendor-bridge.js'
 import { WorkflowTypeId } from './WorkflowBrand.js'
 import type { WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
 
 type TagRecord<Tag extends string> = Readonly<Record<'_tag', Tag>>
+
+type Widened<A = unknown> = A
+type IsAny<T> = 0 extends 1 & T ? true : false
+type TagOfFacts<Facts> = Facts extends Readonly<Record<'_tag', infer Tag extends string>> ? Tag : never
 
 /** A value the machine can name by its tag. */
 export type Tagged = TagRecord<string>
@@ -437,4 +440,4 @@ export const make = <
     states: machine.states,
   })
 
-export { run } from './internal/run.js'
+export { run } from './run.js'
