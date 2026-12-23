@@ -21,8 +21,6 @@ const _default: {
         'prop-generated-law-duplicate': Rule;
         'prop-arbitrary-schema-origin': Rule;
         'prop-fixture-schema-origin': Rule;
-        'in-source-test-targets-private': Rule;
-        'no-io-module-in-source-test': Rule;
         'test-suffix-outside-src': Rule;
         'behaviour-test-requires-gherkin': Rule;
         'behaviour-exercises-use-case': Rule;

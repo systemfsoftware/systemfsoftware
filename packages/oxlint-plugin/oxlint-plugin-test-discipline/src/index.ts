@@ -5,11 +5,9 @@ import { behaviourTestRequiresGherkin } from './rules/behaviour-test-requires-gh
 import { conformanceTestRequiresHarness } from './rules/conformance-test-requires-harness.js'
 import { dampTestNaming } from './rules/damp-test-naming.js'
 import { differentialTestRequiresHarness } from './rules/differential-test-requires-harness.js'
-import { inSourceTestTargetsPrivate } from './rules/in-source-test-targets-private.js'
 import { modelFixtureImportsSubject } from './rules/model-fixture-imports-subject.js'
 import { noAssertInProperty } from './rules/no-assert-in-property.js'
 import { noBehaviourlessAssertion } from './rules/no-behaviourless-assertion.js'
-import { noIoModuleInSourceTest } from './rules/no-io-module-in-source-test.js'
 import { noNestedQuantification } from './rules/no-nested-quantification.js'
 import { noPseudoGherkinUnitTests } from './rules/no-pseudo-gherkin-unit-tests.js'
 import { noSilentReturn } from './rules/no-silent-return.js'
@@ -38,8 +36,6 @@ const recommendedRules = {
   [rule('prop-arbitrary-schema-origin')]: 'error',
   [rule('prop-fixture-schema-origin')]: 'error',
   [rule('prop-generated-law-duplicate')]: 'error',
-  [rule('in-source-test-targets-private')]: 'error',
-  [rule('no-io-module-in-source-test')]: 'error',
   [rule('test-suffix-outside-src')]: 'error',
   [rule('behaviour-test-requires-gherkin')]: 'error',
   [rule('behaviour-exercises-use-case')]: 'error',
@@ -70,8 +66,6 @@ export default {
     'prop-generated-law-duplicate': propGeneratedLawDuplicate,
     'prop-arbitrary-schema-origin': propArbitrarySchemaOrigin,
     'prop-fixture-schema-origin': propFixtureSchemaOrigin,
-    'in-source-test-targets-private': inSourceTestTargetsPrivate,
-    'no-io-module-in-source-test': noIoModuleInSourceTest,
     'test-suffix-outside-src': testSuffixOutsideSrc,
     'behaviour-test-requires-gherkin': behaviourTestRequiresGherkin,
     'behaviour-exercises-use-case': behaviourExercisesUseCase,
