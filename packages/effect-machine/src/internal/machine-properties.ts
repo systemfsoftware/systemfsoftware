@@ -75,18 +75,6 @@ const greeterMachine = make({
   },
 })
 
-const waitingMachine = make({
-  outcomes: [Expired],
-  start: (_input: undefined) => Waiting.make({}),
-  states: {
-    Waiting: wait(Waiting, {
-      signals: [],
-      within: () => Duration.seconds(1),
-      on: { TimedOut: (_state, fact) => Expired.make({ at: fact.at }) },
-    }),
-  },
-})
-
 const failureText = <A>(exit: Exit.Exit<A>) =>
   Exit.match(exit, { onSuccess: () => '', onFailure: (cause) => String(Cause.squash(cause)) })
 
@@ -100,17 +88,25 @@ class LiveGreeter extends Schema.Class<LiveGreeter, { readonly brand: unique sym
   }
 }
 
-const Staying = Schema.TaggedStruct('Staying', {})
-const Choice = Schema.TaggedStruct('Choice', {})
+class BoundGreeter extends Schema.Class<BoundGreeter, { readonly brand: unique symbol }>('BoundGreeter')({
+  prefix: Schema.String,
+}) {
+  readonly greet = function(this: BoundGreeter) {
+    return Effect.succeed(Answer.make({ value: `${this.prefix}-world` }))
+  }
+}
+
+const Staying = Schema.TaggedStruct('Staying', { marker: Schema.String })
+const Choice = Schema.TaggedStruct('Choice', { marker: Schema.String })
 const lateStreamMachine = make({
   outcomes: [Expired],
-  start: (_input: undefined) => Staying.make({}),
+  start: (marker: string) => Staying.make({ marker }),
   states: {
     Staying: wait(Staying, {
       signals: [Choice],
       within: () => Duration.seconds(1),
       on: {
-        Choice: () => Staying.make({}),
+        Choice: (_state, fact) => Staying.make({ marker: fact.marker }),
         TimedOut: (_state, fact) => Expired.make({ at: fact.at }),
       },
     }),
@@ -174,22 +170,15 @@ if (import.meta.vitest !== void 0) {
   it.effect.prop(
     '∀p_Run_=ReceiverBound',
     { of: [Schema.String], subject: run },
-    (runMachine, [prefix]) => {
-      const live = {
-        prefix,
-        greet() {
-          return Effect.succeed(Answer.make({ value: `${this.prefix}-world` }))
-        },
-      }
-      return Effect.map(
+    (runMachine, [prefix]) =>
+      Effect.map(
         runMachine(greeterMachine, {
           input: undefined,
           signals: Stream.empty,
-          layer: Greeter.layer(live),
+          layer: Greeter.layer(BoundGreeter.make({ prefix })),
         }),
         (outcome) => isDone(outcome, `${prefix}-world`),
-      )
-    },
+      ),
   )
 
   it.effect.prop(
@@ -212,7 +201,7 @@ if (import.meta.vitest !== void 0) {
     (runMachine, [value]) =>
       Effect.gen(function*() {
         const context = yield* Effect.scoped(
-          Layer.build(Greeter.layer({ greet: () => Effect.succeed(Answer.make({ value })) })),
+          Layer.build(Greeter.layer(LiveGreeter.make({ prefix: value }))),
         )
         const forged = Layer.succeed(Greeter, Object.assign({}, Context.get(context, Greeter)))
         const exit = yield* Effect.exit(
@@ -228,36 +217,53 @@ if (import.meta.vitest !== void 0) {
 
   it.effect.prop(
     '∀m_Run_=StreamDefectReported',
-    { of: [Schema.String], subject: run },
-    (runMachine, [suffix]) =>
-      Effect.map(
-        Effect.exit(
-          runMachine(waitingMachine, {
-            input: undefined,
-            signals: Stream.fromEffect(Effect.die(new Error(`signal-stream-defect-${suffix}`))),
-            layer: Layer.empty,
+    { of: [Schema.String, Schema.String], subject: run },
+    (runMachine, [marker, suffix]) => {
+      const DefectWaiting = Schema.TaggedStruct('DefectWaiting', { marker: Schema.String })
+      const defectMachine = make({
+        outcomes: [Expired],
+        start: (value: string) => DefectWaiting.make({ marker: value }),
+        states: {
+          DefectWaiting: wait(DefectWaiting, {
+            signals: [],
+            within: () => Duration.seconds(1),
+            on: { TimedOut: (_state, fact) => Expired.make({ at: fact.at }) },
           }),
-        ),
-        (exit) => failureText(exit).includes(`signal-stream-defect-${suffix}`),
-      ),
-  )
-
-  it.effect.prop(
-    '∀m_Run_=LateStreamDefectReported',
-    { of: [Schema.String], subject: run },
-    (runMachine, [suffix]) =>
-      Effect.map(
+        },
+      })
+      return Effect.map(
         Effect.exit(
-          runMachine(lateStreamMachine, {
-            input: undefined,
-            signals: Stream.concat(
-              Stream.make(Choice.make({})),
-              Stream.fromEffect(Effect.die(new Error(`signal-stream-defect-after-signal-${suffix}`))),
+          runMachine(defectMachine, {
+            input: marker,
+            signals: Stream.fromEffect(
+              Effect.die(new Error(`signal-stream-defect-${marker}-${suffix}`)),
             ),
             layer: Layer.empty,
           }),
         ),
-        (exit) => failureText(exit).includes(`signal-stream-defect-after-signal-${suffix}`),
+        (exit) => failureText(exit).includes(`signal-stream-defect-${marker}-${suffix}`),
+      )
+    },
+  )
+
+  it.effect.prop(
+    '∀m_Run_=LateStreamDefectReported',
+    { of: [Schema.String, Schema.String], subject: run },
+    (runMachine, [marker, suffix]) =>
+      Effect.map(
+        Effect.exit(
+          runMachine(lateStreamMachine, {
+            input: marker,
+            signals: Stream.concat(
+              Stream.make(Choice.make({ marker })),
+              Stream.fromEffect(
+                Effect.die(new Error(`signal-stream-defect-after-signal-${marker}-${suffix}`)),
+              ),
+            ),
+            layer: Layer.empty,
+          }),
+        ),
+        (exit) => failureText(exit).includes(`signal-stream-defect-after-signal-${marker}-${suffix}`),
       ),
   )
 
@@ -335,20 +341,39 @@ if (import.meta.vitest !== void 0) {
     { of: [Schema.String], subject: run },
     (runMachine, [tag]) =>
       Effect.gen(function*() {
+        const InterruptWaiting = Schema.TaggedStruct('InterruptWaiting', { marker: Schema.String })
+        const InterruptSignal = Schema.TaggedStruct('InterruptSignal', { marker: Schema.String })
+        const interruptMachine = make({
+          outcomes: [Expired],
+          start: (marker: string) => InterruptWaiting.make({ marker }),
+          states: {
+            InterruptWaiting: wait(InterruptWaiting, {
+              signals: [InterruptSignal],
+              within: () => Duration.seconds(1),
+              on: {
+                InterruptSignal: (_state, fact) => InterruptWaiting.make({ marker: fact.marker }),
+                TimedOut: (_state, fact) => Expired.make({ at: fact.at }),
+              },
+            }),
+          },
+        })
         const events: Array<string> = []
         const started = yield* Deferred.make<void>()
-        const signals = Stream.fromEffect(
-          Effect.andThen(Deferred.succeed(started, undefined), Effect.never).pipe(
-            Effect.onInterrupt(() =>
-              Effect.sync(() => {
-                events.push(tag)
-              })
+        const signals = Stream.concat(
+          Stream.make(InterruptSignal.make({ marker: tag })),
+          Stream.fromEffect(
+            Effect.andThen(Deferred.succeed(started, undefined), Effect.never).pipe(
+              Effect.onInterrupt(() =>
+                Effect.sync(() => {
+                  events.push(tag)
+                })
+              ),
             ),
           ),
         )
         const fiber = yield* Effect.forkChild(
-          runMachine(waitingMachine, {
-            input: undefined,
+          runMachine(interruptMachine, {
+            input: tag,
             signals,
             layer: Layer.empty,
           }),
