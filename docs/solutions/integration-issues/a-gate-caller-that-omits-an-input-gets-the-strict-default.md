@@ -22,9 +22,10 @@ tags:
 
 ## Problem
 
-The wrong assumption: teaching a gate's own reusable workflow to pass a new input updates every caller. A gate that
-reads a missing target branch as the base branch stays quiet for every caller until one has a second release branch,
-and then refuses all of that branch's pull requests.
+The wrong assumption: teaching a gate's own reusable workflow to pass a new input updates every caller.
+`changeset-management check` in `pnpm-release-management` reads a missing `--target-branch` as the base branch
+(`refusesPrereleases`). That stays quiet for every caller until one has a second release branch; once that branch holds
+a prerelease version, every pull request into it is refused.
 
 ## How to spot it
 
