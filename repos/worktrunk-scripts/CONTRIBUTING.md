@@ -21,7 +21,7 @@ deno task check     # dprint check, deno lint, deno check on scripts/
 
 `deno task check` is the gate. It must exit 0 on your change.
 
-`deno task test` runs `deno test`, but there are no test modules yet, so it fails with `No test modules found`. Do not read a passing `check` as test coverage.
+`deno task test` runs the tests, including each hook under the permissions its shebang declares. `check` does not run them.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/). `deno task commitlint` runs commitlint on a message file.
 

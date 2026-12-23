@@ -1,5 +1,6 @@
-#!/usr/bin/env -S deno run --allow-read --allow-write --allow-run --allow-env
+#!/usr/bin/env -S deno run --allow-read --allow-write --allow-run=git
 import { dirname, relative } from '@std/path'
+import { createCommandRunner } from './lib/command.ts'
 import { resolvePrimaryRepo } from './lib/git.ts'
 
 async function convertMainRepoGitdirToRelative(
@@ -105,10 +106,11 @@ async function main(args: string[] = Deno.args): Promise<void> {
     console.error('worktree_path required')
     Deno.exit(1)
   }
+  const run = createCommandRunner({})
   let primaryPath: string | null = args[1] ?? null
   if (!primaryPath) {
     try {
-      primaryPath = await resolvePrimaryRepo(worktreePath)
+      primaryPath = await resolvePrimaryRepo(worktreePath, run)
     } catch {
       primaryPath = null
     }
@@ -117,12 +119,11 @@ async function main(args: string[] = Deno.args): Promise<void> {
     await convertMainRepoGitdirToRelative(worktreePath, primaryPath)
     await convertWorktreeGitfileToRelative(worktreePath)
   }
-  const cmd = new Deno.Command('git', {
+  await run('git', {
     args: ['-C', worktreePath, 'config', '--unset', 'extensions.relativeWorktrees'],
     stdout: 'null',
     stderr: 'null',
   })
-  await cmd.output()
 
   if (!primaryPath) {
     console.log('pre-start: running in primary repo (not a worktree) — done')

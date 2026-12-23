@@ -7,6 +7,9 @@ queue_rules:
     queue_conditions:
       # Org convention (systemfsoftware/.github README, "Subtree PRs"): one commit
       # carries both trailers, and the PR history is not linear.
+      - or:
+          - check-success = harness / review-gate
+          - approved-reviews-by = ryanleecode
       - 'commits[*].commit_message ~= (?ms)\A(?=.*^git-subtree-dir: \S+$)(?=.*^git-subtree-split: [0-9a-f]{40}$)'
       - -linear-history
       - check-success = check
@@ -22,6 +25,9 @@ queue_rules:
       # the org definition (systemfsoftware/.github README, "Subtree PRs"): a standalone
       # vendoring verb and standalone "subtree(s)" in the title, on a PR that adds or
       # modifies a file under a vendoring directory.
+      - or:
+          - check-success = harness / review-gate
+          - approved-reviews-by = ryanleecode
       - "-commits[*].commit_message ~= (?m)^git-subtree-dir: \\S+$"
       - not:
           and:

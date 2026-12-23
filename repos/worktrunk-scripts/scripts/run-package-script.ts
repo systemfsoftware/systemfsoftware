@@ -1,5 +1,6 @@
-#!/usr/bin/env -S deno run --allow-read --allow-run --allow-env
+#!/usr/bin/env -S deno run --allow-read --allow-run
 import { exists } from '@std/fs'
+import { type CommandRunner, createCommandRunner } from './lib/command.ts'
 
 type Runner = { lockfile: string; cmd: string; args: string[] }
 
@@ -28,6 +29,7 @@ async function runPackageScript(
   worktreePath: string,
   script: string,
   bestEffort: boolean,
+  run: CommandRunner,
 ): Promise<number> {
   if (!(await declaresScript(worktreePath, script))) {
     console.log(`run-package-script: no "${script}" script in package.json, skipping`)
@@ -39,12 +41,12 @@ async function runPackageScript(
     return 0
   }
   console.log(`run-package-script: ${runner.cmd} ${[...runner.args, script].join(' ')}`)
-  const { code } = await new Deno.Command(runner.cmd, {
+  const { code } = await run(runner.cmd, {
     args: [...runner.args, script],
     cwd: worktreePath,
     stdout: 'inherit',
     stderr: 'inherit',
-  }).output()
+  })
   if (code === 0) return 0
   if (bestEffort) {
     console.log(`run-package-script: "${script}" exited ${code}, ignored (--best-effort)`)
@@ -62,5 +64,6 @@ if (import.meta.main) {
     console.error('usage: run-package-script.ts <worktree_path> <script> [--best-effort]')
     Deno.exit(1)
   }
-  Deno.exit(await runPackageScript(worktreePath, script, bestEffort))
+  const run = createCommandRunner()
+  Deno.exit(await runPackageScript(worktreePath, script, bestEffort, run))
 }
