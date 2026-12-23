@@ -53,7 +53,7 @@
     "@microsoft/api-extractor": "catalog:",
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
     "@systemfsoftware/tsconfig": "workspace:^",
-    "@systemfsoftware/vitest-config": "workspace:^",
+    "@systemfsoftware/vitest-config": "^0.3.0",
     "@types/node": "catalog:",
     "tsdown": "catalog:",
     "vitest": "catalog:"

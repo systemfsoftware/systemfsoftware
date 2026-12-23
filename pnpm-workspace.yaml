@@ -57,7 +57,6 @@ catalog:
   "@vitest/browser": ^5.1.2
   "@vitest/browser-playwright": ^5.1.2
   playwright: ^1.65.2
-  "@systemfsoftware/vitest-config": workspace:^
   "@pnpm/logger": ^1100.0.0
   "@pnpm/workspace.projects-reader": ^1101.1.9
   "@pnpm/workspace.root-finder": ^1100.1.8
@@ -92,13 +91,9 @@ overrides:
   esbuild: ^0.28.2
 packages:
   - packages/*
-  - packages/gherkin/*
   - packages/oxlint-plugin/*
   - packages/oxlint-presets/*
-  - packages/runner/*
-  - packages/sim/*
   - packages/toolchain/*
-  - packages/trace/*
   - omp/plugins/*
 supportedArchitectures:
   os: [linux]
