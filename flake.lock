@@ -199,6 +199,25 @@
         "type": "github"
       }
     },
+    "dependency-cruiser_2": {
+      "inputs": {
+        "nixpkgs": "nixpkgs_8",
+        "tool-sandbox": "tool-sandbox_6"
+      },
+      "locked": {
+        "lastModified": 1797305031,
+        "narHash": "sha256-lIwrc+QVZZ99KIG8DPEhIty5ajxQYNxE9fCuczT9ZOM=",
+        "owner": "systemfsoftware",
+        "repo": "dependency-cruiser",
+        "rev": "ca64c3bc0bc777a20dc00e29cbeb300a04d30165",
+        "type": "github"
+      },
+      "original": {
+        "owner": "systemfsoftware",
+        "repo": "dependency-cruiser",
+        "type": "github"
+      }
+    },
     "dprint": {
       "inputs": {
         "nixpkgs": "nixpkgs_7",
@@ -244,15 +263,16 @@
     },
     "dprint_2": {
       "inputs": {
-        "nixpkgs": "nixpkgs_8",
-        "rust-overlay": "rust-overlay_9"
+        "nixpkgs": "nixpkgs_9",
+        "rust-overlay": "rust-overlay_9",
+        "tool-sandbox": "tool-sandbox_7"
       },
       "locked": {
-        "lastModified": 1796968765,
-        "narHash": "sha256-1ijrnloiDN22PzTr+1BKLK2T7RXPqvdtTHQ5k3Wuq5E=",
+        "lastModified": 1797209142,
+        "narHash": "sha256-hWMWWwMtmBw2VP/Gn31JAc7pthIbFUWyfG3DLPjwKtY=",
         "owner": "systemfsoftware",
         "repo": "dprint",
-        "rev": "79460d161694ca462c109b2b6023f4dda4296af9",
+        "rev": "3dac8fdad07a5d9acee28d0ddc50502e1a275cff",
         "type": "github"
       },
       "original": {
@@ -515,6 +535,22 @@
       }
     },
     "nixpkgs_8": {
+      "locked": {
+        "lastModified": 1795548719,
+        "narHash": "sha256-JBEgYBIuOlup7DBbXC6B1liz98eNSgtOKoFGqKryXU4=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "b79fb186802610f5363769394ba4a4b921ea15c9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-26.05-darwin",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_9": {
       "locked": {
         "lastModified": 1795440876,
         "narHash": "sha256-GW51Kwk3zVCD7/XRciUxdV0DIG+1RueWLbfdng2Y5Ss=",
@@ -837,6 +873,7 @@
         "comment-checker": [
           "comment-checker"
         ],
+        "dependency-cruiser": "dependency-cruiser_2",
         "dprint": "dprint_2",
         "gritlint": [
           "gritlint"
@@ -850,11 +887,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796969277,
-        "narHash": "sha256-75L3jZkSYHs5J88nUOoogFHQYWOV7yKITCAFq9auAQE=",
+        "lastModified": 1797711758,
+        "narHash": "sha256-gPxcWlciI+VSz3cHTTfjdqFjg1V2SV4HZe9Pe45Vp14=",
         "owner": "systemfsoftware",
         "repo": "stryker-js-effect",
-        "rev": "9f12f7f2398e5a0a45e1d886a23498c95149321e",
+        "rev": "44d73a3786cd12f8c0523922ccc931297574c9cc",
         "type": "github"
       },
       "original": {
@@ -1027,6 +1064,50 @@
       "inputs": {
         "nixpkgs": [
           "pnpm-release-management",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797112377,
+        "narHash": "sha256-gZnUiymjwVJYAFI0rxnTFs0ZF+U+gyikTbfJSjqo/t8=",
+        "owner": "systemfsoftware",
+        "repo": "tool-sandbox",
+        "rev": "8c88533f412b7f9529a927e11797f4d3769daf9d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "systemfsoftware",
+        "repo": "tool-sandbox",
+        "type": "github"
+      }
+    },
+    "tool-sandbox_6": {
+      "inputs": {
+        "nixpkgs": [
+          "stryker-js-effect",
+          "dependency-cruiser",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797112377,
+        "narHash": "sha256-gZnUiymjwVJYAFI0rxnTFs0ZF+U+gyikTbfJSjqo/t8=",
+        "owner": "systemfsoftware",
+        "repo": "tool-sandbox",
+        "rev": "8c88533f412b7f9529a927e11797f4d3769daf9d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "systemfsoftware",
+        "repo": "tool-sandbox",
+        "type": "github"
+      }
+    },
+    "tool-sandbox_7": {
+      "inputs": {
+        "nixpkgs": [
+          "stryker-js-effect",
+          "dprint",
           "nixpkgs"
         ]
       },
