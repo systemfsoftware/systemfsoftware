@@ -186,7 +186,14 @@
           "suspendFailToFailSync": "off",
           "timeoutCatchTagToTimeoutOrElse": "off",
           "typeUnionToSchemaUnion": "off",
-          "yieldInCallArgument": "off"
+          "yieldInCallArgument": "off",
+          "emptySchemaStructInTool": "off",
+          "flatMapMapToZipWith": "off",
+          "noStaticLayerOnService": "off",
+          "preferEffectNumber": "off",
+          "promiseAllInEffect": "off",
+          "promiseRaceInEffect": "off",
+          "sqlTaggedRowTypeToSqlSchema": "off"
         },
         // Effect 4 marks these platform modules @stability unstable; they are the approved surface, so only
         // an unstable API outside them fails unstableApiUsage. Prune an entry once Effect stabilises it.
