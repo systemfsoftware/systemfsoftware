@@ -20,10 +20,10 @@ import { make as makeWorkflow } from '../Workflow.js'
 
 const Answer = Schema.TaggedStruct('Answered', { value: Schema.String })
 const Done = Schema.TaggedStruct('Done', { value: Schema.String })
-const Failed = Schema.TaggedStruct('Failed', { detail: Schema.String })
 const Tick = Schema.TaggedStruct('Tick', {})
 const Expired = Schema.TaggedStruct('Expired', { at: Schema.Finite })
 const Waiting = Schema.TaggedStruct('Waiting', {})
+const Asking = Schema.TaggedStruct('Asking', {})
 
 const AnswerTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/tests/AnswerDecision')
 type AnswerTypeId = typeof AnswerTypeId
@@ -53,25 +53,23 @@ const answerDecision = makeWorkflow({
 class Greeter extends Service<Greeter, {
   readonly greet: () => Effect.Effect<typeof Answer.Type, never>
 }>()('@systemfsoftware/effect-machine/tests/Greeter') {}
-const Asking = Schema.TaggedStruct('Asking', {})
+
+const toDone = (value: string) => Done.make({ value })
 
 const greeterMachine = make({
-  outcomes: [Done, Failed],
+  outcomes: [Done],
   start: (_input: undefined) => Asking.make({}),
   states: {
     Asking: work(Asking, {
       run: () => Greeter.calls.greet(),
       answer: Answer,
       within: () => Duration.seconds(1),
-      decide: {
-        workflow: answerDecision,
-        command: (_state, answer) => answer,
-      },
+      decide: { workflow: answerDecision, command: (_state, answer) => answer },
       on: {
-        Accepted: (_state, decision) => Done.make({ value: decision.value }),
-        Refused: () => Failed.make({ detail: 'empty answer' }),
-        Undecodable: (_state, fact) => Failed.make({ detail: fact.message }),
-        TimedOut: () => Failed.make({ detail: 'timed out' }),
+        Accepted: (_state, decision) => toDone(decision.value),
+        Refused: () => toDone(''),
+        Undecodable: () => toDone(''),
+        TimedOut: () => toDone(''),
       },
     }),
   },
@@ -82,28 +80,17 @@ const waitingMachine = make({
   start: (_input: undefined) => Waiting.make({}),
   states: {
     Waiting: wait(Waiting, {
-      signals: [Tick],
+      signals: [],
       within: () => Duration.seconds(1),
-      on: {
-        Tick: () => Expired.make({ at: 0 }),
-        TimedOut: (_state, fact) => Expired.make({ at: fact.at }),
-      },
+      on: { TimedOut: (_state, fact) => Expired.make({ at: fact.at }) },
     }),
   },
 })
 
 const failureText = <A>(exit: Exit.Exit<A>) =>
-  Exit.match(exit, {
-    onSuccess: () => 'succeeded',
-    onFailure: (cause) => String(Cause.squash(cause)),
-  })
+  Exit.match(exit, { onSuccess: () => '', onFailure: (cause) => String(Cause.squash(cause)) })
 
-const isDoneWith = (outcome: typeof Done.Type | typeof Failed.Type, value: string): boolean =>
-  Match.value(outcome).pipe(
-    Match.tag('Done', (done) => done.value === value),
-    Match.tag('Failed', () => false),
-    Match.exhaustive,
-  )
+const isDone = (outcome: typeof Done.Type, value: string): boolean => outcome.value === value
 
 class LiveGreeter extends Schema.Class<LiveGreeter, { readonly brand: unique symbol }>('LiveGreeter')({
   prefix: Schema.String,
@@ -166,12 +153,7 @@ const restartMachine = make({
 const Hold = Schema.TaggedStruct('Hold', {})
 const infiniteMachine = make({
   outcomes: [Expired],
-  start: (isWait: boolean) =>
-    Match.value(isWait).pipe(
-      Match.when(true, () => Waiting.make({})),
-      Match.when(false, () => Hold.make({})),
-      Match.exhaustive,
-    ),
+  start: (isWait: boolean) => (isWait ? Waiting.make({}) : Hold.make({})),
   states: {
     Waiting: wait(Waiting, {
       signals: [],
@@ -205,7 +187,7 @@ if (import.meta.vitest !== void 0) {
           signals: Stream.empty,
           layer: Greeter.layer(live),
         }),
-        (outcome) => isDoneWith(outcome, `${prefix}-world`),
+        (outcome) => isDone(outcome, `${prefix}-world`),
       )
     },
   )
@@ -220,7 +202,7 @@ if (import.meta.vitest !== void 0) {
           signals: Stream.empty,
           layer: Greeter.layer(LiveGreeter.make({ prefix })),
         }),
-        (outcome) => isDoneWith(outcome, `${prefix}-world`),
+        (outcome) => isDone(outcome, `${prefix}-world`),
       ),
   )
 
@@ -275,11 +257,7 @@ if (import.meta.vitest !== void 0) {
             layer: Layer.empty,
           }),
         ),
-        (exit) =>
-          Exit.match(exit, {
-            onSuccess: () => 'succeeded',
-            onFailure: (cause) => String(Cause.squash(cause)),
-          }).includes(`signal-stream-defect-after-signal-${suffix}`),
+        (exit) => failureText(exit).includes(`signal-stream-defect-after-signal-${suffix}`),
       ),
   )
 
@@ -345,15 +323,8 @@ if (import.meta.vitest !== void 0) {
           }),
         ),
         (exit) => {
-          const text = Exit.match(exit, {
-            onSuccess: () => 'succeeded',
-            onFailure: (cause) => String(Cause.squash(cause)),
-          })
-          const state = Match.value(isWait).pipe(
-            Match.when(true, () => 'Waiting'),
-            Match.when(false, () => 'Hold'),
-            Match.exhaustive,
-          )
+          const state = isWait ? 'Waiting' : 'Hold'
+          const text = failureText(exit)
           return text.includes(state) && text.includes('not finite')
         },
       ),
