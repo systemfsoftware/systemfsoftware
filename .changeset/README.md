@@ -49,27 +49,31 @@ pnpm change --bump <none|patch|minor|major> --summary "<changelog entry>" [<pkg>
 
 ## Versioning
 
-`release.jsonc` uses `changesets` versioning: every package versions on its own,
-from the intents that name it. Private packages are versioned but never tagged
-or released.
+`release.jsonc` names no `strategy`, so pnpm (12.9.0 or newer) versions every
+package on its own, from the intents that name it, and records the consumed
+intents in `.changeset/ledger.yaml`. Private packages are versioned but never
+tagged or released.
 
 ## Release workflow
 
-Every push to `main` runs `.github/workflows/release.yml`, which calls the shared
-Release workflow at a pinned commit. Its `plan` step derives the phase from
-repository state, never from a pull-request event:
+Every push to `main` or `beta` runs `.github/workflows/release.yml`, which calls
+the shared Release workflow at a pinned commit. A push to `main` releases stable
+versions, and a push to `beta` releases `-beta.N` versions under npm's `beta` tag.
+Its `plan` step derives the phase from repository state, never from a
+pull-request event:
 
 - **release** — some publishable package's current version has no
   `<pkg>@v<version>` git tag. `release tag` writes an annotated tag for each
   such version, recording the integrity and file digests of the tarball the
   flake builds at that commit. `release release` then cuts a GitHub Release
-  whose body is `.changeset/changelogs/<pkg>@<version>.md`.
+  whose body is that version's section in the package's `CHANGELOG.md`.
 - **version** — no version is owed and intents are pending. `version bump`
-  consumes every intent, moves each named package's version, and writes
-  `.changeset/changelogs/<pkg>@<version>.md` for each moved package.
-  `release pr` commits that tree to `changeset-release/main` and opens or
-  refreshes `chore(release): version packages`, and the workflow dispatches
-  `ci.yml` on that branch.
+  consumes every intent, moves each named package's version, and writes a
+  section in each moved package's `CHANGELOG.md`. On `beta` the intents stay
+  until the beta lands. `release pr` commits that tree to
+  `changeset-release/main` or `changeset-release/beta` and opens or refreshes
+  `chore(release): version packages`, and the workflow dispatches `ci.yml` on
+  that branch.
 - **none** — nothing is owed and no intent is pending.
 
 Owed versions come first: a push that leaves a version untagged releases it
@@ -84,27 +88,25 @@ a releasing intent.
 
 ## Changelog files
 
-`.changeset/changelogs/` must stay tracked in git. `version bump` writes one file
-per moved package, and the release phase reads it as the GitHub Release body.
-When a version the release phase owes has no file there, the release refuses
-with `ReleaseChangelogMissing` after its tag is already pushed, and later runs
-do not retry it (see below). Never delete a changelog file before its version
-has a GitHub Release.
+`pnpm-workspace.yaml` sets `versioning.changelog.storage: repository`, so
+`version bump` adds a `## <version>` section to each moved package's
+`CHANGELOG.md`, and the release phase reads that section as the GitHub Release
+body. Never delete a section before its version has a GitHub Release.
 
 ## Interruption safety
 
 The Release workflow concurrency group is `release-${{ github.ref }}` with
-`cancel-in-progress: false`. Pushes to `main` queue; they never cancel an
-in-flight release run.
+`cancel-in-progress: false`. Pushes to one branch queue; they never cancel an
+in-flight release run, and `main` and `beta` do not wait on each other.
 
 - An interrupted **version** job is safe: it only commits on the isolated
-  `changeset-release/main` branch and opens or updates a PR; `main` is
+  `changeset-release/*` branch and opens or updates a PR; `main` and `beta` are
   untouched.
 - An interrupted **release** job resumes only before its tags are pushed: the
   release phase owes exactly the versions with no tag, so a version with no tag
   is still owed on the next run. Once `release tag` has pushed a version's tag,
   that version leaves the cycle, and a GitHub Release the run did not cut is
-  never retried. Cut it by hand from the version's changelog file.
+  never retried. Cut it by hand from the version's `CHANGELOG.md` section.
 
 Packages are distributed two ways. The release path writes a git tag and a
 GitHub Release for each unreleased version, and then, because the release
