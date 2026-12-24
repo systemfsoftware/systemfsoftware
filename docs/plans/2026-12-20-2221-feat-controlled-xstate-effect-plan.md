@@ -69,6 +69,7 @@ Earlier designs of this package are removed. The current design declares each st
 **Existing consumers**
 
 - R32. `trace-spec` runs `RemoteObservation` on `@systemfsoftware/effect-machine` and depends on it. `trace-spec`, `differential-spec` and the other consumers moved to `systemfsoftware/testing`, where they stay on the published versions until they adopt the new ones. In this repository, only `effect-machine` and the lint plugins and presets change.
+- R43. `effect-machine` replaces `effect-cell-types`, so `packages/effect-cell-types/` is deleted and gets no further release. Deleting the source does not unpublish it: the versions already on npm stay installable, and consumers on `^12.2.7` keep working without a change.
 
 ### Deferred
 
@@ -137,8 +138,14 @@ pnpm --filter @systemfsoftware/effect-machine test
 pnpm --filter @systemfsoftware/effect-machine lint
 pnpm --filter @systemfsoftware/effect-machine attw
 pnpm --filter @systemfsoftware/oxlint-plugin-dmmf-workflow test
+pnpm --filter @systemfsoftware/oxlint-plugin-cell-architecture test
 pnpm check:local
+npm view @systemfsoftware/effect-cell-types@^12.2.7 version
 ```
+
+`pnpm check:local` covers every workspace package: it builds, lints, typechecks and tests each one, and checks package layers and the gritlint conventions. No workspace package may still depend on `effect-cell-types` (R43); the install fails if one does.
+
+CI's gritlint lane plants a service module in `packages/effect-machine/src/`, requires exactly one `cell-architecture/service-exports-no-layer` finding, removes it and requires a clean run. The probe used to live in the deleted package.
 
 U3 is verified in `systemfsoftware/testing` with `trace-spec`'s own `typecheck` and `test`.
 
@@ -147,7 +154,7 @@ U3 is verified in `systemfsoftware/testing` with `trace-spec`'s own `typecheck` 
 - Every active requirement above holds with a committed test, or is listed under What Is Not Refused.
 - A missing state, outcome, handler case or deadline fails typecheck, and a service method called outside a machine or an unfinished machine given to `Machine.run` fails typecheck.
 - `Machine.run` returns an Effect with no error and no requirement left, and a process that dies loses the run.
-- In this repository, `packages/` changes only in `effect-machine`, the deleted `effect-cell-types`, and the lint plugins and presets (R32).
+- In this repository, `packages/` changes only in `effect-machine`, the deleted `effect-cell-types`, and the lint plugins and presets (R32, R43).
 - No vendored name, path or type reaches the package's declarations or manifest.
 - Each publishable change carries its changeset.
 
