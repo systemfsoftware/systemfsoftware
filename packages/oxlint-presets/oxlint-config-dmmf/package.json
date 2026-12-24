@@ -48,7 +48,7 @@
     "@systemfsoftware/oxlint-config-rule-authoring": "workspace:^",
     "@systemfsoftware/oxlint-plugin-dmmf-workflow": "workspace:^",
     "@systemfsoftware/oxlint-plugin-effect-platform": "workspace:^",
-    "@systemfsoftware/oxlint-plugin-effect-schema": "workspace:^",
+    "@systemfsoftware/oxlint-plugin-effect-schema": "^6.3.0",
     "oxlint": "catalog:oxlint",
     "oxlint-tsgolint": "catalog:oxlint"
   },
