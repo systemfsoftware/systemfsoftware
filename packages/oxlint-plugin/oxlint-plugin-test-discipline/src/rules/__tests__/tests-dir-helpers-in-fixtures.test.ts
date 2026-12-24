@@ -6,8 +6,7 @@ const ruleTester = createRuleTester()
 
 const HELPER_EXPECTED = 'non-test helper and fixture modules under tests/ to live inside tests/__fixtures__/'
 const HELPER_ACTUAL = 'a non-test module in tests/ outside __fixtures__/'
-const HELPER_FIX =
-  'move it under tests/__fixtures__/ — *.schema.ts if it declares schemas, <stem>.workflow.ts if it constructs a workflow'
+const HELPER_FIX = 'move it under tests/__fixtures__/'
 
 const error = (name: string) => ({
   messageId: 'helperOutsideFixtures',

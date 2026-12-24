@@ -7,55 +7,33 @@ Large language models generate code with subtle integration traps: mocks on inte
 
 **systemfsoftware** provides an architecture and verification toolchain designed to make illegal programs unrepresentable and prevent regressions at compile time and in CI:
 
-1. **Cell architecture**: Outside interactions follow a typed, five-phase sandwich chain (`read -> decode -> decide -> encode -> write`).
-2. **Pure decision workflows**: Business logic executes in pure functions with cyclomatic complexity 1. Branching uses exhaustive pattern matching over closed variant types.
+1. **Pure decision workflows**: Business logic executes in pure, Schema-branded decisions with exhaustive dispatch over closed outcomes and no ambient I/O.
+2. **Controlled state machines**: Stateful workflows with timers, waits, events or restoration run on XState behind the Effect machine boundary; one-shot Effects stay plain.
 3. **Boundary testing**: Adapters are verified against real local system oracles (loopback sockets, temporary directories, child processes), not driver mocks.
 4. **Automated gates**: Architectural contracts are enforced by the TypeScript compiler, Oxlint AST rules, property-test generators, and Stryker mutation testing.
 
 ```text
-                                  Input `I`
-                                      │
-                                      ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│  Cell<in I, out A, out E, out R>                                            │
-│                                                                             │
-│   1. Read       (Impure: (input: I) => Effect<Encoded<Cmd>, RE, RR>)        │
-│         │                                                                   │
-│         ▼                                                                   │
-│   2. Decode     (Pure: Schema.decodeUnknown(CommandSchema))                 │
-│         │                                    │                              │
-│      [valid]                             [invalid]                          │
-│         │                                    │                              │
-│         ▼                                    ▼                              │
-│   3. Decide     (Pure: Workflow.make)    5b. Write: CommandRejected handler │
-│         │                                            │                      │
-│      [Result]                                        │                      │
-│         │                                            │                      │
-│         ▼                                            │                      │
-│   4. Encode     (Pure: variant schemas)              │                      │
-│         │                                            │                      │
-│         ▼                                            │                      │
-│   5a. Write     (Impure: Tag-keyed handlers)         │                      │
-│         │                                            │                      │
-└─────────┼────────────────────────────────────────────┼──────────────────────┘
-          ▼                                            ▼
-   Handler Response (`A`)              Infrastructure Error (`RE | WE` in `E`)
+Input `I` -> Effect shell -> Effect<A, E, R>
+                       │
+                       ├─ Effect services and external facts
+                       ├─ workflow.decide -> Result<Decision, DecisionError>
+                       └─ Effect writes and response `A`
 ```
 
 ## Quick Start
 
-`@systemfsoftware/effect-cell-types` is not on npm: nix.systemfsoftware.com is the package registry for `@systemfsoftware` packages. Add this repository as a flake input and take its tarballs through the consumer route in [pnpm-release-management](https://github.com/systemfsoftware/pnpm-release-management#distribution-through-nix), then add the peer dependency:
+`@systemfsoftware/effect-machine` is in beta. Install it from npm with its peer dependency:
 
 ```bash
-pnpm add 'effect@^4'
+pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 ```
 
 ### 1. Declare the Pure Decision Workflow
 
-Workflows have cyclomatic complexity 1 and declare schemas for commands, decisions, and domain errors. Decision variants share a family brand (`Symbol.for`), and command schemas declare their instrumentation mapping:
+A workflow is a pure function from a command to one of its declared outcomes or a typed error. Outcomes share a family brand (`Symbol.for`):
 
 ```ts
-import { Workflow } from '@systemfsoftware/effect-cell-types'
+import { Workflow } from '@systemfsoftware/effect-machine'
 import { Match, Result, Schema as S } from 'effect'
 
 // Family brand distinguishing this decision's variants
@@ -66,9 +44,7 @@ export class AllocateStockCommand extends S.Class<AllocateStockCommand>('Allocat
   orderId: S.String,
   requestedQuantity: S.Int.pipe(S.check(S.isGreaterThan(0))),
   availableQuantity: S.Int.pipe(S.check(S.isGreaterThanOrEqualTo(0))),
-}) {
-  static readonly [Workflow.InstrumentationBrand] = { orderId: 'app.order.id' } as const
-}
+}) {}
 
 export class StockAllocated extends S.TaggedClass<StockAllocated>()('StockAllocated', {
   orderId: S.String,
@@ -109,14 +85,13 @@ export const allocateStockWorkflow = Workflow.make({
 })
 ```
 
-### 2. Wrap in a Five-Phase Cell Sandwich
+### 2. Write the Effectful Shell
 
-The cell reads state, decodes the command via schema, executes the workflow, serializes the outcome, and calls the appropriate write handler:
+Read through an Effect service, call the pure decision, and match its `Result` into the write:
 
 ```ts
-import { Cell, Sandwich } from '@systemfsoftware/effect-cell-types'
-import { Context, Effect } from 'effect'
-import { allocateStockWorkflow } from './allocate-stock.workflow.js'
+import { Context, Effect, Result } from 'effect'
+import { AllocateStockCommand, allocateStockWorkflow } from './allocate-stock.workflow.js'
 
 export class InventoryStore extends Context.Service<InventoryStore, {
   readonly getAvailableStock: (sku: string) => Effect.Effect<{ readonly quantity: number }>
@@ -129,62 +104,41 @@ export interface OrderRequest {
   readonly requestedQuantity: number
 }
 
-export const allocateStockCell = Sandwich.named('inventory.allocate')(
-  // Phase 1: Read (impure) -> returns Command's Encoded shape
-  (req: OrderRequest) =>
-    Effect.gen(function*() {
-      const inventory = yield* InventoryStore
-      const stock = yield* inventory.getAvailableStock(req.sku)
-      return {
-        orderId: req.orderId,
-        requestedQuantity: req.requestedQuantity,
-        availableQuantity: stock.quantity,
-      }
-    }),
-)
-  // Phase 2 (Decode) & Phase 4 (Encode) are derived automatically from schemas
-  // Phase 3: Decide (pure workflow)
-  .decide(allocateStockWorkflow)
-  // Phase 5: Write (impure) -> exhaustive handlers over outcomes plus CommandRejected
-  .write({
-    StockAllocated: ({ orderId, quantity }) =>
-      Effect.gen(function*() {
-        const inventory = yield* InventoryStore
-        yield* inventory.commitAllocation(orderId, quantity)
-        return { status: 'allocated' as const, orderId, quantity }
-      }),
-    InsufficientStockRefusal: ({ orderId, deficit }) =>
-      Effect.succeed({ status: 'refused' as const, orderId, deficit }),
-    CommandRejected: ({ issue }) => Effect.fail(new Error(`Validation failed: ${issue}`)),
+export const allocateStock = (request: OrderRequest) =>
+  Effect.gen(function*() {
+    const inventory = yield* InventoryStore
+    const stock = yield* inventory.getAvailableStock(request.sku)
+    const outcome = allocateStockWorkflow.decide(AllocateStockCommand.make({
+      orderId: request.orderId,
+      requestedQuantity: request.requestedQuantity,
+      availableQuantity: stock.quantity,
+    }))
+    return yield* Result.match(outcome, {
+      onSuccess: ({ orderId, quantity }) =>
+        Effect.as(inventory.commitAllocation(orderId, quantity), { status: 'allocated', orderId, quantity }),
+      onFailure: ({ orderId, deficit }) => Effect.succeed({ status: 'refused', orderId, deficit }),
+    })
   })
 ```
 
 ### 3. Bind Services at the Composition Root
 
-Provide context once at the entrypoint before invoking `.run()`:
+Provide the layer once at the entrypoint:
 
 ```ts
-import { Cell } from '@systemfsoftware/effect-cell-types'
 import { Effect, Layer } from 'effect'
-import { allocateStockCell, InventoryStore } from './allocate-stock.cell.js'
+import { allocateStock, InventoryStore } from './allocate-stock.js'
 
 const InventoryLive = Layer.succeed(InventoryStore, {
   getAvailableStock: (_sku) => Effect.succeed({ quantity: 10 }),
   commitAllocation: (_orderId, _qty) => Effect.void,
 })
 
-const program = Effect.gen(function*() {
-  const context = yield* Layer.build(InventoryLive)
-  const cell = Cell.provideContext(allocateStockCell, context)
-
-  const result = yield* cell.run({
-    orderId: 'ord-123',
-    sku: 'widget-a',
-    requestedQuantity: 2,
-  })
-
-  return result
-})
+const program = allocateStock({
+  orderId: 'ord-123',
+  sku: 'widget-a',
+  requestedQuantity: 2,
+}).pipe(Effect.provide(InventoryLive))
 ```
 
 ---
@@ -193,7 +147,7 @@ const program = Effect.gen(function*() {
 
 The principles and design laws governing code in this repository live in standalone Compound Engineering packs:
 
-- [Cell Architecture](compound-packs/cell-architecture): File kinds, handles and scopes, and cell composition in packages built on @systemfsoftware/effect-cell-types.
+- [Controlled Machines](compound-packs/controlled-machines): When XState is justified, how pure decisions remain separate from effects, and how controlled actors own time, restoration and Scope.
 - [Effect Architecture](compound-packs/effect-architecture): Adapter names, driver loading, instance state, layer naming and service wiring across Effect 4 code.
 - [Schema Modelling](compound-packs/schema-modelling): How Effect Schema declares invariants, states and foreign wire shapes, how refined values generate, and how failing generated laws and refusal properties are handled.
 - [Configuration](compound-packs/configuration): How an application's settings reach its code through a `<Feature>Config` in context, and how each environment variable is declared as one described Config in src/config.ts.
@@ -214,9 +168,9 @@ Concepts, definitions, and verification gates are indexed in [CONCEPTS.md](CONCE
 
 ## Install a package
 
-Install `@systemfsoftware` packages from **https://nix.systemfsoftware.com**, the registry for this organization's packages, through a Nix flake. Do not install them with `npm install` or `pnpm add`: the npm copies on the public registry are older builds that this repository no longer publishes.
+Install `@systemfsoftware` packages from npm. Each release publishes them there: stable versions under `latest`, and prereleases from the `beta` branch under `beta`.
 
-Add this repository as a flake input, and give your flake the registry as a substituter:
+They are also available through a Nix flake, from the binary cache at **https://nix.systemfsoftware.com**. Add this repository as a flake input, and give your flake the cache as a substituter:
 
 ```nix
 {
@@ -235,7 +189,7 @@ Add this repository as a flake input, and give your flake the registry as a subs
 
 Then take the producer's tarballs and a pnpm store built from them with `lib.mkProducerTarballs` and `lib.mkPnpmConsumerStore` from `pnpm-release-management`. The full consumer route, including the `files.".deps"` wiring, is in [Distribution through Nix](https://github.com/systemfsoftware/pnpm-release-management#distribution-through-nix).
 
-Third-party peers install from npm as usual. For example, `effect` is `^4.1.4`:
+With either route, third-party peers install from npm. For example, `effect` is `^4.1.4`:
 
 ```bash
 pnpm add 'effect@^4'
@@ -245,9 +199,9 @@ pnpm add 'effect@^4'
 
 ### Core architecture
 
-| Package                                                            | What it is                                                                                                |
-| :----------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
-| [`@systemfsoftware/effect-cell-types`](packages/effect-cell-types) | Type contracts for the cell taxonomy: branded `Workflow` types, the `Sandwich` stage builder, and `Cell`. |
+| Package                                                      | What it is                                                            |
+| :----------------------------------------------------------- | :-------------------------------------------------------------------- |
+| [`@systemfsoftware/effect-machine`](packages/effect-machine) | Pure `Workflow` decisions, and state machines for programs that wait. |
 
 ### Test and build tooling
 
@@ -322,13 +276,13 @@ System One Decision Gate:
 
 ## Reference Implementation
 
-The cell architecture's worked example is the [Effect Endgame Starter Kit](https://github.com/systemfsoftware/effect-endgame-starter-kit): one Cloudflare Worker whose guestbook feature runs a pure `Workflow.make` decision over Effect RPC and D1, with its property laws, browser journeys and removal steps. Start a project from it with `gh repo create <name> --template systemfsoftware/effect-endgame-starter-kit`.
+The architecture's worked example is the [Effect Endgame Starter Kit](https://github.com/systemfsoftware/effect-endgame-starter-kit): one Cloudflare Worker whose guestbook feature runs a pure `Workflow.make` decision over Effect RPC and D1, with its property laws, browser journeys and removal steps. Start a project from it with `gh repo create <name> --template systemfsoftware/effect-endgame-starter-kit`.
 
 ---
 
 ## Documentation
 
-- [Cell Architecture](compound-packs/cell-architecture): file kinds, handles, scopes, and how cells compose.
+- [Controlled Machines](compound-packs/controlled-machines): when XState is justified, and how pure decisions, effects, timers and restoration compose.
 - [Effect Architecture](compound-packs/effect-architecture): adapter names, driver loading, instance state, layers, and service wiring.
 - [Schema Modelling](compound-packs/schema-modelling): how Effect Schema declares invariants and wire shapes.
 - [Testing](compound-packs/testing) and [Property Testing](compound-packs/property-testing): what a behaviour test proves, and what makes a property real.

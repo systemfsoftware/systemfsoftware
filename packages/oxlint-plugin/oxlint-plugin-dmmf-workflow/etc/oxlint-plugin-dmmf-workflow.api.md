@@ -4,7 +4,6 @@
 
 ```ts
 
-import { OxlintOverride } from 'oxlint';
 import { Rule } from '@oxlint/plugins';
 
 // @public (undocumented)
@@ -13,22 +12,21 @@ const _default: {
         name: string;
     };
     rules: {
-        'damp-workflow-stem': Rule;
-        'make-file-location': Rule;
         'workflow-match-exhaustive': Rule;
         'make-body-purity': Rule;
         'make-command-schema': Rule;
-        'workflow-file-export-topology': Rule;
-        'workflow-file-make-presence': Rule;
         'workflow-variant-constructed': Rule;
-        'decision-code-imports': Rule;
+        'machine-decide-names-every-case': Rule;
+        'work-belongs-to-ports': Rule;
+        'decision-answer-is-used': Rule;
+        'machine-built-is-run': Rule;
+        'no-layer-any': Rule;
     };
     configs: {
         recommended: {
             rules: {
                 readonly [x: string]: "error";
             };
-            overrides: readonly OxlintOverride[];
         };
     };
 };
