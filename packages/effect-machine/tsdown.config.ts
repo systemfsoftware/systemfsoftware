@@ -24,7 +24,10 @@ export default defineConfig({
   entry: { index: './src/mod.ts' },
   format: 'esm',
   dts: true,
-  exports: { customExports: injectTypes },
+  exports: {
+    devExports: '@systemfsoftware/source',
+    customExports: injectTypes,
+  },
   tsconfig: './tsconfig.build.json',
   alias: {
     '@xstate/effect': fileURLToPath(
