@@ -6,86 +6,46 @@ Glossary only, not a spec or catch-all. Every term defines what it is, its bound
 
 ---
 
-## Cell Architecture
-
-### Cell
-
-One five-phase sandwich chain that mediates between outside I/O and pure business decisions.
-Compiled from a continuation chain:
-
-1. `read` (impure, gathers input and state via services `R`, returns command `Encoded`)
-2. `decode` (pure, library-derived via the workflow's command schema; failures route to `CommandRejected`)
-3. `decide` (pure core, inside `Workflow.make`, one closed dispatch under the repo's syntactic rule)
-4. `encode` (pure, library-derived via decision and error schemas)
-5. `write` (impure, exhaustive handler record over outcome tags plus `CommandRejected`)
-
-A Cell is typed `Cell<in I, out A, out E = never, out R = never>` and exposes `run: (input: I) => Effect<A, E, R>`.
-Only `read` and `write` handlers may access context services (`R`) or fail with infrastructure errors (`E`).
-
-_Gate:_ Typecheck via `pnpm --filter @systemfsoftware/effect-cell-types typecheck` and lint via `@systemfsoftware/oxlint-plugin-cell-architecture`.
-
 ### Workflow
 
 A pure decision function with one closed dispatch under the repo's syntactic rule: typed command in, `Result<Decision, Error>` out. Zero I/O, zero services, zero ambient clocks or random generators. This is not a McCabe path-count limit: closed dispatch over many variants is valid, and the existing first-statement defensive-guard carve-out may make syntactic CC 2. Ordinary pure predicates and helper functions are permitted.
 
 Created exclusively via `Workflow.make({ command, decision, error, decide })`:
 
-- `command`: A typed schema class; no instrumentation map is required by the public default.
-- `decision`: A schema declaring either an exclusive choice of tagged variants or a list of events (`Schema.Array(EventUnion)`); no family `Symbol.for` brand is required by the public default.
+- `command`: The input Schema, either a plain schema or a schema class; no instrumentation map is read.
+- `decision`: A schema declaring either an exclusive choice of tagged variants or a list of events (`Schema.Array(EventUnion)`). Exclusive variants share a family identity.
 - `error`: An `S.TaggedError` variant, a union of tagged errors, or `Schema.Never` if the decision cannot fail.
 - `decide`: Total decision function ending in `Match.exhaustive` or `Match.orElse`.
-
-The `WorkflowBrand` phantom type guarantees that only values produced by `Workflow.make` are accepted by `Sandwich.decide`.
 
 _Gate:_ Typecheck and structural `@systemfsoftware/oxlint-plugin-dmmf-workflow` rules selected by the resolved `Workflow.make` constructor, never by a filename suffix.
 
 ### Controlled Machine
 
-An explicit stateful workflow accessed only through `@systemfsoftware/effect-machine`. `Machine.define -> Machine.wire -> Machine.finalize` owns its identity, version, state schemas, events, transitions and Effect-backed work; only `finalize` mints the private `SealedMachine` accepted by a controlled production runner. The vendored XState runtime is the only transition interpreter. Its Effect service requirements and actor `Scope` reach the composition root unchanged, and raw vendored APIs and types never reach consumers. One-shot linear Effects are not Controlled Machines and are not compelled to become one.
+A program that waits and does outside work over time, built with `Machine.make` and run by `Machine.run` from `@systemfsoftware/effect-machine`. Each state declares `Machine.work` or `Machine.wait` with a required deadline. `Machine.work` runs outside work through a `Machine.Service`, decodes its answer with the declared schema, passes the answer to a `Workflow` decision, and answers every decision tag, failure tag, `Undecodable` and `TimedOut` with a next state or outcome. `Machine.wait` waits for its declared signals or its deadline; a signal sent while no state waits is dropped. Services declared with `Machine.Service` run only inside a machine, and `Machine.run` supplies them through its layer so the result has no error and no requirement left. Nothing is saved: a process that dies loses the run. The vendored XState runtime supervises the running work; no XState name reaches a consumer. One-shot linear Effects are not Controlled Machines and are not compelled to become one.
 
-_Gate:_ Tstyche 8 assertions under `packages/effect-machine/test-types/` on the same TypeScript 7.1 compiler as production, covering incomplete construction, exact active-state wiring, initial-state context, terminal-handler inference, invariant-`R` service/layer closure, rejection of `unknown`/`any` over-claiming and named missing-service diagnostics from the direct options-layer signature; API and package checks prove that public declarations contain no vendored names or paths.
+_Gate:_ Type tests in `packages/effect-machine/test-types/`, runtime tests on the real vendored runtime, and the machine rules of `@systemfsoftware/oxlint-plugin-dmmf-workflow`.
 
 ### Domain Guard
 
-A state-selection predicate or fallback in imperative shell configuration, including an `onDone` `_tag` predicate array or wildcard transition target. Domain routing belongs in a branded pure decision returning a closed transition directive; pure predicates inside that decision are not Domain Guards. Outside the pure decision, the August R18 plumbing ceiling remains provisional 7 with a hard cap of 10 rather than a universal `CC = 1` rule.
+A branch on domain data outside a pure decision: in a `Machine.Service` layer, in a state's work, or in the Effect that starts a machine. It belongs in the `Workflow` decision. A pure predicate that a decision calls is not a Domain Guard.
 
-_Gate:_ Structural transition call-edge and shell-configuration lint, with transitive imported-helper coverage and the unchanged pure `settleRemoteRead` helpers as a positive control.
-
-### Transition Rejection
-
-The tagged outcome returned when an event has no enabled transition in an actor's live state. The boundary sends a fresh event object and correlates root-only `@xstate.transition` inspection receipts by event identity: XState returns a fresh snapshot for every handled event, including a self-transition, and preserves the previous snapshot's identity for an ignored event. It is a runtime result, not a static proof about an asynchronous actor's current state or a pre-send snapshot comparison that interleaved work can invalidate.
-
-_Gate:_ The typed send error channel and real-beta actor checks covering ignored events, legitimate self-transitions and receipt isolation across timers, child events and queued sends.
+_Gate:_ `review`; `work-belongs-to-ports` keeps outside work and waiting inside a `Machine.Service` layer and refuses `Effect.run*`.
 
 ### Decision Family Brand
 
-An optional `Symbol.for` token that may brand decision variants when a consumer needs nominal family separation beyond a schema's tagged union. It is not required by the public `Workflow.make` default and grants no filename or discovery semantics.
+A shared symbol key carried by every variant of one exclusive decision family. The identity grants no filename or discovery semantics.
 
-_Gate:_ Typecheck only at consumers that opt into the brand; ordinary tagged unions need no additional mechanism.
-
-### Sandwich
-
-The lawful stage builder constructor (`Sandwich.named(name)`) enforcing the 5-phase sequencing at compile time:
-`Sandwich.named(name)(readFn).decide(workflow).write(handlers)`
-Phases cannot be reordered or skipped. Handlers in `write` must be exhaustive over all encoded decision variants, domain error variants, and `CommandRejected`.
-
-_Gate:_ TypeScript compiler checks on stage builder method chains and exhaustive handler record parameters.
-
-### CommandRejected
-
-The system error generated automatically in Phase 2 (`decode`) when raw input from `read` fails schema validation against the workflow's command schema. Handled explicitly in Phase 5 (`write`) without invoking `decide`.
-
-_Gate:_ Compiler failure if `CommandRejected` is missing from `Sandwich.write({ ... })`.
+_Gate:_ `Workflow.make` rejects exclusive outcomes that do not share the family identity.
 
 ### Grain Table
 
 The three-way classification of operations by their relationship to service requirements (`R`):
 
-1. **Wiring closure**: Eliminates `R` at the application composition root (`main.ts`) once via `Cell.provideContext(context)`. Never performed mid-pipeline or inside domain cells.
+1. **Wiring closure**: Eliminates `R` at the application composition root once via `Effect.provide` or a fully covering layer. Never performed inside a pure decision or machine task.
 2. **Interpretation**: Executes the fiber at the outside boundary (`runtime.runPromise`, `NodeRuntime.runMain`). Requires $R = \text{never}$.
-3. **Work**: Maintains `R` open as cell arrows compose (`andThen`, `zip`, `flatMap`, `map`).
+3. **Work**: Maintains `R` open as Effect programs compose (`flatMap`, `zip`, `map`).
 
-_Gate:_ Structural AST rules reject `Cell.provideContext`, `Effect.provide`, `Layer.build` and Effect execution inside domain cells and `Machine.define` tasks, actions and rejection handlers.
+_Gate:_ `review`.
 
 ### Store
 
@@ -216,7 +176,7 @@ _Gate:_ Turbo task cache configuration in `turbo.json`.
 
 ### Mutated Set
 
-The pure decision bodies mutation testing mutates: `Workflow.make` decision callbacks and `Machine.define` guards, pure transition updates and idempotency-key selectors, discovered structurally through resolved imports and constructor boundaries. No filename suffix, checked-in manifest or generated source grants membership. A package with no such bodies carries no mutation script; an enrolled package whose discovery returns zero targets fails instead of reporting a vacuous pass.
+The pure decision bodies mutation testing mutates: `Workflow.make` decision callbacks, discovered structurally through resolved imports and constructor boundaries. No filename suffix, checked-in manifest or generated source grants membership. A package with no such bodies carries no mutation script; an enrolled package whose discovery returns zero targets fails instead of reporting a vacuous pass.
 
 _Gate:_ CI-only structural discovery and the Mutation workflow; discovery inputs enter Turbo's cache key, and no local mutation run is permitted.
 

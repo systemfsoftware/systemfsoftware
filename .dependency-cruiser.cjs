@@ -11,7 +11,8 @@ const forbidden = [
 module.exports = {
   forbidden,
   options: {
-    doNotFollow: { path: 'node_modules' },
+    doNotFollow: { path: ['node_modules', '^repos/'] },
+    tsConfig: { fileName: 'packages/effect-machine/tsconfig.app.json' },
     exclude: {
       path: [
         '^packages/[^/]+/(?:dist|build|coverage)/',
