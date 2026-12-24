@@ -1,0 +1,136 @@
+import type { Result } from 'effect/Result'
+import type * as Schema from 'effect/Schema'
+import { WorkflowTypeId } from './WorkflowBrand.js'
+import type { WorkflowBrand } from './WorkflowBrand.js'
+
+export type { WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
+
+export type CommandSchema = Schema.Constraint & { readonly DecodingServices: never }
+
+export type DecisionSchema = Schema.Constraint
+
+export interface UninhabitedDecision {
+  readonly __WORKFLOW_DECISION_CHANNEL_IS_NEVER__:
+    'this workflow can never succeed; give it a decision variant it can return'
+}
+
+export interface UntaggedError {
+  readonly __WORKFLOW_ERROR_CHANNEL_CARRIES_NO_TAG__:
+    'this error carries no _tag the consumer can dispatch on; declare it as an S.TaggedError'
+}
+
+export interface SingleVariantDecision {
+  readonly __WORKFLOW_DECISION_CHANNEL_HAS_ONE_VARIANT__:
+    'this workflow decides one outcome, which is not a decision; add the variant it chooses between, or fold the function into its owning module'
+}
+
+export interface UntaggedDecision {
+  readonly __WORKFLOW_DECISION_CHANNEL_CARRIES_NO_TAG__:
+    'a decision variant carries no _tag the consumer can dispatch on; declare the variants as S.TaggedClass instances'
+}
+
+export interface ErrorClassDecision {
+  readonly __WORKFLOW_DECISION_CHANNEL_CARRIES_AN_ERROR_CLASS__:
+    'a decision variant is an S.TaggedError, an error class on the success channel; declare it as an S.TaggedClass outcome or move it to the error schema'
+}
+
+export interface UnsharedTypeId {
+  readonly __WORKFLOW_DECISION_VARIANTS_DO_NOT_SHARE_A_TYPE_ID__:
+    'the decision variants must share one TypeId — a Symbol.for family brand on each variant class'
+}
+
+type Top<A = unknown> = A
+
+type AtLeastTwoDistinct<T, U = T> = U extends U ? [T] extends [U] ? false : true : never
+
+type HasLiteralTag<Member> = '_tag' extends keyof Member
+  ? string extends keyof Member | Member['_tag'] ? false : [Member['_tag']] extends [string] ? true : false
+  : false
+
+type TaggedMembers<D> = D extends D ? HasLiteralTag<D> : never
+
+type MutuallyAssignable<A, B> = [A] extends [B] ? [B] extends [A] ? true : false : false
+
+type BrandSlotIsTheGeneralSymbol<D, K extends PropertyKey> = D extends D
+  ? K extends keyof D ? MutuallyAssignable<D[K], symbol> : false
+  : never
+
+type SharedTypeId<D> = [
+  {
+    [K in keyof D]: [K] extends [symbol] ? ([BrandSlotIsTheGeneralSymbol<D, K>] extends [true] ? K : never) : never
+  }[keyof D],
+] extends [never] ? UnsharedTypeId : Top
+
+/**
+ * A member with no `_tag` is not dispatchable. `TaggedMembers` widens to the boolean literal
+ * `false` when no member carries a tag, so the check reads `false extends` rather than
+ * `boolean extends` — the latter let a bare `boolean` decision through, because `boolean` is
+ * not assignable to `false`.
+ */
+type TaggedVariants<D> = false extends TaggedMembers<D> ? UntaggedDecision : Top
+
+/**
+ * A member assignable to `Error` is an `S.TaggedError` instance; `S.TaggedClass` instances are
+ * not. Detected per member so one refusal anywhere in the union refuses the whole decision.
+ */
+type ErrorClassMembers<D> = D extends D ? [D] extends [Error] ? true : false : never
+
+type NoErrorClassDecision<D> = true extends ErrorClassMembers<D> ? ErrorClassDecision : Top
+
+type ErrorLaw<E> = false extends TaggedMembers<E> ? UntaggedError : Top
+
+type ExclusiveOutcomes<D, E> = AtLeastTwoDistinct<D | E> extends false ? SingleVariantDecision : Top
+
+type ExclusiveDecisionLaw<D, E> =
+  & ExclusiveOutcomes<D, E>
+  & TaggedVariants<D>
+  & SharedTypeId<D>
+  & NoErrorClassDecision<D>
+
+type EventListLaw<Element> = TaggedVariants<Element> & SharedTypeId<Element> & NoErrorClassDecision<Element>
+
+type DecisionLaw<D, E> = [D] extends [ReadonlyArray<infer Element>] ? EventListLaw<Element>
+  : ExclusiveDecisionLaw<D, E>
+
+export type Inhabited<Decision, DecisionError> = [Decision] extends [never] ? UninhabitedDecision
+  : DecisionLaw<Decision, DecisionError> & ErrorLaw<DecisionError>
+
+export type Workflow<Command, Decision, DecisionError> = [Decision] extends [never] ? UninhabitedDecision
+  : {
+    readonly decide: (command: Command) => Result<Decision, DecisionError>
+  } & WorkflowBrand
+
+/**
+ * What {@link make} publishes: the decision under `.decide`, branded with the schemas it was declared with.
+ */
+export interface MadeWorkflow<
+  Command extends CommandSchema,
+  Decision extends DecisionSchema,
+  Error extends DecisionSchema,
+> extends WorkflowBrand<Command, Decision, Error> {
+  readonly decide:
+    & ((command: Command['Type']) => Result<Decision['Type'], Error['Type']>)
+    & WorkflowBrand<Command, Decision, Error>['decide']
+}
+
+export const make = <
+  Command extends CommandSchema,
+  Decision extends DecisionSchema,
+  Error extends DecisionSchema,
+>(
+  options: {
+    readonly command: Command
+    readonly decision: Decision
+    readonly error: Error
+    readonly decide: (command: Command['Type']) =>
+      & Result<Decision['Type'], Error['Type']>
+      & Inhabited<Decision['Type'], Error['Type']>
+  },
+): MadeWorkflow<Command, Decision, Error> => {
+  const { command, decision, error, decide } = options
+  return {
+    decide: Object.assign((input: Command['Type']) => decide(input), {
+      [WorkflowTypeId]: { command, decision, error },
+    }),
+  }
+}

@@ -16,7 +16,7 @@ Two parts apply to every integration test. Hygiene applies to every tier. The en
 
 **Hygiene (every tier).**
 
-- Acquire every resource (embedded database, local runtime, spawned process, container or microVM) in the test's Effect Scope with `Layer.scoped` or `Effect.acquireRelease`, and tear it down when the scope exits, including after a failure.
+- Acquire every resource (embedded database, local runtime, spawned process, container or microVM) in the test's Effect Scope with `Effect.acquireRelease`, inside `Layer.effect` when a layer provides it, and tear it down when the scope exits, including after a failure.
 - Bind ephemeral loopback ports only, and read them back from the engine. Never bind a fixed host port.
 - Wait for readiness by bounded polling or a container wait strategy. Never use a fixed sleep.
 - Never mutate a shared host path. Each test creates its own files, repositories and data under run-unique names in a scoped location, and removes them on scope exit, so parallel workers never share mutable state.
@@ -41,8 +41,7 @@ await new Promise((resolve) => setTimeout(resolve, 5000))
 
 // RIGHT: a container acquired in a layer's scope, an ephemeral mapped port read back from the engine,
 // a wait strategy for readiness, and teardown when the scope exits
-const DatabaseLive = Layer.scoped(
-  Database,
+const DatabaseLive = Layer.effect(Database)(
   Effect.gen(function*() {
     const container = yield* Effect.acquireRelease(
       Effect.promise(() =>
