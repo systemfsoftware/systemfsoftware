@@ -13,7 +13,7 @@ Forbid a direction only when no honest value exists for it: the other direction 
 
 Fix a failing round-trip, encode-stability, encode-determinism, decode-determinism or recursion law in the codec: a lossy encode, swapped decode and encode sides, a decoder that reads mutable state, or a composition whose Type and Encoded do not line up. Never silence it by forbidding a direction, un-exporting the schema, moving it out of the scanned `src/`, or adding a hand-written test in its place; narrowing the arbitrary or loosening the law is the testing pack's failing-tests-are-fixed-not-weakened.md.
 
-Write a one-way transformation over the parsed value, and apply `Schema.fromJsonString` where JSON text is read. Generated laws do not check what a one-way codec maps each input to: prove the mapping with the port's contract cases for an adapter's codec (testing pack: adapters-run-against-real-local-resources.md), and with an example or a property of its own for a domain transformation.
+Write a one-way transformation over the parsed value, and apply `Schema.fromJsonString` where JSON text is read. Generated laws do not check what a one-way codec maps each input to: prove the mapping with the port's contract cases for an adapter's codec (testing pack: adapters-run-against-real-local-resources.md), and otherwise through the code that uses the decoded value.
 
 ```typescript
 // WRONG: a rename, forbidden because nothing writes it back

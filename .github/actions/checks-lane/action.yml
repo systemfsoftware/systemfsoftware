@@ -190,7 +190,7 @@ runs:
       if: inputs.lane == 'gritlint'
       shell: bash -e {0}
       run: |
-        plant=packages/effect-cell-types/src/planted-clock.service.ts
+        plant=packages/effect-machine/src/planted-clock.service.ts
         findings="$RUNNER_TEMP/gritlint-repo-plant.json"
         trap 'rm -f "$plant"' EXIT
         printf '%s\n' \
