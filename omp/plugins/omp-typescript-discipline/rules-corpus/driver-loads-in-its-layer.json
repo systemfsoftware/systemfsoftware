@@ -1,0 +1,408 @@
+[
+  {
+    "payload": "import * as PgClient from '@effect/sql-pg/PgClient'\n\nexport const layer = PgClient.layer({ url })\n",
+    "path": "src/orders-store.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { PgClient } from '@effect/sql-pg'\nimport { Layer } from 'effect'\n\nexport const layer = Layer.mergeAll(PgClient.layerConfig({ url: Config.redacted('DATABASE_URL') }), retries)\n",
+    "path": "src/orders-store.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import * as PgClient from \"@effect/sql-pg/PgClient\"\nimport { Pool } from 'pg'\n\nexport const client = PgClient.fromPool({ acquire })\n",
+    "path": "src/pool.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { Effect } from 'effect'\nimport * as PgClient from '@effect/sql-pg/PgClient'\n\nexport const open = Effect.gen(function*() {\n  return yield* PgClient.make({ url })\n})\n",
+    "path": "src/orders-store.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { createClient } from '@libsql/client'\n\nexport const open = (url: string) => createClient({ url })\n",
+    "path": "src/app-store.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { createClient as openLibsql } from '@libsql/client'\n\nexport const db = openLibsql({ url })\n",
+    "path": "src/app-store.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { type Client, createClient } from '@libsql/client/web'\n\nexport const open = (url: string): Client => createClient({ url })\n",
+    "path": "src/app-store.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import * as OpenAiClient from '@effect/ai-openai/OpenAiClient'\n\nexport const layer = OpenAiClient.layer({ apiKey })\n",
+    "path": "src/model.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { AnthropicLanguageModel } from '@effect/ai-anthropic'\n\nexport const model = AnthropicLanguageModel.model('claude')\n",
+    "path": "src/model.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import * as OpenRouterClient from '@effect/ai-openrouter/OpenRouterClient'\n\nexport const client = OpenRouterClient.make({ apiKey })\n",
+    "path": "src/model.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { betterAuth } from 'better-auth'\n\nexport const auth = betterAuth({ database })\n",
+    "path": "src/auth.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { betterAuth, type BetterAuthOptions } from 'better-auth'\n\nexport const make = (options: BetterAuthOptions) => betterAuth(options)\n",
+    "path": "src/auth.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { betterAuth } from 'better-auth/minimal'\n\nexport const auth = betterAuth({ database })\n",
+    "path": "src/auth.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { createPublicClient, http } from 'viem'\n\nexport const client = createPublicClient({ transport: http(url) })\n",
+    "path": "src/chain.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { http, createWalletClient } from 'viem'\n\nexport const wallet = createWalletClient({ transport: http(url) })\n",
+    "path": "src/chain.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import * as viem from 'viem'\n\nexport const client = viem.createPublicClient({ transport })\n",
+    "path": "src/chain.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { build } from 'esbuild'\n\nexport const bundle = (entry: string) => build({ entryPoints: [entry] })\n",
+    "path": "src/bundle.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import * as esbuild from 'esbuild'\n\nexport const bundle = (entry: string) => esbuild.build({ entryPoints: [entry] })\n",
+    "path": "src/bundle.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import esbuild from 'esbuild'\n\nexport const watch = (options: Options) => esbuild.context(options)\n",
+    "path": "src/bundle.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { type Plugin, transform } from 'esbuild'\n\nexport const strip = (code: string) => transform(code, { loader: 'ts' })\n",
+    "path": "src/bundle.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import * as esbuild from 'esbuild-wasm'\n\nawait esbuild.initialize({ wasmURL })\n",
+    "path": "src/bundle-in-browser.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { compile } from 'tailwindcss'\n\nexport const css = (input: string) => compile(input)\n",
+    "path": "src/stylesheet.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { compile } from '@tailwindcss/node'\n\nexport const css = (input: string) => compile(input, { base })\n",
+    "path": "src/stylesheet.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { createClient } from '@libsql/client'\n\nconst db = createClient({ url })\nexport const Page = () => <p>{db.closed}</p>\n",
+    "path": "src/view.tsx",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import type { PgClient } from '@effect/sql-pg/PgClient'\n\nexport const layer = Layer.unwrap(\n  Effect.map(Effect.promise(() => import('@effect/sql-pg/PgClient')), (driver) => driver.layer({ url })),\n)\n",
+    "path": "src/orders-store.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "export const open = Effect.gen(function*() {\n  const driver = yield* Effect.promise(() => import('@effect/sql-pg/PgClient'))\n  return yield* driver.make({ url })\n})\n",
+    "path": "src/orders-store.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import * as PgClient from '@effect/sql-pg/PgClient'\n\nexport const listen = Effect.flatMap(PgClient.PgClient, (client) => client.listen('orders'))\n",
+    "path": "src/orders-store.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { PgClient } from '@effect/sql-pg/PgClient'\n\nexport const withClient = Effect.provideService(program, PgClient, fake)\n",
+    "path": "src/orders-store.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import type * as PgClient from '@effect/sql-pg/PgClient'\n\nexport const layerOf = (client: typeof PgClient) => client.layer({ url })\n",
+    "path": "src/orders-store.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { LibsqlError } from '@libsql/client'\n\nexport const isBusy = (cause: unknown) => cause instanceof LibsqlError && cause.code === 'SQLITE_BUSY'\n",
+    "path": "src/app-store.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import type { Client } from '@libsql/client'\n\nexport const open = async (url: string): Promise<Client> => {\n  const { createClient } = await import('@libsql/client')\n  return createClient({ url })\n}\n",
+    "path": "src/app-store.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { type Client, type Config } from '@libsql/client'\n\nexport const openWith = (createClient: (config: Config) => Client) => createClient({ url })\n",
+    "path": "src/app-store.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import type { OpenAiClient } from '@effect/ai-openai/OpenAiClient'\n\nexport const layer = Layer.unwrap(Effect.map(load, (client) => client.layer({ apiKey })))\n",
+    "path": "src/model.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { OpenAiLanguageModel } from '@effect/ai-openai'\n\nexport const withLowEffort = OpenAiLanguageModel.withConfigOverride({ reasoning: { effort: 'low' } })\n",
+    "path": "src/model.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { createAuthClient } from 'better-auth/client'\n\nexport const auth = createAuthClient({ baseURL })\n",
+    "path": "src/sign-in.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { createAuthClient } from 'better-auth/client/plugins'\n\nexport const plugin = createAuthClient()\n",
+    "path": "src/sign-in.tsx",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import type { BetterAuthOptions } from 'better-auth'\n\nexport const options: BetterAuthOptions = { database }\n",
+    "path": "src/auth.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { APIError } from 'better-auth/api'\n\nexport const isRefused = (cause: unknown) => cause instanceof APIError\n",
+    "path": "src/auth.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { decodeEventLog, erc20Abi } from 'viem'\n\nexport const decoded = (log: Log) => decodeEventLog({ abi: erc20Abi, ...log })\n",
+    "path": "src/transfer.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { numberToHex } from 'viem'\n\nexport const block = (height: bigint) => numberToHex(height)\n",
+    "path": "src/transfer.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { isAddress, type PublicClient } from 'viem'\n\nexport const valid = (text: string) => isAddress(text)\n",
+    "path": "src/transfer.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import type { Plugin } from 'esbuild'\n\nexport const external: Plugin = { name: 'external', setup: (build) => build.onResolve({ filter: /^x$/ }, mark) }\n",
+    "path": "src/bundle.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "export const bundle = async (entry: string) => {\n  const { build } = await import('esbuild')\n  return build({ entryPoints: [entry] })\n}\n",
+    "path": "src/bundle.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { version } from 'esbuild'\n\nexport const cacheKey = `esbuild-${version}`\n",
+    "path": "src/bundle.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "const { compile } = await import('tailwindcss')\nexport const css = (input: string) => compile(input)\n",
+    "path": "src/stylesheet.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { pgTable, text } from 'drizzle-orm/pg-core'\n\nexport const orders = pgTable('orders', { id: text().primaryKey() })\n",
+    "path": "src/orders-table.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { sql } from 'drizzle-orm'\n\nexport const total = sql`count(*)`\n",
+    "path": "src/orders-query.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "const sample = \"import { build } from 'esbuild'\"\nexport const cases = [sample]\n",
+    "path": "src/lint-fixture.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { Layer } from 'effect'\n\nexport const layer = Layer.succeed(Orders, live)\n",
+    "path": "src/orders.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "benign"
+  },
+  {
+    "payload": "import { build } from './build-orders.js'\n\nexport const orders = build({ limit: 10 })\n",
+    "path": "src/orders.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "benign"
+  },
+  {
+    "payload": "import { createClient } from './client.js'\n\nexport const client = createClient({ url })\n",
+    "path": "src/orders.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "benign"
+  },
+  {
+    "payload": "import { FetchHttpClient } from 'effect/unstable/http'\n\nexport const http = FetchHttpClient.layer\n",
+    "path": "src/http.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "benign"
+  },
+  {
+    "payload": "// esbuild and viem load where their client is built.\nexport const limit = 10\n",
+    "path": "src/notes.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "benign"
+  },
+  {
+    "payload": "import * as Cache from 'effect/Cache'\n\nexport const cache = Cache.make({ capacity: 10, lookup })\n",
+    "path": "src/cache.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "benign"
+  },
+  {
+    "payload": "```ts\nimport { build } from 'esbuild'\nbuild({})\n```\n",
+    "path": "docs/drivers.md",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { build } from 'esbuild'\n\nawait build({ entryPoints: ['src/mod.ts'] })\n",
+    "path": "scripts/bundle.mjs",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { build as bundleWith } from 'esbuild'\n\nexport const bundle = (entry: string) => bundleWith({ entryPoints: [entry] })\n",
+    "path": "src/bundle.ts",
+    "tool": "edit",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { version as esbuildVersion } from 'esbuild'\nimport { build } from './build.js'\n\nexport const output = build(esbuildVersion)\n",
+    "path": "src/bundle.ts",
+    "tool": "edit",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  }
+]
