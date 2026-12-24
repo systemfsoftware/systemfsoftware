@@ -258,22 +258,21 @@ if (import.meta.vitest !== void 0) {
   it.effect.prop(
     '∀m_Run_=LateStreamDefectReported',
     { of: [Schema.String, Schema.String], subject: run },
-    (runMachine, [marker, suffix]) =>
-      Effect.map(
-        Effect.exit(
-          runMachine(lateStreamMachine, {
-            input: marker,
-            signals: Stream.concat(
-              Stream.make(Choice.make({ marker })),
-              Stream.fromEffect(
-                Effect.die(new Error(`signal-stream-defect-after-signal-${marker}-${suffix}`)),
-              ),
-            ),
-            layer: Layer.empty,
-          }),
+    (runMachine, [marker, suffix]) => {
+      const message = `signal-stream-defect-after-signal-${marker}-${suffix}`
+      const defect = Effect.die(new Error(message))
+      const signal = Stream.make(Choice.make({ marker }))
+      return Effect.map(
+        Effect.forEach(
+          [
+            Stream.concat(signal, Stream.fromEffect(defect)),
+            Stream.concat(signal, Stream.never).pipe(Stream.ensuring(defect)),
+          ],
+          (signals) => Effect.exit(runMachine(lateStreamMachine, { input: marker, signals, layer: Layer.empty })),
         ),
-        (exit) => failureText(exit).includes(`signal-stream-defect-after-signal-${marker}-${suffix}`),
-      ),
+        (exits) => exits.every((exit) => failureText(exit).includes(message)),
+      )
+    },
   )
 
   it.effect.prop(

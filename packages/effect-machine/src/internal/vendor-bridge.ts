@@ -1,5 +1,5 @@
 import { createEffectActor, createEffectLogic, join, send, setupEffect } from '@xstate/effect'
-import { Clock, Context, Duration, Effect, Exit, Fiber, Layer, Schema, Stream } from 'effect'
+import { Cause, Clock, Context, Duration, Effect, Exit, Fiber, Layer, Schema, Stream } from 'effect'
 import { isSuccess } from 'effect/Result'
 import type { Result } from 'effect/Result'
 import type { Call } from '../Machine.js'
@@ -371,8 +371,9 @@ const runMachine = <Input, Signal extends Tagged>(
           Effect.flatMap((exit) => Exit.isSuccess(exit) ? Effect.never : Effect.failCause(exit.cause)),
         )
         const outcome = yield* Effect.raceFirst(Effect.orDie(join(actor as never)), streamFailure)
-        const streamExit = stream.pollUnsafe()
-        if (streamExit !== undefined && !Exit.isSuccess(streamExit)) {
+        yield* Fiber.interrupt(stream)
+        const streamExit = yield* Fiber.await(stream)
+        if (!Exit.isSuccess(streamExit) && !Cause.hasInterruptsOnly(streamExit.cause)) {
           return yield* Effect.failCause(streamExit.cause)
         }
         return outcome
