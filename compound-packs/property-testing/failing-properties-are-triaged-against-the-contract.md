@@ -14,7 +14,7 @@ When a property fails, answer in order:
 1. **Does it reproduce?** Rerun with the replay token and keep the shrunk counterexample. A failure that does not reproduce is a defect in the test or the environment; find it before anything else.
 2. **Does the contract admit the input?** If the published schema admits an input that the operation's docs or callers rule out, the schema is too loose. Tighten the production schema, and the property, drawing from it, stops producing the input. Never filter, skip, narrow or splice values in the test, and never add a special case to the code for an input nobody can send. If the generator was hand-built rather than drawn from the schema, draw from the schema.
 3. **Does the contract claim the property?** If not, the property is invented (properties-state-what-the-contract-claims.md). Delete it, or take the clause to the contract's owner.
-4. **Otherwise it is a bug.** Fix the code, and keep the shrunk counterexample as an example test through the public entry.
+4. **Otherwise it is a bug.** Fix the code, and keep the shrunk counterexample as an example test beside the property.
 
 Never pass a failure by weakening the predicate, catching the failure, or pinning a seed or a literal that avoids the input. A property that only passes after such surgery is deleted, unless the surgery exposed a domain production mishandles; then fix the schema and let the property draw it unchanged.
 

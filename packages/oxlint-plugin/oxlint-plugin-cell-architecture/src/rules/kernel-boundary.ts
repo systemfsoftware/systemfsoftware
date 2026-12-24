@@ -2,8 +2,7 @@ import type { ESTree } from '@oxlint/plugins'
 import { type ImportOrigin, originMemberSequence, resolveImportOrigin } from '@systemfsoftware/oxlint-import-origin'
 
 /**
- * Machinery shared by the two kernel-boundary rules (`sandwich-shell-is-straight-line`,
- * `medium-owns-no-recovery`): the node walk with type regions pruned, the
+ * Machinery shared by kernel-boundary rules: the node walk with type regions pruned, the
  * same-file function resolution that lets a rule follow a boundary into a
  * helper, and the import-origin predicates both rules key on. The rules own
  * their policies; everything here is vocabulary-agnostic.
@@ -266,8 +265,7 @@ export const originOf = (
 
 /**
  * Whether the origin denotes `<owner>.<member>` on its module — or the same
- * member taken straight off a namespace import (`import * as Sandwich from
- * '@systemfsoftware/effect-cell-types'` spells `Sandwich.named` as `named`).
+ * member taken straight off a namespace import.
  */
 export const originMemberIs = (origin: ImportOrigin, owner: string, member: string): boolean => {
   const sequence = originMemberSequence(origin)
@@ -319,7 +317,7 @@ export const recoveryCalleeName = (origin: ImportOrigin): string | null => {
 }
 
 /**
- * The branch-callback dispatchers a Sandwich shell phase must not run, verified
+ * The branch-callback dispatchers a shell phase must not run, verified
  * against the vendored effect tree (`repos/effect/packages/effect/src/`):
  *
  * - Effect: `when` (Effect.ts:5276), `match` (Effect.ts:5340), `matchEager`
