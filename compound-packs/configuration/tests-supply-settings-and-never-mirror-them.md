@@ -9,7 +9,7 @@ tags: [config, testing, config-provider, change-detector]
 
 A test of code that reads settings provides `<Feature>Config` directly (`Layer.succeed` or `Effect.provideService`) with the values its scenario needs. Never assign, delete or stub `process.env` or a binding object in a test.
 
-Never test configuration itself (pack: testing, configuration-gets-no-test-and-no-gate.md). A unit test of `<Feature>Config.layer` exists only for logic the layer computes (the Enabled | Disabled branch, a value derived from several variables); it sits in src/, in-source or under src/**tests**, and builds no Feature. A refusal of a domain value is tested with its domain type (schema-modelling pack).
+Never test configuration itself (pack: testing, configuration-gets-no-test-and-no-gate.md). A unit test of `<Feature>Config.layer` exists only for logic the layer computes (the Enabled | Disabled branch, a value derived from several variables); it sits beside the module (pack: testing, tests-use-the-narrowest-honest-seam.md) and builds no Feature. A refused domain value is tested through the code that uses it, never on its schema.
 
 ```typescript
 // WRONG

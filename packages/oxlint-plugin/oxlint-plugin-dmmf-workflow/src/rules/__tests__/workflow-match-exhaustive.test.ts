@@ -20,7 +20,7 @@ const ruleTester = new RuleTester({
  * of a `Workflow.make` options object, the boundary the rule keys on. Suffix
  * fixtures are gone; scope cases prove the complement stays silent.
  */
-const MAKE_IMPORTS = `import { Workflow } from '@systemfsoftware/effect-cell-types'
+const MAKE_IMPORTS = `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -92,7 +92,7 @@ export { result }`,
     },
     {
       name: 'Should_Ignore_When_TheBoundaryIsShadowed',
-      code: `import { Workflow } from '@systemfsoftware/effect-cell-types'
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
 import * as Match from 'effect/Match'
 
 const Workflow = { make: (options: unknown) => options }

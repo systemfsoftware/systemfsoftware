@@ -23,16 +23,20 @@ export const options: NonNullable<OxlintConfig['options']> = {
   typeAware: true,
 }
 
-const stockRules: NonNullable<OxlintConfig['rules']> = {
-  'vitest/no-standalone-expect': 'off',
+const typeSafetyRules: NonNullable<OxlintConfig['rules']> = {
   'typescript/no-explicit-any': 'error',
   'typescript/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
+  'typescript/no-non-null-assertion': 'error',
+}
+
+const stockRules: NonNullable<OxlintConfig['rules']> = {
+  'vitest/no-standalone-expect': 'off',
+  ...typeSafetyRules,
   'typescript/no-unsafe-argument': 'error',
   'typescript/no-unsafe-assignment': 'error',
   'typescript/no-unsafe-call': 'error',
   'typescript/no-unsafe-member-access': 'error',
   'typescript/no-unsafe-return': 'error',
-  'typescript/no-non-null-assertion': 'error',
   'typescript/ban-ts-comment': [
     'error',
     {
@@ -62,15 +66,24 @@ const stockRules: NonNullable<OxlintConfig['rules']> = {
   'no-var': 'error',
 }
 
+const schemaRulesKeyedOnFilename = {
+  '@systemfsoftware/oxlint-plugin-effect-schema/schema-declaration-location': 'off',
+  '@systemfsoftware/oxlint-plugin-effect-schema/schema-file-exports-schemas-only': 'off',
+  '@systemfsoftware/oxlint-plugin-effect-schema/schema-file-imports-pure-modules-only': 'off',
+} as const
+
 export const rules: NonNullable<OxlintConfig['rules']> = {
   ...stockRules,
   ...effectSchema.configs.recommended.rules,
+  ...schemaRulesKeyedOnFilename,
   ...dmmfWorkflow.configs.recommended.rules,
 }
 
 /** Every file of the package, `lib/` and `bin/` included, not only the `src/` and test files the overrides reach. */
 export const packageRules: NonNullable<OxlintConfig['rules']> = {
+  ...typeSafetyRules,
   '@systemfsoftware/oxlint-plugin-effect-platform/node-runtime-needs-engines': 'error',
+  ...dmmfWorkflow.configs.recommended.rules,
 }
 
 const testFilePatterns = [
@@ -85,7 +98,6 @@ const complexityOverrides: NonNullable<OxlintConfig['overrides']> = [
     files: ['**/src/**'],
     rules: { complexity: ['error', { max: 2, variant: 'modified' }] },
   },
-  ...dmmfWorkflow.configs.recommended.overrides,
   {
     files: [...testFilePatterns],
     rules: { complexity: 'off' },

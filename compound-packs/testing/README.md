@@ -1,5 +1,5 @@
 # Testing
 
-Prescriptive rules for what behaviour tests specify, how scenarios, assertions, adapters, fakes and contract suites are built, what an integration test exercises (a boundary adapter, subsystem or shipped artifact against a real dependency or runtime) and where its I/O runs (the lightest scoped engine that supports its contract: an in-process embedded engine, the platform's local runtime or a scoped process, or a scoped container or KVM microVM), how failing tests and surviving mutants are resolved, and why configuration gets no test or gate.
+What a behaviour test specifies, which seam a test uses, how scenarios, assertions, adapters, fakes and contract suites are built, and which real engine backs an integration test's I/O. The pack also covers failing tests, surviving mutants, and why configuration gets no test or gate. Work that writes, changes or deletes a test must honor it.
 
-Rules are top-level `.md` files with `title` and `applies_when`, cited as `(pack: testing, <file>.md)`. Subfolders are storage ignored by discovery.
+Rules are top-level `.md` files with `title`, `applies_when` and `tags`, cited as `(pack: testing, <file>.md)`. Rule text is evidence that `ce-plan` and `ce-code-review` quote, not an enforcement contract. Subfolders are storage the resolver never reads.

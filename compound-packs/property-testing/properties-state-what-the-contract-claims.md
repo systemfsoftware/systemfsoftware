@@ -8,6 +8,16 @@ applies_when:
 tags: [property-test, contract, inverse, metamorphic, differential, invariant]
 ---
 
+Never property-test a declaration. A schema, a codec, a type, a layer or a setting says what something is; it does nothing of its own, so a test you write for it tests the library that runs it. A schema's effect is tested where our code uses it, through that code. The laws `@systemfsoftware/effect-schema-vite` generates for exported schemas are that tool's: leave them on, fix a failing one (schema-modelling pack, codecs-round-trip-unless-no-honest-inverse-exists.md), and add none by hand.
+
+Most code needs no property. Write one only when all three hold; otherwise write an example test, or nothing:
+
+- The rule is behaviour of ours. A parser or helper that only composes a library's functions is the library's to test.
+- The inputs are too many to list. A decision over a few booleans, literals or tags is an `it.each` table of rows taken from the requirement.
+- The expected answer comes from something other than the rule itself. When the only oracle is the decision's own condition written again, there is no property.
+
+Never add a property to replace a deleted one, to satisfy a check, or to raise a count.
+
 Every property cites the evidence that the code claims it: the operation's published docs, its schema or types, a sibling operation it pairs with, or what its callers rely on. A property the author thinks is true but nothing claims is not written; when it does catch a failure, that failure is a question for the contract's owner, not a bug.
 
 State a relationship that a constant, an echo of the input or a skipped field would break. Look for these shapes, strongest first:
@@ -18,13 +28,19 @@ State a relationship that a constant, an echo of the input or a skipped field wo
 - **Conservation and invariants**: a quantity or set the contract says is preserved or bounded. Splitting a bill loses nothing; a filter never grows its input; a sort keeps the same members.
 - **Algebraic**: idempotence `f(f(x)) = f(x)`, commutativity, associativity, or confluence: independent steps applied in any order reach the same state.
 
-"Does not crash", "returns a value", a length that is never negative, and a field copied from input to output are not properties: a trivial implementation passes them (properties-are-shown-to-fail.md). A schema's codec laws (decode after encode) are generated for every exported schema and never written by hand (schema-modelling pack). A schema that forbids a direction still needs an example, a property or contract cases for what it maps each input to, because its generated laws check the refusal and determinism, not the mapping.
+"Does not crash", "returns a value", a length that is never negative, and a field copied from input to output are not properties: a trivial implementation passes them (properties-are-shown-to-fail.md).
 
 Put the properties on the published operations and the decisions behind them, and prefer one property that relates several operations over several that each restate one.
 
 Source: the property-based-testing agent by Muhammad Maaz ([agentic-pbt](https://github.com/mmaaz-git/agentic-pbt)), published on the Hypothesis project's site ([article](https://hypothesis.works/articles/claude-code-plugin/)), and the `architect-property-tests` skill (rule PT4).
 
 ```typescript
+// WRONG: a declaration; this tests the library's base64 and hex
+it.prop(
+  'id round trip',
+  { of: [Bytes], subject: HexId },
+  (codec, [bytes]) => decode(codec, encode(codec, bytes)) === bytes,
+)
 // WRONG: nothing claims a discount always lowers the price; the published rate rules allow a zero discount
 it.prop(
   '∀b_Quote_→DiscountLowersPrice',

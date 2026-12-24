@@ -3,35 +3,9 @@ import { Schema as S } from 'effect'
 export const Options = S.Struct({})
 
 /**
- * There is no allowlist of pure local modules, and the absence is deliberate.
- * One held eight hard-coded relative specifiers and granted a pass on the
- * strength of a filename its own author typed: adding a line certified a module
- * pure without reading it, renaming a file un-certified one whose contents had
- * not changed, and a bare relative specifier like `./Survivors.js` certified
- * that name in any package in any directory. Nothing recomputed purity, so
- * precision was total against zero real defects.
- *
- * Deleting it does not weaken the rule, it restores the rule's actual claim: an
- * import into a decision body is a finding, with one structural exception. A
- * decision is the innermost point of the sandwich, so imports run toward it and
- * never out of it - the reader imports the workflow, and nothing sits beneath the
- * pure core. A make body reaching a sibling module invents a layer there whose
- * purity no rule decides, because this rule fires on make bodies alone and so
- * never visits the module it reached. Appealing to a check on that module is
- * circular while no such check exists. The referenced code therefore belongs in
- * the deciding file or in the schema file of the type it operates on, or the
- * decision belongs in the file that already holds the code.
- *
- * The exception is the schema-file edge, and it is not the deleted list under a
- * new name. A list certifies a path its own author typed, and a path buys nothing
- * back - the module it names is read by nothing. The edge grants its pass by
- * specifier shape instead: a static import that is relative and whose basename
- * ends `.schema.js` or `.schema.ts`. That suffix is what makes a file the home of
- * a declared pure type, and it is the same suffix that enrolls the file in the
- * schema rules and in the mutation config's selected set, so naming a module that
- * way submits it to review rather than exempting it from one. Nothing here is a
- * path a reviewer has to remember to check, and no rename can silently
- * un-certify a module that carries the suffix contract.
+ * There is no allowlist of pure local modules, by path or by filename suffix: a
+ * list or a suffix certifies a module nobody read. A body may construct a type
+ * it imports from its own package, and calls nothing else it imported.
  */
 
 /** The global names whose invocation performs I/O (KTD3's named globals). */
@@ -72,7 +46,7 @@ export const BENIGN_GLOBAL_NAMES: ReadonlySet<string> = new Set([
 ])
 
 export const PURE_BODY_EXPECTED =
-  'a Workflow.make decision body whose references resolve to parameters, const locals, declarations in this same file, benign builtins, or the sealed pure effect surface' as const
+  'a decision body whose references resolve to parameters, const locals, declarations in this same file, benign builtins, the sealed pure effect surface, or a relative import it only constructs' as const
 
 export const IO_IMPORT_ACTUAL =
   'a reference to an I/O module carrying Effects/Layers/services or a Node I/O builtin' as const
@@ -92,7 +66,7 @@ export const UNSEALED_IMPORT_ACTUAL =
   'a reference to an imported binding whose module this rule cannot read, so nothing decides whether it is pure' as const
 
 export const UNSEALED_IMPORT_FIX =
-  'a decision is the innermost point of the sandwich, so imports run toward it and never out of it: the reader imports the workflow. Move the referenced code into this file, or into the schema file of the type it operates on - a relative *.schema.js or *.schema.ts specifier is the one local import a decision may make - or move the decision into the file that already holds it; one of the three is the decision, and it cannot be split across them. Pass anything a caller must supply in as data' as const
+  'move the referenced code into this file, where this rule can read it, or move the decision into the file that already holds it. Pass anything a caller must supply in as data. The one use of a relative import a decision may make is constructing a type: new X(...) or X.make(...)' as const
 
 export const IO_FIX =
   'hoist the I/O into the file that performs it and pass the result into the decision as data; delete the reference when nothing consumes it' as const
@@ -117,7 +91,7 @@ export const CONTROL_FLOW_BANNED_FIX =
 export const UNRESOLVABLE_MAKE_ARGUMENT_EXPECTED = 'a decision body the rules can locate in this file' as const
 
 export const UNRESOLVABLE_MAKE_ARGUMENT_ACTUAL =
-  'a Workflow.make decide property whose body is not visible from this file (missing, imported, a non-function value, or an unresolvable reference)' as const
+  'a decide property whose body is not visible from this file (missing, imported, a non-function value, or an unresolvable reference)' as const
 
 export const UNRESOLVABLE_MAKE_ARGUMENT_FIX =
   'write the decision body inline, or bind it to a module-scope function in this file, so the one-path and purity obligations bind' as const
@@ -157,7 +131,7 @@ export const meta = {
   type: 'problem',
   docs: {
     description:
-      'A Workflow.make decision body performs no I/O visible in the file that declares it: an I/O import, module-level state, a mutable local, an I/O global and an unbound name are refused, and control flow is limited to one converging first-statement guard. A binding imported from a relative schema file is the one local import a decision may make - a schema file is the core home that declares a pure type and its operations. Whether any other imported binding is itself pure belongs to the module that declares it, and is decided where that module is linted.',
+      'A decision body, given to Workflow.make, performs no I/O visible in the file that declares it: an I/O import, module-level state, a mutable local, an I/O global and an unbound name are refused, and control flow is limited to one converging first-statement guard. A relative import may be constructed (new X or X.make) and used in no other way, whatever its file is called.',
   },
   schema: [Options],
   messages: {

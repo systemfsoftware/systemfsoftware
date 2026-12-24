@@ -1,7 +1,7 @@
 ---
 title: Every value a decision reads is drawn by the property, never pinned by a literal, a committed seed or an explicit run count
 applies_when:
-  - writing or changing an it.prop, it.effect.prop or it.law property, in a *.workflow.property.test.ts or an in-source block
+  - writing or changing an it.prop, it.effect.prop or it.law property for a pure decision
   - a property's spec sets arbitrary.seed or runs, or its body builds a command from literals
 tags: [property-test, generator, seed, finite-domain, workflow]
 ---
@@ -12,15 +12,15 @@ Never write a literal for a command field the decision reads: a pinned value is 
 
 Never commit `arbitrary: { seed }` in a property: a seed pins every run to one input sequence. Reproduce a failure with its replay token. Never set `runs` in a property spec: it overrides every tier the shared config sets.
 
-For a decision over a small finite domain (booleans, literals, a few tags), write one property that compares the whole table with a literal model written from the contract, with a cover class for every row.
+A decision over a small finite domain (booleans, literals, a few tags) gets no property (properties-state-what-the-contract-claims.md).
 
-A case with fixed values is an example test through the public entry (testing pack), never an `it.prop`. Schema refusal properties follow refusal-properties-draw-from-the-base-type.md, and failing generated laws the schema-modelling pack's codecs-round-trip-unless-no-honest-inverse-exists.md.
+A case with fixed values is an example test at the narrowest seam that observes the behavior (testing pack), never an `it.prop`. A failing generated law follows the schema-modelling pack's codecs-round-trip-unless-no-honest-inverse-exists.md.
 
 ```typescript
 // WRONG: the drawn name never reaches the decision; mode, size, seed and runs are pinned
 it.prop(
   '∀u_AdmitUpload_→OversizedPastCap',
-  { of: [UploadName], subject: admitUpload, runs: 100, arbitrary: { seed: 500_012 } },
+  { of: [UploadName], subject: admitUpload.decide, runs: 100, arbitrary: { seed: 500_012 } },
   (subject, [name]) =>
     Result.getOrThrow(subject(new AdmitUpload({ name, mode: 'read-write', body: 'a'.repeat(CAP + 1) })))._tag ===
       'UploadRefused',
