@@ -174,7 +174,7 @@ const toFcParameters = <Input>(
 ): fc.Parameters<[Input, number]> => ({ numRuns: { ...DEFAULT_OPTIONS, ...options }.runBudget })
 
 const reproOf = (seed: number, path: string | undefined): string =>
-  `fc.check(property, { seed: ${seed}, path: "${path ?? ''}" })`
+  `fc.assert(property, { seed: ${seed}, path: "${path ?? ''}" })`
 
 type FailedCase<Input> = Extract<
   fc.RunDetails<[Input, number]>,
@@ -408,15 +408,31 @@ const failureReportOf = <Input, Described, OutputA, OutputB, E>(
 
 const isReported = <Input>(details: fc.RunDetails<[Input, number]>): boolean => details.failed || details.interrupted
 
+const runDetailsOf = <Ts>(
+  property: fc.Property<Ts>,
+  parameters: fc.Parameters<Ts>,
+): Promise<fc.RunDetails<Ts>> => {
+  const completed: { details: Option.Option<fc.RunDetails<Ts>> } = { details: Option.none() }
+  return fc.assert(property, {
+    ...parameters,
+    noDefaultPlugins: true,
+    plugins: [() => ({
+      onAllRunsComplete: (details) => {
+        completed.details = Option.some(details)
+      },
+    })],
+  }).then(() => Option.getOrThrow(completed.details))
+}
+
 const exploredChecked = <Input, Described, OutputA, OutputB, E>(
   comparison: Comparison<Input, Described, OutputA, OutputB, E>,
 ): Promise<DifferentialReport> => {
-  const property = fc.asyncProperty(
+  const property = fc.property(
     comparison.arb,
     fc.nat(),
     (input: Input, seed: number) => caseHolds(comparison, input, seed),
   )
-  return fc.check(property, toFcParameters<Input>(comparison.options)).then((details) =>
+  return runDetailsOf(property, toFcParameters<Input>(comparison.options)).then((details) =>
     isReported(details) ? failureReportOf(comparison, details) : held
   )
 }
@@ -495,12 +511,12 @@ const liveChecked = <Input, Described, OutputA, OutputB, E>(
 ): Promise<DifferentialReport> => {
   const last: LastDisagreement<OutputA, OutputB, E> = { exits: Option.none() }
   const holds = liveCaseHolds(comparison, last)
-  const property = fc.asyncProperty(
+  const property = fc.property(
     comparison.arb,
     fc.constant(0),
     (...[input]: [Input, number]) => holds(input),
   )
-  return fc.check(property, toFcParameters<Input>(comparison.options)).then((details) =>
+  return runDetailsOf(property, toFcParameters<Input>(comparison.options)).then((details) =>
     isReported(details) ? liveFailureReportOf(comparison, details, bound, last) : held
   )
 }
