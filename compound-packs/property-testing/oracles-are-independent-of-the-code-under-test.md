@@ -19,7 +19,7 @@ A mockery property is a replica by another route, and it is deleted or rewritten
 // WRONG: the oracle restates the subject's ranking table
 const shippingRank = { fastest: { express: 0, standard: 1, economy: 2 } /* … copied from the decision module */ }
 // WRONG: expected bytes come from the size check and encoder decide itself uses
-import { bodyFitsCap, bodyUtf8Of } from '../admit-upload.workflow.js'
+import { bodyFitsCap, bodyUtf8Of } from '../admit-upload.js'
 // RIGHT: admitted bytes decode, through the platform's decoder, to the body that was built
 UploadAdmitted: ;
 ;(({ bytes }) => Option.some(new TextDecoder().decode(bytes)))
