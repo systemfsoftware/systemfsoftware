@@ -5,7 +5,6 @@
 "@systemfsoftware/oxlint-config-rule-authoring": none
 "@systemfsoftware/oxlint-plugin-cell-architecture": none
 "@systemfsoftware/oxlint-plugin-dmmf-workflow": none
-"@systemfsoftware/oxlint-plugin-effect-schema": none
 "@systemfsoftware/oxlint-plugin-test-discipline": none
 "@systemfsoftware/tsconfig": none
 "@systemfsoftware/tsdown-config": none
