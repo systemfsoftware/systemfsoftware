@@ -13,7 +13,7 @@ execution: code
 ## Goal Capsule
 
 - **Objective:** Effect users can run a program that waits, races and does outside work with named states and pure `Workflow` decisions, with every service supplied by the caller and no error or requirement left on the run.
-- **Means:** One owned package, `@systemfsoftware/effect-machine`, over a fixed vendored XState v6 beta. It takes in the pure `Workflow` decision and exposes `Machine.Service`, `Machine.work`, `Machine.wait`, `Machine.make` and `Machine.run`. `RemoteObservation` in `packages/trace/trace-spec` runs on it as the real caller. Existing consumers keep the published `effect-cell-types` and lint preset from npm.
+- **Means:** One owned package, `@systemfsoftware/effect-machine`, over a fixed vendored XState v6 beta. It takes in the pure `Workflow` decision and exposes `Machine.Service`, `Machine.work`, `Machine.wait`, `Machine.make` and `Machine.run`. `RemoteObservation` in `trace-spec`, which now lives in `systemfsoftware/testing`, runs on it as the real caller once this package is on npm. Existing consumers keep the published `effect-cell-types` and lint preset from npm.
 - **Product authority:** This plan covers `effect-machine`, which absorbs `effect-cell-types`, and the lint plugins and presets that enforce its rules.
 - **Open blockers:** None.
 - **Deferred:** Snapshot restore (R9, R18), keyed writes (R10), and the remaining filename rules (R12 to R14). See Deferred below.
@@ -35,7 +35,7 @@ Earlier designs of this package are removed. The current design declares each st
 - **Services run only inside a machine.** A service is declared with `Machine.Service<Self, Shape>()('id')`, and `X.layer(live)` supplies its implementation. `X.calls.method(args)` returns an opaque call, not an Effect, and `run` must return exactly one, so a service method cannot run outside a machine. `signals` needs no service. Governs R35, R42.
 - **`Machine.make` finishes a machine, and `Machine.run` takes only a finished machine.** `Machine.run(machine, { input, signals, layer })` returns an Effect with no error and no requirement left. Governs R34, R32.
 - **Nothing is saved.** A process that dies loses the run. Snapshot restore (R9, R18), keyed writes (R10) and the remaining filename rules (R12 to R14) are deferred, not done and not dropped. Governs Deferred.
-- **`RemoteObservation` is the real caller.** It runs on the machine in `packages/trace/trace-spec`; no example stands in for it. Governs R41.
+- **`RemoteObservation` is the real caller.** It runs on the machine in `trace-spec`; no example stands in for it. `trace-spec` moved to `systemfsoftware/testing`, so the port lands there after the first release and is not done until it does. Governs R41.
 - **Existing consumers stay on npm.** A breaking release must not force edits across the workspace. Governs R32.
 
 ### Requirements
@@ -52,7 +52,7 @@ Earlier designs of this package are removed. The current design declares each st
 - R35. A service is declared with `Machine.Service<Self, Shape>()('id')`; `X.calls.method(args)` returns an opaque call that only the machine can run, and `X.layer(live)` supplies the implementation. `Machine.work` takes `run`, `answer`, `within` and `on`, where `within` is required and `answer` is the schema that decodes what `run` returned. `Machine.wait` takes `signals`, `within` and `on`, where `within` is required. A signal sent while no state waits for it is dropped. No public member runs a service method outside a machine.
 - R36. A state's work and deadline stop when the state exits, and a finished machine interrupts everything that is still running.
 - R39. When a deadline and a work answer or signal race, the first to arrive is decided on and the other is cancelled or ignored. Interrupting the machine waits for its work to stop.
-- R41. `RemoteObservation` in `packages/trace/trace-spec` runs on the machine as the real caller, with the same outcomes and read timing as the hand-written loop; no example stands in for it.
+- R41. `RemoteObservation` in `trace-spec` (`systemfsoftware/testing`) runs on the machine as the real caller, with the same outcomes and read timing as the hand-written loop; no example stands in for it.
 
 **Workflow**
 
@@ -60,7 +60,7 @@ Earlier designs of this package are removed. The current design declares each st
 
 **Enforcement**
 
-- R33. No lint rule for this package decides by a role in the filename. A decision is found by the `Workflow.make` call that takes it, and machine handlers by the `Machine.work` or `Machine.wait` call that declares them. The purity rule follows same-file helpers and lets a relative import only be constructed.
+- R33. No lint rule for this package decides by a role in the filename. The workspace preset also turns off the three rules in `oxlint-plugin-effect-schema` that key on `*.schema.ts`, because that plugin is released from another repository. A decision is found by the `Workflow.make` call that takes it, and machine handlers by the `Machine.work` or `Machine.wait` call that declares them. The purity rule follows same-file helpers and lets a relative import only be constructed.
 - R42. Lint refuses outside work and waiting outside a `Machine.Service` layer (`X.layer({ ... })`), direct `fetch` and timers there, `Effect.run*` anywhere, a cast or `any`, `Layer.Any` and `Layer.Layer<any>`, a default case or open matcher in a machine handler, a decision answer or `Machine.run` result that is thrown away, a `Machine.make` machine that never reaches `Machine.run`, and a `Workflow.make` decision that touches anything but its inputs or is not exhaustive.
 - R19. Each illegal use that types refuse has a type test in `packages/effect-machine/test-types/` beside a legal use that compiles.
 - R20. Runtime tests use the real vendored runtime.
@@ -68,7 +68,7 @@ Earlier designs of this package are removed. The current design declares each st
 
 **Existing consumers**
 
-- R32. `trace-spec` runs `RemoteObservation` on `@systemfsoftware/effect-machine` and depends on it; every other workspace package changes only in its npm dependency lines. `trace-spec` and `differential-spec` depend on the published `@systemfsoftware/effect-cell-types` `^12.2.7`, and every package except `effect-machine` and `trace-spec` lints with the published `@systemfsoftware/oxlint-config-recommended` `^10.0.2`.
+- R32. `trace-spec` runs `RemoteObservation` on `@systemfsoftware/effect-machine` and depends on it. `trace-spec`, `differential-spec` and the other consumers moved to `systemfsoftware/testing`, where they stay on the published versions until they adopt the new ones. In this repository, only `effect-machine` and the lint plugins and presets change.
 
 ### Deferred
 
@@ -76,7 +76,7 @@ Deferred means not done and not dropped.
 
 - R9, R18 — Snapshot restore. Restoring a machine's state, context and timer deadlines from an encoded snapshot is deferred, as is running a pending read again in a restored machine.
 - R10 — Keyed writes. Giving a write a stable key across process death, and declaring a read-only task explicitly, is deferred.
-- R12 to R14 — The remaining filename rules. Deleting architectural role suffixes and their enforcement, selecting decisions structurally instead of by filename, and landing evaluator changes separately from the package and the migrations they judge are deferred.
+- R12 to R14 — The remaining filename rules, including deleting the three schema rules R33 turns off. Deleting architectural role suffixes and their enforcement, selecting decisions structurally instead of by filename, and landing evaluator changes separately from the package and the migrations they judge are deferred.
 
 ```mermaid
 flowchart LR
@@ -119,9 +119,10 @@ flowchart LR
   - **Files:** `packages/effect-machine/src/Workflow.ts`; `src/Machine.ts`; `src/internal/vendor-bridge.ts`; `src/mod.ts`; `test-types/`.
 - U3. **`RemoteObservation` as the real caller**
   - **Depends on:** U2.
-  - **Files:** `packages/trace/trace-spec/src/RemoteObservation.ts`; `packages/trace/trace-spec/src/RemoteObservation.schema.ts`; `packages/trace/trace-spec/tests/`.
+  - **Repository:** `systemfsoftware/testing`, after this package's first release.
+  - **Files:** `trace-spec`'s `src/RemoteObservation.ts`, `src/RemoteObservation.schema.ts` and `tests/`.
 - U4. **Keep existing consumers on the published versions**
-  - **Files:** `package.json` of every package that lints with the workspace preset, except `effect-machine` and `trace-spec`; `packages/trace/trace-spec/package.json`; `pnpm-lock.yaml`.
+  - **Repository:** `systemfsoftware/testing`, whose packages install these packages from npm. Nothing changes here.
 - U5. **Find decisions by the call that takes them, and refuse the ways around a machine**
   - **Depends on:** U2, U4.
   - **Files:** `packages/oxlint-plugin/make-boundary/`; `packages/oxlint-plugin/oxlint-plugin-dmmf-workflow/`; `packages/oxlint-plugin/oxlint-plugin-cell-architecture/`; `packages/oxlint-presets/oxlint-config-dmmf/`; `packages/oxlint-presets/oxlint-config-recommended/`; `.changeset/`.
@@ -136,17 +137,17 @@ pnpm --filter @systemfsoftware/effect-machine test
 pnpm --filter @systemfsoftware/effect-machine lint
 pnpm --filter @systemfsoftware/effect-machine attw
 pnpm --filter @systemfsoftware/oxlint-plugin-dmmf-workflow test
-pnpm --filter @systemfsoftware/trace-spec typecheck
-pnpm --filter @systemfsoftware/trace-spec test
 pnpm check:local
 ```
+
+U3 is verified in `systemfsoftware/testing` with `trace-spec`'s own `typecheck` and `test`.
 
 ### Definition of Done
 
 - Every active requirement above holds with a committed test, or is listed under What Is Not Refused.
 - A missing state, outcome, handler case or deadline fails typecheck, and a service method called outside a machine or an unfinished machine given to `Machine.run` fails typecheck.
 - `Machine.run` returns an Effect with no error and no requirement left, and a process that dies loses the run.
-- Outside `effect-machine`, `trace-spec` and the lint plugins and presets, `packages/` changes only in the npm dependency lines (R32).
+- In this repository, `packages/` changes only in `effect-machine`, the deleted `effect-cell-types`, and the lint plugins and presets (R32).
 - No vendored name, path or type reaches the package's declarations or manifest.
 - Each publishable change carries its changeset.
 
@@ -162,5 +163,5 @@ pnpm check:local
 
 - `repos/xstate/packages/core/src/durable/index.ts` and its tests: position, effects and replay.
 - `repos/xstate/packages/core/src/actors/async.ts`: child work and its abort signal.
-- `packages/trace/trace-spec/src/RemoteObservation.ts`: the real caller on the machine and the hand-written loop that motivated the package.
+- `trace-spec`'s `src/RemoteObservation.ts` in `systemfsoftware/testing`: the real caller on the machine and the hand-written loop that motivated the package.
 - `docs/solutions/architecture-patterns/state-machines-orchestrate-time-not-every-workflow.md`.

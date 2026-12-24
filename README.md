@@ -22,10 +22,10 @@ Input `I` -> Effect shell -> Effect<A, E, R>
 
 ## Quick Start
 
-`@systemfsoftware/effect-machine` is not on npm: nix.systemfsoftware.com is the package registry for `@systemfsoftware` packages. Add this repository as a flake input and take its tarballs through the consumer route in [pnpm-release-management](https://github.com/systemfsoftware/pnpm-release-management#distribution-through-nix), then add the peer dependency:
+`@systemfsoftware/effect-machine` is in beta. Install it from npm with its peer dependency:
 
 ```bash
-pnpm add 'effect@^4'
+pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 ```
 
 ### 1. Declare the Pure Decision Workflow
@@ -168,9 +168,9 @@ Concepts, definitions, and verification gates are indexed in [CONCEPTS.md](CONCE
 
 ## Install a package
 
-Install `@systemfsoftware` packages from **https://nix.systemfsoftware.com**, the registry for this organization's packages, through a Nix flake. Do not install them with `npm install` or `pnpm add`: the npm copies on the public registry are older builds that this repository no longer publishes.
+Install `@systemfsoftware` packages from npm. Each release publishes them there: stable versions under `latest`, and prereleases from the `beta` branch under `beta`.
 
-Add this repository as a flake input, and give your flake the registry as a substituter:
+They are also available through a Nix flake, from the binary cache at **https://nix.systemfsoftware.com**. Add this repository as a flake input, and give your flake the cache as a substituter:
 
 ```nix
 {
@@ -189,7 +189,7 @@ Add this repository as a flake input, and give your flake the registry as a subs
 
 Then take the producer's tarballs and a pnpm store built from them with `lib.mkProducerTarballs` and `lib.mkPnpmConsumerStore` from `pnpm-release-management`. The full consumer route, including the `files.".deps"` wiring, is in [Distribution through Nix](https://github.com/systemfsoftware/pnpm-release-management#distribution-through-nix).
 
-Third-party peers install from npm as usual. For example, `effect` is `^4.1.4`:
+With either route, third-party peers install from npm. For example, `effect` is `^4.1.4`:
 
 ```bash
 pnpm add 'effect@^4'
