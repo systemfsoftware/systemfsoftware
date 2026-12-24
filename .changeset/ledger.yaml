@@ -433,6 +433,14 @@
   dir: packages/effect-cell-types
   intents:
     - heavy-boxes-marry
+"@systemfsoftware/effect-cell-types@12.3.0-beta.0":
+  dir: packages/effect-cell-types
+  intents:
+    - cool-melons-whisper
+    - dependency-catalog-refresh
+    - effect-cell-types-schema-vite-npm
+    - sharp-jobs-draw
+    - testing-cutover-effect-cell-types
 "@systemfsoftware/effect-cell-types@2.0.0":
   dir: packages/effect-cell-types
   intents:
@@ -1609,6 +1617,11 @@
   dir: packages/oxlint-presets/oxlint-config-cell-architecture
   intents:
     - heavy-boxes-marry
+"@systemfsoftware/oxlint-config-cell-architecture@7.0.4-beta.0":
+  dir: packages/oxlint-presets/oxlint-config-cell-architecture
+  intents:
+    - dependency-catalog-refresh
+    - testing-cutover-oxlint-config-cell-architecture
 "@systemfsoftware/oxlint-config-dmmf@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-dmmf
   intents:
@@ -1629,6 +1642,12 @@
   dir: packages/oxlint-presets/oxlint-config-dmmf
   intents:
     - heavy-boxes-marry
+"@systemfsoftware/oxlint-config-dmmf@6.0.4-beta.0":
+  dir: packages/oxlint-presets/oxlint-config-dmmf
+  intents:
+    - dependency-catalog-refresh
+    - effect-schema-plugin-from-npm
+    - testing-cutover-oxlint-config-dmmf
 "@systemfsoftware/oxlint-config-recommended@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1640,6 +1659,15 @@
   intents:
     - ban-raw-span-name-emit
     - trace-test-requires-taxonomy
+"@systemfsoftware/oxlint-config-recommended@11.0.0-beta.0":
+  dir: packages/oxlint-presets/oxlint-config-recommended
+  intents:
+    - ancient-walls-return
+    - dependency-catalog-refresh
+    - removed-test-file-outside-tests-dir
+    - sharp-lamps-kneel
+    - testing-cutover-oxlint-config-recommended
+    - tsgo-pending-rules
 "@systemfsoftware/oxlint-config-recommended@2.0.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1684,6 +1712,10 @@
   dir: packages/oxlint-presets/oxlint-config-rule-authoring
   intents:
     - modular-oxlint-ecosystem
+"@systemfsoftware/oxlint-config-rule-authoring@3.0.7-beta.0":
+  dir: packages/oxlint-presets/oxlint-config-rule-authoring
+  intents:
+    - dependency-catalog-refresh
 "@systemfsoftware/oxlint-config@0.1.0":
   dir: packages/oxlint-plugin/oxlint-config
   intents:
@@ -1726,6 +1758,11 @@
   dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
   intents:
     - heavy-boxes-marry
+"@systemfsoftware/oxlint-plugin-cell-architecture@7.1.6-beta.0":
+  dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
+  intents:
+    - dependency-catalog-refresh
+    - testing-cutover-oxlint-plugin-cell-architecture
 "@systemfsoftware/oxlint-plugin-cell-vocabulary@1.1.0":
   dir: packages/oxlint-plugins/cell-vocabulary
   intents:
@@ -1793,6 +1830,11 @@
   intents:
     - big-eagles-melt
     - heavy-boxes-marry
+"@systemfsoftware/oxlint-plugin-dmmf-workflow@8.1.5-beta.0":
+  dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
+  intents:
+    - dependency-catalog-refresh
+    - testing-cutover-oxlint-plugin-dmmf-workflow
 "@systemfsoftware/oxlint-plugin-effect-dmmf@2.0.0":
   dir: packages/oxlint-plugins/effect-dmmf
   intents:
@@ -1941,6 +1983,12 @@
   dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
   intents:
     - heavy-boxes-marry
+"@systemfsoftware/oxlint-plugin-effect-platform@3.0.4-beta.0":
+  dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
+  intents:
+    - dependency-catalog-refresh
+    - effect-platform-plugin-schema-port
+    - testing-cutover-oxlint-plugin-effect-platform
 "@systemfsoftware/oxlint-plugin-effect-schema@2.0.0":
   dir: packages/oxlint-plugins/effect-schema
   intents:
@@ -2188,6 +2236,12 @@
   dir: packages/oxlint-plugin/oxlint-plugin-recommended
   intents:
     - stryker-version-bump
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.0":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - dependency-catalog-refresh
+    - removed-test-file-outside-tests-dir
+    - testing-cutover-oxlint-plugin-test-discipline
 "@systemfsoftware/oxlint-plugin-test-discipline@3.6.0":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
@@ -3439,6 +3493,15 @@
   dir: packages/toolchain/tsconfig
   intents:
     - chilly-grapes-count
+"@systemfsoftware/tsconfig@2.3.3-beta.0":
+  dir: packages/toolchain/tsconfig
+  intents:
+    - dependency-catalog-refresh
+"@systemfsoftware/tsdown-config@0.2.5-beta.0":
+  dir: packages/toolchain/tsdown-config
+  intents:
+    - dependency-catalog-refresh
+    - testing-cutover-tsdown-config
 "@systemfsoftware/vitest-config@0.1.0":
   dir: packages/toolchain/vitest-config
   intents:
