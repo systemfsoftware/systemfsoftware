@@ -3,7 +3,7 @@ import { defineConfig, sharedConfig } from '@systemfsoftware/vitest-config'
 
 export default defineConfig({
   ...sharedConfig,
-  plugins: [inlineSchemaTests()],
+  plugins: [inlineSchemaTests({ shards: 2 })],
   test: {
     ...sharedConfig.test,
     name: 'unit',
