@@ -139,6 +139,8 @@ const tsgoRulesPendingAdoption: ReadonlyArray<string> = [
   'effecttsgo/prefer-schema-type-property', // 12
   'effecttsgo/prefer-schema-tagged-error', // 2
   'effecttsgo/map-map-error-to-map-both', // 1
+  'effecttsgo/prefer-effect-number',
+  'effecttsgo/no-static-layer-on-service',
 ]
 
 const everyTsgoRule = Object.assign({}, ...Object.values(tsgoPresets).map((preset) => promoteWarnToError(preset.rules)))

@@ -249,27 +249,12 @@ pnpm add 'effect@^4'
 | :----------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | [`@systemfsoftware/effect-cell-types`](packages/effect-cell-types) | Type contracts for the cell taxonomy: branded `Workflow` types, the `Sandwich` stage builder, and `Cell`. |
 
-### Specs and simulation
-
-| Package                                                                        | What it is                                                                          |
-| :----------------------------------------------------------------------------- | :---------------------------------------------------------------------------------- |
-| [`@systemfsoftware/effect-gherkin-spec`](packages/gherkin/effect-gherkin-spec) | Gherkin Given/When/Then steps that run as Effects under Vitest.                     |
-| [`@systemfsoftware/effect-spec-runtime`](packages/effect-spec-runtime)         | Registrar core behind the Effect spec harnesses.                                    |
-| [`@systemfsoftware/trace-spec`](packages/trace/trace-spec)                     | Trace contracts as executable specs, checked against an in-memory exporter.         |
-| [`@systemfsoftware/trace-taxonomy`](packages/trace/trace-taxonomy)             | Declared spans with typed required attributes.                                      |
-| [`@systemfsoftware/differential-spec`](packages/sim/differential-spec)         | Differential testing of candidate code against a reference implementation.          |
-| [`@systemfsoftware/conformance-spec`](packages/sim/conformance-spec)           | Concurrency conformance checks: linearizability against a pure model.               |
-| [`@systemfsoftware/effect-sim-kernel`](packages/sim/effect-sim-kernel)         | Deterministic simulation kernel with a controlled scheduler and deadlock detection. |
-
 ### Test and build tooling
 
 | Package                                                                               | What it is                                                                                  |
 | :------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------ |
-| [`@systemfsoftware/vitest`](packages/runner/vitest)                                   | Fork of `@effect/vitest` whose defaults suit Effect tests.                                  |
 | [`@systemfsoftware/tsconfig`](packages/toolchain/tsconfig)                            | Shared TypeScript base configs.                                                             |
-| [`@systemfsoftware/vitest-config`](packages/toolchain/vitest-config)                  | Shared Vitest configuration.                                                                |
 | [`@systemfsoftware/tsdown-config`](packages/toolchain/tsdown-config)                  | Shared tsdown build configuration.                                                          |
-| [`@systemfsoftware/stryker-config`](packages/toolchain/stryker-config)                | Shared Stryker mutation-testing configuration.                                              |
 | [`@systemfsoftware/omp-typescript-discipline`](omp/plugins/omp-typescript-discipline) | OMP plugin that enforces project references for tooling files and pure tsconfig boundaries. |
 
 ### Oxlint rules and presets
@@ -290,18 +275,19 @@ pnpm add 'effect@^4'
 
 These packages left this repository. Each one is built, tested and versioned in its own `systemfsoftware/<repo>`:
 
-| Repository          | Packages                                                                                 |
-| :------------------ | :--------------------------------------------------------------------------------------- |
-| `effect-readiness`  | `@systemfsoftware/effect-readiness`                                                      |
-| `effect-daemon`     | `@systemfsoftware/effect-daemon-spec`, `-conformance`, `-process`, `-socket`, `-cluster` |
-| `effect-microvm`    | `@systemfsoftware/effect-microsandbox`, `@systemfsoftware/effect-daemon-microvm`         |
-| `effect-e2e`        | `@systemfsoftware/effect-e2e`, `-web`, `-cli`                                            |
-| `hex-schema`        | `@systemfsoftware/hex-schema`, `@systemfsoftware/effect-schema-extensions`               |
-| `discern`           | `@systemfsoftware/discern`                                                               |
-| `effect-memfs`      | `@systemfsoftware/effect-memfs`                                                          |
-| `npm-package`       | `@systemfsoftware/npm-package`                                                           |
-| `rx-effect`         | `@systemfsoftware/rx-effect`                                                             |
-| `effect-schema-law` | `@systemfsoftware/effect-schema-law`, `-vite`, `-discovery`, `-recursion-budget`         |
+| Repository          | Packages                                                                                                                                                                                                                                                                                                                                                                                                     |
+| :------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `effect-readiness`  | `@systemfsoftware/effect-readiness`                                                                                                                                                                                                                                                                                                                                                                          |
+| `effect-daemon`     | `@systemfsoftware/effect-daemon-spec`, `-conformance`, `-process`, `-socket`, `-cluster`                                                                                                                                                                                                                                                                                                                     |
+| `effect-microvm`    | `@systemfsoftware/effect-microsandbox`, `@systemfsoftware/effect-daemon-microvm`                                                                                                                                                                                                                                                                                                                             |
+| `effect-e2e`        | `@systemfsoftware/effect-e2e`, `-web`, `-cli`                                                                                                                                                                                                                                                                                                                                                                |
+| `hex-schema`        | `@systemfsoftware/hex-schema`, `@systemfsoftware/effect-schema-extensions`                                                                                                                                                                                                                                                                                                                                   |
+| `discern`           | `@systemfsoftware/discern`                                                                                                                                                                                                                                                                                                                                                                                   |
+| `effect-memfs`      | `@systemfsoftware/effect-memfs`                                                                                                                                                                                                                                                                                                                                                                              |
+| `npm-package`       | `@systemfsoftware/npm-package`                                                                                                                                                                                                                                                                                                                                                                               |
+| `rx-effect`         | `@systemfsoftware/rx-effect`                                                                                                                                                                                                                                                                                                                                                                                 |
+| `effect-schema-law` | `@systemfsoftware/effect-schema-law`, `-vite`, `-discovery`, `-recursion-budget`                                                                                                                                                                                                                                                                                                                             |
+| `testing`           | `@systemfsoftware/vitest`, `-conformance`, `-config`, `@systemfsoftware/stryker-config`, `@systemfsoftware/effect-gherkin-spec`, `@systemfsoftware/effect-spec-runtime`, `@systemfsoftware/effect-sim-kernel`, `-tests`, `@systemfsoftware/conformance-spec`, `@systemfsoftware/differential-spec`, `@systemfsoftware/trace-spec`, `@systemfsoftware/trace-taxonomy`, `@systemfsoftware/alchemy-stack-layer` |
 
 ## Roadmap: Non-Autoregressive Decisions (Jev)
 

@@ -72,18 +72,6 @@ runs:
           echo "::error::scripts/tools/deno-locks.sh must exit 1 naming deno-lock-stale and deno's out-of-date lockfile on a planted stale lock, got exit $status" >&2
           exit 1
         fi
-    - name: stryker refuses a mutation run outside CI
-      if: inputs.lane == 'static'
-      shell: bash -e {0}
-      run: |
-        status=0
-        out="$(env -u GITHUB_ACTIONS -u ALLOW_LOCAL_MUTATION STRYKER_MODE=machine NO_COLOR=1 \
-          timeout 300 corepack pnpm --filter @systemfsoftware/trace-spec run mutation)" || status=$?
-        printf '%s\n' "$out"
-        test "$status" -ne 0 || { echo '::error::a mutation run outside CI must exit non-zero' >&2; exit 1; }
-        printf '%s\n' "$out" | jq -e -R 'fromjson? | select(._tag == "refused" and .rule == "mutation-runs-on-main-ci")' >/dev/null ||
-          { echo '::error::the run did not end in a refused event for mutation-runs-on-main-ci' >&2; exit 1; }
-
     - uses: ./.github/actions/install-deps
       if: inputs.lane == 'layers'
     - uses: cachix/install-nix-action@v31
@@ -202,7 +190,7 @@ runs:
       if: inputs.lane == 'gritlint'
       shell: bash -e {0}
       run: |
-        plant=packages/trace/trace-spec/src/planted-clock.service.ts
+        plant=packages/effect-cell-types/src/planted-clock.service.ts
         findings="$RUNNER_TEMP/gritlint-repo-plant.json"
         trap 'rm -f "$plant"' EXIT
         printf '%s\n' \
