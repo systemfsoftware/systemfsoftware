@@ -15,7 +15,7 @@ const ruleTester = new RuleTester({
   },
 })
 
-const IMPORT = `import { Workflow } from '@systemfsoftware/effect-cell-types'`
+const IMPORT = `import { Workflow } from '@systemfsoftware/effect-machine'`
 const SCHEMA = `import * as S from 'effect/Schema'`
 
 /** A schema class declaration, the shape every valid command property resolves to. */

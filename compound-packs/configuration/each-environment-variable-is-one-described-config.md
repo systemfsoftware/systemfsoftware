@@ -4,7 +4,7 @@ applies_when:
   - adding an environment variable or a Worker binding the application reads
   - declaring a schema for an environment variable's value
   - giving a setting a default value
-  - adding a config.schema.ts, a *-config.schema.ts file or a struct of settings
+  - splitting application settings across domain schema modules
 tags: [config, environment, defaults, description, schema]
 ---
 
@@ -12,7 +12,7 @@ Declare every environment variable or Worker binding the application reads as ex
 
 The schema carries a description annotation saying what the variable sets (Effect 4 has no `Config.withDescription`). When the value has domain rules, use the domain type's own schema from its module; never re-declare the check in src/config.ts.
 
-Never create a `config.schema.ts`, `*-config.schema.ts` or struct schema of settings; a `*.schema.ts` file holds wire and storage shapes only.
+Never declare a setting in a domain, wire or storage schema module.
 
 ```typescript
 // RIGHT

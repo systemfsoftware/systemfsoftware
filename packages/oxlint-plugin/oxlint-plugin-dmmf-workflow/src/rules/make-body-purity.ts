@@ -176,10 +176,9 @@ const verdictData = (
 /**
  * The KTD3 purity obligations of a `Workflow.make` decision body: references
  * resolve to parameters, const locals, module declarations in this file, benign
- * builtins, the sealed pure `effect` surface, or a binding imported from a
- * relative `*.schema.js`/`*.schema.ts` specifier - the schema-file edge, the one
- * local import a decision may make. The refused set is I/O imports, every import
- * outside that edge, module state, local mutation, I/O globals and an unbound
+ * builtins, the sealed pure `effect` surface, or a relative import the body only
+ * constructs. The refused set is I/O imports, every other use of an import,
+ * module state, local mutation, I/O globals and an unbound
  * name. Control flow is limited to a single converging first-statement guard.
  */
 export const makeBodyPurity = defineRule({

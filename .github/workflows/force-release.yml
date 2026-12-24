@@ -6,7 +6,7 @@ on:
       package:
         description: "Package to force release for"
         required: true
-        default: "@systemfsoftware/effect-cell-types"
+        default: "@systemfsoftware/effect-machine"
         type: string
       bump:
         description: "Release bump (patch, minor, major)"
