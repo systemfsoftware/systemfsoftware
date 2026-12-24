@@ -404,5 +404,61 @@
     "tool": "edit",
     "expect": "no-fire",
     "stratum": "near-miss"
+  },
+  {
+    "payload": "import { PgClient as Pg } from '@effect/sql-pg'\nimport { Layer } from 'effect'\n\nexport const layer = Layer.mergeAll(Pg.layerConfig({ url }), retries)\n",
+    "path": "src/orders-store.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import esbuild, { type Plugin } from 'esbuild'\n\nexport const bundle = (entry: string, plugins: Plugin[]) => esbuild.build({ entryPoints: [entry], plugins })\n",
+    "path": "src/bundle.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { layer } from '@effect/sql-pg/PgClient'\n\nexport const pgLayer = layer({ url })\n",
+    "path": "src/orders-store.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { createTestClient, http } from 'viem'\n\nexport const client = createTestClient({ mode: 'anvil', transport: http(url) })\n",
+    "path": "src/chain-client.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { buildSync } from 'esbuild'\n\nexport const bundle = (entry: string) => buildSync({ entryPoints: [entry] })\n",
+    "path": "src/bundle.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import * as PgClient from '@effect/sql-pg/PgClient'\n\nexport const orders = PgClient\n  .layer({ url })\n  .pipe(Layer.orDie)\n",
+    "path": "src/orders-store.ts",
+    "tool": "write",
+    "expect": "fire",
+    "stratum": "exact-violation"
+  },
+  {
+    "payload": "import { build } from 'esbuild'\nimport { transform } from './format.js'\n\nexport const isEsbuildBuild = (fn: unknown) => fn === build\nexport const formatted = transform('hi')\n",
+    "path": "src/is-esbuild.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
+  },
+  {
+    "payload": "import { createAuthClient } from 'better-auth/client'\n\nexport const auth = createAuthClient({ baseURL: make(url) })\n",
+    "path": "src/auth-client.ts",
+    "tool": "write",
+    "expect": "no-fire",
+    "stratum": "near-miss"
   }
 ]
