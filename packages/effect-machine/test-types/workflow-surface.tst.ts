@@ -18,7 +18,7 @@ import {
   Malformed,
   Rejected,
 } from './__fixtures__/admit-decoded-command.js'
-import { CommandRefused, StructCmd, UntaggedCmd, UntaggedEventList } from './__fixtures__/Command.fixture.js'
+import { CommandRefused, StructCmd, UntaggedEventList } from './__fixtures__/Command.fixture.js'
 import {
   DecisionError,
   ErrorClassDecision,
@@ -35,6 +35,13 @@ type DecisionVariants = DecisionOne | DecisionTwo
 interface UntaggedMember {
   readonly value: number
 }
+
+interface WideTagMember {
+  readonly _tag: string
+  readonly value: number
+}
+
+type IndexedMember = Readonly<Record<string, 'Fail'>>
 
 interface UnbrandedOne {
   readonly _tag: 'UnbrandedOne'
@@ -389,7 +396,7 @@ describe('the channels the declared schemas pin', () => {
 describe('the command channel the widened decider keeps', () => {
   it('Should_KeepTheClassCommand_When_TheDeciderWidensItsParameter', () => {
     expect(refuseWidenedCommand.decide).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
-    expect(refuseWidenedCommand.decide).type.not.toBeCallableWith(UntaggedCmd.make({ value: 1 }))
+    expect(refuseWidenedCommand.decide).type.not.toBeCallableWith({ _tag: 'AnotherCmd', value: 1 })
   })
 
   it('Should_PublishTheWidenedDecision_When_TheCommandChannelStaysTheClass', () => {
@@ -470,6 +477,21 @@ describe('the decision-shape markers as measured', () => {
 
   it('Should_RefuseTheMarker_When_TheErrorChannelCarriesNoTag', () => {
     expect<Workflow.Inhabited<DecisionVariants, UntaggedMember>>().type.toBe<Workflow.UntaggedError>()
+  })
+
+  it('Should_RefuseTheMarker_When_AVariantTagIsNotALiteral', () => {
+    expect<Workflow.Inhabited<DecisionOne | WideTagMember, CommandRefused>>().type.toBe<
+      Workflow.UntaggedDecision & Workflow.UnsharedTypeId
+    >()
+    expect<Workflow.Inhabited<DecisionOne | IndexedMember, CommandRefused>>().type.toBe<
+      Workflow.UntaggedDecision & Workflow.UnsharedTypeId
+    >()
+  })
+
+  it('Should_RefuseTheMarker_When_TheErrorTagIsNotALiteral', () => {
+    expect<Workflow.Inhabited<DecisionVariants, WideTagMember>>().type.toBe<Workflow.UntaggedError>()
+    expect<Workflow.Inhabited<DecisionVariants, IndexedMember>>().type.toBe<Workflow.UntaggedError>()
+    expect<Workflow.Inhabited<DecisionVariants, CommandRefused | WideTagMember>>().type.toBe<Workflow.UntaggedError>()
   })
 
   it('Should_RefuseTheMarker_When_TheDecisionChannelIsNever', () => {

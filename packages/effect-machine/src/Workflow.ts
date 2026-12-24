@@ -43,8 +43,11 @@ type Top<A = unknown> = A
 
 type AtLeastTwoDistinct<T, U = T> = U extends U ? [T] extends [U] ? false : true : never
 
-type TaggedMembers<D> = D extends D ? '_tag' extends keyof D ? [D['_tag']] extends [string] ? true : false : false
-  : never
+type HasLiteralTag<Member> = '_tag' extends keyof Member
+  ? string extends keyof Member | Member['_tag'] ? false : [Member['_tag']] extends [string] ? true : false
+  : false
+
+type TaggedMembers<D> = D extends D ? HasLiteralTag<D> : never
 
 type MutuallyAssignable<A, B> = [A] extends [B] ? [B] extends [A] ? true : false : false
 
@@ -74,10 +77,7 @@ type ErrorClassMembers<D> = D extends D ? [D] extends [Error] ? true : false : n
 
 type NoErrorClassDecision<D> = true extends ErrorClassMembers<D> ? ErrorClassDecision : Top
 
-type DispatchableTag<E> = '_tag' extends keyof E ? [E['_tag']] extends [string] ? Top : UntaggedError
-  : UntaggedError
-
-type ErrorLaw<E> = [E] extends [never] ? Top : DispatchableTag<E>
+type ErrorLaw<E> = false extends TaggedMembers<E> ? UntaggedError : Top
 
 type ExclusiveOutcomes<D, E> = AtLeastTwoDistinct<D | E> extends false ? SingleVariantDecision : Top
 

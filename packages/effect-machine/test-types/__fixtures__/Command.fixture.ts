@@ -1,9 +1,5 @@
 import * as S from 'effect/Schema'
 
-export class UntaggedCmd extends S.Class<UntaggedCmd, { readonly brand: unique symbol }>('UntaggedCmd')({
-  value: S.Int,
-}) {}
-
 export const StructCmd = S.Struct({ value: S.Int })
 
 export const UntaggedEventList = S.Array(StructCmd)
