@@ -824,6 +824,10 @@
   dir: packages/gherkin/effect-gherkin-spec
   intents:
     - heavy-boxes-marry
+"@systemfsoftware/effect-machine@0.1.0-beta.0":
+  dir: packages/effect-machine
+  intents:
+    - controlled-effect-machine
 "@systemfsoftware/effect-memfs@1.2.0":
   dir: packages/effect-memfs
   intents:
@@ -1622,6 +1626,10 @@
   intents:
     - dependency-catalog-refresh
     - testing-cutover-oxlint-config-cell-architecture
+"@systemfsoftware/oxlint-config-cell-architecture@8.0.0-beta.0":
+  dir: packages/oxlint-presets/oxlint-config-cell-architecture
+  intents:
+    - no-filename-rules
 "@systemfsoftware/oxlint-config-dmmf@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-dmmf
   intents:
@@ -1648,6 +1656,10 @@
     - dependency-catalog-refresh
     - effect-schema-plugin-from-npm
     - testing-cutover-oxlint-config-dmmf
+"@systemfsoftware/oxlint-config-dmmf@7.0.0-beta.0":
+  dir: packages/oxlint-presets/oxlint-config-dmmf
+  intents:
+    - no-filename-rules
 "@systemfsoftware/oxlint-config-recommended@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1668,6 +1680,10 @@
     - sharp-lamps-kneel
     - testing-cutover-oxlint-config-recommended
     - tsgo-pending-rules
+"@systemfsoftware/oxlint-config-recommended@11.0.0-beta.1":
+  dir: packages/oxlint-presets/oxlint-config-recommended
+  intents:
+    - no-filename-rules
 "@systemfsoftware/oxlint-config-recommended@2.0.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1763,6 +1779,10 @@
   intents:
     - dependency-catalog-refresh
     - testing-cutover-oxlint-plugin-cell-architecture
+"@systemfsoftware/oxlint-plugin-cell-architecture@8.0.0-beta.0":
+  dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
+  intents:
+    - no-filename-rules
 "@systemfsoftware/oxlint-plugin-cell-vocabulary@1.1.0":
   dir: packages/oxlint-plugins/cell-vocabulary
   intents:
@@ -1835,6 +1855,10 @@
   intents:
     - dependency-catalog-refresh
     - testing-cutover-oxlint-plugin-dmmf-workflow
+"@systemfsoftware/oxlint-plugin-dmmf-workflow@9.0.0-beta.0":
+  dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
+  intents:
+    - no-filename-rules
 "@systemfsoftware/oxlint-plugin-effect-dmmf@2.0.0":
   dir: packages/oxlint-plugins/effect-dmmf
   intents:
@@ -2242,6 +2266,10 @@
     - dependency-catalog-refresh
     - removed-test-file-outside-tests-dir
     - testing-cutover-oxlint-plugin-test-discipline
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.1":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - test-helper-advice
 "@systemfsoftware/oxlint-plugin-test-discipline@3.6.0":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:

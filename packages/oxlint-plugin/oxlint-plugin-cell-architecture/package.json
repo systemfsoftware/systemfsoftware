@@ -1,7 +1,7 @@
 {
   "name": "@systemfsoftware/oxlint-plugin-cell-architecture",
   "license": "Apache-2.0",
-  "version": "7.1.6-beta.0",
+  "version": "8.0.0-beta.0",
   "author": "Ryan Lee <drdgvhbh@gmail.com>",
   "repository": {
     "type": "git",

@@ -1,5 +1,11 @@
 # @systemfsoftware/oxlint-plugin-test-discipline
 
+## 11.0.0-beta.1
+
+### Patch Changes
+
+- `tests-dir-helpers-in-fixtures` no longer tells you to name a helper `*.schema.ts` or `<stem>.workflow.ts`. It only asks you to move it under `tests/__fixtures__/`.
+
 ## 11.0.0-beta.0
 
 ### Major Changes
