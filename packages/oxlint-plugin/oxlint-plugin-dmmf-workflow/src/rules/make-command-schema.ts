@@ -160,7 +160,7 @@ export const makeCommandSchema = defineRule({
   create(context: Context) {
     return {
       Program() {
-        for (const boundary of collectMakeBoundaries(context).filter(({ taker }) => taker === 'Workflow.make')) {
+        for (const boundary of collectMakeBoundaries(context)) {
           const command = boundary.commandProperty === null ? null : peelLaunderedProperty(boundary.commandProperty)
           if (command === null) continue
 

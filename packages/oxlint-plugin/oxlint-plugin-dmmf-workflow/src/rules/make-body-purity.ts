@@ -230,7 +230,7 @@ export const makeBodyPurity = defineRule({
         node: boundary.makeCall,
         messageId: 'unresolvableMakeArgument',
         data: {
-          name: `the decide property of this ${boundary.taker} call`,
+          name: 'the decide property of this Workflow.make call',
           expected: UNRESOLVABLE_MAKE_ARGUMENT_EXPECTED,
           actual: UNRESOLVABLE_MAKE_ARGUMENT_ACTUAL,
           fix: UNRESOLVABLE_MAKE_ARGUMENT_FIX,
@@ -276,7 +276,7 @@ export const makeBodyPurity = defineRule({
 
     return {
       Program() {
-        boundaries = collectMakeBoundaries(context).filter(({ taker }) => taker === 'Workflow.make')
+        boundaries = collectMakeBoundaries(context)
         if (boundaries.length === 0) return
         for (const boundary of boundaries) {
           const body = boundary.resolvedBody

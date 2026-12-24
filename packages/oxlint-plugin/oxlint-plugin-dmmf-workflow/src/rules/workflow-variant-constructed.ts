@@ -194,7 +194,7 @@ export const workflowVariantConstructed = defineRule({
     if (isTestFile(context.filename)) return {}
     return {
       Program() {
-        const boundaries = collectMakeBoundaries(context).filter(({ taker }) => taker === 'Workflow.make')
+        const boundaries = collectMakeBoundaries(context)
         if (boundaries.length === 0) return
 
         const facts = collectFileFacts(context)

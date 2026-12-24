@@ -20,9 +20,6 @@ export const WORKFLOW_IMPORT_NAME = 'Workflow' as const
 /** The import name a specifier must carry to be the machine value. */
 export const MACHINE_IMPORT_NAME = 'Machine' as const
 
-/** The member of the machine value that takes a decision. */
-const MACHINE_RUN_MEMBER = 'run' as const
-
 /** The options-object property carrying the decision body. */
 const DECIDE_PROPERTY = 'decide' as const
 
@@ -49,10 +46,8 @@ type FunctionLike = ESTree.Function & { readonly type: 'FunctionDeclaration' | '
 
 export type MakeBodyKind = ESTree.ArrowFunctionExpression | FunctionLike
 
-export type DecisionTaker = 'Workflow.make' | 'Machine.run'
-
 /**
- * A located decision boundary — a `Workflow.make` or `Machine.run` call, named by `taker`. `resolvedBody`
+ * A located workflow construction boundary — a `Workflow.make` call. `resolvedBody`
  * is the decider body, read from the `decide` property of the single options
  * object argument: an inline function, or a module-scope function reference
  * resolved in the same file, including a shorthand property. It is `null` when
@@ -66,7 +61,6 @@ export type DecisionTaker = 'Workflow.make' | 'Machine.run'
  * reading it stays silent there rather than reporting a second time.
  */
 export interface MakeBoundary {
-  readonly taker: DecisionTaker
   readonly makeCall: ESTree.CallExpression
   readonly resolvedBody: MakeBodyKind | null
   readonly commandProperty: ESTree.Node | null
@@ -215,15 +209,6 @@ const isMakeBoundaryOrigin = (origin: ImportOrigin): boolean => {
   return isConstructorMember(firstMember) || firstMember === WORKFLOW_IMPORT_NAME
 }
 
-const decisionTakerOf = (origin: ImportOrigin | null): DecisionTaker | null => {
-  if (origin === null) return null
-  if (isMakeBoundaryOrigin(origin)) return 'Workflow.make'
-  return origin.source === WORKFLOW_SOURCE && originFirstMember(origin) === MACHINE_IMPORT_NAME &&
-      originFinalMember(origin) === MACHINE_RUN_MEMBER
-    ? 'Machine.run'
-    : null
-}
-
 /**
  * The follow-the-reference walk: a module-scope function handed to `make` by
  * name is resolved to its declaration in the same file, with an alias chain
@@ -290,8 +275,8 @@ export const collectMakeBoundaries = (context: Context): readonly MakeBoundary[]
   const visitorKeys = context.sourceCode.visitorKeys
   walkNodes(context.sourceCode.ast, visitorKeys, (node) => {
     if (!isCallExpression(node)) return
-    const taker = decisionTakerOf(resolveImportOrigin(node.callee, context.sourceCode.getScope))
-    if (taker === null) return
+    const origin = resolveImportOrigin(node.callee, context.sourceCode.getScope)
+    if (origin === null || !isMakeBoundaryOrigin(origin)) return
     // The construction is the call that INVOKES the make function, and its own
     // argument list is not always the call's. `make.bind(...)` is a partial
     // application - its arguments are the this-bound target, not the options
@@ -328,7 +313,6 @@ export const collectMakeBoundaries = (context: Context): readonly MakeBoundary[]
       }
     }
     boundaries.push({
-      taker,
       makeCall: node,
       resolvedBody,
       commandProperty: propertyValueOf(options, COMMAND_PROPERTY),

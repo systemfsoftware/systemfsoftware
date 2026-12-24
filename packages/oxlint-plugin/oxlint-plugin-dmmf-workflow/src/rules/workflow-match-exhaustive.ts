@@ -41,7 +41,7 @@ export const workflowMatchExhaustive = defineRule({
 
     return {
       Program() {
-        boundaries = collectMakeBoundaries(context).filter(({ taker }) => taker === 'Workflow.make')
+        boundaries = collectMakeBoundaries(context)
       },
       CallExpression(node: ESTree.CallExpression) {
         // No make boundary in the file: the containment filter below would
