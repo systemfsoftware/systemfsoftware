@@ -1,4 +1,4 @@
-import { checkPackage, type Finding, formatFinding } from '@systemfsoftware/module-check'
+import { checkPackage, formatFinding } from '@systemfsoftware/module-check'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
@@ -188,6 +188,15 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
       'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orDie`',
     fix: 'Effect.catchTag',
   },
+  'src/swallowed-tags-or-else.ts': {
+    found: 'errors `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catchTags`',
+    fix: 'Effect.catchTag',
+  },
+  'src/swallowed-self-form.ts': {
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orDie`',
+    fix: 'Effect.catchTag',
+  },
   'src/swallowed-or-else-succeed.ts': {
     found:
       'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orElseSucceed`',
@@ -249,27 +258,13 @@ it('refuses forced, half-read and swallowed answers with the decision, what was 
   const result = checkPackage({ rootDir: fixture('check-whole-answer-refused') })
   expect(result.ok).toBe(false)
   expect(result.findings.every((finding) => finding.rule === 'whole-answer')).toBe(true)
-  expect(result.files).toBe(53)
-  const byFile = new Map<string, readonly Finding[]>()
+  expect(result.files).toBe(55)
+  expect(result.findings.map((finding) => finding.file).sort()).toEqual(Object.keys(EXPECTED_REFUSALS).sort())
   for (const finding of result.findings) {
-    const list = byFile.get(finding.file) ?? []
-    byFile.set(finding.file, [...list, finding])
-  }
-  expect([...byFile.keys()].sort()).toEqual(Object.keys(EXPECTED_REFUSALS).sort())
-  for (const [file, expected] of Object.entries(EXPECTED_REFUSALS)) {
-    const findings = byFile.get(file) ?? []
-    const matching = findings.filter((finding) =>
-      finding.rule === 'whole-answer' &&
-      finding.found.includes(expected.found) &&
-      finding.fix.includes(expected.fix)
-    )
-    expect(matching).toHaveLength(1)
-    const finding = matching[0]
-    if (finding === undefined) throw new Error(`no finding for ${file}`)
-    const formatted = formatFinding(finding)
-    expect(formatted).toMatch(
-      new RegExp(`^${file.replaceAll('.', '\\.')}:\\d+:\\d+ \\[whole-answer\\] found: .+\\. fix: .+\\.$`),
-    )
+    const expected = EXPECTED_REFUSALS[finding.file]
+    expect(finding.found).toContain(expected?.found)
+    expect(finding.fix).toContain(expected?.fix)
+    expect(formatFinding(finding)).toMatch(/^src\/[\w-]+\.ts:\d+:\d+ \[whole-answer\] found: .+\. fix: .+\.$/)
   }
 })
 
