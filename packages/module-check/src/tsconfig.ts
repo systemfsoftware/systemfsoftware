@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { type Expression, parseSync } from 'oxc-parser'
-import { propertyKeyNameOf, staticStringValue, unwrapExpression } from './ast.js'
+import { isRecord, propertyKeyNameOf, staticStringValue, unwrapExpression } from './ast.js'
+import { isFile } from './is-file.js'
 
 export interface PathMapping {
   readonly pattern: string
@@ -32,9 +33,6 @@ export type ProjectConfigResult =
   | { readonly ok: true; readonly config: ProjectConfig }
   | { readonly ok: false; readonly message: string }
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 const stringOf = (value: unknown): string | undefined => typeof value === 'string' ? value : undefined
 
 const stringList = (value: unknown): readonly string[] =>
@@ -43,14 +41,6 @@ const stringList = (value: unknown): readonly string[] =>
 const TS_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts'] as const
 
 const isTypeScriptFile = (path: string): boolean => TS_EXTENSIONS.some((extension) => path.endsWith(extension))
-
-const isFile = (path: string): boolean => {
-  try {
-    return statSync(path).isFile()
-  } catch {
-    return false
-  }
-}
 
 const tscOf = (rootDir: string): string | undefined => {
   let directory = resolve(rootDir)
@@ -253,4 +243,29 @@ export const loadProjectConfig = (rootDirInput: string, tsconfigInput: string): 
       })),
     },
   }
+}
+
+// The one `paths` pattern tsc uses for a specifier: an exact one, else the longest prefix. When none of
+// its targets exists tsc does not try another pattern.
+export const patternMatchOf = (paths: readonly PathMapping[], specifier: string) => {
+  let best: { readonly mapping: PathMapping; readonly prefix: number; readonly captured: string } | undefined
+  for (const mapping of paths) {
+    const star = mapping.pattern.indexOf('*')
+    if (star < 0) {
+      if (mapping.pattern === specifier) return { mapping, captured: '' }
+      continue
+    }
+    const prefix = mapping.pattern.slice(0, star)
+    const suffix = mapping.pattern.slice(star + 1)
+    if (
+      !specifier.startsWith(prefix) || !specifier.endsWith(suffix) ||
+      specifier.length < prefix.length + suffix.length || (best !== undefined && prefix.length <= best.prefix)
+    ) continue
+    best = {
+      mapping,
+      prefix: prefix.length,
+      captured: specifier.slice(prefix.length, specifier.length - suffix.length),
+    }
+  }
+  return best
 }

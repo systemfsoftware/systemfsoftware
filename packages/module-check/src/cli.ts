@@ -2,6 +2,7 @@
 import { statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { checkPackage } from './checkPackage.js'
+import { isFile } from './is-file.js'
 import { formatFinding } from './types.js'
 
 const USAGE = 'usage: module-check --project <package-dir-or-tsconfig>'
@@ -37,14 +38,6 @@ const parseArgs = (args: readonly string[]): ArgsResult => {
 const isDirectory = (path: string): boolean => {
   try {
     return statSync(path).isDirectory()
-  } catch {
-    return false
-  }
-}
-
-const isFile = (path: string): boolean => {
-  try {
-    return statSync(path).isFile()
   } catch {
     return false
   }

@@ -1,4 +1,4 @@
-import type { Origin } from '../model.js'
+import type { Origin } from '../origin.js'
 import { samePath } from './decision-syntax.js'
 
 export const isEffectExport = (origin: Origin, namespace: string, name: string): boolean => {

@@ -1,4 +1,5 @@
-import type { ModuleModel, TopDeclaration } from '../model.js'
+import type { ModuleModel } from '../model.js'
+import type { TopDeclaration } from '../module-declarations.js'
 import type { Rule } from '../rule.js'
 import type { Finding } from '../types.js'
 

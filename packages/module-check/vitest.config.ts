@@ -6,5 +6,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    // Every check starts `tsc` once or more, so the default limit of 5 s measures the machine.
+    testTimeout: 60_000,
   },
 })

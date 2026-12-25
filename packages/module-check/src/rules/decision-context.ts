@@ -1,5 +1,6 @@
 import type { CallExpression, Node } from 'oxc-parser'
-import type { ModuleModel, Origin } from '../model.js'
+import type { ModuleModel } from '../model.js'
+import type { Origin } from '../origin.js'
 import type { Project } from '../project.js'
 import type { RuleId } from '../types.js'
 
