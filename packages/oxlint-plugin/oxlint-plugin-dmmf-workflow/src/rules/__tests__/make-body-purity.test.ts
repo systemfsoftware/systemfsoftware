@@ -18,11 +18,6 @@ const ruleTester = new RuleTester({
 
 const PURE_BODY_EXPECTED =
   'a decision body whose references resolve to parameters, const locals, declarations in this same file, benign builtins, the sealed pure effect surface, or a relative import it only constructs'
-const CONTROL_EXPECTED =
-  'a single decision path: one expression of exhaustive dispatch, with at most one defensive guard as the first statement converging immediately'
-const CONTROL_ACTUAL = 'a control-flow construct that opens a second path inside the decision'
-const CONTROL_FIX =
-  'extract the branching into the kernel and dispatch over a closed type; delete the branch when it guards nothing'
 const IO_ACTUAL = 'a reference to an I/O module carrying Effects/Layers/services or a Node I/O builtin'
 const IO_GLOBAL_ACTUAL = 'a reference to an I/O global (console, process, Deno, timers, fetch) inside the decision'
 const MODULE_STATE_ACTUAL =
@@ -52,7 +47,7 @@ const UNRESOLVABLE_MAKE_ARGUMENT_EXPECTED = 'a decision body the rules can locat
 const UNRESOLVABLE_MAKE_ARGUMENT_ACTUAL =
   'a decide property whose body is not visible from this file (missing, imported, a non-function value, or an unresolvable reference)'
 const UNRESOLVABLE_MAKE_ARGUMENT_FIX =
-  'write the decision body inline, or bind it to a module-scope function in this file, so the one-path and purity obligations bind'
+  'write the decision body inline, or bind it to a module-scope function in this file, so the purity obligations bind'
 
 const referenceError = (
   messageId: string,
@@ -62,11 +57,6 @@ const referenceError = (
 ): { readonly messageId: string; readonly data: Record<string, string> } => ({
   messageId,
   data: { name, expected: PURE_BODY_EXPECTED, actual, fix },
-})
-
-const controlError = (name: string): { readonly messageId: string; readonly data: Record<string, string> } => ({
-  messageId: 'controlFlowBanned',
-  data: { name, expected: CONTROL_EXPECTED, actual: CONTROL_ACTUAL, fix: CONTROL_FIX },
 })
 
 const unresolvableMakeArgumentError = {
@@ -108,6 +98,25 @@ ruleTester.run('make-body-purity', makeBodyPurity, {
       Match.tag('b', () => Result.succeed('b')),
       Match.exhaustive,
     )`),
+    },
+    {
+      name: 'Should_Pass_When_APureBodyBranchesFreely',
+      code: makeWorkflow(`(command: { readonly n: number; readonly names: ReadonlyArray<string> }) => {
+  const doubled = command.n * 2
+  if (doubled === 0) return Result.succeed('zero')
+  if (doubled > 10 && command.names.length > 0) {
+    return doubled > 100 || command.names.length > 5 ? Result.succeed('huge') : Result.succeed('large')
+  }
+  for (const name of command.names) {
+    if (name === 'first') return Result.succeed(name)
+  }
+  switch (command.n) {
+    case 1:
+      return Result.succeed('one')
+    default:
+      return Result.succeed('other')
+  }
+}`),
     },
     {
       name: 'Should_Pass_When_BodyReferencesModuleSchemaClasses',
@@ -695,53 +704,17 @@ export const workflow = Workflow.make({ command: Cmd, decision: Decision, error:
       errors: [unresolvableMakeArgumentError],
     },
     {
-      name: 'Should_ReportControlFlow_When_BodyHasAnIfPastTheFirstStatement',
+      name: 'Should_ReportIoGlobal_When_TheCallSitsInsideABranch',
       code: makeWorkflow(`(command: { readonly n: number }) => {
-  const doubled = command.n * 2
-  if (doubled === 0) return Result.succeed('zero')
-  return Result.succeed('other')
+  if (command.n === 0) return Result.succeed('zero')
+  return command.n > 1 ? Result.succeed(fetch('https://example.com')) : Result.succeed('one')
 }`),
       errors: [
-        controlError('an if statement inside the decision body'),
+        referenceError('ioGlobalReference', 'a reference to fetch', IO_GLOBAL_ACTUAL, IO_FIX),
       ],
     },
     {
-      name: 'Should_ReportControlFlow_When_GuardDoesNotConvergeImmediately',
-      code: makeWorkflow(`(command: { readonly n: number }) => {
-  if (command.n === 0) {
-    Result.succeed('zero')
-  }
-  return Result.succeed('other')
-}`),
-      errors: [
-        {
-          messageId: 'controlFlowBanned',
-          data: {
-            name: 'an if statement inside the decision body',
-            expected: CONTROL_EXPECTED,
-            actual: CONTROL_ACTUAL,
-            fix: CONTROL_FIX,
-          },
-        },
-      ],
-    },
-    {
-      name: 'Should_ReportControlFlow_When_BodyUsesATernary',
-      code: makeWorkflow(`(command: { readonly n: number }) =>
-  command.n === 0 ? Result.succeed('zero') : Result.succeed('other')`),
-      errors: [
-        controlError('a ternary (? :) inside the decision body'),
-      ],
-    },
-    {
-      name: 'Should_ReportControlFlow_When_BodyUsesAndOrOr',
-      code: makeWorkflow(`(command: { readonly n?: number }) => Result.succeed(command.n && command.n)`),
-      errors: [
-        controlError('a logical expression (&& or ||) inside the decision body'),
-      ],
-    },
-    {
-      name: 'Should_ReportControlFlow_When_BodyUsesAForLoop',
+      name: 'Should_ReportMutableLocals_When_ALoopCountsWithLet',
       code: makeWorkflow(`(command: { readonly n: number }) => {
   let sum = 0
   for (let i = 0; i < command.n; i++) sum += i
@@ -749,20 +722,7 @@ export const workflow = Workflow.make({ command: Cmd, decision: Decision, error:
 }`),
       errors: [
         referenceError('mutableLocalReference', 'a reference to sum', MUTABLE_LOCAL_ACTUAL, MUTABLE_LOCAL_FIX),
-        controlError('a for loop inside the decision body'),
         referenceError('mutableLocalReference', 'a reference to i', MUTABLE_LOCAL_ACTUAL, MUTABLE_LOCAL_FIX),
-      ],
-    },
-    {
-      name: 'Should_ReportControlFlow_When_BodyUsesASwitchStatement',
-      code: makeWorkflow(`(command: { readonly tag: string }) => {
-  switch (command.tag) {
-    case 'a': return Result.succeed('a')
-    default: return Result.succeed('other')
-  }
-}`),
-      errors: [
-        controlError('a switch statement inside the decision body'),
       ],
     },
     {

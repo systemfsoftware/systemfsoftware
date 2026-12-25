@@ -79,22 +79,13 @@ export const MUTABLE_LOCAL_FIX = 'declare it const, or delete it when nothing co
 export const UNRESOLVABLE_FIX =
   'bind the name, import it, or delete the reference; a name this file cannot resolve is a name the decision cannot depend on' as const
 
-export const CONTROL_FLOW_BANNED_EXPECTED =
-  'a single decision path: one expression of exhaustive dispatch, with at most one defensive guard as the first statement converging immediately' as const
-
-export const CONTROL_FLOW_BANNED_ACTUAL =
-  'a control-flow construct that opens a second path inside the decision' as const
-
-export const CONTROL_FLOW_BANNED_FIX =
-  'extract the branching into the kernel and dispatch over a closed type; delete the branch when it guards nothing' as const
-
 export const UNRESOLVABLE_MAKE_ARGUMENT_EXPECTED = 'a decision body the rules can locate in this file' as const
 
 export const UNRESOLVABLE_MAKE_ARGUMENT_ACTUAL =
   'a decide property whose body is not visible from this file (missing, imported, a non-function value, or an unresolvable reference)' as const
 
 export const UNRESOLVABLE_MAKE_ARGUMENT_FIX =
-  'write the decision body inline, or bind it to a module-scope function in this file, so the one-path and purity obligations bind' as const
+  'write the decision body inline, or bind it to a module-scope function in this file, so the purity obligations bind' as const
 
 export const RUNTIME_IMPORT_ACTUAL =
   'a runtime import inside the decision body — import(...) or require(...) performs a module load when the decision runs' as const
@@ -111,27 +102,11 @@ export const MODULE_MUTATION_FIX =
 export const IO_IMPORT_REFERENCE_MESSAGE =
   '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
-export const CONTROL_FLOW_BANNED_MESSAGE =
-  '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
-
-/** The node type a banned control-flow construct reports under, as the {{name}} slot. */
-export const CONTROL_FLOW_KEYWORD_OF: Readonly<Record<string, string>> = {
-  IfStatement: 'an if statement inside the decision body',
-  ConditionalExpression: 'a ternary (? :) inside the decision body',
-  LogicalExpression: 'a logical expression (&& or ||) inside the decision body',
-  ForStatement: 'a for loop inside the decision body',
-  ForInStatement: 'a for-in loop inside the decision body',
-  ForOfStatement: 'a for-of loop inside the decision body',
-  WhileStatement: 'a while loop inside the decision body',
-  DoWhileStatement: 'a do-while loop inside the decision body',
-  SwitchStatement: 'a switch statement inside the decision body',
-} as const
-
 export const meta = {
   type: 'problem',
   docs: {
     description:
-      'A decision body, given to Workflow.make, performs no I/O visible in the file that declares it: an I/O import, module-level state, a mutable local, an I/O global and an unbound name are refused, and control flow is limited to one converging first-statement guard. A relative import may be constructed (new X or X.make) and used in no other way, whatever its file is called.',
+      'A decision body, given to Workflow.make, performs no I/O visible in the file that declares it: an I/O import, module-level state, a mutable local, an I/O global and an unbound name are refused. How the body branches is not limited. A relative import may be constructed (new X or X.make) and used in no other way, whatever its file is called.',
   },
   schema: [Options],
   messages: {
@@ -143,7 +118,6 @@ export const meta = {
     unsealedImportReference: IO_IMPORT_REFERENCE_MESSAGE,
     runtimeImportReference: IO_IMPORT_REFERENCE_MESSAGE,
     moduleMutationReference: IO_IMPORT_REFERENCE_MESSAGE,
-    controlFlowBanned: CONTROL_FLOW_BANNED_MESSAGE,
-    unresolvableMakeArgument: CONTROL_FLOW_BANNED_MESSAGE,
+    unresolvableMakeArgument: IO_IMPORT_REFERENCE_MESSAGE,
   },
 } as const

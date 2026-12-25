@@ -1,11 +1,7 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { collectMakeBoundaries, type MakeBodyKind, type MakeBoundary } from '@systemfsoftware/oxlint-make-boundary'
+import { collectMakeBoundaries, type MakeBoundary } from '@systemfsoftware/oxlint-make-boundary'
 import {
-  CONTROL_FLOW_BANNED_ACTUAL,
-  CONTROL_FLOW_BANNED_EXPECTED,
-  CONTROL_FLOW_BANNED_FIX,
-  CONTROL_FLOW_KEYWORD_OF,
   IO_FIX,
   IO_GLOBAL_ACTUAL,
   IO_IMPORT_ACTUAL,
@@ -44,47 +40,7 @@ export type MessageIds =
   | 'unsealedImportReference'
   | 'runtimeImportReference'
   | 'moduleMutationReference'
-  | 'controlFlowBanned'
   | 'unresolvableMakeArgument'
-
-/**
- * The banned control-flow node kinds, derived from the config's keyword map so the set
- * is declared once. The logical-expression entry is excluded: `&&`/`||` are scanned
- * separately (the guard's test may reach for defaults, so the operator decides, not the
- * node kind).
- */
-const CONTROL_FLOW_TYPES: ReadonlySet<string> = new Set(
-  Object.keys(CONTROL_FLOW_KEYWORD_OF).filter((type) => type !== 'LogicalExpression'),
-)
-
-const isWalkable = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && 'type' in value
-
-const isNodeLike = (value: unknown): value is ESTree.Node =>
-  isWalkable(value) && typeof value['start'] === 'number' && typeof value['end'] === 'number'
-
-/** A defensive guard's branches must end the function immediately. */
-const convergesImmediately = (node: ESTree.Node | undefined): boolean =>
-  node !== undefined && (node.type === 'ReturnStatement' || node.type === 'ThrowStatement')
-
-const isConvergingGuard = (node: ESTree.Node): boolean => {
-  if (node.type !== 'IfStatement') return false
-  const consequent = node.consequent
-  if (consequent.type !== 'BlockStatement') return convergesImmediately(consequent)
-  return consequent.body.length === 1 && convergesImmediately(consequent.body[0])
-}
-
-const firstStatementOf = (body: MakeBodyKind): ESTree.Node | undefined => {
-  const block = body.body
-  return block !== null && block.type === 'BlockStatement' ? block.body[0] : undefined
-}
-
-/** The single allowed `if`: the block's first statement, converging immediately. */
-const isAllowedGuard = (node: ESTree.Node, body: MakeBodyKind): boolean => {
-  if (node.type !== 'IfStatement') return false
-  const first = firstStatementOf(body)
-  return first !== undefined && first === node && isConvergingGuard(node)
-}
 
 const verdictOfKind = (verdict: FailingReferenceVerdict): MessageIds => {
   switch (verdict.kind) {
@@ -179,7 +135,7 @@ const verdictData = (
  * builtins, the sealed pure `effect` surface, or a relative import the body only
  * constructs. The refused set is I/O imports, every other use of an import,
  * module state, local mutation, I/O globals and an unbound
- * name. Control flow is limited to a single converging first-statement guard.
+ * name. How a pure body branches is not this rule's business.
  */
 export const makeBodyPurity = defineRule({
   meta,
@@ -210,20 +166,6 @@ export const makeBodyPurity = defineRule({
       })
     }
 
-    const reportControl = (node: ESTree.Node): void => {
-      if (!isNewlyReported(node)) return
-      context.report({
-        node,
-        messageId: 'controlFlowBanned',
-        data: {
-          name: CONTROL_FLOW_KEYWORD_OF[node.type] ?? 'a banned control-flow construct',
-          expected: CONTROL_FLOW_BANNED_EXPECTED,
-          actual: CONTROL_FLOW_BANNED_ACTUAL,
-          fix: CONTROL_FLOW_BANNED_FIX,
-        },
-      })
-    }
-
     const reportUnresolvableArgument = (boundary: MakeBoundary): void => {
       if (!isNewlyReported(boundary.makeCall)) return
       context.report({
@@ -236,42 +178,6 @@ export const makeBodyPurity = defineRule({
           fix: UNRESOLVABLE_MAKE_ARGUMENT_FIX,
         },
       })
-    }
-
-    const scanControlFlow = (body: MakeBodyKind): void => {
-      const walk = (value: unknown, inGuardTest: boolean): void => {
-        if (!isWalkable(value)) return
-        const node = isNodeLike(value) ? value : null
-        if (node === null) return
-        const type = value['type']
-        if (typeof type !== 'string') return
-        if (type === 'LogicalExpression') {
-          const operator = value['operator']
-          if ((operator === '&&' || operator === '||') && !inGuardTest) {
-            reportControl(node)
-          }
-        } else if (CONTROL_FLOW_TYPES.has(type)) {
-          if (type === 'IfStatement' && !inGuardTest && isAllowedGuard(node, body)) {
-            // The guard's test may reach for defaults with && / ||; its
-            // branches converge immediately and hold no further control flow.
-            walk(value['test'], true)
-            walk(value['consequent'], false)
-            walk(value['alternate'], false)
-            return
-          }
-          reportControl(node)
-          return
-        }
-        for (const key of context.sourceCode.visitorKeys[type] ?? []) {
-          const child = value[key]
-          if (Array.isArray(child)) {
-            for (const entry of child) walk(entry, inGuardTest)
-          } else {
-            walk(child, inGuardTest)
-          }
-        }
-      }
-      walk(body, false)
     }
 
     return {
@@ -287,7 +193,6 @@ export const makeBodyPurity = defineRule({
           for (const report of classifyBodyReferences(body, context)) {
             reportReference(report.name, report.verdict, report.identifier)
           }
-          scanControlFlow(body)
         }
       },
     }
