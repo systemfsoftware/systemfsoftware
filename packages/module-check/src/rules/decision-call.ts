@@ -160,6 +160,18 @@ const calleeText = (callee: Expression): string => {
   return 'call'
 }
 
+const argumentText = (expression: Expression): string => {
+  const node = unwrapExpression(expression)
+  if (node.type === 'Identifier') return `\`${node.name}\``
+  if (node.type === 'MemberExpression') {
+    const member = memberNameOf(node)
+    if (member === null) return 'this member expression'
+    const object = unwrapExpression(node.object)
+    if (object.type === 'Identifier') return `\`${object.name}.${member}\``
+  }
+  return 'this argument'
+}
+
 const directHopFix =
   'import the decision directly from the module that defines it, with no missing export, re-export cycle or computed member access'
 
@@ -186,6 +198,52 @@ const makeDecisionDeclarationChecker = (project: Project): (file: string, declar
     cache.set(key, found)
     return found
   }
+}
+
+const isDecisionValueOrigin = (
+  origin: Origin,
+  isDecisionDeclaration: (file: string, declaration: Node) => boolean,
+): boolean =>
+  origin.kind === 'declaration' && origin.path.length === 0 &&
+  isDecisionDeclaration(origin.file, origin.declaration)
+
+const makeNamespaceDecisionChecker = (
+  project: Project,
+  isDecisionDeclaration: (file: string, declaration: Node) => boolean,
+): (file: string) => boolean => {
+  const cache = new Map<string, boolean>()
+  const holds = (file: string, seen: ReadonlySet<string>): boolean => {
+    const cached = cache.get(file)
+    if (cached !== undefined) return cached
+    if (seen.has(file)) return false
+    const loaded = project.loadModel(file)
+    if (!loaded.ok) return false
+    const model = loaded.model
+    const next = new Set(seen).add(file)
+    let found = false
+    for (const entry of model.exports) {
+      if (entry.kind === 'star' || entry.kind === 'namespace') {
+        const resolved = project.resolver.resolve(entry.source, model.file)
+        if (resolved.kind === 'workspace' && holds(resolved.file, next)) {
+          found = true
+          break
+        }
+        continue
+      }
+      const origin = model.resolveExportOrigin(entry.exportedName)
+      if (isDecisionValueOrigin(origin, isDecisionDeclaration)) {
+        found = true
+        break
+      }
+      if (origin.kind === 'module-namespace' && holds(origin.file, next)) {
+        found = true
+        break
+      }
+    }
+    cache.set(file, found)
+    return found
+  }
+  return (file) => holds(file, new Set())
 }
 
 const originOfImportedName = (
@@ -216,16 +274,12 @@ const checkRenames = (
   isDecisionDeclaration: (file: string, declaration: Node) => boolean,
   report: (node: Node, rule: RuleId, found: string, fix: string) => void,
 ): void => {
-  const isDecisionValueOrigin = (origin: Origin): boolean =>
-    origin.kind === 'declaration' && origin.path.length === 0 &&
-    isDecisionDeclaration(origin.file, origin.declaration)
-
   for (const binding of model.imports) {
     if (binding.importKind !== 'named') continue
     const importedName = binding.importedName
     if (importedName === null || importedName === binding.localName) continue
     const origin = originOfImportedName(project, model, binding.source, importedName)
-    if (isDecisionValueOrigin(origin)) {
+    if (isDecisionValueOrigin(origin, isDecisionDeclaration)) {
       const name = origin.kind === 'declaration' ? origin.name : importedName
       report(
         binding.node,
@@ -250,7 +304,7 @@ const checkRenames = (
     const localName = entry.kind === 'local' ? entry.localName : entry.importedName
     if (entry.exportedName === localName) continue
     const origin = model.resolveExportOrigin(entry.exportedName)
-    if (isDecisionValueOrigin(origin)) {
+    if (isDecisionValueOrigin(origin, isDecisionDeclaration)) {
       const name = origin.kind === 'declaration' ? origin.name : localName
       report(
         entry.node,
@@ -275,6 +329,7 @@ const checkModel = (
   project: Project,
   model: ModuleModel,
   isDecisionDeclaration: (file: string, declaration: Node) => boolean,
+  namespaceHoldsDecision: (file: string) => boolean,
   findings: Finding[],
 ): void => {
   const file = project.relativeOf(model.file)
@@ -317,9 +372,66 @@ const checkModel = (
   const isDecisionBase = (origin: Origin): boolean =>
     origin.kind === 'declaration' && isDecisionDeclaration(origin.file, origin.declaration)
 
-  const isDecisionValue = (origin: Origin): boolean =>
-    origin.kind === 'declaration' && origin.path.length === 0 &&
-    isDecisionDeclaration(origin.file, origin.declaration)
+  const isDecisionValue = (origin: Origin): boolean => isDecisionValueOrigin(origin, isDecisionDeclaration)
+
+  const isInsideTypeQuery = (node: Node): boolean => {
+    let current = parentOf(node)
+    while (current?.type === 'TSQualifiedName') current = parentOf(current)
+    return current?.type === 'TSTypeQuery'
+  }
+
+  const isPlainNamespaceMemberObject = (node: Node): boolean => {
+    const top = climbParens(node)
+    const parent = parentOf(top)
+    return parent?.type === 'MemberExpression' && parent.object === top && !parent.computed
+  }
+
+  const originOfIdentifierNode = (node: Node): Origin | null => {
+    if (!isExpressionNode(node) || node.type !== 'Identifier') return null
+    return model.originOfExpression(node)
+  }
+
+  const workflowTypeNameOf = (identifier: Node): string | null => {
+    if (identifier.type !== 'Identifier') return null
+    const isWorkflowType = (name: string): boolean => name === 'MadeWorkflow' || name === 'WorkflowBrand'
+    const parent = parentOf(identifier)
+    if (
+      parent?.type === 'TSQualifiedName' && parent.right === identifier && isWorkflowType(identifier.name)
+    ) {
+      let left: Node = parent.left
+      while (left.type === 'TSQualifiedName') left = left.left
+      if (left.type === 'Identifier' && model.bindingOf(left) !== null) {
+        const origin = originOfIdentifierNode(left)
+        if (origin?.kind === 'library' && origin.packageName === EFFECT_MACHINE && origin.path.length === 0) {
+          return identifier.name
+        }
+      }
+    }
+    if (model.bindingOf(identifier) === null) return null
+    const origin = originOfIdentifierNode(identifier)
+    if (origin === null) return null
+    if (
+      origin.kind === 'library' && origin.packageName === EFFECT_MACHINE && origin.path.length === 1 &&
+      isWorkflowType(origin.path[0] ?? '')
+    ) return origin.path[0] ?? null
+    return null
+  }
+
+  const isDirectTopLevelConstInit = (call: CallExpression): boolean => {
+    const top = climbParens(call)
+    const declarator = parentOf(top)
+    if (declarator?.type !== 'VariableDeclarator' || declarator.init !== top) return false
+    if (declarator.id.type !== 'Identifier') return false
+    const declaration = parentOf(declarator)
+    if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const') return false
+    const holder = parentOf(declaration)
+    return holder?.type === 'Program' ||
+      (holder?.type === 'ExportNamedDeclaration' && holder.declaration === declaration &&
+        parentOf(holder)?.type === 'Program')
+  }
+
+  const isKnownDecisionExpression = (expression: Expression): boolean =>
+    isDecisionValueOrigin(model.originOfExpression(expression), isDecisionDeclaration)
 
   const opaqueReferenceRelevant = (identifier: Node, origin: Origin): boolean => {
     if (origin.kind !== 'opaque' || !origin.detail.startsWith('rest destructuring keeps ')) return true
@@ -342,7 +454,11 @@ const checkModel = (
 
   const namedEffectFnGeneratorOf = (fn: Node): boolean => {
     const outer = parentOf(fn)
-    if (outer?.type !== 'CallExpression' || outer.arguments[0] !== fn) return false
+    if (outer?.type !== 'CallExpression') return false
+    const args: readonly Node[] = outer.arguments
+    const index = args[0] === fn ? 0 : args[1] === fn ? 1 : -1
+    if (index < 0 || index > 1) return false
+    if (index === 1 && args[0]?.type !== 'ObjectExpression') return false
     const inner = outer.callee
     if (inner.type !== 'CallExpression') return false
     if (!isEffectFnOrigin(model.originOfExpression(inner.callee))) return false
@@ -726,7 +842,31 @@ const checkModel = (
 
   const handleDecideReference = (node: Node): void => {
     const call = callCalleeOf(node)
-    if (call !== undefined && allowedWorkflowDecideCall(call)) return
+    if (call !== undefined && allowedWorkflowDecideCall(call)) {
+      const first = call.arguments[0]
+      if (first !== undefined && first.type !== 'SpreadElement' && !isKnownDecisionExpression(first)) {
+        const hasDecisionLater = call.arguments.slice(1).some((argument) =>
+          argument.type !== 'SpreadElement' && isKnownDecisionExpression(argument)
+        )
+        if (!hasDecisionLater) {
+          const origin = model.originOfExpression(first)
+          const detail = origin.kind === 'unknown'
+            ? 'it is a parameter or an unresolved value'
+            : origin.kind === 'declaration'
+            ? `\`${origin.name}\` is not made by \`Workflow.make\``
+            : origin.kind === 'opaque' || origin.kind === 'unresolved'
+            ? opaqueDetail(origin)
+            : 'it does not resolve to a decision'
+          report(
+            first,
+            'decision-call',
+            `\`Workflow.decide\` first argument ${argumentText(first)} is not a known decision: ${detail}`,
+            'pass a decision declared as `const name = Workflow.make(...)` directly as the first argument',
+          )
+        }
+      }
+      return
+    }
     const context = describeBadDecideContext(node)
     report(
       node,
@@ -738,8 +878,30 @@ const checkModel = (
 
   const handleIdentifier = (identifier: Node): void => {
     if (!isExpressionNode(identifier) || identifier.type !== 'Identifier') return
+    const workflowTypeName = workflowTypeNameOf(identifier)
+    if (workflowTypeName !== null && !effectMachinePackage) {
+      report(
+        identifier,
+        'decision-call',
+        `\`${workflowTypeName}\` is a workflow type that cannot be named in an annotation outside \`@systemfsoftware/effect-machine\``,
+        'use the decision value returned by `Workflow.make(...)` instead of naming its type',
+      )
+      return
+    }
     if (model.bindingOf(identifier) === null) return
+    if (isInsideTypeQuery(identifier)) return
     const origin = model.originOfExpression(identifier)
+    if (origin.kind === 'module-namespace') {
+      if (!isPlainNamespaceMemberObject(identifier) && namespaceHoldsDecision(origin.file)) {
+        report(
+          identifier,
+          'opaque-hop',
+          `module namespace \`${identifier.name}\` holds a decision and is used as a value`,
+          `import the decision directly from the module that defines it, or access one as a plain \`${identifier.name}.<name>\` member`,
+        )
+        return
+      }
+    }
     if (isDecisionBase(origin)) {
       if (isDecisionValue(origin)) {
         if (!allowedDecisionPosition(identifier)) refuseDecisionValue(identifier, origin)
@@ -798,6 +960,18 @@ const checkModel = (
   }
 
   const visit = (node: Node): void => {
+    if (node.type === 'CallExpression') {
+      if (
+        !testFile && isDecisionConstructorCall(model, node) && !isDirectTopLevelConstInit(node)
+      ) {
+        report(
+          node,
+          'decision-call',
+          `\`${calleeText(node.callee)}(...)\` must be the direct initialiser of a top-level \`const\``,
+          'write `export const decision = Workflow.make(...)` at the top level of its own file',
+        )
+      }
+    }
     if (node.type === 'ImportExpression') {
       handleImportExpression(node)
       return
@@ -824,8 +998,9 @@ export const decisionCallRule: Rule = {
   check(context) {
     const findings: Finding[] = []
     const isDecisionDeclaration = makeDecisionDeclarationChecker(context.project)
+    const namespaceHoldsDecision = makeNamespaceDecisionChecker(context.project, isDecisionDeclaration)
     for (const model of context.files) {
-      checkModel(context.project, model, isDecisionDeclaration, findings)
+      checkModel(context.project, model, isDecisionDeclaration, namespaceHoldsDecision, findings)
     }
     return findings
   },

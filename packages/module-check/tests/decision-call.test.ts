@@ -252,6 +252,57 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     found: 'decision `checkStock` is passed to `Workflow.decide(...)` as argument 2 instead of the first',
     fix: 'Workflow.decide(checkStock, command)',
   },
+  'src/make-assigned-later.ts': {
+    rule: 'decision-call',
+    found: 'must be the direct initialiser of a top-level `const`',
+    fix: 'export const decision = Workflow.make(...)',
+  },
+  'src/make-class-field.ts': {
+    rule: 'decision-call',
+    found: 'must be the direct initialiser of a top-level `const`',
+    fix: 'export const decision = Workflow.make(...)',
+  },
+  'src/make-factory.ts': {
+    rule: 'decision-call',
+    found: 'must be the direct initialiser of a top-level `const`',
+    fix: 'export const decision = Workflow.make(...)',
+  },
+  'src/make-inline.ts': {
+    rule: 'decision-call',
+    found: 'must be the direct initialiser of a top-level `const`',
+    fix: 'export const decision = Workflow.make(...)',
+  },
+  'src/make-object.ts': {
+    rule: 'decision-call',
+    found: 'must be the direct initialiser of a top-level `const`',
+    fix: 'export const decision = Workflow.make(...)',
+  },
+  'src/namespace-passed.ts': {
+    rule: 'opaque-hop',
+    found: 'module namespace `wf` holds a decision and is used as a value',
+    fix: 'import the decision directly',
+  },
+  'src/namespace-spread.ts': {
+    rule: 'opaque-hop',
+    found: 'module namespace `wf` holds a decision and is used as a value',
+    fix: 'import the decision directly',
+  },
+  'src/namespace-values.ts': {
+    rule: 'opaque-hop',
+    found: 'module namespace `wf` holds a decision and is used as a value',
+    fix: 'import the decision directly',
+  },
+  'src/opaque-helper.ts': {
+    rule: 'decision-call',
+    found: '`Workflow.decide` first argument `w` is not a known decision',
+    fix: 'pass a decision declared as `const name = Workflow.make(...)`',
+  },
+  'src/workflow-type-annotation.ts': {
+    rule: 'decision-call',
+    found:
+      '`MadeWorkflow` is a workflow type that cannot be named in an annotation outside `@systemfsoftware/effect-machine`',
+    fix: 'use the decision value returned by `Workflow.make(...)`',
+  },
   'tests/decision.helper.ts': {
     rule: 'decision-call',
     found: 'decision `checkStock` is called as `checkStock.decide(command)`',
@@ -267,13 +318,13 @@ const SUPPORT_FILES: readonly string[] = [
 
 it('accepts the three allowed decision shapes, several outcomes with helpers, two decisions and test files', () => {
   const result = checkPackage({ rootDir: fixture('check-decision-accepted') })
-  expect(result).toEqual({ ok: true, files: 6, findings: [] })
+  expect(result).toEqual({ ok: true, files: 8, findings: [] })
 })
 
 it('refuses every planted decision use with its file, call and fix', () => {
   const result = checkPackage({ rootDir: fixture('check-decision-refused') })
   expect(result.ok).toBe(false)
-  expect(result.files).toBe(52)
+  expect(result.files).toBe(62)
   const byFile = new Map<string, readonly Finding[]>()
   for (const finding of result.findings) {
     const list = byFile.get(finding.file) ?? []

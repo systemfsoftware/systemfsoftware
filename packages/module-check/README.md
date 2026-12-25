@@ -34,13 +34,15 @@ All the calls inside one layer expression are that one boundary. An unexported l
 
 ## Decision calls
 
-A decision is a value made by `Workflow.make` from `@systemfsoftware/effect-machine`, followed through local and workspace imports and re-exports. Production code may use one only in three places:
+A decision is a value made by `Workflow.make` from `@systemfsoftware/effect-machine`, followed through local and workspace imports and re-exports. Outside a test file, a `Workflow.make(...)` call must be the direct initialiser of a top-level `const`. Production code may use a decision only in three places:
 
 1. where it is made, or a plain re-export under the same name;
-2. `yield* Workflow.decide(x, command)` directly in the generator body of a named `Effect.fn('<name>')`;
+2. `yield* Workflow.decide(x, command)` directly in the generator body of a named `Effect.fn('<name>')` (including the `{ self: this }` method form), where the first argument resolves to a known decision;
 3. `decide: { workflow: x, command }` in `Machine.work`.
 
-A test file whose name matches the runner pattern `*.{test,spec}.{ts,tsx,mts,cts}` may also call `x.decide(command)` directly, and the same direct call is allowed inside `@systemfsoftware/effect-machine` itself. Every other reference is refused: `x(command)`, `x.decide(command)` in production, `Effect.fromResult(x.decide(command))`, aliases, destructuring, passing, returning, storing or defaulting a decision, renaming on import or export, `Workflow.decide` used as a value or outside a named `Effect.fn` generator body, and a computed, dynamic or unreadable hop. Unreadable hops are reported as `[opaque-hop]`.
+A test file whose name matches the runner pattern `*.{test,spec}.{ts,tsx,mts,cts}` may also call `x.decide(command)` directly, and the same direct call is allowed inside `@systemfsoftware/effect-machine` itself.
+
+Every other reference is refused: `x(command)`, `x.decide(command)` in production, `Effect.fromResult(x.decide(command))`, aliases, destructuring, passing, returning, storing or defaulting a decision, renaming on import or export, `Workflow.decide` used as a value, with its first argument a parameter or unresolved value, or outside a named `Effect.fn` generator body, and a computed, dynamic or unreadable hop. A module namespace that holds a decision may only be read as a plain `wf.name`; passing, spreading or `Object.values(wf)` is reported as `[opaque-hop]`. A `typeof decision` type query is allowed; naming `MadeWorkflow` or `WorkflowBrand` in an annotation outside the library is refused.
 
 ## Output
 
@@ -49,6 +51,8 @@ Each finding is one line:
 ```text
 <file>:<line>:<column> [<rule>] found: <what was found>. fix: <the split to make>.
 ```
+
+A `Workflow.make` call outside a test file that is held in an object or array, on a class field, returned from a factory, called inline, assigned later, or wrapped in an identity call is refused even when the held decision is never used.
 
 The command exits 0 when there are no findings, 1 when there are findings, and 2 on an argument or read error.
 

@@ -125,15 +125,18 @@ const snapshotOf = (directory: string): string =>
       }),
   )
 
-it('accepts the positive controls, among them one helper-built decision and one layer built from many calls', () => {
+it('accepts the one-boundary positive controls and refuses the factory-built decision', () => {
   const result = checkPackage({ rootDir: fixture('check-accepted') })
-  expect(result).toEqual({ ok: true, files: 15, findings: [] })
+  expect(result.files).toBe(15)
+  expect(result.findings.filter((finding) => finding.rule !== 'decision-call')).toEqual([])
+  expect(result.findings.map((finding) => finding.file)).toEqual(['src/helper-decision.workflow.ts'])
+  expect(result.findings[0]?.rule).toBe('decision-call')
 })
 
 it('reports only files of the checked package when another workspace package violates the rule', () => {
   const accepted = checkPackage({ rootDir: fixture('check-accepted') })
-  expect(accepted.ok).toBe(true)
-  expect(accepted.findings).toEqual([])
+  expect(accepted.findings.filter((finding) => finding.rule !== 'decision-call')).toEqual([])
+  expect(accepted.findings.map((finding) => finding.file)).toEqual(['src/helper-decision.workflow.ts'])
 
   const catalog = checkPackage({ rootDir: fixture('catalog') })
   expect(catalog.files).toBe(4)
@@ -147,7 +150,7 @@ it.each(Object.entries(EXPECTED_REFUSALS))(
     const result = checkPackage({ rootDir: fixture('check-refused') })
     expect(result.ok).toBe(false)
     expect(result.files).toBe(36)
-    const forFile = result.findings.filter((finding) => finding.file === file)
+    const forFile = result.findings.filter((finding) => finding.file === file && finding.rule === expected.rule)
     expect(forFile).toHaveLength(1)
     const finding = forFile[0]
     if (finding === undefined) throw new Error(`no finding for ${file}`)
