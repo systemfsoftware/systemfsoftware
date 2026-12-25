@@ -1,0 +1,8 @@
+{
+  "name": "@fixture/check-whole-answer-refused",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

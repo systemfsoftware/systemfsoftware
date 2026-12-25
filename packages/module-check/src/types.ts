@@ -1,6 +1,7 @@
 export type RuleId =
   | 'one-boundary'
   | 'decision-call'
+  | 'whole-answer'
   | 'line-limit'
   | 'unrelated-exports'
   | 'opaque-hop'
