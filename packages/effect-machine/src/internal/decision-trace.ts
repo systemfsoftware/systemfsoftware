@@ -8,13 +8,24 @@ import type { Span } from 'effect/Tracer'
 import { InstrumentationBrand, WorkflowTypeId } from '../WorkflowBrand.js'
 import type { InstrumentationMap } from '../WorkflowBrand.js'
 
+/**
+ * The labels each class of a decision or error schema declares, under the `_tag` its instances carry.
+ *
+ * @internal
+ */
+export type LabelsByTag = ReadonlyMap<string, InstrumentationMap>
+
+type WorkflowSummary = {
+  readonly name: string
+  readonly command: Schema.Constraint
+  // `make` always sets it. Optional because the public `WorkflowSchemas` type does not declare it.
+  readonly labels?: { readonly success: LabelsByTag; readonly failure: LabelsByTag }
+}
+
 /** @internal */
 export interface TracedWorkflow<Command, Decision, Error> {
   readonly decide: ((command: Command) => Result<Decision, Error>) & {
-    readonly [WorkflowTypeId]: {
-      readonly name: string
-      readonly command: Schema.Constraint
-    }
+    readonly [WorkflowTypeId]: WorkflowSummary
   }
 }
 
@@ -27,11 +38,6 @@ export interface TracedDecider {
   <Command, Decision, Error>(
     command: Command,
   ): (workflow: TracedWorkflow<Command, Decision, Error>) => Effect.Effect<Result<Decision, Error>>
-}
-
-type WorkflowSummary = {
-  readonly name: string
-  readonly command: Schema.Constraint
 }
 
 type Reflected = string | number | boolean | bigint | symbol | object | null | undefined
@@ -56,11 +62,6 @@ export const brandMapOf = <Holder>(holder: Holder): InstrumentationMap => {
   if (!isRecord(holder)) return {}
   const declared = holder[InstrumentationBrand]
   return isInstrumentationMap(declared) ? declared : {}
-}
-
-const heldMapOf = <Value>(value: Value): InstrumentationMap => {
-  if (!isRecord(value)) return {}
-  return brandMapOf(value['constructor'])
 }
 
 const tagIfPresent = <Value>(value: Value): string | undefined => {
@@ -122,16 +123,19 @@ const attributesOf = <Command, Decision, Error>(
   const name = schemas.name
   const commandTag = tagIfPresent(command)
   const outcomeValue = isSuccess(outcome) ? outcome.success : outcome.failure
-  const succeeded = isSuccess(outcome)
+  const resultClass = isSuccess(outcome) ? 'success' : 'failure'
+  const outcomeText = outcomeOf(outcomeValue)
+  // Labels come from the declared class that shares the outcome's `_tag`, so a copy of an instance keeps them.
+  const outcomeLabels = schemas.labels?.[resultClass].get(outcomeText) ?? {}
   // Label keys are never numbered, so a later run writing them would replace the first run's values.
   const writesLabels = ordinal === 1
   return {
     ...writesLabels ? mappedAttributesOf(entriesOf(brandMapOf(schemas.command)), command) : {},
     ...commandTag === undefined ? {} : { [workflowKey(name, ordinal, 'command_tag')]: commandTag },
     [workflowKey(name, ordinal, 'member_tags')]: memberTagsOf(command, fieldsOf(schemas.command)),
-    [workflowKey(name, ordinal, 'outcome')]: outcomeOf(outcomeValue),
-    [workflowKey(name, ordinal, 'result_class')]: succeeded ? 'success' : 'failure',
-    ...writesLabels ? mappedAttributesOf(entriesOf(heldMapOf(outcomeValue)), outcomeValue) : {},
+    [workflowKey(name, ordinal, 'outcome')]: outcomeText,
+    [workflowKey(name, ordinal, 'result_class')]: resultClass,
+    ...writesLabels ? mappedAttributesOf(entriesOf(outcomeLabels), outcomeValue) : {},
   }
 }
 

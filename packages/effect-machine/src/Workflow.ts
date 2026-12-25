@@ -4,7 +4,7 @@ import type { Result } from 'effect/Result'
 import type * as Schema from 'effect/Schema'
 import * as SchemaAST from 'effect/SchemaAST'
 import { brandMapOf, decideWithTrace, isRecord } from './internal/decision-trace.js'
-import type { ReflectedRecord } from './internal/decision-trace.js'
+import type { LabelsByTag, ReflectedRecord } from './internal/decision-trace.js'
 import { InstrumentationBrand, WorkflowTypeId } from './WorkflowBrand.js'
 import type { InstrumentationMap, WorkflowBrand } from './WorkflowBrand.js'
 
@@ -71,48 +71,77 @@ type ListLabelRefusal<Field extends string> = {
 const listLabelMessage = <Field extends string>(field: Field): ListLabelMessage<Field> =>
   `"${field}" is labelled on an event class of a list answer, which records no labelled fields; move the label to the command, or return one summary variant`
 
-/** The keys under which a schema value holds other schemas on the way to its events. */
-const LIST_PARTS = ['value', 'members', 'elements', 'rest', 'schema', 'to'] as const
+/** The keys under which a schema value holds other schemas on the way to its event classes. */
+const SCHEMA_PARTS = ['value', 'members', 'elements', 'rest', 'schema', 'to'] as const
 
-// Only its thunk knows what a suspended answer is, and `make` never calls it, so it may be a list.
-const isArraysOrSuspend = (ast: SchemaAST.AST): boolean => SchemaAST.isArrays(ast) || SchemaAST.isSuspend(ast)
+const isNeverSchema = ({ ast }: ReflectedRecord): boolean => SchemaAST.isAST(ast) && SchemaAST.isNever(ast)
 
-const isUnionOfPossibleLists = (ast: SchemaAST.AST): boolean => SchemaAST.isUnion(ast) && ast.types.every(mayBeList)
+const isArraySchema = ({ ast }: ReflectedRecord): boolean => SchemaAST.isAST(ast) && SchemaAST.isArrays(ast)
 
-const mayBeList = (ast: SchemaAST.AST): boolean => isArraysOrSuspend(ast) || isUnionOfPossibleLists(ast)
+// `value` is followed only for an array: `Schema.Option` has one too, and its `_tag` is not its value's.
+const isFollowed = (schema: ReflectedRecord, key: string): boolean => key !== 'value' || isArraySchema(schema)
 
 // A class or struct is an event and shows its `fields`; any other schema is read through the schemas it holds.
-const heldKeysOf = (schema: ReflectedRecord) => 'fields' in schema ? [] : LIST_PARTS.filter((key) => key in schema)
+const heldKeysOf = (schema: ReflectedRecord) =>
+  'fields' in schema ? [] : SCHEMA_PARTS.filter((key) => key in schema).filter((key) => isFollowed(schema, key))
 
-const eventsOf = (schema: ReflectedRecord): ReadonlyArray<ReflectedRecord> => {
+const eventsHeldBy = (schema: ReflectedRecord): ReadonlyArray<ReflectedRecord> => {
   const keys = heldKeysOf(schema)
-  return keys.length === 0
-    ? [schema]
-    : keys.flatMap((key) => schema[key]).filter(isRecord).flatMap((held) => eventsOf(held))
+  return keys.length === 0 ? [schema] : keys.flatMap((key) => schema[key]).flatMap((held) => eventsOf(held))
 }
 
-const eventsIn = <S>(schema: S) => isRecord(schema) ? eventsOf(schema) : []
+// `Never` holds no event.
+const eventsUnder = (schema: ReflectedRecord) => isNeverSchema(schema) ? [] : eventsHeldBy(schema)
 
-// An event without `fields` holds only an AST, which does not point back to the class that declares its labels.
-const isReadable = (event: ReflectedRecord): boolean => 'fields' in event
+const eventsOf = <S>(schema: S): ReadonlyArray<ReflectedRecord> => isRecord(schema) ? eventsUnder(schema) : []
+
+const partOf = <Value>(value: Value, key: string) => isRecord(value) ? value[key] : undefined
+
+const stringIn = <Value>(value: Value): ReadonlyArray<string> => typeof value === 'string' ? [value] : []
+
+const literalOf = (ast: SchemaAST.AST): ReadonlyArray<string> => SchemaAST.isLiteral(ast) ? stringIn(ast.literal) : []
+
+const literalsOf = (ast: SchemaAST.AST): ReadonlyArray<string> =>
+  SchemaAST.isUnion(ast) ? ast.types.flatMap(literalsOf) : literalOf(ast)
+
+// The `_tag`s an event class's instances can carry. Only a schema that shows its `fields` has any.
+const tagsOf = (event: ReflectedRecord): ReadonlyArray<string> => {
+  const ast = partOf(partOf(event['fields'], '_tag'), 'ast')
+  return SchemaAST.isAST(ast) ? literalsOf(ast) : []
+}
 
 const unreadableEventMessage = (name: string): string =>
   `workflow "${name}": make cannot read the class of an event in its answer, so that class's labels would be lost; list the class itself, not a schema that defers or rebuilds it (Schema.suspend, .annotate, .check)`
 
-const labelRefusalOf = (events: ReadonlyArray<ReflectedRecord>): string | undefined => {
-  const [field] = events.flatMap((event) => Object.keys(brandMapOf(event)))
-  return field === undefined ? undefined : listLabelMessage(field)
+// Any other schema holds only an AST, which does not point back to the class that declares its labels.
+const readEventsOf = <S>(name: string, schema: S): ReadonlyArray<ReflectedRecord> => {
+  const events = eventsOf(schema)
+  if (events.some((event) => tagsOf(event).length === 0)) throw new TypeError(unreadableEventMessage(name))
+  return events
 }
 
-const eventRefusalOf = (name: string, events: ReadonlyArray<ReflectedRecord>): string | undefined =>
-  events.every(isReadable) ? labelRefusalOf(events) : unreadableEventMessage(name)
+const sharedTagMessage = (name: string, tag: string): string =>
+  `workflow "${name}": two classes in one of its answer schemas share the _tag "${tag}", so their labels cannot be told apart; give each class its own _tag`
 
-const listRefusalOf = (name: string, decision: DecisionSchema): string | undefined =>
-  mayBeList(decision.ast) ? eventRefusalOf(name, eventsIn(decision)) : undefined
+const labelsByTagOf = (name: string, events: ReadonlyArray<ReflectedRecord>): LabelsByTag => {
+  // A class listed twice is one variant.
+  const entries = [...new Set(events)].flatMap((event) => tagsOf(event).map((tag) => [tag, brandMapOf(event)] as const))
+  const tags = entries.map(([tag]) => tag)
+  const shared = tags.find((tag, index) => tags.indexOf(tag) !== index)
+  if (shared !== undefined) throw new TypeError(sharedTagMessage(name, shared))
+  return new Map(entries)
+}
 
-const refuseListLabels = (name: string, decision: DecisionSchema): void => {
-  const refusal = listRefusalOf(name, decision)
-  if (refusal !== undefined) throw new TypeError(refusal)
+const isUnionWithList = (ast: SchemaAST.AST): boolean => SchemaAST.isUnion(ast) && ast.types.some(isListAnswer)
+
+const isListAnswer = (ast: SchemaAST.AST): boolean => SchemaAST.isArrays(ast) || isUnionWithList(ast)
+
+const listedLabelsOf = (decision: DecisionSchema, events: ReadonlyArray<ReflectedRecord>): ReadonlyArray<string> =>
+  isListAnswer(decision.ast) ? events.flatMap((event) => Object.keys(brandMapOf(event))) : []
+
+const refuseListLabels = (decision: DecisionSchema, events: ReadonlyArray<ReflectedRecord>): void => {
+  const [field] = listedLabelsOf(decision, events)
+  if (field !== undefined) throw new TypeError(listLabelMessage(field))
 }
 
 type DecisionFieldsGuard<S> = S extends { readonly Type: ReadonlyArray<Top> }
@@ -239,10 +268,13 @@ export const make = <
   },
 ): MadeWorkflow<Command, Decision, Error> => {
   const { name, command, decision, error, decide } = options
-  refuseListLabels(name, decision)
+  const decisionEvents = readEventsOf(name, decision)
+  const errorEvents = readEventsOf(name, error)
+  refuseListLabels(decision, decisionEvents)
+  const labels = { success: labelsByTagOf(name, decisionEvents), failure: labelsByTagOf(name, errorEvents) }
   return {
     decide: Object.assign((input: Command['Type']) => decide(input), {
-      [WorkflowTypeId]: { name, command, decision, error },
+      [WorkflowTypeId]: { name, command, decision, error, labels },
     }),
   }
 }

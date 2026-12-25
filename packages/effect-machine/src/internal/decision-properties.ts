@@ -180,18 +180,26 @@ const listShapes: Readonly<
 const ListShape = Schema.Literals(['array', 'nonEmpty', 'mutable', 'tuple', 'rest', 'ensured'])
 
 // Wrappers that keep an event readable, applied to an event schema in the drawn order.
-const eventWraps: Readonly<Record<'branded' | 'besideHeld', (event: LineSchema) => LineSchema>> = {
+const eventWraps: Readonly<Record<'branded' | 'besideHeld' | 'besideNever', (event: LineSchema) => LineSchema>> = {
   branded: (event) => event.pipe(Schema.brand('Branded')),
   besideHeld: (event) => Schema.Union([LineHeld, event]),
+  besideNever: (event) => Schema.Union([event, Schema.Never]),
 }
 
-const EventWraps = Schema.Array(Schema.Literals(['branded', 'besideHeld'])).pipe(Schema.check(Schema.isMaxLength(2)))
+const EventWraps = Schema.Array(Schema.Literals(['branded', 'besideHeld', 'besideNever']))
+  .pipe(Schema.check(Schema.isMaxLength(2)))
 
 const wrapped = (event: LineSchema, wraps: typeof EventWraps.Type): LineSchema =>
   wraps.reduce((held, wrap) => eventWraps[wrap](held), event)
 
-const besideHeldList = (list: HiddenList, beside: boolean): HiddenList =>
-  beside ? Schema.Union([Schema.Array(LineHeld), list]) : list
+// What a list can be unioned with and still be a list.
+const listNeighbours: Readonly<Record<'alone' | 'besideHeld' | 'besideNever', (list: HiddenList) => HiddenList>> = {
+  alone: (list) => list,
+  besideHeld: (list) => Schema.Union([Schema.Array(LineHeld), list]),
+  besideNever: (list) => Schema.Union([list, Schema.Never]),
+}
+
+const ListNeighbour = Schema.Literals(['alone', 'besideHeld', 'besideNever'])
 
 const refusalOf = <Made>(make: () => Made): Effect.Effect<string> =>
   Effect.map(Effect.exit(Effect.sync(make)), (exit) =>
@@ -200,23 +208,8 @@ const refusalOf = <Made>(make: () => Made): Effect.Effect<string> =>
       onFailure: (cause) => String(Cause.squash(cause)),
     }))
 
-const listWorkflowOf = (make: typeof makeWorkflow, decision: HiddenList) => () =>
-  make({
-    name: 'inventory.hidden_lines',
-    command: ReserveStockCommand,
-    decision,
-    error: Schema.Never,
-    decide: () => Result.succeed<ReadonlyArray<Line>>([]),
-  })
-
-const variantWorkflowOf = (make: typeof makeWorkflow, decision: LineSchema) => () =>
-  make({
-    name: 'inventory.hidden_lines',
-    command: ReserveStockCommand,
-    decision,
-    error: Schema.Never,
-    decide: () => Result.succeed<Line>(LineHeld.make({ sku: 'held' })),
-  })
+const unreadableRefusal =
+  `TypeError: workflow "inventory.hidden_lines": make cannot read the class of an event in its answer, so that class's labels would be lost; list the class itself, not a schema that defers or rebuilds it (Schema.suspend, .annotate, .check)`
 
 // Each thunk counts its calls: `make` must refuse these without ever running one.
 const suspended = <S extends Schema.Constraint>(calls: MutableRef.MutableRef<number>, schema: S) =>
@@ -229,16 +222,15 @@ const checked = <S extends Schema.Top & { readonly Type: object }>(schema: S) =>
 
 type Hide = (line: LineClass, title: string, calls: MutableRef.MutableRef<number>) => LineSchema
 
-// The ways an event schema stops pointing back to its class.
-const hiders: Readonly<Record<'suspend' | 'annotate' | 'check', Hide>> = {
+// The ways a schema stops pointing back to its class.
+const hiders: Readonly<Record<'suspend' | 'annotate' | 'check' | 'declare', Hide>> = {
   suspend: (line, _title, calls) => suspended(calls, line),
   annotate: (line, title) => line.annotate({ title }),
   check: (line) => checked(line),
+  declare: () => Schema.declare((value): value is Line => Schema.is(LineHeld)(value)),
 }
 
-const Hider = Schema.Literals(['suspend', 'annotate', 'check'])
-
-const variantMembers: Readonly<Record<'direct' | keyof typeof hiders, Hide>> = { direct: (line) => line, ...hiders }
+const Hider = Schema.Literals(['suspend', 'annotate', 'check', 'declare'])
 
 interface Drawn {
   readonly line: LineClass
@@ -249,23 +241,69 @@ interface Drawn {
   readonly calls: MutableRef.MutableRef<number>
 }
 
-// Where the unreadable schema sits: at a listed event, or around a whole answer that may be a list.
-const unreadableAnswers: Readonly<
-  Record<
-    'listedEvent' | 'suspendedList' | 'suspendedVariant' | 'unionWithSuspendedList',
-    (make: typeof makeWorkflow, drawn: Drawn) => () => void
-  >
+// Where the unreadable schema sits in a list answer: at an event, or around a whole answer.
+const unreadableLists: Readonly<
+  Record<'listedEvent' | 'suspendedList' | 'declaredList' | 'unionWithSuspendedList', (drawn: Drawn) => HiddenList>
 > = {
-  listedEvent: (make, { line, hide, shape, wraps, title, calls }) =>
-    listWorkflowOf(make, shape(wrapped(hide(line, title, calls), wraps))),
-  suspendedList: (make, { line, shape, wraps, calls }) =>
-    listWorkflowOf(make, suspended(calls, shape(wrapped(line, wraps)))),
-  suspendedVariant: (make, { line, wraps, calls }) => variantWorkflowOf(make, suspended(calls, wrapped(line, wraps))),
-  unionWithSuspendedList: (make, { line, shape, calls }) =>
-    listWorkflowOf(make, besideHeldList(suspended(calls, shape(line)), true)),
+  listedEvent: ({ line, hide, shape, wraps, title, calls }) => shape(wrapped(hide(line, title, calls), wraps)),
+  suspendedList: ({ line, shape, wraps, calls }) => suspended(calls, shape(wrapped(line, wraps))),
+  declaredList: () => Schema.declare((value): value is ReadonlyArray<Line> => Array.isArray(value)),
+  unionWithSuspendedList: ({ line, shape, calls }) => listNeighbours.besideHeld(suspended(calls, shape(line))),
 }
 
-const Place = Schema.Literals(['listedEvent', 'suspendedList', 'suspendedVariant', 'unionWithSuspendedList'])
+const ListPlace = Schema.Literals(['listedEvent', 'suspendedList', 'declaredList', 'unionWithSuspendedList'])
+
+// Which answer schema holds the drawn one. The other side cannot happen, or is a class `make` can read.
+const channels: Readonly<
+  Record<'answer' | 'error', (held: LineSchema) => { readonly decision: LineSchema; readonly error: LineSchema }>
+> = {
+  answer: (held) => ({ decision: held, error: Schema.Never }),
+  error: (held) => ({ decision: LineHeld, error: Schema.Union([Schema.Never, held]) }),
+}
+
+const Channel = Schema.Literals(['answer', 'error'])
+
+// The answer is a plain-object copy of an instance, as a spread makes, so it has no class to read labels from.
+const copyReservation = makeWorkflow({
+  name: 'inventory.copy_reservation',
+  command: ReserveStockCommand,
+  decision: Schema.Union([Schema.Union([StockReserved, Schema.Never]), StockBackordered]),
+  error: Schema.Never,
+  decide: (command: ReserveCommand) =>
+    Result.succeed(
+      Object.assign({}, StockReserved.make({ sku: command.sku, quantity: 0 }), { quantity: command.quantity }),
+    ),
+})
+
+class Shipment extends Schema.TaggedClass<Shipment, { readonly brand: unique symbol }>()('Shipment', {
+  note: Schema.String,
+}) {
+  readonly [StockFamily] = StockFamily
+  static readonly [InstrumentationBrand] = { note: 'app.inventory.shipped.note' } as const
+}
+
+// The same `_tag` as `Shipment`, in the error schema, with its own label.
+class LostShipment extends Schema.TaggedError<LostShipment, { readonly brand: unique symbol }>()('Shipment', {
+  note: Schema.String,
+}) {
+  static readonly [InstrumentationBrand] = { note: 'app.inventory.lost.note' } as const
+  override get message(): string {
+    return `shipment lost: ${this.note}`
+  }
+}
+
+const shipStock = makeWorkflow({
+  name: 'inventory.ship_stock',
+  command: ReserveStockCommand,
+  decision: Shipment,
+  error: LostShipment,
+  decide: (command: ReserveCommand) =>
+    Match.value(command.quantity > 0).pipe(
+      Match.when(true, () => Result.succeed(Shipment.make({ note: command.sku }))),
+      Match.when(false, () => Result.fail(LostShipment.make({ note: command.sku }))),
+      Match.exhaustive,
+    ),
+})
 
 const LineCount = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 5 })))
 const SmallQuantity = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 10 })))
@@ -700,21 +738,65 @@ if (import.meta.vitest !== void 0) {
   )
 
   it.effect.prop(
-    '∀s_HiddenList_=RefusedIffLabelled',
+    '∀q_CopiedAnswer_=Labelled',
+    { of: [Schema.String, PositiveQuantity], subject: decideWorkflow },
+    (decide, [sku, quantity]) =>
+      Effect.withSpan(
+        Effect.gen(function*() {
+          yield* decide(copyReservation, commandOf(sku, quantity))
+          const { attributes } = snapshotOf(yield* currentSpan)
+          return attributes['app.inventory.reserved.quantity'] === quantity
+        }),
+        'copy.operation',
+      ),
+  )
+
+  it.effect.prop(
+    '∀q_SharedTagAcrossChannels_=Apart',
     {
-      of: [ListShape, EventWraps, Schema.Boolean, FieldName, Schema.Boolean],
-      subject: makeWorkflow,
+      of: [Schema.String, Schema.Int],
+      subject: decideWorkflow,
       cover: {
-        labelled: [(_shape, _wraps, _beside, _field, labelled) => labelled === true, 0.05],
-        plain: [(_shape, _wraps, _beside, _field, labelled) => labelled === false, 0.05],
+        shipped: [(_sku, quantity) => Number(quantity) > 0, 0.05],
+        lost: [(_sku, quantity) => Number(quantity) <= 0, 0.05],
       },
     },
-    (make, [shape, wraps, beside, field, labelled]) =>
+    (decide, [sku, quantity]) =>
+      Effect.withSpan(
+        Effect.gen(function*() {
+          yield* Effect.exit(decide(shipStock, commandOf(sku, quantity)))
+          const { attributes } = snapshotOf(yield* currentSpan)
+          return sameKeySet(labelKeysOf(attributes), [
+            'app.inventory.sku',
+            'app.inventory.quantity',
+            quantity > 0 ? 'app.inventory.shipped.note' : 'app.inventory.lost.note',
+          ])
+        }),
+        'ship.operation',
+      ),
+  )
+
+  it.effect.prop(
+    '∀s_HiddenList_=RefusedIffLabelled',
+    {
+      of: [ListShape, EventWraps, ListNeighbour, FieldName, Schema.Boolean],
+      subject: makeWorkflow,
+      cover: {
+        labelled: [(_shape, _wraps, _neighbour, _field, labelled) => labelled === true, 0.05],
+        plain: [(_shape, _wraps, _neighbour, _field, labelled) => labelled === false, 0.05],
+      },
+    },
+    (make, [shape, wraps, neighbour, field, labelled]) =>
       Effect.map(
-        refusalOf(listWorkflowOf(
-          make,
-          besideHeldList(listShapes[shape](wrapped(drawnLineOf(field, labelled), wraps)), beside),
-        )),
+        refusalOf(() =>
+          make({
+            name: 'inventory.hidden_lines',
+            command: ReserveStockCommand,
+            decision: listNeighbours[neighbour](listShapes[shape](wrapped(drawnLineOf(field, labelled), wraps))),
+            error: Schema.Never,
+            decide: () => Result.succeed<ReadonlyArray<Line>>([]),
+          })
+        ),
         (refusal) =>
           refusal === (labelled
             ? `TypeError: "${field}" is labelled on an event class of a list answer, which records no labelled fields; move the label to the command, or return one summary variant`
@@ -725,56 +807,134 @@ if (import.meta.vitest !== void 0) {
   it.effect.prop(
     '∀s_UnreadableEvent_=Refused',
     {
-      of: [Place, Hider, ListShape, EventWraps, Schema.String, FieldName, Schema.Boolean],
+      of: [ListPlace, Hider, ListShape, EventWraps, Schema.String, FieldName, Schema.Boolean],
       subject: makeWorkflow,
       cover: {
         labelled: [(_place, _hider, _shape, _wraps, _title, _field, labelled) => labelled === true, 0.05],
         plain: [(_place, _hider, _shape, _wraps, _title, _field, labelled) => labelled === false, 0.05],
+        declaredList: [(place) => place === 'declaredList', 0.05],
       },
     },
     (make, [place, hider, shape, wraps, title, field, labelled]) =>
       Effect.gen(function*() {
         const calls = MutableRef.make(0)
-        const drawn = {
+        const decision = unreadableLists[place]({
           line: drawnLineOf(field, labelled),
           hide: hiders[hider],
           shape: listShapes[shape],
           wraps,
           title,
           calls,
-        }
-        const refusal = yield* refusalOf(unreadableAnswers[place](make, drawn))
-        return holds([
-          refusal ===
-            `TypeError: workflow "inventory.hidden_lines": make cannot read the class of an event in its answer, so that class's labels would be lost; list the class itself, not a schema that defers or rebuilds it (Schema.suspend, .annotate, .check)`,
-          MutableRef.get(calls) === 0,
-        ])
+        })
+        const refusal = yield* refusalOf(() =>
+          make({
+            name: 'inventory.hidden_lines',
+            command: ReserveStockCommand,
+            decision,
+            error: Schema.Never,
+            decide: () => Result.succeed<ReadonlyArray<Line>>([]),
+          })
+        )
+        return holds([refusal === unreadableRefusal, MutableRef.get(calls) === 0])
       }),
   )
 
   it.effect.prop(
-    '∀s_LabelledVariant_=Accepted',
+    '∀s_UnreadableVariant_=Refused',
     {
-      of: [Schema.Literals(['direct', 'suspend', 'annotate', 'check']), EventWraps, Schema.String, FieldName],
+      of: [Channel, Hider, EventWraps, Schema.String, FieldName, Schema.Boolean],
       subject: makeWorkflow,
       cover: {
-        direct: [(member) => member === 'direct', 0.05],
-        hidden: [(member) => member !== 'direct', 0.05],
+        answer: [(channel) => channel === 'answer', 0.05],
+        error: [(channel) => channel === 'error', 0.05],
       },
     },
-    (make, [member, wraps, title, field]) => {
-      const line = variantMembers[member](drawnLineOf(field, true), title, MutableRef.make(0))
+    (make, [channel, hider, wraps, title, field, labelled]) =>
+      Effect.gen(function*() {
+        const calls = MutableRef.make(0)
+        const held = wrapped(hiders[hider](drawnLineOf(field, labelled), title, calls), wraps)
+        const refusal = yield* refusalOf(() =>
+          make({
+            name: 'inventory.hidden_lines',
+            command: ReserveStockCommand,
+            ...channels[channel](held),
+            decide: () => Result.succeed<Line>(LineHeld.make({ sku: field })),
+          })
+        )
+        return holds([refusal === unreadableRefusal, MutableRef.get(calls) === 0])
+      }),
+  )
+
+  it.effect.prop(
+    '∀s_WrappedClass_=Refused',
+    { of: [FieldName, Schema.Boolean], subject: makeWorkflow },
+    (make, [field, labelled]) =>
+      Effect.map(
+        refusalOf(() =>
+          make({
+            name: 'inventory.hidden_lines',
+            command: ReserveStockCommand,
+            decision: Schema.Option(drawnLineOf(field, labelled)),
+            error: StockRefused,
+            decide: () => Result.succeed(Option.none()),
+          })
+        ),
+        (refusal) => refusal === unreadableRefusal,
+      ),
+  )
+
+  it.effect.prop(
+    '∀s_ReadableVariant_=Accepted',
+    {
+      of: [Channel, EventWraps, FieldName],
+      subject: makeWorkflow,
+      cover: {
+        answer: [(channel) => channel === 'answer', 0.05],
+        error: [(channel) => channel === 'error', 0.05],
+      },
+    },
+    (make, [channel, wraps, field]) => {
+      const held = wrapped(drawnLineOf(field, true), wraps)
       return Effect.map(
         refusalOf(() =>
           make({
             name: 'inventory.one_line',
             command: ReserveStockCommand,
-            decision: Schema.Union([LineHeld, wrapped(line, wraps)]),
-            error: Schema.Never,
-            decide: () => Result.succeed(LineHeld.make({ sku: field })),
+            ...channels[channel](held),
+            decide: () => Result.succeed<Line>(LineHeld.make({ sku: field })),
           })
         ),
         (refusal) => refusal === 'accepted',
+      )
+    },
+  )
+
+  it.effect.prop(
+    '∀s_SharedTag_=Refused',
+    {
+      of: [Channel, FieldName, Schema.Boolean],
+      subject: makeWorkflow,
+      cover: {
+        oneClass: [(_channel, _field, twice) => twice === true, 0.05],
+        twoClasses: [(_channel, _field, twice) => twice === false, 0.05],
+      },
+    },
+    (make, [channel, field, twice]) => {
+      const first = drawnLineOf(field, true)
+      const second = twice ? first : drawnLineOf(field, true)
+      return Effect.map(
+        refusalOf(() =>
+          make({
+            name: 'inventory.hidden_lines',
+            command: ReserveStockCommand,
+            ...channels[channel](Schema.Union([first, second])),
+            decide: () => Result.succeed<Line>(LineHeld.make({ sku: field })),
+          })
+        ),
+        (refusal) =>
+          refusal === (twice
+            ? 'accepted'
+            : `TypeError: workflow "inventory.hidden_lines": two classes in one of its answer schemas share the _tag "DrawnLine", so their labels cannot be told apart; give each class its own _tag`),
       )
     },
   )

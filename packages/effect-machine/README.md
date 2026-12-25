@@ -173,7 +173,7 @@ A label that names no field of its command, outcome or error schema fails to com
 
 A list answer records no labelled fields, so `Workflow.make` refuses a `decision` list whose event classes declare them: move the label to the command, or return one summary variant. The compiler refuses it where the list schema's type shows the event classes. Where a wider type hides them, `Workflow.make` throws the same message when it runs. The same class keeps its labels in a decision that answers with one variant.
 
-`make` must be able to read the class of every event a list holds. It throws for one it cannot read, labelled or not: a class behind `Schema.suspend`, or one rebuilt by `.annotate` or `.check`. It throws the same way for a whole answer behind `Schema.suspend`, which may be a list. List the class itself.
+Labels come from the schemas a workflow is declared with, never from the returned value. `make` reads every class in `decision` and `error`, and an outcome records the labels of the class that shares its `_tag`, so a copy of an instance keeps them. `make` throws for a class it cannot read, labelled or not (a schema made with `Schema.declare`, a class behind `Schema.suspend`, or one rebuilt by `.annotate` or `.check`), and for two classes that share a `_tag` in one schema. Put the class itself in the schema. `Schema.Never` holds no class and is always accepted.
 
 A decision's outcomes are tagged classes that share one family symbol:
 
@@ -228,7 +228,7 @@ In an operation span, the decision's records are:
 - `workflow.<name>.member_tags`: the command's non-`_tag` fields that carry a string `_tag`;
 - `workflow.<name>.outcome`: the success or failure value's `_tag`, or `list:<length>` for a list answer, such as `list:0` or `list:2`;
 - `workflow.<name>.result_class`: `success` or `failure`;
-- on the first run only, each labelled field under the exact attribute key its class declares in `[Workflow.InstrumentationBrand]`, for the command and for the returned decision or refusal.
+- on the first run only, each labelled field under the exact attribute key its class declares in `[Workflow.InstrumentationBrand]`, for the command and for the returned decision or refusal. A decision or refusal takes the labels of the declared class that shares its `_tag`.
 
 No `workflow.<name>.name`, `workflow.<name>.declared`, `app.<name>.decision` or `app.<name>.failure` attribute is recorded. A labelled value appears only under its declared key.
 
