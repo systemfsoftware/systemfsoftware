@@ -42,7 +42,7 @@ A decision is a value made by `Workflow.make` from `@systemfsoftware/effect-mach
 
 A test file whose name matches the runner pattern `*.{test,spec}.{ts,tsx,mts,cts}` may also call `x.decide(command)` directly, and the same direct call is allowed inside `@systemfsoftware/effect-machine` itself.
 
-Every other reference is refused: `x(command)`, `x.decide(command)` in production, `Effect.fromResult(x.decide(command))`, aliases, destructuring, passing, returning, storing or defaulting a decision, renaming on import or export, `Workflow.decide` used as a value, with its first argument a parameter or unresolved value, or outside a named `Effect.fn` generator body, and a computed, dynamic or unreadable hop. A module namespace that holds a decision may only be read as a plain `wf.name`; passing, spreading or `Object.values(wf)` is reported as `[opaque-hop]`. A `typeof decision` type query is allowed; naming `MadeWorkflow` or `WorkflowBrand` in an annotation outside the library is refused.
+Every other reference is refused: `x(command)`, `x.decide(command)` in production, `Effect.fromResult(x.decide(command))`, aliases, destructuring, passing, returning, storing or defaulting a decision, renaming on import or export, `Workflow.decide` used as a value, with its first argument a parameter or unresolved value, or outside a named `Effect.fn` generator body, and a computed, dynamic or unreadable hop. A module namespace that holds a decision may only be read as a plain `wf.name`; passing, spreading or `Object.values(wf)` is reported as `[opaque-hop]`. An unreadable workspace import or re-export is refused once at the import or export, whatever is done with the name; an import from outside the workspace and an `import type` are not refused. A `typeof decision` type query is allowed; naming `MadeWorkflow` or `WorkflowBrand` in an annotation outside the library is refused.
 
 ## Output
 
@@ -67,7 +67,7 @@ for (const finding of result.findings) console.log(formatFinding(finding))
 
 ## What it refuses to guess
 
-A call whose name it cannot follow is reported as `[opaque-hop]`: a missing file or export, a re-export cycle, a computed member access on a namespace (`Workflow[name]`), a destructuring rest, or a module imported with `import(name)` and called.
+A workspace import or re-export whose name it cannot follow is reported once at that import or re-export as `[opaque-hop]`: a missing file or export, or a re-export cycle. A module outside the workspace is not reported, and neither is an `import type`. A rest destructuring that may hold a decision is reported at its declaration. A computed member access on a namespace (`Workflow[name]`) or a module imported with `import(name)` and called is also reported as `[opaque-hop]`.
 
 ## What it cannot see
 

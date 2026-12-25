@@ -124,7 +124,12 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
   },
   'src/cross-hop-unreadable.ts': {
     rule: 'opaque-hop',
-    found: 'this reference is a decision',
+    found: 'imported name `settleOrder` from `./cross-unreadable-barrel.js` is a decision',
+    fix: 'import the decision directly',
+  },
+  'src/cross-unreadable-barrel.ts': {
+    rule: 'opaque-hop',
+    found: 're-exported name `settleOrder` from `@fixture/decision-barrel/missing` is a decision',
     fix: 'import the decision directly',
   },
   'src/cross-in-array.ts': {
@@ -204,7 +209,7 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
   },
   'src/hop-unreadable.ts': {
     rule: 'opaque-hop',
-    found: 'this reference is a decision',
+    found: 'imported name `checkStock` from `./unreadable-barrel.js` is a decision',
     fix: 'import the decision directly',
   },
   'src/in-array.ts': {
@@ -241,6 +246,11 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     rule: 'decision-call',
     found: 'decision `checkStock` is returned from a function',
     fix: 'Workflow.decide(checkStock, command)',
+  },
+  'src/unreadable-barrel.ts': {
+    rule: 'opaque-hop',
+    found: 're-export from `./nowhere.js` is a decision',
+    fix: 'import the decision directly',
   },
   'src/unnamed-effect-fn.ts': {
     rule: 'decision-call',
@@ -310,11 +320,7 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
   },
 }
 
-const SUPPORT_FILES: readonly string[] = [
-  'src/stock.workflow.ts',
-  'src/unreadable-barrel.ts',
-  'src/cross-unreadable-barrel.ts',
-]
+const SUPPORT_FILES: readonly string[] = ['src/stock.workflow.ts']
 
 it('accepts the three allowed decision shapes, several outcomes with helpers, two decisions and test files', () => {
   const result = checkPackage({ rootDir: fixture('check-decision-accepted') })

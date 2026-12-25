@@ -1,6 +1,5 @@
 import type { ImportExpression, Node } from 'oxc-parser'
 import { staticStringValue } from '../ast.js'
-import type { Origin } from '../model.js'
 import type { DecisionUseContext } from './decision-context.js'
 import { handleDecideReference, refuseDecisionValue } from './decision-member-checks.js'
 import {
@@ -9,50 +8,7 @@ import {
   isPlainNamespaceMemberObject,
   workflowTypeNameOf,
 } from './decision-policy.js'
-import {
-  calleeText,
-  directHopFix,
-  isDecideFnOrigin,
-  isExpressionNode,
-  isExternalUnresolved,
-  opaqueDetail,
-} from './decision-syntax.js'
-
-const refuseOpaque = (context: DecisionUseContext, node: Node, origin: Origin, shape: string): void => {
-  context.report(
-    node,
-    'opaque-hop',
-    `cannot tell whether ${shape} is a decision: ${opaqueDetail(origin)}`,
-    directHopFix,
-  )
-}
-
-const opaqueReferenceRelevant = (context: DecisionUseContext, identifier: Node, origin: Origin): boolean => {
-  if (origin.kind !== 'opaque' || !origin.detail.startsWith('rest destructuring keeps ')) return true
-  const declaration = context.model.declaringNodeOf(identifier)
-  if (declaration?.type !== 'VariableDeclarator' || declaration.init === null) return true
-  const base = context.model.originOfExpression(declaration.init)
-  return base.kind !== 'declaration' || context.isDecisionBase(base)
-}
-
-const isOpaqueReferenceCandidate = (context: DecisionUseContext, node: Node): boolean => {
-  const top = context.climbParens(node)
-  const parent = context.parentOf(top)
-  if (parent === undefined) return false
-  if (parent.type === 'CallExpression' || parent.type === 'NewExpression') {
-    return parent.callee === top || parent.arguments.some((argument) => argument === top)
-  }
-  if (parent.type === 'VariableDeclarator') return parent.init === top
-  if (parent.type === 'ReturnStatement') return parent.argument === top
-  if (parent.type === 'ArrowFunctionExpression') return parent.body === top
-  if (parent.type === 'Property') return parent.value === top
-  if (parent.type === 'ArrayExpression') return true
-  if (parent.type === 'PropertyDefinition') return parent.value === top
-  if (parent.type === 'AssignmentPattern') return parent.right === top
-  if (parent.type === 'ExportDefaultDeclaration') return parent.declaration === top
-  if (parent.type === 'YieldExpression') return parent.argument === top
-  return parent.type === 'SpreadElement'
-}
+import { isDecideFnOrigin, isExpressionNode, isExternalUnresolved, opaqueDetail } from './decision-syntax.js'
 
 export const handleIdentifier = (context: DecisionUseContext, identifier: Node): void => {
   if (!isExpressionNode(identifier) || identifier.type !== 'Identifier') return
@@ -87,14 +43,6 @@ export const handleIdentifier = (context: DecisionUseContext, identifier: Node):
   if (isDecideFnOrigin(origin)) {
     handleDecideReference(context, identifier)
     return
-  }
-  if (origin.kind === 'opaque' || origin.kind === 'unresolved') {
-    if (isExternalUnresolved(origin)) return
-    if (!opaqueReferenceRelevant(context, identifier, origin)) return
-    if (!isOpaqueReferenceCandidate(context, identifier)) return
-    const call = context.callCalleeOf(identifier)
-    const shape = call === undefined ? 'this reference' : `this call \`${calleeText(call.callee)}(...)\``
-    refuseOpaque(context, identifier, origin, shape)
   }
 }
 

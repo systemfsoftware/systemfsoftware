@@ -13,12 +13,14 @@ const configFixture = (name: string): string => fileURLToPath(new URL(`./fixture
 interface ExpectedFinding {
   readonly rule: string
   readonly found: readonly string[]
+  readonly count?: number
 }
 
 const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedFinding>> = {
   'src/computed-namespace.ts': {
     rule: 'opaque-hop',
     found: ['computed member access on @systemfsoftware/effect-machine'],
+    count: 2,
   },
   'src/conditioned-layer.ts': {
     rule: 'one-boundary',
@@ -95,10 +97,12 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedFinding>> = {
   'src/unreadable-decision.ts': {
     rule: 'opaque-hop',
     found: ['hop from ./missing-barrel.js'],
+    count: 2,
   },
   'src/unreadable-layer.ts': {
     rule: 'opaque-hop',
     found: ['hop from ./missing-barrel.js'],
+    count: 2,
   },
 }
 
@@ -148,7 +152,7 @@ it.each(Object.entries(EXPECTED_REFUSALS))(
     expect(result.ok).toBe(false)
     expect(result.files).toBe(36)
     const forFile = result.findings.filter((finding) => finding.file === file && finding.rule === expected.rule)
-    expect(forFile).toHaveLength(1)
+    expect(forFile).toHaveLength(expected.count ?? 1)
     const finding = forFile[0]
     if (finding === undefined) throw new Error(`no finding for ${file}`)
     expect(finding.rule).toBe(expected.rule)

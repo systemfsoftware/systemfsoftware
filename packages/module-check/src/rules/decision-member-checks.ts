@@ -106,6 +106,7 @@ export const handleMember = (context: DecisionUseContext, member: MemberExpressi
   }
 
   if (origin.kind === 'opaque' || origin.kind === 'unresolved') {
+    if (objectOrigin.kind === 'opaque' || objectOrigin.kind === 'unresolved') return false
     if (memberName !== null && BOUNDARY_CONSTRUCTOR_MEMBERS.has(memberName)) return true
     if (isExternalUnresolved(origin)) return false
     const shape = memberName === null ? 'this computed member access' : `\`${calleeText(member)}\``

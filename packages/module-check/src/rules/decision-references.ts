@@ -11,6 +11,7 @@ import { isDecisionConstructorCall, isDecisionValueOrigin } from './decision-ori
 import { checkWorkflowDecideDestructuring, isDirectTopLevelConstInit } from './decision-policy.js'
 import { checkRenames } from './decision-renames.js'
 import { calleeText, EFFECT_MACHINE, TEST_FILE_PATTERN } from './decision-syntax.js'
+import { checkUnreadableDeclarator, checkUnreadableHops } from './decision-unreadable.js'
 
 export const checkModel = (
   project: Project,
@@ -102,10 +103,14 @@ export const checkModel = (
       handleIdentifier(context, node)
       return
     }
-    if (node.type === 'VariableDeclarator') checkWorkflowDecideDestructuring(context, node)
+    if (node.type === 'VariableDeclarator') {
+      checkWorkflowDecideDestructuring(context, node)
+      checkUnreadableDeclarator(context, node, report)
+    }
     for (const child of childNodesOf(node)) visit(child)
   }
 
   checkRenames(project, model, isDecisionDeclaration, report)
+  checkUnreadableHops(project, model, report)
   visit(model.program)
 }
