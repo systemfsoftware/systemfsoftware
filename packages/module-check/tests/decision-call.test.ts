@@ -6,7 +6,7 @@ const fixture = (name: string): string =>
   fileURLToPath(new URL(`./fixtures/workspace/packages/${name}`, import.meta.url))
 
 interface ExpectedRefusal {
-  readonly rule: 'decision-call' | 'opaque-hop'
+  readonly rule: 'decision-call' | 'opaque-hop' | 'unrelated-exports'
   readonly found: string
   readonly fix?: string
 }
@@ -172,6 +172,11 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     found: '`Workflow.decide` is called inside an unnamed `Effect.fn`',
     fix: "named `Effect.fn('<name>')`",
   },
+  // Holds no decision use: a re-export beside an export that names nothing of it.
+  'src/decision-loop-right.ts': {
+    rule: 'unrelated-exports',
+    found: "(`* from './decision-loop-left.js'`), (`marker`)",
+  },
   'src/default-parameter.ts': {
     rule: 'decision-call',
     found: 'decision `checkStock` is used as a default parameter',
@@ -329,7 +334,13 @@ const SUPPORT_FILES: readonly string[] = ['src/stock.workflow.ts']
 
 it('accepts the three allowed decision shapes, several outcomes with helpers, two decisions and test files', () => {
   const result = checkPackage({ rootDir: fixture('check-decision-accepted') })
-  expect(result).toEqual({ ok: true, files: 13, findings: [] })
+  expect(result.files).toBe(13)
+  // No decision finding. These three files do hold unrelated exports.
+  expect(result.findings.map((finding) => [finding.file, finding.rule, finding.found.split('other: ')[1]])).toEqual([
+    ['src/cycle-left.ts', 'unrelated-exports', "(`* from './cycle-right.js'`), (`left`)"],
+    ['src/cycle-right.ts', 'unrelated-exports', "(`* from './cycle-left.js'`), (`right`)"],
+    ['src/type-query.ts', 'unrelated-exports', '(`PriceDecision`), (`SettleDecision`)'],
+  ])
 })
 
 it('refuses every planted decision use with its file, call and fix', () => {
