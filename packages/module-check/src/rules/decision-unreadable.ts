@@ -6,6 +6,7 @@ import type { DecisionUseContext } from './decision-context.js'
 import { originOfImportedName } from './decision-origins.js'
 import {
   directHopFix,
+  EFFECT_MACHINE,
   isExpressionNode,
   isExternalUnresolved,
   opaqueDetail,
@@ -120,9 +121,33 @@ const checkReexports = (project: Project, model: ModuleModel, report: Report): v
   }
 }
 
+const moduleNamespaceCanHoldDecision = (
+  context: DecisionUseContext,
+  file: string,
+  path: ReadonlySet<string> = new Set(),
+): boolean => {
+  if (context.namespaceHoldsDecision(file)) return true
+  if (path.has(file)) return true
+  const loaded = context.project.loadModel(file)
+  if (!loaded.ok) return true
+  const model = loaded.model
+  const next = new Set(path).add(file)
+  for (const entry of model.exports) {
+    if (entry.kind === 'star') {
+      if (unreadableWorkspaceSource(context.project, model, entry.source) !== null) return true
+      const resolved = context.project.resolver.resolve(entry.source, model.file)
+      if (resolved.kind === 'workspace' && moduleNamespaceCanHoldDecision(context, resolved.file, next)) return true
+      continue
+    }
+    if (isUnreadableOrigin(model.resolveExportOrigin(entry.exportedName))) return true
+  }
+  return false
+}
+
 const restBaseCanHoldDecision = (context: DecisionUseContext, base: Origin): boolean => {
   if (base.kind === 'declaration') return context.isDecisionBase(base)
-  if (base.kind === 'module-namespace' || base.kind === 'library') return true
+  if (base.kind === 'library') return base.packageName === EFFECT_MACHINE
+  if (base.kind === 'module-namespace') return moduleNamespaceCanHoldDecision(context, base.file)
   if (base.kind === 'opaque') return true
   return base.kind === 'unresolved' && !isExternalUnresolved(base)
 }

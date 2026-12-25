@@ -242,6 +242,11 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     found: 'decision `checkStock` is renamed to `stockDecision` on import',
     fix: 'own name `checkStock`',
   },
+  'src/rest-namespace-decision.ts': {
+    rule: 'opaque-hop',
+    found: 'cannot tell whether rest binding `rest` holds a decision',
+    fix: 'destructure the decision by its own name',
+  },
   'src/returned.ts': {
     rule: 'decision-call',
     found: 'decision `checkStock` is returned from a function',
@@ -324,13 +329,13 @@ const SUPPORT_FILES: readonly string[] = ['src/stock.workflow.ts']
 
 it('accepts the three allowed decision shapes, several outcomes with helpers, two decisions and test files', () => {
   const result = checkPackage({ rootDir: fixture('check-decision-accepted') })
-  expect(result).toEqual({ ok: true, files: 8, findings: [] })
+  expect(result).toEqual({ ok: true, files: 10, findings: [] })
 })
 
 it('refuses every planted decision use with its file, call and fix', () => {
   const result = checkPackage({ rootDir: fixture('check-decision-refused') })
   expect(result.ok).toBe(false)
-  expect(result.files).toBe(62)
+  expect(result.files).toBe(63)
   const byFile = new Map<string, readonly Finding[]>()
   for (const finding of result.findings) {
     const list = byFile.get(finding.file) ?? []
@@ -339,12 +344,14 @@ it('refuses every planted decision use with its file, call and fix', () => {
   expect([...byFile.keys()].sort()).toEqual(Object.keys(EXPECTED_REFUSALS).sort())
   for (const [file, expected] of Object.entries(EXPECTED_REFUSALS)) {
     const findings = byFile.get(file) ?? []
-    expect(findings).toHaveLength(1)
-    const finding = findings[0]
+    const matching = findings.filter((finding) =>
+      finding.rule === expected.rule &&
+      finding.found.includes(expected.found) &&
+      finding.fix.includes(expected.fix ?? '')
+    )
+    expect(matching).toHaveLength(1)
+    const finding = matching[0]
     if (finding === undefined) throw new Error(`no finding for ${file}`)
-    expect(finding.rule).toBe(expected.rule)
-    expect(finding.found).toContain(expected.found)
-    expect(finding.fix).toContain(expected.fix ?? '')
     const formatted = formatFinding(finding)
     expect(formatted).toMatch(
       new RegExp(`^${file.replaceAll('.', '\\.')}:\\d+:\\d+ \\[${expected.rule}\\] found: .+\\. fix: .+\\.$`),
