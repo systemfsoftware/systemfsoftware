@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "customConditions": ["@systemfsoftware/source"]
+  },
+  "include": ["src"]
+}
