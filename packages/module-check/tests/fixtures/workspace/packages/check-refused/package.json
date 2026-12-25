@@ -1,5 +1,8 @@
 {
   "name": "@fixture/check-refused",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "imports": {
+    "#payments": "@fixture/catalog"
+  }
 }

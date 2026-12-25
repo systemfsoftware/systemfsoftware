@@ -1,5 +1,4 @@
 import type {
-  CallExpression,
   ExportAllDeclaration,
   ExportDefaultDeclaration,
   Expression,
@@ -10,7 +9,7 @@ import type {
   StringLiteral,
   VariableDeclarator,
 } from 'oxc-parser'
-import { exportNameOf, firstErrorPosition, memberNameOf, parseSourceFile, unwrapExpression, walk } from './ast.js'
+import { exportNameOf, firstErrorPosition, memberNameOf, parseSourceFile, unwrapExpression } from './ast.js'
 import type { Position } from './position.js'
 import { lineStartsOf, positionAt } from './position.js'
 import type { LibraryPackageName, ResolvedModule, Resolver } from './resolve.js'
@@ -23,7 +22,14 @@ export type Origin =
     readonly subpath: string
     readonly path: readonly string[]
   }
-  | { readonly kind: 'declaration'; readonly file: string; readonly name: string; readonly path: readonly string[] }
+  /** `declaration` is the declarator, function or class in `file` that binds `name`. */
+  | {
+    readonly kind: 'declaration'
+    readonly file: string
+    readonly name: string
+    readonly declaration: Node
+    readonly path: readonly string[]
+  }
   | { readonly kind: 'module-namespace'; readonly file: string }
   | { readonly kind: 'external'; readonly packageName: string }
   | { readonly kind: 'unknown' }
@@ -69,8 +75,6 @@ export interface TopDeclaration {
   readonly exported: boolean
   readonly declarationNode: Node
   readonly variable: VariableDeclarator | null
-  readonly init: Expression | null
-  readonly idNode: Node
 }
 
 export interface ImportBinding {
@@ -151,7 +155,7 @@ const findPatternPath = (pattern: Node, target: string, keys: string[]): Pattern
   return null
 }
 
-const collectNames = (pattern: Node, out: string[]): void => {
+export const collectNames = (pattern: Node, out: string[]): void => {
   if (pattern.type === 'Identifier') {
     out.push(pattern.name)
     return
@@ -207,8 +211,6 @@ interface RawDeclaration {
   readonly kind: TopDeclKind
   readonly declarationNode: Node
   readonly variable: VariableDeclarator | null
-  readonly init: Expression | null
-  readonly idNode: Node
   exported: boolean
 }
 
@@ -233,8 +235,6 @@ const declarationsOf = (
           kind,
           declarationNode: declarator,
           variable: declarator,
-          init: declarator.init,
-          idNode,
           exported,
         }
         out.push(declaration)
@@ -267,8 +267,6 @@ const declarationsOf = (
       kind,
       declarationNode: statement,
       variable: null,
-      init: null,
-      idNode,
       exported,
     })
     if (exportNameFor !== null) {
@@ -387,8 +385,6 @@ export class ModuleModel {
               kind: declaration.type === 'ClassDeclaration' ? 'class' : 'function',
               declarationNode: declaration,
               variable: null,
-              init: null,
-              idNode: declaration,
               exported: true,
             })
             exports_.push({ kind: 'local', exportedName: 'default', localName: 'default', node: declaration })
@@ -405,8 +401,6 @@ export class ModuleModel {
               kind: declaration.type === 'ClassExpression' ? 'class' : 'function',
               declarationNode: declaration,
               variable: null,
-              init: null,
-              idNode: declaration.id ?? declaration,
               exported: true,
             })
             exports_.push({ kind: 'local', exportedName: 'default', localName: name, node: declaration })
@@ -416,8 +410,6 @@ export class ModuleModel {
               kind: declaration.type === 'ClassExpression' ? 'class' : 'function',
               declarationNode: declaration,
               variable: null,
-              init: null,
-              idNode: declaration,
               exported: true,
             })
             exports_.push({ kind: 'local', exportedName: 'default', localName: 'default', node: declaration })
@@ -433,8 +425,6 @@ export class ModuleModel {
           kind: 'const',
           declarationNode: declaration,
           variable: null,
-          init: declaration,
-          idNode: declaration,
           exported: true,
         })
         exports_.push({ kind: 'local', exportedName: 'default', localName: 'default', node: declaration })
@@ -452,8 +442,6 @@ export class ModuleModel {
       exported: declaration.exported || exportedLocals.has(declaration.name),
       declarationNode: declaration.declarationNode,
       variable: declaration.variable,
-      init: declaration.init,
-      idNode: declaration.idNode,
     }))
     this.imports = imports
     this.exports = exports_
@@ -475,8 +463,19 @@ export class ModuleModel {
     return this.scopes.references.get(node) ?? null
   }
 
-  declarationsNamed(name: string): readonly TopDeclaration[] {
-    return this.byName.get(name) ?? []
+  /** The declarator, function or class that binds what an identifier refers to, when that is in this file. */
+  declaringNodeOf(identifier: Node): Node | null {
+    const binding = this.bindingOf(identifier)
+    if (binding === null || binding.kind === 'import') return null
+    if (binding.kind === 'inner') return binding.declaredBy
+    const declaration = this.valueDeclarationNamed(binding.name)
+    return declaration === undefined ? null : declaration.variable ?? declaration.declarationNode
+  }
+
+  private valueDeclarationNamed(name: string): TopDeclaration | undefined {
+    const declarations = this.byName.get(name) ?? []
+    return declarations.find((declaration) => declaration.kind !== 'type' && declaration.kind !== 'interface') ??
+      declarations[0]
   }
 
   private bindingOrigin(binding: Binding, seen: ReadonlySet<string>): Origin {
@@ -486,39 +485,39 @@ export class ModuleModel {
       return this.importOrigin(importBinding, seen)
     }
     if (binding.kind === 'top') {
-      const declarations = this.declarationsNamed(binding.name)
-      const valueDeclaration = declarations.find((declaration) =>
-        declaration.kind !== 'type' && declaration.kind !== 'interface'
-      ) ?? declarations[0]
-      if (valueDeclaration === undefined) return { kind: 'unknown' }
-      return this.declarationOrigin(valueDeclaration, seen)
+      const declaration = this.valueDeclarationNamed(binding.name)
+      if (declaration === undefined) return { kind: 'unknown' }
+      return this.declarationOrigin(declaration, seen)
     }
-    return { kind: 'unknown' }
+    if (binding.declaredBy === null) return { kind: 'unknown' }
+    return this.declaredOrigin(binding.name, binding.declaredBy, seen)
   }
 
   private declarationOrigin(declaration: TopDeclaration, seen: ReadonlySet<string>): Origin {
-    const key = `decl:${this.file}#${declaration.name}`
-    if (seen.has(key)) return { kind: 'opaque', detail: `alias cycle around ${declaration.name}` }
+    return this.declaredOrigin(declaration.name, declaration.variable ?? declaration.declarationNode, seen)
+  }
+
+  /** Where a declared name leads: through an alias or a destructuring, else to the declaration itself. */
+  private declaredOrigin(name: string, node: Node, seen: ReadonlySet<string>): Origin {
+    const own: Origin = { kind: 'declaration', file: this.file, name, declaration: node, path: [] }
+    const key = `decl:${this.file}#${String(node.start)}#${name}`
+    if (seen.has(key)) return { kind: 'opaque', detail: `alias cycle around ${name}` }
     const next = new Set(seen).add(key)
-    if (declaration.variable === null) {
-      return { kind: 'declaration', file: this.file, name: declaration.name, path: [] }
-    }
-    const init = declaration.variable.init
-    if (init === null) return { kind: 'declaration', file: this.file, name: declaration.name, path: [] }
+    if (node.type !== 'VariableDeclarator') return own
+    const init = node.init
+    if (init === null) return own
     const unwrapped = unwrapExpression(init)
     const aliasLike = unwrapped.type === 'Identifier' || unwrapped.type === 'MemberExpression' ||
       unwrapped.type === 'ImportExpression'
-    if (!aliasLike) {
-      return { kind: 'declaration', file: this.file, name: declaration.name, path: [] }
-    }
+    if (!aliasLike) return own
     const base = this.originOfExpression(init, next)
     if (base.kind === 'unknown' || base.kind === 'external' || base.kind === 'opaque' || base.kind === 'unresolved') {
       return base
     }
-    const path = findPatternPath(declaration.variable.id, declaration.name, [])
+    const path = findPatternPath(node.id, name, [])
     if (path === 'rest') {
       if (base.kind === 'library' || base.kind === 'module-namespace' || base.kind === 'declaration') {
-        return { kind: 'opaque', detail: `rest destructuring keeps ${declaration.name} unreadable` }
+        return { kind: 'opaque', detail: `rest destructuring keeps ${name} unreadable` }
       }
       return { kind: 'unknown' }
     }
@@ -538,6 +537,8 @@ export class ModuleModel {
       if (!loaded.ok) return { kind: 'opaque', detail: loaded.message }
       const resolved = loaded.model.resolveExportOrigin(member, seen)
       if (resolved.kind === 'missing') {
+        // `import('./x.js').then(...)` calls the promise, not an export of the module.
+        if (member === 'then' || member === 'catch' || member === 'finally') return { kind: 'unknown' }
         return { kind: 'opaque', detail: `module ${origin.file} has no readable export ${member}` }
       }
       if (resolved.kind === 'unresolved') {
@@ -615,14 +616,6 @@ export class ModuleModel {
     return { kind: 'unknown' }
   }
 
-  callRootOrigin(call: CallExpression, seen: ReadonlySet<string> = new Set()): Origin {
-    let callee: Expression = unwrapExpression(call.callee)
-    while (callee.type === 'CallExpression') {
-      callee = unwrapExpression(callee.callee)
-    }
-    return this.originOfExpression(callee, seen)
-  }
-
   resolveExportOrigin(exportName: string, seen: ReadonlySet<string> = new Set()): Origin {
     const cached = this.exportOriginCache.get(exportName)
     if (cached !== undefined) return cached
@@ -632,10 +625,7 @@ export class ModuleModel {
     const matching = this.exports.filter((entry) => entry.kind !== 'star' && entry.exportedName === exportName)
     for (const entry of matching) {
       if (entry.kind === 'local') {
-        const declarations = this.declarationsNamed(entry.localName)
-        const valueDeclaration = declarations.find((declaration) =>
-          declaration.kind !== 'type' && declaration.kind !== 'interface'
-        ) ?? declarations[0]
+        const valueDeclaration = this.valueDeclarationNamed(entry.localName)
         if (valueDeclaration !== undefined) {
           const origin = this.declarationOrigin(valueDeclaration, next)
           this.exportOriginCache.set(exportName, origin)
@@ -710,16 +700,6 @@ export class ModuleModel {
     const result: Origin = remembered ?? { kind: 'missing' }
     if (result.kind !== 'missing') this.exportOriginCache.set(exportName, result)
     return result
-  }
-
-  referencesOf(node: Node): readonly string[] {
-    const names = new Set<string>()
-    walk(node, (current) => {
-      if (current.type !== 'Identifier') return
-      const binding = this.bindingOf(current)
-      if (binding?.kind === 'top') names.add(binding.name)
-    })
-    return [...names]
   }
 }
 

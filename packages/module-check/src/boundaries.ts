@@ -1,6 +1,6 @@
-import type { ArrowFunctionExpression, CallExpression, Expression, Function, Node } from 'oxc-parser'
-import { childNodesOf, propertyKeyNameOf, unwrapExpression } from './ast.js'
-import type { ModelLoader, ModuleModel, Origin, TopDeclaration } from './model.js'
+import type { ArrowFunctionExpression, CallExpression, Class, Expression, Function, Node } from 'oxc-parser'
+import { childNodesOf, memberNameOf, propertyKeyNameOf, unwrapExpression, walk } from './ast.js'
+import { collectNames, type ModelLoader, type ModuleModel, type Origin } from './model.js'
 
 export type BoundaryKind = 'decision' | 'machine' | 'service' | 'layer' | 'table'
 
@@ -20,387 +20,355 @@ export interface BoundaryScan {
   readonly opaque: readonly OpaqueHit[]
 }
 
-const TABLE_CONSTRUCTORS = new Set([
-  'pgTable',
-  'pgTableCreator',
-  'mysqlTable',
-  'mysqlTableCreator',
-  'sqliteTable',
-  'sqliteTableCreator',
-  'singlestoreTable',
-  'singlestoreTableCreator',
-  'gelTable',
-  'gelTableCreator',
+/**
+ * What a library name or a call of it stands for. The first five are boundaries; a `layer-consumer`
+ * takes a layer and returns something else; the rest only make a constructor, so calling their result
+ * is the boundary.
+ */
+type Construct = BoundaryKind | 'layer-consumer' | 'service-factory' | 'table-factory' | 'schema'
+
+const TABLES = new Set(['pgTable', 'mysqlTable', 'sqliteTable', 'singlestoreTable', 'gelTable'])
+const TABLE_FACTORIES = new Set(Array.from(TABLES, (table) => `${table}Creator`))
+const SCHEMAS = new Set(['pgSchema', 'mysqlSchema', 'singlestoreSchema', 'gelSchema'])
+const LAYER_CONSUMERS = new Set([
+  'build',
+  'buildWithMemoMap',
+  'buildWithScope',
+  'forkMemoMap',
+  'forkMemoMapUnsafe',
+  'isLayer',
+  'launch',
+  'makeMemoMap',
+  'makeMemoMapUnsafe',
 ])
 
-type CallVerdict =
-  | { readonly kind: BoundaryKind; readonly origin: Origin }
-  | { readonly kind: 'opaque'; readonly detail: string }
-  | { readonly kind: 'unresolved'; readonly specifier: string; readonly detail: string }
-  | { readonly kind: null }
+const libraryConstructOf = (origin: Extract<Origin, { kind: 'library' }>): Construct | null => {
+  const { packageName, subpath, path } = origin
+  const name = path.join('.')
+  if (packageName === '@systemfsoftware/effect-machine') {
+    if (name === 'Workflow.make') return 'decision'
+    if (name === 'Machine.make') return 'machine'
+    return name === 'Machine.Service' ? 'service-factory' : null
+  }
+  if (packageName === 'effect') {
+    if (subpath === 'workflow' && name === 'Workflow.make') return 'machine'
+    if (subpath === 'workflow/Workflow' && name === 'make') return 'machine'
+    if ((subpath === '' && name === 'Context.Service') || (subpath === 'Context' && name === 'Service')) {
+      return 'service-factory'
+    }
+    const member = subpath === '' && path[0] === 'Layer' ? path[1] : subpath === 'Layer' ? path[0] : undefined
+    if (member === undefined) return null
+    return LAYER_CONSUMERS.has(member) ? 'layer-consumer' : 'layer'
+  }
+  const [first, second] = path.at(-1) === 'withRLS' ? path.slice(-2) : path.slice(-1)
+  if (first === undefined) return null
+  if (TABLES.has(first)) return 'table'
+  if (second !== undefined) return null
+  if (TABLE_FACTORIES.has(first)) return 'table-factory'
+  return SCHEMAS.has(first) ? 'schema' : null
+}
 
 const isFunctionValue = (node: Node): node is Function | ArrowFunctionExpression =>
   node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' ||
   node.type === 'ArrowFunctionExpression'
 
+const isClass = (node: Node): node is Class => node.type === 'ClassDeclaration' || node.type === 'ClassExpression'
+
+const returnsOf = (fn: Function | ArrowFunctionExpression): readonly Expression[] => {
+  if (fn.body === null) return []
+  if (fn.body.type !== 'BlockStatement') return [fn.body]
+  const returns: Expression[] = []
+  walk(fn.body, (node) => {
+    if (isFunctionValue(node) || isClass(node)) return false
+    if (node.type === 'ReturnStatement' && node.argument !== null) returns.push(node.argument)
+    return true
+  })
+  return returns
+}
+
+// The only TypeScript-specific nodes that hold code that runs; every other one is a type.
+const RUNTIME_TS = new Set([
+  'TSAsExpression',
+  'TSEnumBody',
+  'TSEnumDeclaration',
+  'TSEnumMember',
+  'TSExportAssignment',
+  'TSInstantiationExpression',
+  'TSModuleBlock',
+  'TSModuleDeclaration',
+  'TSNonNullExpression',
+  'TSParameterProperty',
+  'TSSatisfiesExpression',
+  'TSTypeAssertion',
+])
+
+const WRAPPERS = new Set([
+  'ParenthesizedExpression',
+  'TSAsExpression',
+  'TSNonNullExpression',
+  'TSSatisfiesExpression',
+  'TSTypeAssertion',
+])
+
+/** The name a node gives to what is written inside it, for the finding's list. */
+const ownNameOf = (node: Node): string | null => {
+  if (node.type === 'VariableDeclarator') {
+    const names: string[] = []
+    collectNames(node.id, names)
+    const list = names.join(', ')
+    return node.id.type === 'ArrayPattern' ? `[${list}]` : node.id.type === 'ObjectPattern' ? `{ ${list} }` : list
+  }
+  if (isFunctionValue(node) || isClass(node)) {
+    return 'id' in node && node.id !== null ? node.id.name : null
+  }
+  if (node.type === 'Property' || node.type === 'MethodDefinition' || node.type === 'PropertyDefinition') {
+    return propertyKeyNameOf(node.key, node.computed) ?? '[computed]'
+  }
+  return node.type === 'ExportDefaultDeclaration' && ownNameOf(node.declaration) === null ? 'default' : null
+}
+
+interface Found extends BoundaryInstance {
+  /** The declarator or function this layer is the value of, when there is one. */
+  readonly declaredBy: Node | null
+}
+
+interface Reference {
+  readonly to: Node
+  /** The index of the layer the reference stands inside, when it stands inside one. */
+  readonly within: number | null
+}
+
+/**
+ * The layers that are part of another layer: unexported, used, and used only inside layers that
+ * are themselves counted or part of a counted one.
+ */
+const absorbedLayers = (
+  found: readonly Found[],
+  references: readonly Reference[],
+  exported: ReadonlySet<Node>,
+): ReadonlySet<number> => {
+  const owners = new Map<number, Set<number | null>>()
+  found.forEach((boundary, index) => {
+    if (boundary.kind !== 'layer' || boundary.declaredBy === null || exported.has(boundary.declaredBy)) return
+    const users = references.filter((ref) => ref.to === boundary.declaredBy && ref.within !== index)
+    if (users.length > 0) owners.set(index, new Set(users.map((ref) => ref.within)))
+  })
+  const counted = new Set<number | null>(found.map((_, index) => index).filter((index) => !owners.has(index)))
+  const absorbed = new Set<number>()
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const [index, users] of owners) {
+      if (absorbed.has(index) || ![...users].every((user) => counted.has(user))) continue
+      absorbed.add(index)
+      counted.add(index)
+      grew = true
+    }
+  }
+  return absorbed
+}
+
 export class BoundaryAnalyzer {
   private readonly loader: ModelLoader
-  private readonly kindsCache = new Map<string, readonly BoundaryKind[]>()
-  private readonly inProgress = new Set<string>()
+  private readonly inProgress = new Set<Node>()
 
   constructor(loader: ModelLoader) {
     this.loader = loader
   }
 
-  private classifyOrigin(origin: Origin): CallVerdict {
-    if (origin.kind === 'opaque') return { kind: 'opaque', detail: origin.detail }
-    if (origin.kind === 'unresolved') {
-      return { kind: 'unresolved', specifier: origin.specifier, detail: origin.detail }
-    }
-    if (origin.kind === 'library') {
-      const { packageName, subpath, path } = origin
-      if (packageName === '@systemfsoftware/effect-machine') {
-        if (path.length === 2 && path[0] === 'Workflow' && path[1] === 'make') return { kind: 'decision', origin }
-        if (path.length === 2 && path[0] === 'Machine' && path[1] === 'make') return { kind: 'machine', origin }
-        if (path.length === 2 && path[0] === 'Machine' && path[1] === 'Service') return { kind: 'service', origin }
-        return { kind: null }
-      }
-      if (packageName === 'effect' && subpath === 'workflow') {
-        if (
-          (path.length === 2 && path[0] === 'Workflow' && path[1] === 'make') ||
-          (path.length === 1 && path[0] === 'make')
-        ) return { kind: 'machine', origin }
-        return { kind: null }
-      }
-      if (packageName === 'effect') {
-        if (subpath === '' && path.length >= 2 && path[0] === 'Context' && path[1] === 'Service') {
-          return { kind: 'service', origin }
-        }
-        if (subpath === 'Context' && path[0] === 'Service') return { kind: 'service', origin }
-        if (subpath === '' && path.length >= 2 && path[0] === 'Layer') return { kind: 'layer', origin }
-        if (subpath === 'Layer' && path.length >= 1) return { kind: 'layer', origin }
-        return { kind: null }
-      }
-      if (packageName === 'drizzle-orm') {
-        const constructor = path[path.length - 1]
-        if (constructor !== undefined && TABLE_CONSTRUCTORS.has(constructor)) return { kind: 'table', origin }
-        return { kind: null }
-      }
-      return { kind: null }
-    }
-    if (origin.kind === 'declaration') {
-      if (origin.path.length === 1 && origin.path[0] === 'layer') {
-        if (this.kindsOfDeclaration(origin.file, origin.name).includes('service')) return { kind: 'layer', origin }
-      }
-      return { kind: null }
-    }
-    return { kind: null }
-  }
-
-  private classifyCall(model: ModuleModel, call: CallExpression): CallVerdict {
-    return this.classifyOrigin(model.callRootOrigin(call))
-  }
-
-  private collectReturns(fn: Function | ArrowFunctionExpression): readonly Expression[] {
-    if (fn.type === 'ArrowFunctionExpression' && fn.body.type !== 'BlockStatement') {
-      return [fn.body]
-    }
-    if (fn.body === null || fn.body.type !== 'BlockStatement') return []
-    const returns: Expression[] = []
-    const visit = (node: Node): boolean | void => {
-      if (
-        node !== fn && (isFunctionValue(node) || node.type === 'ClassDeclaration' || node.type === 'ClassExpression')
-      ) {
-        return false
-      }
-      if (node.type === 'ReturnStatement' && node.argument !== null) {
-        returns.push(node.argument)
-        return false
-      }
-      return true
-    }
-    const walkBody = (node: Node): void => {
-      if (visit(node) === false) return
-      for (const child of childNodesOf(node)) walkBody(child)
-    }
-    for (const statement of fn.body.body) walkBody(statement)
-    return returns
-  }
-
-  private layerValueOf(model: ModuleModel, expression: Expression, visiting: Set<string> = new Set()): boolean {
-    const node = unwrapExpression(expression)
-    if (node.type === 'CallExpression') {
-      const verdict = this.classifyCall(model, node)
-      return verdict.kind === 'layer'
-    }
-    if (node.type === 'ConditionalExpression') {
-      return this.layerValueOf(model, node.consequent, visiting) || this.layerValueOf(model, node.alternate, visiting)
-    }
-    if (node.type === 'LogicalExpression') {
-      return this.layerValueOf(model, node.left, visiting) || this.layerValueOf(model, node.right, visiting)
-    }
-    if (node.type === 'Identifier') {
-      const binding = model.bindingOf(node)
-      if (binding?.kind !== 'top') return false
-      const key = `${model.file}#${binding.name}`
-      if (visiting.has(key)) return false
-      const declarations = model.declarationsNamed(binding.name)
-      const next = new Set(visiting).add(key)
-      for (const declaration of declarations) {
-        if (declaration.init !== null && declaration.variable !== null) {
-          if (this.layerValueOf(model, declaration.init, next)) return true
-        }
-      }
-      return false
-    }
-    if (isFunctionValue(node)) {
-      return this.collectReturns(node).some((returned) => this.layerValueOf(model, returned, visiting))
-    }
-    return false
-  }
-
-  private functionReturnsLayerOf(model: ModuleModel, fn: Function | ArrowFunctionExpression): boolean {
-    return this.collectReturns(fn).some((returned) => this.layerValueOf(model, returned))
-  }
-
-  private declarationKinds(model: ModuleModel, declaration: TopDeclaration): readonly BoundaryKind[] {
-    const kinds: BoundaryKind[] = []
-    if (declaration.kind === 'class') {
-      const node = declaration.declarationNode
-      if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') {
-        if (node.superClass !== null) {
-          const superClass = unwrapExpression(node.superClass)
-          if (superClass.type === 'CallExpression' && this.classifyCall(model, superClass).kind === 'service') {
-            kinds.push('service')
-          }
-        }
-        for (const element of node.body.body) {
-          if (
-            element.type === 'PropertyDefinition' && element.static && element.value !== null &&
-            this.layerValueOf(model, element.value)
-          ) {
-            kinds.push('layer')
-          }
-          if (
-            element.type === 'MethodDefinition' && element.static && element.kind !== 'constructor' &&
-            isFunctionValue(element.value) && this.functionReturnsLayerOf(model, element.value)
-          ) {
-            kinds.push('layer')
-          }
-        }
-      }
-      return kinds
-    }
-    if (declaration.kind === 'function') {
-      const node = declaration.declarationNode
-      if (isFunctionValue(node) && this.functionReturnsLayerOf(model, node)) return ['layer']
-      return []
-    }
-    if (declaration.variable === null || declaration.init === null) return []
-    const unwrapped = unwrapExpression(declaration.init)
-    if (
-      unwrapped.type === 'Identifier' || unwrapped.type === 'MemberExpression' ||
-      unwrapped.type === 'ImportExpression'
-    ) {
-      return []
-    }
-    if (unwrapped.type === 'CallExpression') {
-      const verdict = this.classifyCall(model, unwrapped)
-      if (
-        verdict.kind === 'decision' || verdict.kind === 'machine' || verdict.kind === 'service' ||
-        verdict.kind === 'table' || verdict.kind === 'layer'
-      ) {
-        return [verdict.kind]
-      }
-      return []
-    }
-    if (isFunctionValue(unwrapped)) {
-      if (this.functionReturnsLayerOf(model, unwrapped)) return ['layer']
-      return []
-    }
-    if (this.layerValueOf(model, declaration.init)) return ['layer']
-    return []
-  }
-
-  kindsOfDeclaration(file: string, name: string): readonly BoundaryKind[] {
-    const key = `${file}#${name}`
-    const cached = this.kindsCache.get(key)
-    if (cached !== undefined) return cached
-    if (this.inProgress.has(key)) return []
-    this.inProgress.add(key)
-    const kinds = new Set<BoundaryKind>()
+  private modelOf(file: string): ModuleModel | null {
     const loaded = this.loader.loadModel(file)
-    if (loaded.ok) {
-      for (const declaration of loaded.model.declarationsNamed(name)) {
-        for (const kind of this.declarationKinds(loaded.model, declaration)) kinds.add(kind)
-      }
-    }
-    this.inProgress.delete(key)
-    const result = [...kinds]
-    this.kindsCache.set(key, result)
+    return loaded.ok ? loaded.model : null
+  }
+
+  private guarded<A>(node: Node, fallback: A, run: () => A): A {
+    if (this.inProgress.has(node)) return fallback
+    this.inProgress.add(node)
+    const result = run()
+    this.inProgress.delete(node)
     return result
   }
 
-  private staticLayerInstances(
-    model: ModuleModel,
-    className: string,
-    declaration: TopDeclaration,
-  ): readonly BoundaryInstance[] {
-    const node = declaration.declarationNode
-    if (node.type !== 'ClassDeclaration' && node.type !== 'ClassExpression') return []
-    const instances: BoundaryInstance[] = []
-    for (const element of node.body.body) {
-      if (element.type === 'PropertyDefinition' && element.static && element.value !== null) {
-        if (!this.layerValueOf(model, element.value)) continue
-        const keyName = propertyKeyNameOf(element.key, element.computed) ?? 'layer'
-        instances.push({ kind: 'layer', name: `${className}.${keyName}`, node: element.key })
-      }
-      if (element.type === 'MethodDefinition' && element.static && element.kind !== 'constructor') {
-        if (!isFunctionValue(element.value) || !this.functionReturnsLayerOf(model, element.value)) continue
-        const keyName = propertyKeyNameOf(element.key, element.computed) ?? 'layer'
-        instances.push({ kind: 'layer', name: `${className}.${keyName}`, node: element.key })
-      }
+  /** What calling this makes. A call of a call is judged by the factory the inner one returned. */
+  private constructOf(model: ModuleModel, call: CallExpression): Construct | null {
+    const callee = unwrapExpression(call.callee)
+    if (callee.type === 'CallExpression') {
+      const inner = this.constructOf(model, callee)
+      return inner === 'service-factory' ? 'service' : inner === 'table-factory' ? 'table' : null
     }
-    return instances
+    if (callee.type === 'MemberExpression' && memberNameOf(callee) === 'table') {
+      const object = unwrapExpression(callee.object)
+      if (object.type === 'CallExpression' && this.constructOf(model, object) === 'schema') return 'table'
+    }
+    const origin = model.originOfExpression(callee)
+    if (origin.kind === 'library') {
+      const construct = libraryConstructOf(origin)
+      // `Context.Service<Shape>(key)` makes the service at once; with no argument it returns the factory.
+      return construct === 'service-factory' && call.arguments.length > 0 ? 'service' : construct
+    }
+    if (origin.kind !== 'declaration') return null
+    const [member, ...rest] = origin.path
+    if (rest.length > 0) return null
+    if (member === 'layer') return this.isServiceDeclaration(origin) ? 'layer' : null
+    const made = this.factoryOf(origin)
+    if (member === 'table') return made === 'schema' ? 'table' : null
+    if (member !== undefined) return null
+    return made === 'service-factory' ? 'service' : made === 'table-factory' ? 'table' : null
   }
 
+  /** The factory a declaration holds, such as `const table = pgTableCreator(prefix)`. */
+  private factoryOf(origin: Extract<Origin, { kind: 'declaration' }>): Construct | null {
+    const { declaration } = origin
+    const model = this.modelOf(origin.file)
+    if (model === null || declaration.type !== 'VariableDeclarator' || declaration.init === null) return null
+    const init = unwrapExpression(declaration.init)
+    if (init.type !== 'CallExpression') return null
+    return this.guarded(declaration, null, () => this.constructOf(model, init))
+  }
+
+  private isServiceDeclaration(origin: Extract<Origin, { kind: 'declaration' }>): boolean {
+    const { declaration } = origin
+    const model = this.modelOf(origin.file)
+    if (model === null) return false
+    const value = isClass(declaration)
+      ? declaration.superClass
+      : declaration.type === 'VariableDeclarator'
+      ? declaration.init
+      : null
+    if (value === null) return false
+    return this.guarded(declaration, false, () => {
+      const expression = unwrapExpression(value)
+      if (expression.type === 'CallExpression') return this.constructOf(model, expression) === 'service'
+      const base = model.originOfExpression(expression)
+      return base.kind === 'declaration' && base.path.length === 0 && this.isServiceDeclaration(base)
+    })
+  }
+
+  /** Whether an operator of a pipe returns a layer; `null` when it is not a layer operator. */
+  private operatorOf(model: ModuleModel, expression: Expression): 'layer' | 'layer-consumer' | null {
+    let callee = unwrapExpression(expression)
+    while (callee.type === 'CallExpression') callee = unwrapExpression(callee.callee)
+    const origin = model.originOfExpression(callee)
+    if (origin.kind === 'library') {
+      const construct = libraryConstructOf(origin)
+      return construct === 'layer' || construct === 'layer-consumer' ? construct : null
+    }
+    const isServiceLayer = origin.kind === 'declaration' && origin.path.join('.') === 'layer' &&
+      this.isServiceDeclaration(origin)
+    return isServiceLayer ? 'layer' : null
+  }
+
+  private pipesToLayer(model: ModuleModel, subject: Expression, operators: CallExpression['arguments']): boolean {
+    for (let index = operators.length - 1; index >= 0; index -= 1) {
+      const operator = operators[index]
+      if (operator === undefined || operator.type === 'SpreadElement') continue
+      const result = this.operatorOf(model, operator)
+      if (result !== null) return result === 'layer'
+    }
+    return this.isLayer(model, subject)
+  }
+
+  private callBuildsLayer(model: ModuleModel, call: CallExpression): boolean {
+    const direct = this.operatorOf(model, call)
+    if (direct !== null) return direct === 'layer'
+    const callee = unwrapExpression(call.callee)
+    if (callee.type === 'MemberExpression' && memberNameOf(callee) === 'pipe') {
+      return this.pipesToLayer(model, callee.object, call.arguments)
+    }
+    const origin = model.originOfExpression(callee)
+    if (origin.kind !== 'library' || origin.packageName !== 'effect' || origin.path.at(-1) !== 'pipe') return false
+    const [subject, ...operators] = call.arguments
+    return subject !== undefined && subject.type !== 'SpreadElement' && this.pipesToLayer(model, subject, operators)
+  }
+
+  /** Whether an expression evaluates to a layer, or is a function that returns one. */
+  private isLayer(model: ModuleModel, expression: Expression | Function): boolean {
+    if (isFunctionValue(expression)) return returnsOf(expression).some((value) => this.isLayer(model, value))
+    const node = unwrapExpression(expression)
+    if (node.type === 'CallExpression') return this.callBuildsLayer(model, node)
+    if (node.type === 'ConditionalExpression') {
+      return this.isLayer(model, node.consequent) || this.isLayer(model, node.alternate)
+    }
+    if (node.type === 'LogicalExpression') return this.isLayer(model, node.left) || this.isLayer(model, node.right)
+    if (node.type === 'Identifier') {
+      const declaration = model.declaringNodeOf(node)
+      if (declaration === null) return false
+      const value = declaration.type === 'VariableDeclarator'
+        ? declaration.init
+        : isFunctionValue(declaration)
+        ? declaration
+        : null
+      return value !== null && this.guarded(declaration, false, () => this.isLayer(model, value))
+    }
+    return isFunctionValue(node) && this.isLayer(model, node)
+  }
+
+  /**
+   * Every boundary written in the file, at any depth: each constructor call is one, and each
+   * outermost layer expression is one, however many calls build it.
+   */
   boundariesOf(model: ModuleModel): BoundaryScan {
+    const found: Found[] = []
     const opaque: OpaqueHit[] = []
-    const direct: BoundaryInstance[] = []
-    interface LayerCandidate {
-      name: string
-      exported: boolean
-      node: Node
-      refs: Set<string>
-    }
-    const layerCandidates = new Map<string, LayerCandidate>()
-    const ownerRefs: { readonly owner: string; readonly refs: ReadonlySet<string> }[] = []
+    const references: Reference[] = []
 
-    const recordOpaque = (node: Node, verdict: CallVerdict): void => {
-      if (verdict.kind === 'opaque') opaque.push({ node, detail: verdict.detail })
-      if (verdict.kind === 'unresolved') {
-        opaque.push({ node, detail: `cannot follow the constructor: ${verdict.specifier} needs ${verdict.detail}` })
+    const recordCall = (call: CallExpression, name: string): void => {
+      const construct = this.constructOf(model, call)
+      if (construct === 'decision' || construct === 'machine' || construct === 'service' || construct === 'table') {
+        found.push({ kind: construct, name, node: call, declaredBy: null })
+      }
+      const callee = unwrapExpression(call.callee)
+      if (callee.type === 'CallExpression') return
+      const origin = model.originOfExpression(callee)
+      if (origin.kind === 'opaque') opaque.push({ node: call, detail: origin.detail })
+      if (origin.kind === 'unresolved') {
+        opaque.push({ node: call, detail: `cannot follow ${origin.specifier}: ${origin.detail}` })
       }
     }
 
-    const addLayerCandidate = (declaration: TopDeclaration): void => {
-      const refs = new Set(
-        model.referencesOf(declaration.declarationNode).filter((name) => name !== declaration.name),
-      )
-      const existing = layerCandidates.get(declaration.name)
-      if (existing === undefined) {
-        layerCandidates.set(declaration.name, {
-          name: declaration.name,
-          exported: declaration.exported,
-          node: declaration.idNode,
-          refs,
+    const visit = (node: Node, names: readonly string[], layer: number | null, declaredBy: Node | null): void => {
+      if (node.type.startsWith('TS') && !RUNTIME_TS.has(node.type)) return
+      if (node.type === 'Identifier') {
+        const to = model.declaringNodeOf(node)
+        if (to !== null) references.push({ to, within: layer })
+        return
+      }
+      const own = ownNameOf(node)
+      const inner = own === null ? names : [...names, own]
+      const name = inner.join('.') || 'expression'
+      let within = layer
+      const mayBeLayer = node.type === 'CallExpression' || node.type === 'ConditionalExpression' ||
+        node.type === 'LogicalExpression' || isFunctionValue(node)
+      if (within === null && mayBeLayer && this.isLayer(model, node)) {
+        const owner = node.type === 'FunctionDeclaration' ? node : declaredBy
+        within = found.push({ kind: 'layer', name, node, declaredBy: owner }) - 1
+      }
+      if (node.type === 'CallExpression') recordCall(node, name)
+      if (node.type === 'ArrayExpression') {
+        const last = inner.at(-1) ?? ''
+        node.elements.forEach((element, index) => {
+          if (element !== null) visit(element, [...inner.slice(0, -1), `${last}[${String(index)}]`], within, null)
         })
-      } else {
-        existing.exported = existing.exported || declaration.exported
-        for (const ref of refs) existing.refs.add(ref)
+        return
+      }
+      for (const child of childNodesOf(node)) {
+        const value = node.type === 'VariableDeclarator' && child === node.init
+          ? node
+          : WRAPPERS.has(node.type)
+          ? declaredBy
+          : null
+        visit(child, inner, within, value)
       }
     }
 
-    for (const declaration of model.topDeclarations) {
-      if (declaration.kind === 'type' || declaration.kind === 'interface' || declaration.kind === 'enum') continue
-      if (declaration.kind === 'class') {
-        const node = declaration.declarationNode
-        if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') {
-          const superClass = node.superClass === null ? null : unwrapExpression(node.superClass)
-          let isService = false
-          if (superClass !== null && superClass.type === 'CallExpression') {
-            const verdict = this.classifyCall(model, superClass)
-            recordOpaque(superClass, verdict)
-            if (verdict.kind === 'service') isService = true
-          }
-          if (isService) direct.push({ kind: 'service', name: declaration.name, node: declaration.idNode })
-          const staticInstances = this.staticLayerInstances(model, declaration.name, declaration)
-          for (const instance of staticInstances) direct.push(instance)
-          if (staticInstances.length > 0) {
-            const refs = new Set<string>()
-            for (const element of node.body.body) {
-              if (element.type === 'PropertyDefinition' && element.static && element.value !== null) {
-                for (const ref of model.referencesOf(element.value)) if (ref !== declaration.name) refs.add(ref)
-              }
-              if (element.type === 'MethodDefinition' && element.static && element.kind !== 'constructor') {
-                for (const ref of model.referencesOf(element.value)) if (ref !== declaration.name) refs.add(ref)
-              }
-            }
-            ownerRefs.push({ owner: declaration.name, refs })
-          }
-        }
-        continue
-      }
-      if (declaration.kind === 'function') {
-        const node = declaration.declarationNode
-        if (isFunctionValue(node) && this.functionReturnsLayerOf(model, node)) {
-          addLayerCandidate(declaration)
-        }
-        continue
-      }
-      if (declaration.variable === null || declaration.init === null) continue
-      const unwrapped = unwrapExpression(declaration.init)
-      if (
-        unwrapped.type === 'Identifier' || unwrapped.type === 'MemberExpression' ||
-        unwrapped.type === 'ImportExpression'
-      ) {
-        if (this.layerValueOf(model, declaration.init)) addLayerCandidate(declaration)
-        continue
-      }
-      if (unwrapped.type === 'CallExpression') {
-        const verdict = this.classifyCall(model, unwrapped)
-        recordOpaque(unwrapped, verdict)
-        if (verdict.kind === 'layer') addLayerCandidate(declaration)
-        else if (verdict.kind !== null && verdict.kind !== 'opaque' && verdict.kind !== 'unresolved') {
-          direct.push({ kind: verdict.kind, name: declaration.name, node: declaration.idNode })
-        }
-        continue
-      }
-      if (isFunctionValue(unwrapped)) {
-        if (this.functionReturnsLayerOf(model, unwrapped)) addLayerCandidate(declaration)
-        continue
-      }
-      if (this.layerValueOf(model, declaration.init)) addLayerCandidate(declaration)
-    }
+    visit(model.program, [], null, null)
 
-    const refsOf = new Map<string, ReadonlySet<string>>()
-    for (const [name, candidate] of layerCandidates) refsOf.set(name, candidate.refs)
-    const reachableFrom = (start: ReadonlySet<string>): Set<string> => {
-      const reached = new Set<string>()
-      const queue = [...start]
-      while (queue.length > 0) {
-        const current = queue.pop()
-        if (current === undefined || reached.has(current)) continue
-        reached.add(current)
-        const next = refsOf.get(current)
-        if (next !== undefined) { for (const ref of next) if (!reached.has(ref)) queue.push(ref) }
-      }
-      return reached
-    }
-    const absorbed = new Set<string>()
-    for (const candidate of layerCandidates.values()) {
-      if (candidate.exported) continue
-      for (const owner of ownerRefs) {
-        if (owner.owner === candidate.name) continue
-        if (reachableFrom(owner.refs).has(candidate.name)) {
-          absorbed.add(candidate.name)
-          break
-        }
-      }
-      if (absorbed.has(candidate.name)) continue
-      for (const other of layerCandidates.values()) {
-        if (other.name === candidate.name) continue
-        if (reachableFrom(other.refs).has(candidate.name)) {
-          absorbed.add(candidate.name)
-          break
-        }
-      }
-    }
-    const boundaries: BoundaryInstance[] = [...direct]
-    for (const candidate of layerCandidates.values()) {
-      if (!candidate.exported && absorbed.has(candidate.name)) continue
-      boundaries.push({ kind: 'layer', name: candidate.name, node: candidate.node })
-    }
-    return { boundaries, opaque }
+    const exported = new Set(
+      model.topDeclarations.filter((declaration) => declaration.exported).map((declaration) =>
+        declaration.variable ?? declaration.declarationNode
+      ),
+    )
+    const absorbed = absorbedLayers(found, references, exported)
+    return { boundaries: found.filter((_, index) => !absorbed.has(index)), opaque }
   }
 }

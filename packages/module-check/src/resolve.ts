@@ -14,6 +14,7 @@ export type ResolvedModule =
 interface Manifest {
   readonly name: string | undefined
   readonly exports: unknown
+  readonly imports: unknown
   readonly module: string | undefined
   readonly main: string | undefined
   readonly types: string | undefined
@@ -61,8 +62,10 @@ const TS_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.d.ts', '.d.mts', '.d.cts
 
 const isTypeScriptPath = (path: string): boolean => TS_EXTENSIONS.some((extension) => path.endsWith(extension))
 
+// The files `tsc` reads for a specifier with an extension: `./a.js` may be `a.ts`, and `./a.ts` in a
+// declaration file is `a.d.ts`.
 const swapsOf = (path: string): readonly string[] => {
-  const match = /^(.*)\.([cm]?)js$/.exec(path)
+  const match = /^(.*)\.([cm]?)[jt]s$/.exec(path)
   if (match === null) return []
   const [, stem, flavour] = match
   return [`${stem ?? ''}.${flavour ?? ''}ts`, `${stem ?? ''}.tsx`, `${stem ?? ''}.d.${flavour ?? ''}ts`]
@@ -124,7 +127,8 @@ const exportTargetsOf = (
   conditions: readonly string[],
 ): readonly string[] => {
   if (exportsField === undefined) return []
-  const keyed = isRecord(exportsField) && Object.keys(exportsField).some((key) => key.startsWith('.'))
+  const keyed = isRecord(exportsField) &&
+    Object.keys(exportsField).some((key) => key.startsWith('.') || key.startsWith('#'))
   if (!keyed) return subpath === '.' ? flattenTargets(exportsField, '', conditions) : []
   if (!isRecord(exportsField)) return []
   if (subpath in exportsField) return flattenTargets(exportsField[subpath], '', conditions)
@@ -159,6 +163,7 @@ const manifestOf = (directory: string): Manifest | undefined => {
     return {
       name: stringOf(parsed['name']),
       exports: parsed['exports'],
+      imports: parsed['imports'],
       module: stringOf(parsed['module']),
       main: stringOf(parsed['main']),
       types: stringOf(parsed['types']),
@@ -265,19 +270,24 @@ export class Resolver {
     const packages = new Map<string, string>()
     if (this.workspaceRoot === this.rootDir || isDirectory(this.workspaceRoot)) {
       for (const directory of expandWorkspaceDirectories(this.workspaceRoot, workspacePatternsOf(this.workspaceRoot))) {
-        const manifest = manifestOf(directory)
+        const manifest = this.manifestIn(directory)
         if (manifest?.name !== undefined) packages.set(manifest.name, directory)
       }
     }
-    const own = manifestOf(this.rootDir)
+    const own = this.manifestIn(this.rootDir)
     if (own?.name !== undefined) packages.set(own.name, this.rootDir)
     this.workspacePackagesCache = packages
+  }
+
+  private manifestIn(directory: string): Manifest | undefined {
+    if (!this.manifestCache.has(directory)) this.manifestCache.set(directory, manifestOf(directory))
+    return this.manifestCache.get(directory)
   }
 
   packageNameOfFile(file: string): string | null {
     let directory = dirname(realOf(file))
     for (;;) {
-      const manifest = manifestOf(directory)
+      const manifest = this.manifestIn(directory)
       if (manifest?.name !== undefined) return manifest.name
       const parent = dirname(directory)
       if (parent === directory) return null
@@ -320,15 +330,18 @@ export class Resolver {
 
   private resolveUncached(specifier: string, fromFile: string): ResolvedModule {
     if (specifier.startsWith('.') || specifier.startsWith('/') || isAbsolute(specifier)) {
-      const file = this.fileAt(resolve(dirname(fromFile), specifier))
-      if (file === undefined) {
-        return { kind: 'unresolved', specifier, reason: 'the file does not exist' }
-      }
-      return this.classifyFile(file)
+      const target = resolve(dirname(fromFile), specifier)
+      const file = this.fileAt(target)
+      if (file !== undefined) return this.classifyFile(file)
+      // Data and style files (`.json`, `.css`) hold no constructor; a script that is not TypeScript may.
+      if (isFile(target) && !/\.[cm]?jsx?$/.test(target)) return { kind: 'external', packageName: specifier }
+      return { kind: 'unresolved', specifier, reason: 'the file does not exist' }
     }
     const mapped = this.resolveTsconfigPath(specifier)
     if (mapped !== undefined) return this.classifyFile(mapped)
-    if (specifier.startsWith('node:')) return { kind: 'external', packageName: specifier }
+    // A runtime's own module (`node:fs`, `cloudflare:workers`, `virtual:x`) or a bundler asset (`./a.sql?raw`).
+    if (specifier.includes(':') || specifier.includes('?')) return { kind: 'external', packageName: specifier }
+    if (specifier.startsWith('#')) return this.resolveSubpathImport(specifier, fromFile)
     const parts = packagePartsOf(specifier)
     if (parts === null) return { kind: 'unresolved', specifier, reason: 'not a module specifier' }
     if (builtinModules.includes(specifier) || builtinModules.includes(parts.name)) {
@@ -340,7 +353,7 @@ export class Resolver {
     }
     const workspace = this.workspacePackagesCache?.get(parts.name)
     if (workspace !== undefined) {
-      const manifest = manifestOf(workspace)
+      const manifest = this.manifestIn(workspace)
       if (manifest === undefined) {
         return { kind: 'unresolved', specifier, reason: `package ${parts.name} has no readable package.json` }
       }
@@ -352,6 +365,9 @@ export class Resolver {
     }
     const installed = this.resolveInstalled(parts.name, fromFile)
     if (installed === undefined) {
+      // Types without a package: the runtime provides the module (`vscode`, `bun`), so there is nothing to read.
+      const types = `@types/${parts.name.replace(/^@/, '').replace('/', '__')}`
+      if (this.resolveInstalled(types, fromFile) !== undefined) return { kind: 'external', packageName: parts.name }
       return {
         kind: 'unresolved',
         specifier,
@@ -359,7 +375,7 @@ export class Resolver {
       }
     }
     if (this.isInWorkspace(installed) && !installed.split(sep).includes('node_modules')) {
-      const manifest = manifestOf(installed)
+      const manifest = this.manifestIn(installed)
       if (manifest === undefined) {
         return { kind: 'unresolved', specifier, reason: `package ${parts.name} has no readable package.json` }
       }
@@ -370,6 +386,22 @@ export class Resolver {
       return this.classifyFile(file)
     }
     return { kind: 'external', packageName: parts.name }
+  }
+
+  /** A `#name` specifier, read from the `imports` field of the nearest `package.json`. */
+  private resolveSubpathImport(specifier: string, fromFile: string): ResolvedModule {
+    let directory = dirname(fromFile)
+    let manifest = this.manifestIn(directory)
+    while (manifest === undefined && dirname(directory) !== directory) {
+      directory = dirname(directory)
+      manifest = this.manifestIn(directory)
+    }
+    for (const target of exportTargetsOf(manifest?.imports, specifier, this.conditions)) {
+      if (!target.startsWith('./')) return this.resolveUncached(target, fromFile)
+      const file = this.fileAt(resolve(directory, target))
+      if (file !== undefined) return this.classifyFile(file)
+    }
+    return { kind: 'unresolved', specifier, reason: 'no package.json imports entry reaches a file' }
   }
 
   private resolveTsconfigPath(specifier: string): string | undefined {

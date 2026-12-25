@@ -16,17 +16,19 @@ For the exact file list and resolution options, it runs the checked package's `t
 
 A boundary is one of these, recognised by the import its constructor resolves to, never by a filename or folder:
 
-| Kind       | Counted when a declaration is initialized by                                                                                                  |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `decision` | `Workflow.make(...)` from `@systemfsoftware/effect-machine`                                                                                   |
-| `machine`  | `Machine.make(...)` from `@systemfsoftware/effect-machine`, or `Workflow.make(...)` from `effect/workflow`                                    |
-| `service`  | `Context.Service(...)` from `effect`, or `Machine.Service(...)` from `@systemfsoftware/effect-machine`                                        |
-| `layer`    | `Layer.*(...)` from `effect`, or `X.layer(...)` where `X` is a service declaration reached through imports, re-exports and workspace packages |
-| `table`    | `pgTable`, `mysqlTable`, `sqliteTable`, `singlestoreTable`, `gelTable` and their `*Creator` forms from `drizzle-orm`                          |
+| Kind       | One boundary for each                                                                                                                                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `decision` | `Workflow.make(...)` call, from `@systemfsoftware/effect-machine`                                                                                                                                                      |
+| `machine`  | `Machine.make(...)` call from `@systemfsoftware/effect-machine`, or `Workflow.make(...)` call from `effect/workflow`                                                                                                   |
+| `service`  | `Context.Service(...)` from `effect` or `Machine.Service(...)` from `@systemfsoftware/effect-machine`, each time a key makes a service                                                                                 |
+| `table`    | `pgTable`, `mysqlTable`, `sqliteTable`, `singlestoreTable` or `gelTable` call from `drizzle-orm`, also through a `*TableCreator` or a `pgSchema(...).table`                                                            |
+| `layer`    | outermost layer expression: `Layer.*(...)` from `effect`, `X.layer(...)` where `X` is a service declaration, a `pipe` ending in a layer, or a function returning one. `Layer.build` and `Layer.launch` are not layers. |
+
+The call counts wherever it stands: in an object, an array, a class, a condition, a default export or a function body. A helper function holding one constructor call is one boundary, however often it is called.
 
 A service and its own layer in one file are two boundaries, refused even when the layer implements that service, whether the layer is an exported `Layer.effect(...)` beside the service or a static `layer` member on the service class.
 
-A non-exported intermediate layer that is referenced only inside another layer declaration (for example `const base = Layer.succeed(...)` merged into one exported `layer`) counts as part of that one boundary. Two exported layers, two tables, two services, or a decision beside a machine are refused.
+All the calls inside one layer expression are that one boundary. An unexported layer used only inside other layers (for example `const base = Layer.succeed(...)` merged into one exported `layer`) is part of them.
 
 ## Output
 
@@ -47,12 +49,25 @@ const result = checkPackage({ rootDir: '.' })
 for (const finding of result.findings) console.log(formatFinding(finding))
 ```
 
+## What it refuses to guess
+
+A call whose name it cannot follow is reported as `[opaque-hop]`: a missing file or export, a re-export cycle, a computed member access on a namespace (`Workflow[name]`), a destructuring rest, or a module imported with `import(name)` and called.
+
 ## What it cannot see
 
-- It is a syntax tree plus resolved imports, not a type checker. A boundary laundered through a generic factory, a structural `typeof` cast, `as any` or `as unknown as` can slip past it.
-- Only a top-level declaration initialized directly by a boundary constructor, or reached through an alias chain, counts. A boundary built inside an ordinary helper function body is not seen.
-- A boundary call whose name chain has an unreadable hop — a missing file or export, a re-export cycle, a computed member access on a namespace, or a destructuring rest — is reported as `[opaque-hop]` instead of being guessed.
-- A boundary constructed through a non-literal dynamic `import(...)` is not seen.
-- Boundary constructors are recognised for `effect`, `effect/workflow`, `@systemfsoftware/effect-machine` and `drizzle-orm`. A re-export through a third-party package outside the workspace is not followed.
-- It reads only the files the tsconfig lists for findings, though it follows imports into workspace packages and tsconfig paths to classify names.
-- It does not check files outside the package it was run on, so a package that has not adopted it is unaffected even when a dependency violates the rule.
+It reads syntax and resolves imports; it is not a type checker. It counts calls written against a constructor's name, so it misses a constructor that is handed on as a value:
+
+- passed to another function (`items.map(Workflow.make)`, `wrap(Workflow.make)(options)`, `Reflect.apply`);
+- called through `.call` or `.apply`;
+- received as a parameter, including `import('...').then((module) => ...)`;
+- stored in an object or returned by a function, then called from there;
+- assigned after its declaration, or picked by a condition (`(flag ? Workflow : other).make`).
+
+It also does not count:
+
+- a layer that is only named, not built (`Layer.empty`, `Store.layer`);
+- `X.layer(...)` where `X` comes from a workspace package read through its built `.d.ts`, which declares the service but calls no constructor;
+- a layer built by another library's own helper (`PgClient.layer(...)`);
+- anything made by a constructor of a library not listed above, or re-exported through a package outside the workspace.
+
+Findings cover only the files the tsconfig lists inside the package. It follows imports into other workspace packages to name things, and never reports their files.

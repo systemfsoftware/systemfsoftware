@@ -72,6 +72,26 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedFinding>> = {
     rule: 'one-boundary',
     found: ['table `orders`', 'table `orderLines`'],
   },
+  'src/object-decisions.ts': { rule: 'one-boundary', found: ['decision `a.x`', 'decision `b.x`'] },
+  'src/wrapped-decisions.ts': { rule: 'one-boundary', found: ['decision `a`', 'decision `b`'] },
+  'src/array-decisions.ts': { rule: 'one-boundary', found: ['decision `[a, b][0]`', 'decision `[a, b][1]`'] },
+  'src/destructured-decisions.ts': { rule: 'one-boundary', found: ['decision `{ a, b }.a`', 'decision `{ a, b }.b`'] },
+  'src/conditional-decisions.ts': { rule: 'one-boundary', found: ['2 boundaries', 'decision `pick`'] },
+  'src/default-decision.ts': { rule: 'one-boundary', found: ['decision `named`', 'decision `default`'] },
+  'src/static-decisions.ts': { rule: 'one-boundary', found: ['decision `Rules.accept`', 'decision `Rules.refuse`'] },
+  'src/service-expression-and-layer.ts': {
+    rule: 'one-boundary',
+    found: ['service `parts.Clock`', 'layer `parts.payments`'],
+  },
+  'src/helper-decision-and-table.ts': { rule: 'one-boundary', found: ['decision `build`', 'table `rows`'] },
+  'src/local-alias-decision.ts': { rule: 'one-boundary', found: ['decision `build`', 'table `rows`'] },
+  'src/piped-layers.ts': { rule: 'one-boundary', found: ['layer `layer`', 'layer `layerConfig`'] },
+  'src/function-piped-layers.ts': { rule: 'one-boundary', found: ['layer `layer`', 'layer `layerConfig`'] },
+  'src/partial-service.ts': { rule: 'one-boundary', found: ['service `Stock`', 'service `Prices`'] },
+  'src/created-tables.ts': { rule: 'one-boundary', found: ['table `orders`', 'table `lines`'] },
+  'src/schema-tables.ts': { rule: 'one-boundary', found: ['table `orders`', 'table `lines`'] },
+  'src/subpath-import-layer.ts': { rule: 'one-boundary', found: ['layer `paymentsLayer`', 'service `Audit`'] },
+  'src/declared-reexport.ts': { rule: 'one-boundary', found: ['decision `checkStock`', 'table `stockRows`'] },
   'src/unreadable-decision.ts': {
     rule: 'opaque-hop',
     found: ['hop from ./missing-barrel.js'],
@@ -105,9 +125,9 @@ const snapshotOf = (directory: string): string =>
       }),
   )
 
-it('accepts the positive controls: pure decision, plain Effect, re-exports, tagged union, one service, one layer, one table', () => {
+it('accepts the positive controls, among them one helper-built decision and one layer built from many calls', () => {
   const result = checkPackage({ rootDir: fixture('check-accepted') })
-  expect(result).toEqual({ ok: true, files: 11, findings: [] })
+  expect(result).toEqual({ ok: true, files: 15, findings: [] })
 })
 
 it('reports only files of the checked package when another workspace package violates the rule', () => {
@@ -126,7 +146,7 @@ it.each(Object.entries(EXPECTED_REFUSALS))(
   (file, expected) => {
     const result = checkPackage({ rootDir: fixture('check-refused') })
     expect(result.ok).toBe(false)
-    expect(result.files).toBe(19)
+    expect(result.files).toBe(36)
     const forFile = result.findings.filter((finding) => finding.file === file)
     expect(forFile).toHaveLength(1)
     const finding = forFile[0]

@@ -4,7 +4,8 @@ import { childNodesOf } from './ast.js'
 export type Binding =
   | { readonly kind: 'top'; readonly name: string }
   | { readonly kind: 'import'; readonly name: string; readonly importIndex: number }
-  | { readonly kind: 'inner'; readonly name: string }
+  /** `declaredBy` is the declarator, function or class that binds the name; `null` for a parameter and the like. */
+  | { readonly kind: 'inner'; readonly name: string; readonly declaredBy: Node | null }
 
 export interface Scope {
   readonly parent: Scope | null
@@ -59,20 +60,22 @@ const declarationStatementsOf = (statements: readonly Statement[]): readonly Nod
   return declarations
 }
 
-const namesDeclaredBy = (declaration: Node): readonly string[] => {
+/** Each name a statement declares, with the node that declares it. */
+const declaredNamesOf = (declaration: Node): readonly (readonly [string, Node])[] => {
   if (declaration.type === 'VariableDeclaration') {
-    const names: string[] = []
-    for (const declarator of declaration.declarations) collectBindingNames(declarator.id, names)
-    return names
-  }
-  if (declaration.type === 'FunctionDeclaration' || declaration.type === 'ClassDeclaration') {
-    return declaration.id === null ? [] : [declaration.id.name]
+    return declaration.declarations.flatMap((declarator) => {
+      const names: string[] = []
+      collectBindingNames(declarator.id, names)
+      return names.map((name) => [name, declarator] as const)
+    })
   }
   if (
+    declaration.type === 'FunctionDeclaration' || declaration.type === 'ClassDeclaration' ||
     declaration.type === 'TSTypeAliasDeclaration' || declaration.type === 'TSInterfaceDeclaration' ||
     declaration.type === 'TSEnumDeclaration'
   ) {
-    return [declaration.id.name]
+    const name = declaration.id?.type === 'Identifier' ? declaration.id.name : undefined
+    return name === undefined ? [] : [[name, declaration]]
   }
   return []
 }
@@ -118,29 +121,11 @@ export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<str
       }
     }
     for (const declaration of declarationStatementsOf(statements)) {
-      const names = namesDeclaredBy(declaration)
-      if (declaration.type === 'VariableDeclaration' && declaration.kind === 'var') {
-        const target = nearestFunctionScope(scope)
-        for (const name of names) {
-          declareName(target, name, target === programScope ? { kind: 'top', name } : { kind: 'inner', name })
-        }
-        continue
-      }
-      for (const name of names) {
-        declareName(scope, name, top && scope === programScope ? { kind: 'top', name } : { kind: 'inner', name })
-      }
-    }
-    for (const declaration of declarationStatementsOf(statements)) {
-      if (declaration.type === 'VariableDeclaration' && declaration.kind === 'var') {
-        const names = namesDeclaredBy(declaration)
-        const statement = statements.find((item) =>
-          item === declaration ||
-          ((item.type === 'ExportNamedDeclaration' || item.type === 'ExportDefaultDeclaration') &&
-            item.declaration === declaration)
-        )
-        if (statement !== undefined && scope !== nearestFunctionScope(scope)) {
-          for (const name of names) declareName(scope, name, { kind: 'inner', name })
-        }
+      const isVar = declaration.type === 'VariableDeclaration' && declaration.kind === 'var'
+      const target = isVar ? nearestFunctionScope(scope) : scope
+      const isTop = target === programScope && (isVar || top)
+      for (const [name, declaredBy] of declaredNamesOf(declaration)) {
+        declareName(target, name, isTop ? { kind: 'top', name } : { kind: 'inner', name, declaredBy })
       }
     }
   }
@@ -148,13 +133,13 @@ export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<str
   const bindPattern = (pattern: Node, scope: Scope): void => {
     const names: string[] = []
     collectBindingNames(pattern, names)
-    for (const name of names) declareName(scope, name, { kind: 'inner', name })
+    for (const name of names) declareName(scope, name, { kind: 'inner', name, declaredBy: null })
   }
 
   const bindTypeParameters = (declaration: Node, scope: Scope): void => {
     if (declaration.type !== 'TSTypeParameterDeclaration') return
     for (const parameter of declaration.params) {
-      declareName(scope, parameter.name.name, { kind: 'inner', name: parameter.name.name })
+      declareName(scope, parameter.name.name, { kind: 'inner', name: parameter.name.name, declaredBy: null })
     }
   }
 
@@ -166,7 +151,7 @@ export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<str
   const visitFunction = (fn: Function | ArrowFunctionExpression, outer: Scope): void => {
     const scope: Scope = { parent: outer, bindings: new Map(), functionScope: true }
     if (fn.type !== 'ArrowFunctionExpression' && fn.id !== null) {
-      declareName(scope, fn.id.name, { kind: 'inner', name: fn.id.name })
+      declareName(scope, fn.id.name, { kind: 'inner', name: fn.id.name, declaredBy: fn })
     }
     if (fn.typeParameters !== undefined && fn.typeParameters !== null) bindTypeParameters(fn.typeParameters, scope)
     for (const parameter of fn.params) bindPattern(parameter, scope)
@@ -176,6 +161,7 @@ export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<str
       return
     }
     if (fn.body !== null && fn.body.type === 'BlockStatement') {
+      predeclare(fn.body.body, scope, false)
       for (const statement of fn.body.body) visitNode(statement, scope)
     }
   }
@@ -212,7 +198,7 @@ export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<str
     if (cls.superClass !== null) visitNode(cls.superClass, outer)
     const scope: Scope = { parent: outer, bindings: new Map(), functionScope: false }
     if (cls.type === 'ClassExpression' && cls.id !== null) {
-      declareName(scope, cls.id.name, { kind: 'inner', name: cls.id.name })
+      declareName(scope, cls.id.name, { kind: 'inner', name: cls.id.name, declaredBy: cls })
     }
     if (cls.typeParameters !== undefined && cls.typeParameters !== null) bindTypeParameters(cls.typeParameters, scope)
     for (const element of cls.body.body) {
