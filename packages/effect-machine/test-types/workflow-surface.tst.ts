@@ -161,12 +161,14 @@ describe('the workflow the constructor publishes', () => {
 
   it('Should_RefuseAPromiseDecider_When_TheReturnIsNotAResult', () => {
     expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Decision,
       error: CommandRefused,
       decide: decideOverTagged,
     })
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Decision,
       error: CommandRefused,
@@ -178,6 +180,7 @@ describe('the workflow the constructor publishes', () => {
 describe('the commands the constructor accepts', () => {
   it('Should_AcceptAPlainStructCommand_When_TheConstraintIsASchema', () => {
     expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.struct_workflow',
       command: StructCmd,
       decision: Decision,
       error: CommandRefused,
@@ -189,6 +192,7 @@ describe('the commands the constructor accepts', () => {
 describe('the exclusive decision law the constructor enforces', () => {
   it('Should_AcceptASingleVariant_When_TheErrorChannelIsInhabited', () => {
     expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: LoneDecision,
       error: DecisionError,
@@ -198,6 +202,7 @@ describe('the exclusive decision law the constructor enforces', () => {
 
   it('Should_RefuseASingleVariant_When_TheErrorChannelIsNever', () => {
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: LoneDecision,
       error: Schema.Never,
@@ -207,6 +212,7 @@ describe('the exclusive decision law the constructor enforces', () => {
 
   it('Should_AcceptTwoVariants_When_TheErrorChannelIsNever', () => {
     expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Decision,
       error: Schema.Never,
@@ -216,6 +222,7 @@ describe('the exclusive decision law the constructor enforces', () => {
 
   it('Should_RefuseABareBooleanDecision_When_TheSchemaIsBoolean', () => {
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Schema.Boolean,
       error: Schema.Never,
@@ -225,6 +232,7 @@ describe('the exclusive decision law the constructor enforces', () => {
 
   it('Should_RefuseAnUntaggedVariant_When_TheUnionCarriesOne', () => {
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Decision,
       error: CommandRefused,
@@ -234,12 +242,14 @@ describe('the exclusive decision law the constructor enforces', () => {
 
   it('Should_RefuseAnErrorClass_When_TheDecisionUnionCarriesOne', () => {
     expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Decision,
       error: CommandRefused,
       decide: decideOverTagged,
     })
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: ErrorClassDecision,
       error: CommandRefused,
@@ -249,12 +259,14 @@ describe('the exclusive decision law the constructor enforces', () => {
 
   it('Should_RefuseAnErrorClass_When_TheErrorChannelIsNever', () => {
     expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Decision,
       error: Schema.Never,
       decide: decideNeverOverTagged,
     })
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: ErrorClassDecision,
       error: Schema.Never,
@@ -264,6 +276,7 @@ describe('the exclusive decision law the constructor enforces', () => {
 
   it('Should_RefuseAnUnbrandedUnion_When_NoSharedTypeIdBindsIt', () => {
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Decision,
       error: CommandRefused,
@@ -273,6 +286,7 @@ describe('the exclusive decision law the constructor enforces', () => {
 
   it('Should_RefuseDivergentTypeIds_When_TheVariantsCarrySeparateFamilies', () => {
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Decision,
       error: CommandRefused,
@@ -282,6 +296,7 @@ describe('the exclusive decision law the constructor enforces', () => {
 
   it('Should_RefuseTheNarrowSlotBrand_When_TheSlotKeepsTheUniqueSymbol', () => {
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Decision,
       error: CommandRefused,
@@ -293,6 +308,7 @@ describe('the exclusive decision law the constructor enforces', () => {
 describe('the event-list decision law the constructor enforces', () => {
   it('Should_AcceptASingleTaggedEvent_When_TheListCarriesOneVariant', () => {
     expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: SingleEventList,
       error: Schema.Never,
@@ -302,6 +318,7 @@ describe('the event-list decision law the constructor enforces', () => {
 
   it('Should_AcceptAnEventList_When_TheElementsShareOneTypeId', () => {
     expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Schema.Array(Decision),
       error: Schema.Never,
@@ -311,6 +328,7 @@ describe('the event-list decision law the constructor enforces', () => {
 
   it('Should_RefuseAnEventList_When_TheElementsCarryNoTag', () => {
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: UntaggedEventList,
       error: Schema.Never,
@@ -326,12 +344,14 @@ describe('the event-list decision law the constructor enforces', () => {
 
   it('Should_RefuseAnErrorClassEvent_When_TheElementUnionCarriesOne', () => {
     expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Schema.Array(Decision),
       error: Schema.Never,
       decide: decideSingleEventOverTagged,
     })
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: ErrorClassEventList,
       error: Schema.Never,
@@ -341,12 +361,14 @@ describe('the event-list decision law the constructor enforces', () => {
 
   it('Should_RefuseAnErrorClassEvent_When_TheListCarriesOneAlone', () => {
     expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: SingleEventList,
       error: Schema.Never,
       decide: decideSingleEventOverTagged,
     })
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: LoneErrorEventList,
       error: Schema.Never,
@@ -358,6 +380,7 @@ describe('the event-list decision law the constructor enforces', () => {
 describe('the channels the declared schemas pin', () => {
   it('Should_RefuseADecider_When_ItsDecisionDisagreesWithTheSchema', () => {
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Decision,
       error: CommandRefused,
@@ -367,6 +390,7 @@ describe('the channels the declared schemas pin', () => {
 
   it('Should_RefuseADecider_When_ItsErrorDisagreesWithTheSchema', () => {
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Decision,
       error: CommandRefused,
@@ -376,6 +400,7 @@ describe('the channels the declared schemas pin', () => {
 
   it('Should_RefuseAnUntaggedError_When_TheSchemaHasNoTag', () => {
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: Decision,
       error: StructCmd,
@@ -385,6 +410,7 @@ describe('the channels the declared schemas pin', () => {
 
   it('Should_AcceptTheAdmissionPair_When_BothSchemasMatchTheDecider', () => {
     expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.tagged_workflow',
       command: TaggedCmd,
       decision: AdmissionDecision,
       error: Malformed,
@@ -527,12 +553,14 @@ describe('the branded decision object', () => {
 
   it('Should_AllowEncodingServices_ButRefuseDecodingServices', () => {
     expect(Workflow.make).type.toBeCallableWith({
+      name: 'test.encoding_workflow',
       command: encodingCommand,
       decision: Decision,
       error: CommandRefused,
       decide: ({ value }: EncodingCommand['Type']) => Result.succeed(DecisionOne.make({ value })),
     })
     expect(Workflow.make).type.not.toBeCallableWith({
+      name: 'test.decoding_workflow',
       command: decodingCommand,
       decision: Decision,
       error: CommandRefused,

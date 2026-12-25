@@ -16,7 +16,7 @@ Large language models generate code with subtle integration traps: mocks on inte
 Input `I` -> Effect shell -> Effect<A, E, R>
                        │
                        ├─ Effect services and external facts
-                       ├─ workflow.decide -> Result<Decision, DecisionError>
+                       ├─ Workflow.decide -> Effect<Decision, DecisionError>
                        └─ Effect writes and response `A`
 ```
 
@@ -61,6 +61,7 @@ export class InsufficientStockRefusal extends S.TaggedError<InsufficientStockRef
 }
 
 export const allocateStockWorkflow = Workflow.make({
+  name: 'inventory.allocate_stock',
   command: AllocateStockCommand,
   decision: StockAllocated,
   error: InsufficientStockRefusal,
@@ -87,9 +88,10 @@ export const allocateStockWorkflow = Workflow.make({
 
 ### 2. Write the Effectful Shell
 
-Read through an Effect service, call the pure decision, and match its `Result` into the write:
+Read through an Effect service, run the pure decision with `Workflow.decide`, and match its answer into the write. The decision is recorded on the span of the named operation:
 
 ```ts
+import { Workflow } from '@systemfsoftware/effect-machine'
 import { Context, Effect, Result } from 'effect'
 import { AllocateStockCommand, allocateStockWorkflow } from './allocate-stock.workflow.js'
 
@@ -104,21 +106,23 @@ export interface OrderRequest {
   readonly requestedQuantity: number
 }
 
-export const allocateStock = (request: OrderRequest) =>
-  Effect.gen(function*() {
-    const inventory = yield* InventoryStore
-    const stock = yield* inventory.getAvailableStock(request.sku)
-    const outcome = allocateStockWorkflow.decide(AllocateStockCommand.make({
+export const allocateStock = Effect.fn('allocateStock')(function*(request: OrderRequest) {
+  const inventory = yield* InventoryStore
+  const stock = yield* inventory.getAvailableStock(request.sku)
+  const outcome = yield* Effect.result(Workflow.decide(
+    allocateStockWorkflow,
+    AllocateStockCommand.make({
       orderId: request.orderId,
       requestedQuantity: request.requestedQuantity,
       availableQuantity: stock.quantity,
-    }))
-    return yield* Result.match(outcome, {
-      onSuccess: ({ orderId, quantity }) =>
-        Effect.as(inventory.commitAllocation(orderId, quantity), { status: 'allocated', orderId, quantity }),
-      onFailure: ({ orderId, deficit }) => Effect.succeed({ status: 'refused', orderId, deficit }),
-    })
+    }),
+  ))
+  return yield* Result.match(outcome, {
+    onSuccess: ({ orderId, quantity }) =>
+      Effect.as(inventory.commitAllocation(orderId, quantity), { status: 'allocated', orderId, quantity }),
+    onFailure: ({ orderId, deficit }) => Effect.succeed({ status: 'refused', orderId, deficit }),
   })
+})
 ```
 
 ### 3. Bind Services at the Composition Root

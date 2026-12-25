@@ -27,6 +27,7 @@ export class DecisionTwo extends S.TaggedClass<DecisionTwo, { readonly brand: un
 export const Decision = S.Union([DecisionOne, DecisionTwo])
 
 export const acceptTaggedCommand = Workflow.make({
+  name: 'test.accept_tagged_command',
   command: TaggedCmd,
   decision: Decision,
   error: CommandRefused,
