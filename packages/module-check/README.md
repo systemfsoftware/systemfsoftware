@@ -50,7 +50,7 @@ A file is refused as `[unrelated-exports]` when its exports form two or more gro
 - A comment, a statement that declares nothing (`void other`, `if (import.meta.vitest) { ... }`), a parameter label in a type and a shadowed name join nothing.
 - No file is exempt by name, folder, comment or generated-code marker.
 
-When the groups are alternatives of one thing, such as the errors of one operation, join them in one exported union. Otherwise give each group its own file named for what it holds. A file whose declarations only rename imports (`export const A = Imported`) passes once it re-exports them instead: `export { Imported as A } from "..."`.
+When the groups are alternatives of one thing, such as the errors of one operation, join them in one exported union. Otherwise give each group its own file named for what it holds. A file whose declarations only rename imports (`export const A = Imported`) passes once it re-exports them instead: `export { Imported as A } from "..."`; a `type A = typeof Imported` of an imported value instead needs `export type A = typeof import("...").Imported`.
 
 ## Decision calls
 

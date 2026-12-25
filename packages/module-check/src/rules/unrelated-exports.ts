@@ -217,7 +217,8 @@ const splitFor = (listed: readonly string[]): string => {
 }
 
 const PLAIN_REEXPORT = 'these declarations only rename imports: write each as a plain re-export, ' +
-  '`export { Imported as A } from "..."` (`export type` for a type), which passes'
+  '`export { Imported as A } from "..."` (`export type` for a type), which passes; ' +
+  '`type A = typeof Imported` of a value instead needs `export type A = typeof import("...").Imported`'
 
 export const unrelatedExportsRule: Rule = {
   id: 'unrelated-exports',

@@ -52,5 +52,6 @@ it('offers one exported union first, then a file for each group', () => {
 it('tells a file that only renames imports to re-export them', () => {
   const { fix } = findingFor('src/renamed.ts')
   expect(fix).toContain('`export { Imported as A } from "..."`')
+  expect(fix).toContain('`export type A = typeof import("...").Imported`')
   expect(fix).not.toContain('union')
 })
