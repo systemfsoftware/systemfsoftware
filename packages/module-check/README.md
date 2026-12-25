@@ -38,7 +38,7 @@ A file is refused as `[line-limit]` when it holds more than 300 lines of code. E
 
 A line counts when at least one token that is not a comment stands on it. Blank lines and lines holding only a comment do not count. A template string or JSX text that spans several lines counts on each line it covers that is not blank. A leading shebang is trivia, not code.
 
-The finding gives the file's line count and the limit, and says to move one thing the file holds, with its own exports, to a file named for it, and never cut it into numbered parts. When the file has a top-level declaration, the finding names one.
+The finding gives the file's line count and the limit and says what to do, never to cut the file into numbered parts. When the file holds one top-level declaration, the finding names it and says to take the parts of it that stand on their own out of it, each into a file named for what it does. When the file holds several top-level declarations, the finding names one and says to move it, with its own exports, to a file named for it. When the file holds no declaration, the finding says to take the parts of this file that stand on their own out into files named for what they do.
 
 ## Exports that belong together
 
