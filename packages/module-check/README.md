@@ -64,6 +64,19 @@ A test file whose name matches the runner pattern `*.{test,spec}.{ts,tsx,mts,cts
 
 Every other reference is refused: `x(command)`, `x.decide(command)` in production, `Effect.fromResult(x.decide(command))`, aliases, destructuring, passing, returning, storing or defaulting a decision, renaming on import or export, `Workflow.decide` used as a value, with its first argument a parameter or unresolved value, or outside a named `Effect.fn` generator body, and a computed, dynamic or unreadable hop. A module namespace that holds a decision may only be read as a plain `wf.name`; passing, spreading or `Object.values(wf)` is reported as `[opaque-hop]`. An unreadable workspace import or re-export is refused once at the import or export, whatever is done with the name; an import from outside the workspace and an `import type` are not refused. A `typeof decision` type query is allowed; naming `MadeWorkflow` or `WorkflowBrand` in an annotation outside the library is refused.
 
+## Whole answers
+
+The outcome of `yield* Workflow.decide(x, command)` is refused as `[whole-answer]` when it is forced out, half read or swallowed. The rule follows the outcome through local `const` aliases, conditionals and loops in the same function.
+
+- Read in full: `Match.value(outcome)` or `pipe(outcome, Match.value, ...)` closed by `Match.tagsExhaustive` or `Match.exhaustive`; or leaving the whole outcome alone in a return, helper call, array, object or promise. A list outcome is read by going over every member (`for...of`, a called `map`, `flatMap`, `forEach`, `reduce`, `reduceRight` or `values`). An outcome with one variant has nothing left to match, and a decision with no error has nothing left to handle.
+- Forced out: the outcome is given to `Result.getOrThrow`, `Option.getOrElse`, `Effect.orDie` or an `Effect.run*` function, or goes through a type assertion, `!`, string coercion or `throw`.
+- Half read: dropped, destructured, a field (`_tag` too) read outside the match, tested with `Predicate.isTagged` or `Schema.is`, `Match.orElse` or `Match.option`, a `Match` chain that does not close every case, or any `switch` on `_tag`. A `switch` that leaves a case out still compiles, so `Match` is the one way to read an outcome.
+- Swallowed: a typed error of the decision handled without its name, by a handler such as `Effect.catch`, `Effect.orDie`, `Effect.ignore`, `Effect.match`, `Effect.catchCause`, `Effect.result` or `Effect.exit`, or by the `orElse` argument of `Effect.catchTag` and `Effect.catchTags`. Let the errors propagate or name each one. A catch-all is accepted once every error of the decision was named before it.
+
+Handlers are read in the order they run: the arguments after the generator in `Effect.fn('<name>')(function*() { ... }, handler)`, through `flow(...)` and `(self) => self.pipe(...)`, and a `.pipe(...)` on the operation when it is called where it is defined. A handler held under another name is not followed. When the decision's `error` schema or a handler's tags cannot be read, the errors count as not named.
+
+The rule reads syntax and resolved imports, not types. It does not follow an outcome that leaves the operation: a returned outcome or an outcome passed whole to a helper is accepted, and how the caller or helper reads it is not checked here. It does not inspect the inside of `Workflow.make`, and it reads a list outcome by its iteration, not each member's tags. An outcome held in an object and read from there is not followed either.
+
 ## Output
 
 Each finding is one line:

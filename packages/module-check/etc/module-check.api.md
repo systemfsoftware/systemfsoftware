@@ -45,7 +45,7 @@ export interface Finding {
 export const formatFinding: (finding: Finding) => string;
 
 // @public (undocumented)
-export type RuleId = 'one-boundary' | 'decision-call' | 'line-limit' | 'unrelated-exports' | 'opaque-hop' | 'unparseable-file' | 'empty-corpus' | 'config';
+export type RuleId = 'one-boundary' | 'decision-call' | 'whole-answer' | 'line-limit' | 'unrelated-exports' | 'opaque-hop' | 'unparseable-file' | 'empty-corpus' | 'config';
 
 // (No @packageDocumentation comment for this package)
 
