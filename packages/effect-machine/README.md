@@ -41,6 +41,7 @@ class ChargeRefused
 }
 
 const chargeDecision = Workflow.make({
+  name: 'payments.charge',
   command: ChargeAnswer,
   decision: Schema.Union([ChargeAccepted, ChargeRefused]),
   error: Schema.Never,
@@ -152,7 +153,23 @@ Machine.run(machine, {
 
 ## Decisions
 
-`Workflow.make({ command, decision, error, decide })` returns a decision you call with `.decide(command)`. It is synchronous, does no I/O and returns a `Result`.
+`Workflow.make({ name, command, decision, error, decide })` returns a decision. `name` is required and names the operation's recorded attributes. The workflow's `.decide(command)` stays pure and synchronous, does no I/O and returns a `Result` for tests and library internals. In an Effect program, call `yield* Workflow.decide(workflow, command)` instead: it runs the same decision, keeps its success and error types with no service requirement, and records it on the operation's span. A `Machine.work` `decide: { workflow, command }` uses the same recording path.
+
+A command, outcome or error class may declare labelled fields by mapping each field name to the attribute key it records:
+
+```typescript
+class ReserveCommand extends Schema.TaggedClass<ReserveCommand, { readonly brand: unique symbol }>()(
+  'ReserveCommand',
+  { sku: Schema.String, quantity: Schema.Int },
+) {
+  static readonly [Workflow.InstrumentationBrand] = {
+    sku: 'app.inventory.sku',
+    quantity: 'app.inventory.quantity',
+  } as const
+}
+```
+
+A label that names no field of its command, outcome or error schema fails to compile, and the error says to add the field to the schema or remove the label. A schema without labels needs no `InstrumentationBrand` declaration.
 
 A decision's outcomes are tagged classes that share one family symbol:
 
@@ -171,6 +188,7 @@ class Backordered
 }
 
 const reserveStock = Workflow.make({
+  name: 'inventory.reserve_stock',
   command: Schema.Struct({ requested: Schema.Int, onHand: Schema.Int }),
   decision: Schema.Union([Reserved, Backordered]),
   error: Schema.Never,
@@ -185,19 +203,47 @@ const reserveStock = Workflow.make({
 
 `decision` can also be a `Schema.Array` of tagged events. The compiler refuses a decision that breaks these rules, and the error names the fix:
 
-| You wrote                                                        | The error names         |
-| ---------------------------------------------------------------- | ----------------------- |
-| a `decision` of `Schema.Boolean`, or an outcome without a `_tag` | `UntaggedDecision`      |
-| one outcome and `error: Schema.Never`                            | `SingleVariantDecision` |
-| outcome classes without a shared family symbol                   | `UnsharedTypeId`        |
-| an outcome that is a `Schema.TaggedError`                        | `ErrorClassDecision`    |
-| an error without a `_tag`                                        | `UntaggedError`         |
-| a `decision` of `Schema.Never`                                   | `UninhabitedDecision`   |
+| You wrote                                                        | The error names           |
+| ---------------------------------------------------------------- | ------------------------- |
+| a `decision` of `Schema.Boolean`, or an outcome without a `_tag` | `UntaggedDecision`        |
+| one outcome and `error: Schema.Never`                            | `SingleVariantDecision`   |
+| outcome classes without a shared family symbol                   | `UnsharedTypeId`          |
+| an outcome that is a `Schema.TaggedError`                        | `ErrorClassDecision`      |
+| an error without a `_tag`                                        | `UntaggedError`           |
+| a `decision` of `Schema.Never`                                   | `UninhabitedDecision`     |
+| a `Workflow.InstrumentationBrand` label not on its schema        | the missing field and fix |
+
+## Tracing
+
+`Workflow.decide` opens no span. It records on the span the calling operation already has: the one an `Effect.fn('<operation>')` opened for a plain operation, or the current work span of `Machine.run` for a machine. Services called before and after the decision own the read and write spans.
+
+In an operation span, the decision's records are:
+
+- `workflow.<name>.command_tag`: the command's string `_tag`, when it has one;
+- `workflow.<name>.member_tags`: the command's non-`_tag` fields that carry a string `_tag`;
+- `workflow.<name>.outcome`: the success or failure value's `_tag`;
+- `workflow.<name>.result_class`: `success` or `failure`;
+- each labelled field under the exact attribute key its class declares in `[Workflow.InstrumentationBrand]`, for the command and for the returned decision or refusal.
+
+No `workflow.<name>.name`, `workflow.<name>.declared`, `app.<name>.decision` or `app.<name>.failure` attribute is recorded. A labelled value appears only under its declared key.
+
+To find the three phases in a trace, open the operation span for the decision's attributes, then look at its child spans: read spans run before the decision and write spans run after it. The decision itself adds no child span. A parent span created by plain Effect code around the operation is not changed.
+
+Repeated calls to the same decision name in one operation are kept apart in order: the first uses the bare `workflow.<name>.*` keys, the second uses `workflow.<name>.2.*`, and so on through `workflow.<name>.8.*`. A decision name records at most eight runs per span; later runs are counted in `workflow.<name>.omitted` and add no individual keys. Decisions with different names keep their own keys.
 
 ## Coming from effect-cell-types
 
 This package replaces `@systemfsoftware/effect-cell-types`, which gets no further releases.
 
-- Import `Workflow` from here and call `workflow.decide(command)` instead of `workflow(command)`.
-- Delete `static [Workflow.InstrumentationBrand]` from command classes. A command can be any schema.
+- `Workflow.make` now requires `name`; pass the dotted operation name.
+- Import `Workflow` from here. In an Effect call `yield* Workflow.decide(workflow, command)` instead of `workflow(command)` or `Effect.fromResult(workflow.decide(command))`. The workflow's `.decide(command)` remains the synchronous `Result` method for tests and library internals.
+- `static [Workflow.InstrumentationBrand]` remains the class-side field-to-attribute map, now checked at compile time against the fields of the command, outcome or error schema. A command without labels can be any schema.
+- Recorded span keys changed:
+  - `cell.command_tag` becomes `workflow.<name>.command_tag`;
+  - `cell.member_tags` becomes `workflow.<name>.member_tags`;
+  - `cell.outcome` becomes `workflow.<name>.outcome`;
+  - `workflow.<name>.result_class` is recorded on the span as `success` or `failure`;
+  - command and outcome labelled fields keep the exact attribute keys their classes declare.
+- Removed keys: `cell.name`, `cell.stacktrace`, `cell.decide_stacktrace`, `cell.declared`, `app.<name>.decision` and `app.<name>.failure`. The `app.<name>.duration` histogram is not emitted; the operation's `Effect.fn` span supplies duration.
+- Repeated runs of one decision name in one operation use `.2` through `.8` suffixes; later runs are counted in `workflow.<name>.omitted`.
 - Replace `Cell`, `Sandwich`, `Blueprint` and `Handle` with plain Effect programs and services.

@@ -29,6 +29,7 @@ class ChargeRefused
 const ChargeDecision = Schema.Union([ChargeAccepted, ChargeRefused])
 
 const chargeDecision = Workflow.make({
+  name: 'payments.charge',
   command: ChargeAnswer,
   decision: ChargeDecision,
   error: Schema.Never,

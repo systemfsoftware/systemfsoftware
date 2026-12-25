@@ -11,7 +11,7 @@ tags: [effect, workflow, decision, purity, presentation]
 Write a use case as one Effect program with three steps in order:
 
 1. **Gather.** Read every fact the rule needs from services, the clock and random sources, decoded to domain values.
-2. **Decide.** Pass them to a `Workflow.make` decision and call its `.decide(command)`. `.decide` is synchronous and returns a `Result`. It calls no service, reads no clock or random source, and builds no layer. Comparisons, exhaustive matching and helper functions are all fine inside it.
+2. **Decide.** Pass them to a `Workflow.make` decision with `yield* Workflow.decide(workflow, command)`. The workflow's `.decide(command)` is a synchronous, pure function returning a `Result`; it calls no service, reads no clock or random source, and builds no layer. `Workflow.decide` records the outcome on the operation span and keeps the decision's typed error channel. Comparisons, exhaustive matching and helper functions are all fine inside the decision.
 3. **Carry out.** Match the outcome exhaustively, one branch per variant, and perform that variant's effects.
 
 A rule that chooses between domain outcomes belongs in the decision, never in the program around it. When the first outcome determines which facts to read next, gather and decide again in the same program. A program that makes no such choice needs no `Workflow.make`; never add one to a plain read or a plain write.
@@ -30,7 +30,7 @@ const reserve = (order: Order) =>
 const reserve = Effect.fn('reserve')(function*(order: Order) {
   const stock = yield* Stock
   const onHand = yield* stock.count(order.sku)
-  const outcome = yield* Effect.fromResult(reserveStock.decide({ order, onHand }))
+  const outcome = yield* Workflow.decide(reserveStock, { order, onHand })
   return yield* Match.value(outcome).pipe(Match.tagsExhaustive({
     Reserved: () => stock.take(order),
     Backordered: ({ short }) => stock.backorder(order, short),

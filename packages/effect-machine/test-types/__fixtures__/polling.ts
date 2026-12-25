@@ -46,6 +46,7 @@ export class PollCommand extends Schema.TaggedClass<PollCommand, { readonly bran
 }) {}
 
 export const pollWorkflow = Workflow.make({
+  name: 'test.poll_workflow',
   command: PollCommand,
   decision: PollDecision,
   error: Schema.Never,

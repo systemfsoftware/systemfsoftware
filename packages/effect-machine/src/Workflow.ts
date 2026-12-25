@@ -1,13 +1,49 @@
+import * as Effect from 'effect/Effect'
+import { dual } from 'effect/Function'
 import type { Result } from 'effect/Result'
 import type * as Schema from 'effect/Schema'
-import { WorkflowTypeId } from './WorkflowBrand.js'
-import type { WorkflowBrand } from './WorkflowBrand.js'
+import { decideWithTrace } from './internal/decision-trace.js'
+import { InstrumentationBrand, WorkflowTypeId } from './WorkflowBrand.js'
+import type { InstrumentationMap, WorkflowBrand } from './WorkflowBrand.js'
 
-export type { WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
+export { InstrumentationBrand } from './WorkflowBrand.js'
+export type { InstrumentationMap, WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
 
 export type CommandSchema = Schema.Constraint & { readonly DecodingServices: never }
 
 export type DecisionSchema = Schema.Constraint
+
+type SchemaFieldNames<Schema> = Schema extends { readonly Type: infer T } ? keyof T & string : never
+
+type BadLabelledFields<Schema> = Schema extends {
+  readonly [InstrumentationBrand]: infer Map extends InstrumentationMap
+} ? Exclude<keyof Map & string, SchemaFieldNames<Schema>>
+  : never
+
+type LabelledFieldRefusal<Field extends string> = {
+  readonly [
+    K
+      in Field as `"${K}" is named in [Workflow.InstrumentationBrand] but is not a field of its schema; add the field to the schema or remove the label`
+  ]: never
+}
+
+type CommandFieldsGuard<Command> = [BadLabelledFields<Command>] extends [never] ? object
+  : LabelledFieldRefusal<BadLabelledFields<Command>>
+
+type OutcomeVariants<Schema> = Schema extends
+  { readonly members: infer Members extends ReadonlyArray<Schema.Constraint> } ? Members[number]
+  : Schema extends { readonly value: infer Element } ? OutcomeVariants<Element>
+  : Schema
+
+type OutcomeMemberBadFields<Variant> = Variant extends {
+  readonly [InstrumentationBrand]: infer Map extends InstrumentationMap
+} ? Exclude<keyof Map & string, SchemaFieldNames<Variant>>
+  : never
+
+type BadOutcomeFields<Schema> = OutcomeMemberBadFields<OutcomeVariants<Schema>>
+
+type OutcomeFieldsGuard<Schema> = [BadOutcomeFields<Schema>] extends [never] ? object
+  : LabelledFieldRefusal<BadOutcomeFields<Schema>>
 
 export interface UninhabitedDecision {
   readonly __WORKFLOW_DECISION_CHANNEL_IS_NEVER__:
@@ -119,18 +155,54 @@ export const make = <
   Error extends DecisionSchema,
 >(
   options: {
-    readonly command: Command
-    readonly decision: Decision
-    readonly error: Error
+    readonly name: string
+    readonly command: Command & CommandFieldsGuard<Command>
+    readonly decision: Decision & OutcomeFieldsGuard<Decision>
+    readonly error: Error & OutcomeFieldsGuard<Error>
     readonly decide: (command: Command['Type']) =>
       & Result<Decision['Type'], Error['Type']>
       & Inhabited<Decision['Type'], Error['Type']>
   },
 ): MadeWorkflow<Command, Decision, Error> => {
-  const { command, decision, error, decide } = options
+  const { name, command, decision, error, decide } = options
   return {
     decide: Object.assign((input: Command['Type']) => decide(input), {
-      [WorkflowTypeId]: { command, decision, error },
+      [WorkflowTypeId]: { name, command, decision, error },
     }),
   }
 }
+
+/**
+ * Runs a pure decision inside an Effect and records its outcome and labelled
+ * fields on the current operation span. The decision's own success and error
+ * types are kept, and no service is required. `.decide(command)` remains pure
+ * and synchronous for tests and library internals.
+ */
+export const decide: {
+  <
+    Command extends CommandSchema,
+    Decision extends DecisionSchema,
+    Error extends DecisionSchema,
+  >(
+    workflow: MadeWorkflow<Command, Decision, Error>,
+    command: Command['Type'],
+  ): Effect.Effect<Decision['Type'], Error['Type']>
+  <
+    Command extends CommandSchema,
+    Decision extends DecisionSchema,
+    Error extends DecisionSchema,
+  >(
+    command: Command['Type'],
+  ): (workflow: MadeWorkflow<Command, Decision, Error>) => Effect.Effect<Decision['Type'], Error['Type']>
+} = dual(
+  2,
+  <
+    Command extends CommandSchema,
+    Decision extends DecisionSchema,
+    Error extends DecisionSchema,
+  >(
+    workflow: MadeWorkflow<Command, Decision, Error>,
+    command: Command['Type'],
+  ): Effect.Effect<Decision['Type'], Error['Type']> =>
+    Effect.flatMap(decideWithTrace(workflow, command), (outcome) => Effect.fromResult(outcome)),
+)
