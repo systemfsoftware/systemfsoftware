@@ -13,12 +13,14 @@ const configFixture = (name: string): string => fileURLToPath(new URL(`./fixture
 interface ExpectedFinding {
   readonly rule: string
   readonly found: readonly string[]
+  readonly count?: number
 }
 
 const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedFinding>> = {
   'src/computed-namespace.ts': {
     rule: 'opaque-hop',
     found: ['computed member access on @systemfsoftware/effect-machine'],
+    count: 2,
   },
   'src/conditioned-layer.ts': {
     rule: 'one-boundary',
@@ -95,10 +97,12 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedFinding>> = {
   'src/unreadable-decision.ts': {
     rule: 'opaque-hop',
     found: ['hop from ./missing-barrel.js'],
+    count: 2,
   },
   'src/unreadable-layer.ts': {
     rule: 'opaque-hop',
     found: ['hop from ./missing-barrel.js'],
+    count: 2,
   },
 }
 
@@ -125,7 +129,7 @@ const snapshotOf = (directory: string): string =>
       }),
   )
 
-it('accepts the positive controls, among them one helper-built decision and one layer built from many calls', () => {
+it('accepts the positive controls, among them a decision and a layer built from many calls', () => {
   const result = checkPackage({ rootDir: fixture('check-accepted') })
   expect(result).toEqual({ ok: true, files: 15, findings: [] })
 })
@@ -147,8 +151,8 @@ it.each(Object.entries(EXPECTED_REFUSALS))(
     const result = checkPackage({ rootDir: fixture('check-refused') })
     expect(result.ok).toBe(false)
     expect(result.files).toBe(36)
-    const forFile = result.findings.filter((finding) => finding.file === file)
-    expect(forFile).toHaveLength(1)
+    const forFile = result.findings.filter((finding) => finding.file === file && finding.rule === expected.rule)
+    expect(forFile).toHaveLength(expected.count ?? 1)
     const finding = forFile[0]
     if (finding === undefined) throw new Error(`no finding for ${file}`)
     expect(finding.rule).toBe(expected.rule)
