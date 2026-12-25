@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
-    "paths": { "@app/*": ["./real/*.ts"] }
+    "paths": { "@app/*": ["./real/*.ts"] },
+    "customConditions": ["@systemfsoftware/source"]
   },
   "include": ["src"]
 }
