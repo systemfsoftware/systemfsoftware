@@ -7,7 +7,7 @@ import type {
   Node,
 } from 'oxc-parser'
 import { memberNameOf, propertyKeyNameOf, staticStringValue } from '../ast.js'
-import type { Origin } from '../model.js'
+import type { Origin } from '../origin.js'
 import type { DecisionUseContext } from './decision-context.js'
 import { isDecisionValueOrigin } from './decision-origins.js'
 import {

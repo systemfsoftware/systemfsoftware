@@ -1,47 +1,11 @@
 import type { ArrowFunctionExpression, Class, Function, Node, Program, Statement } from 'oxc-parser'
 import { childNodesOf } from './ast.js'
-
-export type Binding =
-  | { readonly kind: 'top'; readonly name: string }
-  | { readonly kind: 'import'; readonly name: string; readonly importIndex: number }
-  /** `declaredBy` is the declarator, function or class that binds the name; `null` for a parameter and the like. */
-  | { readonly kind: 'inner'; readonly name: string; readonly declaredBy: Node | null }
-
-export interface Scope {
-  readonly parent: Scope | null
-  readonly bindings: Map<string, Binding>
-  readonly functionScope: boolean
-}
+import { declaredNamesOf } from './declared-names.js'
+import { collectNames } from './patterns.js'
+import { type Binding, declareName, nearestFunctionScope, resolveBinding, type Scope } from './scope.js'
 
 export interface ScopeInfo {
   readonly references: WeakMap<Node, Binding | null>
-}
-
-const collectBindingNames = (node: Node, out: string[]): void => {
-  if (node.type === 'Identifier') {
-    out.push(node.name)
-    return
-  }
-  if (node.type === 'ObjectPattern') {
-    for (const property of node.properties) {
-      if (property.type === 'Property') collectBindingNames(property.value, out)
-      else collectBindingNames(property.argument, out)
-    }
-    return
-  }
-  if (node.type === 'ArrayPattern') {
-    for (const element of node.elements) if (element !== null) collectBindingNames(element, out)
-    return
-  }
-  if (node.type === 'AssignmentPattern') {
-    collectBindingNames(node.left, out)
-    return
-  }
-  if (node.type === 'RestElement') {
-    collectBindingNames(node.argument, out)
-    return
-  }
-  if (node.type === 'TSParameterProperty') collectBindingNames(node.parameter, out)
 }
 
 const declarationStatementsOf = (statements: readonly Statement[]): readonly Node[] => {
@@ -60,50 +24,9 @@ const declarationStatementsOf = (statements: readonly Statement[]): readonly Nod
   return declarations
 }
 
-/** Each name a statement declares, with the node that declares it. */
-const declaredNamesOf = (declaration: Node): readonly (readonly [string, Node])[] => {
-  if (declaration.type === 'VariableDeclaration') {
-    return declaration.declarations.flatMap((declarator) => {
-      const names: string[] = []
-      collectBindingNames(declarator.id, names)
-      return names.map((name) => [name, declarator] as const)
-    })
-  }
-  if (
-    declaration.type === 'FunctionDeclaration' || declaration.type === 'TSDeclareFunction' ||
-    declaration.type === 'ClassDeclaration' || declaration.type === 'TSTypeAliasDeclaration' ||
-    declaration.type === 'TSInterfaceDeclaration' || declaration.type === 'TSEnumDeclaration' ||
-    declaration.type === 'TSModuleDeclaration' || declaration.type === 'TSImportEqualsDeclaration'
-  ) {
-    const name = declaration.id?.type === 'Identifier' ? declaration.id.name : undefined
-    return name === undefined ? [] : [[name, declaration]]
-  }
-  return []
-}
-
 export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<string, number>): ScopeInfo => {
   const references: WeakMap<Node, Binding | null> = new WeakMap()
   const programScope: Scope = { parent: null, bindings: new Map(), functionScope: true }
-
-  const resolveBinding = (scope: Scope, name: string): Binding | null => {
-    let current: Scope | null = scope
-    while (current !== null) {
-      const found = current.bindings.get(name)
-      if (found !== undefined) return found
-      current = current.parent
-    }
-    return null
-  }
-
-  const nearestFunctionScope = (scope: Scope): Scope => {
-    let current = scope
-    while (!current.functionScope && current.parent !== null) current = current.parent
-    return current
-  }
-
-  const declareName = (scope: Scope, name: string, binding: Binding): void => {
-    if (!scope.bindings.has(name)) scope.bindings.set(name, binding)
-  }
 
   const predeclare = (statements: readonly Statement[], scope: Scope, top: boolean): void => {
     for (const statement of statements) {
@@ -133,7 +56,7 @@ export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<str
 
   const bindPattern = (pattern: Node, scope: Scope): void => {
     const names: string[] = []
-    collectBindingNames(pattern, names)
+    collectNames(pattern, names)
     for (const name of names) declareName(scope, name, { kind: 'inner', name, declaredBy: null })
   }
 
@@ -243,9 +166,6 @@ export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<str
       return
     }
     if (isFunctionNode(node)) {
-      if (node.type === 'FunctionDeclaration' && node.id !== null) {
-        // The name is already bound in the enclosing scope; the inner copy shadows it.
-      }
       visitFunction(node, scope)
       return
     }
@@ -263,16 +183,7 @@ export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<str
       return
     }
     if (node.type === 'ExportDefaultDeclaration') {
-      const declaration = node.declaration
-      if (
-        declaration.type === 'FunctionDeclaration' || declaration.type === 'FunctionExpression' ||
-        declaration.type === 'ClassDeclaration' || declaration.type === 'ClassExpression' ||
-        declaration.type === 'TSInterfaceDeclaration'
-      ) {
-        visitNode(declaration, scope)
-      } else {
-        visitNode(declaration, scope)
-      }
+      visitNode(node.declaration, scope)
       return
     }
     if (node.type === 'VariableDeclaration') {
@@ -288,15 +199,7 @@ export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<str
     }
     if (node.type === 'Property') {
       if (node.computed) visitNode(node.key, scope)
-      const value: Node = node.value
-      if (
-        value.type === 'FunctionDeclaration' || value.type === 'FunctionExpression' ||
-        value.type === 'ArrowFunctionExpression'
-      ) {
-        visitFunction(value, scope)
-      } else {
-        visitNode(value, scope)
-      }
+      visitNode(node.value, scope)
       return
     }
     if (node.type === 'TSQualifiedName') {

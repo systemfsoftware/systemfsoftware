@@ -1,6 +1,7 @@
 import type { CallExpression, Expression, Node } from 'oxc-parser'
 import { propertyKeyNameOf, staticStringValue, unwrapExpression } from '../ast.js'
-import type { ModuleModel, Origin } from '../model.js'
+import type { ModuleModel } from '../model.js'
+import type { Origin } from '../origin.js'
 import type { Project } from '../project.js'
 import { DECISION_MAKE_PATHS, EFFECT_MACHINE, isExpressionNode, originMatches } from './decision-syntax.js'
 import { schemaExportNameOf } from './whole-answer-origins.js'

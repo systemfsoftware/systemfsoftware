@@ -1,6 +1,6 @@
 import type { ArrowFunctionExpression, Expression, Function as OxcFunction, Node } from 'oxc-parser'
 import { memberNameOf, propertyKeyNameOf, unwrapExpression } from '../ast.js'
-import type { Origin } from '../model.js'
+import type { Origin } from '../origin.js'
 
 export const EFFECT_MACHINE = '@systemfsoftware/effect-machine'
 export const EFFECT = 'effect'
