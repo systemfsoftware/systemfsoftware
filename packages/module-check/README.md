@@ -1,0 +1,77 @@
+# @systemfsoftware/module-check
+
+A read-only check that the TypeScript files of one package are one module each: every file holds at most one boundary.
+
+A package adopts it one package at a time by adding the command after its typecheck:
+
+```bash
+module-check --project .
+```
+
+`--project` takes a package directory or a tsconfig path. It reads the files that tsconfig lists (`files`, `include`, or its `references`), writes no file, keeps no cache on disk, and reports only files of the package it was run on. A package that has not added the command sees no change.
+
+For the exact file list and resolution options, it runs the checked package's `tsc --showConfig -p` and follows `references`; inherited `include`, `files`, `exclude`, `paths`, `baseUrl` and `customConditions` therefore match what the type check sees. When `tsc` is missing or fails, the check fails and reports the raw error as a `[config]` finding.
+
+Each file is resolved with the options of the config that lists it, and a file two configs list is read under both, as `tsc` does. `paths` works as in `tsc`: only the best-matching pattern, its targets in order, read from the directory of the config that declares it.
+
+## Boundaries
+
+A boundary is one of these, recognised by the import its constructor resolves to, never by a filename or folder:
+
+| Kind       | One boundary for each                                                                                                                                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `decision` | `Workflow.make(...)` call, from `@systemfsoftware/effect-machine`                                                                                                                                                      |
+| `machine`  | `Machine.make(...)` call from `@systemfsoftware/effect-machine`, or `Workflow.make(...)` call from `effect/workflow`                                                                                                   |
+| `service`  | `Context.Service(...)` from `effect` or `Machine.Service(...)` from `@systemfsoftware/effect-machine`, each time a key makes a service                                                                                 |
+| `table`    | `pgTable`, `mysqlTable`, `sqliteTable`, `singlestoreTable` or `gelTable` call from `drizzle-orm`, also through a `*TableCreator` or a `pgSchema(...).table`                                                            |
+| `layer`    | outermost layer expression: `Layer.*(...)` from `effect`, `X.layer(...)` where `X` is a service declaration, a `pipe` ending in a layer, or a function returning one. `Layer.build` and `Layer.launch` are not layers. |
+
+The call counts wherever it stands: in an object, an array, a class, a condition, a default export or a function body. A helper function holding one constructor call is one boundary, however often it is called.
+
+A service and its own layer in one file are two boundaries, refused even when the layer implements that service, whether the layer is an exported `Layer.effect(...)` beside the service or a static `layer` member on the service class.
+
+All the calls inside one layer expression are that one boundary. An unexported layer used only inside other layers (for example `const base = Layer.succeed(...)` merged into one exported `layer`) is part of them.
+
+## Output
+
+Each finding is one line:
+
+```text
+<file>:<line>:<column> [<rule>] found: <what was found>. fix: <the split to make>.
+```
+
+The command exits 0 when there are no findings, 1 when there are findings, and 2 on an argument or read error.
+
+The library surface is the same engine:
+
+```typescript
+import { checkPackage, formatFinding } from '@systemfsoftware/module-check'
+
+const result = checkPackage({ rootDir: '.' })
+for (const finding of result.findings) console.log(formatFinding(finding))
+```
+
+## What it refuses to guess
+
+A call whose name it cannot follow is reported as `[opaque-hop]`: a missing file or export, a re-export cycle, a computed member access on a namespace (`Workflow[name]`), a destructuring rest, or a module imported with `import(name)` and called.
+
+## What it cannot see
+
+It reads syntax and resolves imports; it is not a type checker. It counts calls written against a constructor's name, so it misses a constructor that is handed on as a value:
+
+- passed to another function (`items.map(Workflow.make)`, `wrap(Workflow.make)(options)`, `Reflect.apply`);
+- called through `.call` or `.apply`;
+- received as a parameter, including `import('...').then((module) => ...)`;
+- stored in an object or returned by a function, then called from there;
+- assigned after its declaration, or picked by a condition (`(flag ? Workflow : other).make`).
+
+It does not read `moduleSuffixes`, so it may follow `x.ts` where `tsc` reads `x.ios.ts`. It does not read `rootDirs` either, so an import that needs it is refused as `[opaque-hop]`.
+
+It also does not count:
+
+- a layer that is only named, not built (`Layer.empty`, `Store.layer`);
+- `X.layer(...)` where `X` comes from a workspace package read through its built `.d.ts`, which declares the service but calls no constructor;
+- a layer built by another library's own helper (`PgClient.layer(...)`);
+- anything made by a constructor of a library not listed above, or re-exported through a package outside the workspace.
+
+Findings cover only the files the tsconfig lists inside the package. It follows imports into other workspace packages to name things, and never reports their files.

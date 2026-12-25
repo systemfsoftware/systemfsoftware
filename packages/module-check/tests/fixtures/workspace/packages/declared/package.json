@@ -1,0 +1,10 @@
+{
+  "name": "@fixture/declared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts"
+    }
+  }
+}
