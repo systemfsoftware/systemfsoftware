@@ -1,5 +1,6 @@
 export type RuleId =
   | 'one-boundary'
+  | 'line-limit'
   | 'opaque-hop'
   | 'unparseable-file'
   | 'empty-corpus'

@@ -32,6 +32,14 @@ A service and its own layer in one file are two boundaries, refused even when th
 
 All the calls inside one layer expression are that one boundary. An unexported layer used only inside other layers (for example `const base = Layer.succeed(...)` merged into one exported `layer`) is part of them.
 
+## Line limit
+
+A file is refused as `[line-limit]` when it holds more than 300 lines of code. Every checked source file is covered, schema, table, test and re-export files included, with no exemption by name, folder, comment, kind or generated-code marker, and no option to change the limit.
+
+A line counts when at least one token that is not a comment stands on it. Blank lines and lines holding only a comment do not count. A template string or JSX text that spans several lines counts on each line it covers that is not blank. A leading shebang is trivia, not code.
+
+The finding gives the file's line count and the limit, and says to move one thing the file holds, with its own exports, to a file named for it, and never cut it into numbered parts. When the file has a top-level declaration, the finding names one.
+
 ## Output
 
 Each finding is one line:
