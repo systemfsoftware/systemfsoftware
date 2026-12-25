@@ -7,6 +7,8 @@ const fixture = fileURLToPath(new URL('./fixtures/workspace/packages/check-expor
 // Every other file of the fixture is correct code and must pass.
 const REFUSED: Readonly<Record<string, string>> = {
   'src/comment-only.ts': '(`formatMoney`), (`parseSku`)',
+  'src/decorator-block-local.ts': '(`tag`), (`Box`)',
+  'src/decorator-parameter.ts': '(`tag`), (`Box`)',
   'src/default-function.ts': '(`default`), (`formatMoney`)',
   'src/export-list.ts': '(`formatMoney`), (`readSku`)',
   'src/import-beside.ts': '(`orderId`), (`formatMoney`)',

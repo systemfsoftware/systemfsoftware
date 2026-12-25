@@ -36,14 +36,6 @@ export const mentionsIn = (model: ModuleModel, root: Node, refer: (name: string)
     refer(object.name)
   }
 
-  // Scope analysis does not enter decorators.
-  const referDecorator = (node: Node): void => {
-    if (node.type === 'Identifier') refer(node.name)
-    else if (node.type === 'MemberExpression' && !node.computed) referDecorator(node.object)
-    else if (node.type === 'Property' && !node.computed) referDecorator(node.value)
-    else for (const child of childNodesOf(node)) referDecorator(child)
-  }
-
   const visit = (node: Node, outer: ReadonlySet<string>): void => {
     let shadowed = outer
     if ('typeParameters' in node && node.typeParameters?.type === 'TSTypeParameterDeclaration') {
@@ -78,9 +70,6 @@ export const mentionsIn = (model: ModuleModel, root: Node, refer: (name: string)
         referTag(node.name)
         if (node.typeArguments !== null && node.typeArguments !== undefined) inner(node.typeArguments)
         for (const attribute of node.attributes) inner(attribute)
-        return
-      case 'Decorator':
-        referDecorator(node.expression)
         return
       // In a type, a parameter's name is only a label: it mentions nothing.
       case 'TSFunctionType':

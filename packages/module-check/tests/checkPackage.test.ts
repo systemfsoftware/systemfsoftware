@@ -76,6 +76,8 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedFinding>> = {
   'src/wrapped-decisions.ts': { rule: 'one-boundary', found: ['decision `a`', 'decision `b`'] },
   'src/array-decisions.ts': { rule: 'one-boundary', found: ['decision `[a, b][0]`', 'decision `[a, b][1]`'] },
   'src/destructured-decisions.ts': { rule: 'one-boundary', found: ['decision `{ a, b }.a`', 'decision `{ a, b }.b`'] },
+  // The second constructor is named inside a decorator argument, which scope analysis has to enter.
+  'src/decorator-decisions.ts': { rule: 'one-boundary', found: ['2 boundaries', 'decision `accept`'] },
   'src/conditional-decisions.ts': { rule: 'one-boundary', found: ['2 boundaries', 'decision `pick`'] },
   'src/default-decision.ts': { rule: 'one-boundary', found: ['decision `named`', 'decision `default`'] },
   'src/static-decisions.ts': { rule: 'one-boundary', found: ['decision `Rules.accept`', 'decision `Rules.refuse`'] },
@@ -146,7 +148,7 @@ it.each(Object.entries(EXPECTED_REFUSALS))(
   (file, expected) => {
     const result = checkPackage({ rootDir: fixture('check-refused') })
     expect(result.ok).toBe(false)
-    expect(result.files).toBe(36)
+    expect(result.files).toBe(37)
     // Two unrelated boundaries are also two unrelated groups of exports; this table is about the boundary rule.
     const forFile = result.findings.filter((finding) => finding.file === file && finding.rule !== 'unrelated-exports')
     expect(forFile).toHaveLength(1)

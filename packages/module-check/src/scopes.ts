@@ -149,7 +149,14 @@ export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<str
     node.type === 'ArrowFunctionExpression' || node.type === 'TSDeclareFunction' ||
     node.type === 'TSEmptyBodyFunctionExpression'
 
+  const visitDecorators = (node: Node, scope: Scope): void => {
+    if (!('decorators' in node)) return
+    for (const decorator of node.decorators ?? []) visitNode(decorator.expression, scope)
+  }
+
   const visitFunction = (fn: Function | ArrowFunctionExpression, outer: Scope): void => {
+    // A parameter's decorator runs outside the function: it does not see the parameters.
+    for (const parameter of fn.params) visitDecorators(parameter, outer)
     const scope: Scope = { parent: outer, bindings: new Map(), functionScope: true }
     if (fn.type !== 'ArrowFunctionExpression' && fn.id !== null) {
       declareName(scope, fn.id.name, { kind: 'inner', name: fn.id.name, declaredBy: fn })
@@ -196,6 +203,7 @@ export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<str
   }
 
   const visitClass = (cls: Class, outer: Scope): void => {
+    visitDecorators(cls, outer)
     if (cls.superClass !== null) visitNode(cls.superClass, outer)
     const scope: Scope = { parent: outer, bindings: new Map(), functionScope: false }
     if (cls.type === 'ClassExpression' && cls.id !== null) {
@@ -203,6 +211,7 @@ export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<str
     }
     if (cls.typeParameters !== undefined && cls.typeParameters !== null) bindTypeParameters(cls.typeParameters, scope)
     for (const element of cls.body.body) {
+      visitDecorators(element, scope)
       if (element.type === 'PropertyDefinition' || element.type === 'AccessorProperty') {
         if (element.computed) visitNode(element.key, scope)
         if (element.value !== null) visitNode(element.value, scope)
