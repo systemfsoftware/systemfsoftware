@@ -49,9 +49,6 @@ type OutcomeFieldsGuard<Schema> = [BadOutcomeFields<Schema>] extends [never] ? o
 /**
  * The fields labelled by the classes a list schema holds, found through the parts the schema's type exposes.
  * `make` reads the same parts from the schema value, for a type that hides them.
- *
- * shortcut: `Schema.suspend` and a class rebuilt by `.annotate` or `.check` keep only an AST, which does not
- * point back to the class, so their labels pass both checks and are not recorded.
  */
 type ListedLabels<S> = S extends { readonly [InstrumentationBrand]: infer Map extends InstrumentationMap }
   ? keyof Map & string
@@ -74,30 +71,48 @@ type ListLabelRefusal<Field extends string> = {
 const listLabelMessage = <Field extends string>(field: Field): ListLabelMessage<Field> =>
   `"${field}" is labelled on an event class of a list answer, which records no labelled fields; move the label to the command, or return one summary variant`
 
-/** The keys under which a schema value holds the schemas of a list answer's events. */
+/** The keys under which a schema value holds other schemas on the way to its events. */
 const LIST_PARTS = ['value', 'members', 'elements', 'rest', 'schema', 'to'] as const
 
-const isUnionOfLists = (ast: SchemaAST.AST): boolean => SchemaAST.isUnion(ast) && ast.types.every(isListAnswer)
+// Only its thunk knows what a suspended answer is, and `make` never calls it, so it may be a list.
+const isArraysOrSuspend = (ast: SchemaAST.AST): boolean => SchemaAST.isArrays(ast) || SchemaAST.isSuspend(ast)
 
-const isListAnswer = (ast: SchemaAST.AST): boolean => SchemaAST.isArrays(ast) || isUnionOfLists(ast)
+const isUnionOfPossibleLists = (ast: SchemaAST.AST): boolean => SchemaAST.isUnion(ast) && ast.types.every(mayBeList)
 
-// A class or struct is an event, not a list part: its own parts are its fields.
-const heldPartsOf = (schema: ReflectedRecord) =>
-  'fields' in schema ? [] : LIST_PARTS.flatMap((key) => schema[key] ?? [])
+const mayBeList = (ast: SchemaAST.AST): boolean => isArraysOrSuspend(ast) || isUnionOfPossibleLists(ast)
 
-const listPartsOf = <Part>(part: Part) => isRecord(part) ? heldPartsOf(part) : []
+// A class or struct is an event and shows its `fields`; any other schema is read through the schemas it holds.
+const heldKeysOf = (schema: ReflectedRecord) => 'fields' in schema ? [] : LIST_PARTS.filter((key) => key in schema)
 
-const labelledFieldOf = <Part>(part: Part): string | undefined => {
-  const [field] = Object.keys(brandMapOf(part))
-  return field ?? listPartsOf(part).map((inner) => labelledFieldOf(inner)).find((found) => found !== undefined)
+const eventsOf = (schema: ReflectedRecord): ReadonlyArray<ReflectedRecord> => {
+  const keys = heldKeysOf(schema)
+  return keys.length === 0
+    ? [schema]
+    : keys.flatMap((key) => schema[key]).filter(isRecord).flatMap((held) => eventsOf(held))
 }
 
-const hiddenListLabelOf = (decision: DecisionSchema): string | undefined =>
-  isListAnswer(decision.ast) ? labelledFieldOf(decision) : undefined
+const eventsIn = <S>(schema: S) => isRecord(schema) ? eventsOf(schema) : []
 
-const refuseListLabels = (decision: DecisionSchema): void => {
-  const field = hiddenListLabelOf(decision)
-  if (field !== undefined) throw new TypeError(listLabelMessage(field))
+// An event without `fields` holds only an AST, which does not point back to the class that declares its labels.
+const isReadable = (event: ReflectedRecord): boolean => 'fields' in event
+
+const unreadableEventMessage = (name: string): string =>
+  `workflow "${name}": make cannot read the class of an event in its answer, so that class's labels would be lost; list the class itself, not a schema that defers or rebuilds it (Schema.suspend, .annotate, .check)`
+
+const labelRefusalOf = (events: ReadonlyArray<ReflectedRecord>): string | undefined => {
+  const [field] = events.flatMap((event) => Object.keys(brandMapOf(event)))
+  return field === undefined ? undefined : listLabelMessage(field)
+}
+
+const eventRefusalOf = (name: string, events: ReadonlyArray<ReflectedRecord>): string | undefined =>
+  events.every(isReadable) ? labelRefusalOf(events) : unreadableEventMessage(name)
+
+const listRefusalOf = (name: string, decision: DecisionSchema): string | undefined =>
+  mayBeList(decision.ast) ? eventRefusalOf(name, eventsIn(decision)) : undefined
+
+const refuseListLabels = (name: string, decision: DecisionSchema): void => {
+  const refusal = listRefusalOf(name, decision)
+  if (refusal !== undefined) throw new TypeError(refusal)
 }
 
 type DecisionFieldsGuard<S> = S extends { readonly Type: ReadonlyArray<Top> }
@@ -224,7 +239,7 @@ export const make = <
   },
 ): MadeWorkflow<Command, Decision, Error> => {
   const { name, command, decision, error, decide } = options
-  refuseListLabels(decision)
+  refuseListLabels(name, decision)
   return {
     decide: Object.assign((input: Command['Type']) => decide(input), {
       [WorkflowTypeId]: { name, command, decision, error },

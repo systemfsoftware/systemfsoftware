@@ -1,5 +1,5 @@
 /// <reference types="vitest/importMeta" />
-import { Cause, Duration, Effect, Exit, Match, Option, Result, Schema, Stream } from 'effect'
+import { Cause, Duration, Effect, Exit, Match, MutableRef, Option, Result, Schema, Stream } from 'effect'
 import type { Span } from 'effect/Tracer'
 import { make as makeMachine, run as runMachine, Service, work } from '../Machine.js'
 import { decide as decideWorkflow, InstrumentationBrand, make as makeWorkflow } from '../Workflow.js'
@@ -207,6 +207,66 @@ const listWorkflowOf = (make: typeof makeWorkflow, decision: HiddenList) => () =
     error: Schema.Never,
     decide: () => Result.succeed<ReadonlyArray<Line>>([]),
   })
+
+// Each thunk counts its calls: `make` must refuse these without ever running one.
+const suspended = <S extends Schema.Constraint>(calls: MutableRef.MutableRef<number>, schema: S) =>
+  Schema.suspend(() => {
+    MutableRef.increment(calls)
+    return schema
+  })
+
+type OneLine = Schema.Schema<Line>
+
+const variantWorkflowOf = (make: typeof makeWorkflow, decision: OneLine) => () =>
+  make({
+    name: 'inventory.hidden_lines',
+    command: ReserveStockCommand,
+    decision,
+    error: Schema.Never,
+    decide: () => Result.succeed<Line>(LineHeld.make({ sku: 'held' })),
+  })
+
+const checked = <S extends Schema.Top & { readonly Type: object }>(schema: S) => schema.check(Schema.isMinProperties(0))
+
+const unreadableAnswers: Readonly<
+  Record<
+    | 'suspendedEvent'
+    | 'annotatedEvent'
+    | 'checkedEvent'
+    | 'suspendedBesideReadable'
+    | 'suspendedList'
+    | 'suspendedVariant'
+    | 'unionWithSuspendedList',
+    (make: typeof makeWorkflow, line: LineClass, calls: MutableRef.MutableRef<number>) => () => void
+  >
+> = {
+  suspendedEvent: (make, line, calls) => listWorkflowOf(make, Schema.Array(suspended(calls, line))),
+  annotatedEvent: (make, line) => listWorkflowOf(make, Schema.Array(line.annotate({ title: 'event' }))),
+  checkedEvent: (make, line) => listWorkflowOf(make, Schema.Array(checked(line))),
+  suspendedBesideReadable: (make, line, calls) =>
+    listWorkflowOf(make, Schema.Array(Schema.Union([LineHeld, suspended(calls, line)]))),
+  suspendedList: (make, line, calls) => listWorkflowOf(make, suspended(calls, Schema.Array(line))),
+  suspendedVariant: (make, line, calls) => variantWorkflowOf(make, suspended(calls, Schema.Union([LineHeld, line]))),
+  unionWithSuspendedList: (make, line, calls) =>
+    listWorkflowOf(make, Schema.Union([Schema.Array(LineHeld), suspended(calls, Schema.Array(line))])),
+}
+
+const UnreadableForm = Schema.Literals([
+  'suspendedEvent',
+  'annotatedEvent',
+  'checkedEvent',
+  'suspendedBesideReadable',
+  'suspendedList',
+  'suspendedVariant',
+  'unionWithSuspendedList',
+])
+
+const variantAnswers: Readonly<Record<'direct' | 'suspendedMember' | 'annotatedMember', (line: LineClass) => OneLine>> =
+  {
+    direct: (line) => Schema.Union([LineHeld, line]),
+    suspendedMember: (line) => Schema.Union([LineHeld, Schema.suspend(() => line)]),
+    annotatedMember: (line) => Schema.Union([LineHeld, line.annotate({ title: 'variant' })]),
+  }
 
 const LineCount = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 5 })))
 const SmallQuantity = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 10 })))
@@ -661,26 +721,40 @@ if (import.meta.vitest !== void 0) {
   )
 
   it.effect.prop(
-    '∀s_LabelledVariant_=Accepted',
+    '∀s_UnreadableEvent_=Refused',
     {
-      of: [Schema.Literals(['sku', 'count'])],
+      of: [UnreadableForm, Schema.Literals(['none', 'sku', 'count'])],
       subject: makeWorkflow,
       cover: {
-        sku: [(field) => field === 'sku', 0.05],
-        count: [(field) => field === 'count', 0.05],
+        labelled: [(_form, field) => field !== 'none', 0.05],
+        plain: [(_form, field) => field === 'none', 0.05],
       },
     },
-    (make, [field]) =>
+    (make, [form, field]) =>
+      Effect.gen(function*() {
+        const calls = MutableRef.make(0)
+        const refusal = yield* refusalOf(unreadableAnswers[form](make, lineClassByField[field], calls))
+        return holds([
+          refusal ===
+            `TypeError: workflow "inventory.hidden_lines": make cannot read the class of an event in its answer, so that class's labels would be lost; list the class itself, not a schema that defers or rebuilds it (Schema.suspend, .annotate, .check)`,
+          MutableRef.get(calls) === 0,
+        ])
+      }),
+  )
+
+  it.effect.prop(
+    '∀s_LabelledVariant_=Accepted',
+    {
+      of: [Schema.Literals(['direct', 'suspendedMember', 'annotatedMember']), Schema.Literals(['sku', 'count'])],
+      subject: makeWorkflow,
+      cover: {
+        sku: [(_form, field) => field === 'sku', 0.05],
+        count: [(_form, field) => field === 'count', 0.05],
+      },
+    },
+    (make, [form, field]) =>
       Effect.map(
-        refusalOf(() =>
-          make({
-            name: 'inventory.one_line',
-            command: ReserveStockCommand,
-            decision: Schema.Union([LineHeld, lineClassByField[field]]),
-            error: Schema.Never,
-            decide: () => Result.succeed(LineHeld.make({ sku: field })),
-          })
-        ),
+        refusalOf(variantWorkflowOf(make, variantAnswers[form](lineClassByField[field]))),
         (refusal) => refusal === 'accepted',
       ),
   )
