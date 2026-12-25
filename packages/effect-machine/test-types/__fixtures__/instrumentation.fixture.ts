@@ -82,6 +82,35 @@ export const decideBadOutcome = (command: GoodCommand): Result.Result<BadOutcome
 export const decideBadError = (command: GoodCommand): Result.Result<GoodOutcome, BadErrorLabel> =>
   Result.succeed(GoodOutcome.make({ quantity: command.quantity }))
 
+export const LabelledList = Schema.Array(GoodDecision)
+export const LabelledNonEmptyList = Schema.NonEmptyArray(GoodDecision)
+export const LabelledMutableList = GoodDecision.pipe(Schema.Array, Schema.mutable)
+export const LabelledTuple = Schema.Tuple([GoodOutcome, OtherOutcome])
+export const UnlabelledList = Schema.Array(OtherOutcome)
+
+export const decideLabelledList = (
+  command: GoodCommand,
+): Result.Result<ReadonlyArray<GoodOutcome | OtherOutcome>, GoodRefusal> =>
+  Result.succeed([GoodOutcome.make({ quantity: command.quantity })])
+
+export const decideLabelledNonEmptyList = (
+  command: GoodCommand,
+): Result.Result<readonly [GoodOutcome | OtherOutcome, ...Array<GoodOutcome | OtherOutcome>], GoodRefusal> =>
+  Result.succeed([GoodOutcome.make({ quantity: command.quantity })])
+
+export const decideLabelledMutableList = (
+  command: GoodCommand,
+): Result.Result<Array<GoodOutcome | OtherOutcome>, GoodRefusal> =>
+  Result.succeed([GoodOutcome.make({ quantity: command.quantity })])
+
+export const decideLabelledTuple = (
+  command: GoodCommand,
+): Result.Result<readonly [GoodOutcome, OtherOutcome], GoodRefusal> =>
+  Result.succeed([GoodOutcome.make({ quantity: command.quantity }), OtherOutcome.make({ reason: command.note })])
+
+export const decideUnlabelledList = (command: GoodCommand): Result.Result<ReadonlyArray<OtherOutcome>, GoodRefusal> =>
+  Result.succeed([OtherOutcome.make({ reason: command.note })])
+
 export const goodInstrumentedWorkflow = Workflow.make({
   name: 'test.good_instrumented',
   command: GoodCommand,

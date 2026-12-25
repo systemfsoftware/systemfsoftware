@@ -129,6 +129,58 @@ const adjustStock = makeWorkflow({
     ),
 })
 
+class LineHeld extends Schema.TaggedClass<LineHeld, { readonly brand: unique symbol }>()('LineHeld', {
+  sku: Schema.String,
+}) {
+  readonly [StockFamily] = StockFamily
+}
+
+const holdLines = makeWorkflow({
+  name: 'inventory.hold_lines',
+  command: ReserveStockCommand,
+  decision: Schema.Array(LineHeld),
+  error: Schema.Never,
+  decide: (command: ReserveCommand) =>
+    Result.succeed(Array.from({ length: command.quantity }, () => LineHeld.make({ sku: command.sku }))),
+})
+
+const LineCount = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 5 })))
+const SmallQuantity = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 10 })))
+
+const workflowKeysOf = <Value>(attributes: Readonly<Record<string, Value>>): ReadonlyArray<string> =>
+  Object.keys(attributes).filter((key) => key.startsWith('workflow.'))
+
+const labelKeysOf = <Value>(attributes: Readonly<Record<string, Value>>): ReadonlyArray<string> =>
+  Object.keys(attributes).filter((key) => key.startsWith('app.'))
+
+const runKeys = (name: string, run: string): ReadonlyArray<string> =>
+  ['command_tag', 'member_tags', 'outcome', 'result_class'].map((field) => `workflow.${name}.${run}${field}`)
+
+const repeatedKeys = (name: string, count: number): ReadonlyArray<string> => [
+  ...Array.from({ length: Math.min(count, 8) }, (_, index) => index === 0 ? '' : `${index + 1}.`)
+    .flatMap((run) => runKeys(name, run)),
+  ...count > 8 ? [`workflow.${name}.omitted`] : [],
+]
+
+const listAnswer = (decide: typeof decideWorkflow, command: ReserveCommand) =>
+  Effect.withSpan(
+    Effect.gen(function*() {
+      const events = yield* decide(holdLines, command)
+      return { events, span: snapshotOf(yield* currentSpan) }
+    }),
+    'list.operation',
+  )
+
+const refusedThenReserved = (decide: typeof decideWorkflow, first: ReserveCommand, second: ReserveCommand) =>
+  Effect.withSpan(
+    Effect.gen(function*() {
+      yield* Effect.exit(decide(reserveStock, first))
+      yield* decide(reserveStock, second)
+      return snapshotOf(yield* currentSpan)
+    }),
+    'retry.operation',
+  )
+
 const PositiveQuantity = Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)))
 const NegativeQuantity = Schema.Int.pipe(Schema.check(Schema.isLessThan(0)))
 const RepeatCount = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 12 })))
@@ -240,12 +292,12 @@ const stockMachine = makeMachine({
   },
 })
 
-const repeatedDecision = (sku: string, count: number) =>
+const repeatedDecision = (decide: typeof decideWorkflow, sku: string, count: number) =>
   Effect.withSpan(
     Effect.gen(function*() {
       const labelled = labelledSku(sku)
       for (let index = 1; index <= count; index += 1) {
-        yield* decideWorkflow(reserveStock, commandOf(labelled, index * 2))
+        yield* decide(reserveStock, commandOf(labelled, index * 2))
       }
       return snapshotOf(yield* currentSpan)
     }),
@@ -450,14 +502,22 @@ if (import.meta.vitest !== void 0) {
 
   it.effect.prop(
     '∀n_RepeatedDecision_=Bounded',
-    { of: [Schema.String, RepeatCount], subject: repeatedDecision },
-    (runRepeated, [sku, count]) =>
+    { of: [Schema.String, RepeatCount], subject: decideWorkflow },
+    (decide, [sku, count]) =>
       Effect.gen(function*() {
         const labelled = `sku:${sku}`
-        const span = yield* runRepeated(sku, count)
+        const span = yield* repeatedDecision(decide, sku, count)
         const attributes = span.attributes
         return span.name === 'repeat.operation' &&
+          sameKeySet(workflowKeysOf(attributes), repeatedKeys('inventory.reserve_stock', count)) &&
+          sameKeySet(labelKeysOf(attributes), [
+            'app.inventory.sku',
+            'app.inventory.quantity',
+            'app.inventory.reserved.quantity',
+          ]) &&
           attributes['app.inventory.sku'] === labelled &&
+          attributes['app.inventory.quantity'] === 2 &&
+          attributes['app.inventory.reserved.quantity'] === 2 &&
           attributes['workflow.inventory.reserve_stock.outcome'] === 'StockReserved' &&
           (count < 2
             ? attributes['workflow.inventory.reserve_stock.2.outcome'] === undefined
@@ -468,14 +528,51 @@ if (import.meta.vitest !== void 0) {
           (count < 8
             ? attributes['workflow.inventory.reserve_stock.8.outcome'] === undefined
             : attributes['workflow.inventory.reserve_stock.8.outcome'] === 'StockBackordered') &&
-          attributes['workflow.inventory.reserve_stock.9.outcome'] === undefined &&
-          attributes['workflow.inventory.reserve_stock.omitted'] === (count > 8 ? count - 8 : undefined) &&
-          attributes['workflow.inventory.reserve_stock.name'] === undefined &&
-          attributes['workflow.inventory.reserve_stock.declared'] === undefined &&
-          attributes['app.inventory.reserve_stock.decision'] === undefined &&
-          attributes['app.inventory.reserve_stock.failure'] === undefined &&
-          attributes['workflow.inventory.reserve_stock.2.name'] === undefined &&
-          attributes['workflow.inventory.reserve_stock.2.declared'] === undefined
+          attributes['workflow.inventory.reserve_stock.omitted'] === (count > 8 ? count - 8 : undefined)
+      }),
+  )
+
+  it.effect.prop(
+    '∀q_SecondRun_=Unlabelled',
+    { of: [Schema.String, NegativeQuantity, SmallQuantity], subject: decideWorkflow },
+    (decide, [sku, refusedQuantity, reservedQuantity]) =>
+      Effect.gen(function*() {
+        const labelled = labelledSku(sku)
+        const span = yield* refusedThenReserved(
+          decide,
+          commandOf(labelled, refusedQuantity),
+          commandOf(labelled, reservedQuantity),
+        )
+        const attributes = span.attributes
+        return holds([
+          sameKeySet(labelKeysOf(attributes), [
+            'app.inventory.sku',
+            'app.inventory.quantity',
+            'app.inventory.refusal.why',
+          ]),
+          attributes['app.inventory.quantity'] === refusedQuantity,
+          attributes['workflow.inventory.reserve_stock.outcome'] === 'StockRefused',
+          attributes['workflow.inventory.reserve_stock.2.outcome'] === 'StockReserved',
+          attributes['workflow.inventory.reserve_stock.2.result_class'] === 'success',
+        ])
+      }),
+  )
+
+  it.effect.prop(
+    '∀n_ListAnswer_=Counted',
+    { of: [Schema.String, LineCount], subject: decideWorkflow },
+    (decide, [sku, count]) =>
+      Effect.gen(function*() {
+        const labelled = labelledSku(sku)
+        const { events, span } = yield* listAnswer(decide, commandOf(labelled, count))
+        const attributes = span.attributes
+        return holds([
+          events.length === count,
+          attributes['workflow.inventory.hold_lines.outcome'] === `list:${count}`,
+          attributes['workflow.inventory.hold_lines.result_class'] === 'success',
+          sameKeySet(workflowKeysOf(attributes), runKeys('inventory.hold_lines', '')),
+          sameKeySet(labelKeysOf(attributes), ['app.inventory.sku', 'app.inventory.quantity']),
+        ])
       }),
   )
 

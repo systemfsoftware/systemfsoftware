@@ -32,7 +32,6 @@ type CommandFieldsGuard<Command> = [BadLabelledFields<Command>] extends [never] 
 
 type OutcomeVariants<Schema> = Schema extends
   { readonly members: infer Members extends ReadonlyArray<Schema.Constraint> } ? Members[number]
-  : Schema extends { readonly value: infer Element } ? OutcomeVariants<Element>
   : Schema
 
 type OutcomeMemberBadFields<Variant> = Variant extends {
@@ -44,6 +43,33 @@ type BadOutcomeFields<Schema> = OutcomeMemberBadFields<OutcomeVariants<Schema>>
 
 type OutcomeFieldsGuard<Schema> = [BadOutcomeFields<Schema>] extends [never] ? object
   : LabelledFieldRefusal<BadOutcomeFields<Schema>>
+
+/**
+ * The fields labelled by the classes a list schema holds, found through the parts the schema's type exposes.
+ *
+ * shortcut: a list schema whose type hides those parts (`Schema.suspend`, or an annotation such as
+ * `Schema.Schema<ReadonlyArray<Event>>`) passes, and its event labels are not recorded; refuse it inside `make` if one is needed.
+ */
+type ListedLabels<S> = S extends { readonly [InstrumentationBrand]: infer Map extends InstrumentationMap }
+  ? keyof Map & string
+  : S extends { readonly value: infer Element } ? ListedLabels<Element>
+  : S extends { readonly members: infer Members extends ReadonlyArray<Top> } ? ListedLabels<Members[number]>
+  : S extends { readonly elements: infer Elements extends ReadonlyArray<Top> } ? ListedLabels<Elements[number]>
+  : S extends { readonly schema: infer Inner; readonly rest: infer Rest extends ReadonlyArray<Top> }
+    ? ListedLabels<Inner> | ListedLabels<Rest[number]>
+  : S extends { readonly schema: infer Inner } ? ListedLabels<Inner>
+  : never
+
+type ListLabelRefusal<Field extends string> = {
+  readonly [
+    K
+      in Field as `"${K}" is labelled on an event class of a list answer, which records no labelled fields; move the label to the command, or return one summary variant`
+  ]: never
+}
+
+type DecisionFieldsGuard<S> = S extends { readonly Type: ReadonlyArray<Top> }
+  ? [ListedLabels<S>] extends [never] ? object : ListLabelRefusal<ListedLabels<S>>
+  : OutcomeFieldsGuard<S>
 
 export interface UninhabitedDecision {
   readonly __WORKFLOW_DECISION_CHANNEL_IS_NEVER__:
@@ -157,7 +183,7 @@ export const make = <
   options: {
     readonly name: string
     readonly command: Command & CommandFieldsGuard<Command>
-    readonly decision: Decision & OutcomeFieldsGuard<Decision>
+    readonly decision: Decision & DecisionFieldsGuard<Decision>
     readonly error: Error & OutcomeFieldsGuard<Error>
     readonly decide: (command: Command['Type']) =>
       & Result<Decision['Type'], Error['Type']>

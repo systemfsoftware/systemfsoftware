@@ -171,6 +171,8 @@ class ReserveCommand extends Schema.TaggedClass<ReserveCommand, { readonly brand
 
 A label that names no field of its command, outcome or error schema fails to compile, and the error says to add the field to the schema or remove the label. A schema without labels needs no `InstrumentationBrand` declaration.
 
+A list answer records no labelled fields, so `Workflow.make` refuses a `decision` list whose event classes declare them: move the label to the command, or return one summary variant. The same class keeps its labels in a decision that answers with one variant. The check reads the list schema's type, so it cannot see event classes behind `Schema.suspend` or an annotation such as `Schema.Schema<ReadonlyArray<Event>>`; labels there are not recorded.
+
 A decision's outcomes are tagged classes that share one family symbol:
 
 ```typescript
@@ -212,6 +214,7 @@ const reserveStock = Workflow.make({
 | an error without a `_tag`                                        | `UntaggedError`           |
 | a `decision` of `Schema.Never`                                   | `UninhabitedDecision`     |
 | a `Workflow.InstrumentationBrand` label not on its schema        | the missing field and fix |
+| a labelled event class in a list `decision`                      | the field and the fix     |
 
 ## Tracing
 
@@ -221,15 +224,15 @@ In an operation span, the decision's records are:
 
 - `workflow.<name>.command_tag`: the command's string `_tag`, when it has one;
 - `workflow.<name>.member_tags`: the command's non-`_tag` fields that carry a string `_tag`;
-- `workflow.<name>.outcome`: the success or failure value's `_tag`;
+- `workflow.<name>.outcome`: the success or failure value's `_tag`, or `list:<length>` for a list answer, such as `list:0` or `list:2`;
 - `workflow.<name>.result_class`: `success` or `failure`;
-- each labelled field under the exact attribute key its class declares in `[Workflow.InstrumentationBrand]`, for the command and for the returned decision or refusal.
+- on the first run only, each labelled field under the exact attribute key its class declares in `[Workflow.InstrumentationBrand]`, for the command and for the returned decision or refusal.
 
 No `workflow.<name>.name`, `workflow.<name>.declared`, `app.<name>.decision` or `app.<name>.failure` attribute is recorded. A labelled value appears only under its declared key.
 
 To find the three phases in a trace, open the operation span for the decision's attributes, then look at its child spans: read spans run before the decision and write spans run after it. The decision itself adds no child span. A parent span created by plain Effect code around the operation is not changed.
 
-Repeated calls to the same decision name in one operation are kept apart in order: the first uses the bare `workflow.<name>.*` keys, the second uses `workflow.<name>.2.*`, and so on through `workflow.<name>.8.*`. A decision name records at most eight runs per span; later runs are counted in `workflow.<name>.omitted` and add no individual keys. Decisions with different names keep their own keys.
+Repeated calls to the same decision name in one operation are kept apart in order: the first uses the bare `workflow.<name>.*` keys, the second uses `workflow.<name>.2.*`, and so on through `workflow.<name>.8.*`. Only the first run writes labelled fields, so the labels on a span and the bare `workflow.<name>.*` keys describe the same run; label keys are never numbered. A decision name records at most eight runs per span; later runs are counted in `workflow.<name>.omitted` and add no individual keys. Decisions with different names keep their own keys.
 
 ## Coming from effect-cell-types
 
@@ -241,9 +244,9 @@ This package replaces `@systemfsoftware/effect-cell-types`, which gets no furthe
 - Recorded span keys changed:
   - `cell.command_tag` becomes `workflow.<name>.command_tag`;
   - `cell.member_tags` becomes `workflow.<name>.member_tags`;
-  - `cell.outcome` becomes `workflow.<name>.outcome`;
+  - `cell.outcome` becomes `workflow.<name>.outcome`, which reads `list:<length>` for a list answer;
   - `workflow.<name>.result_class` is recorded on the span as `success` or `failure`;
   - command and outcome labelled fields keep the exact attribute keys their classes declare.
 - Removed keys: `cell.name`, `cell.stacktrace`, `cell.decide_stacktrace`, `cell.declared`, `app.<name>.decision` and `app.<name>.failure`. The `app.<name>.duration` histogram is not emitted; the operation's `Effect.fn` span supplies duration.
-- Repeated runs of one decision name in one operation use `.2` through `.8` suffixes; later runs are counted in `workflow.<name>.omitted`.
+- Repeated runs of one decision name in one operation use `.2` through `.8` suffixes and write no labelled fields; later runs are counted in `workflow.<name>.omitted`.
 - Replace `Cell`, `Sandwich`, `Blueprint` and `Handle` with plain Effect programs and services.

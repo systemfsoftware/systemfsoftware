@@ -66,11 +66,8 @@ const tagIfPresent = <Value>(value: Value): string | undefined => {
   return typeof tag === 'string' ? tag : undefined
 }
 
-const tagOf = <Value>(value: Value): string => {
-  if (!isRecord(value)) return typeof value === 'string' ? value : ''
-  const tag = value['_tag']
-  return typeof tag === 'string' ? tag : ''
-}
+const outcomeOf = <Value>(value: Value): string =>
+  Array.isArray(value) ? `list:${value.length}` : tagIfPresent(value) ?? ''
 
 const fieldsOf = <SchemaValue>(schema: SchemaValue): ReadonlyArray<string> => {
   if (!isRecord(schema)) return []
@@ -120,18 +117,18 @@ const attributesOf = <Command, Decision, Error>(
   ordinal: number,
 ): Readonly<Record<string, Reflected>> => {
   const name = schemas.name
-  const commandEntries = entriesOf(brandMapOf(schemas.command))
   const commandTag = tagIfPresent(command)
   const outcomeValue = isSuccess(outcome) ? outcome.success : outcome.failure
-  const outcomeTag = tagOf(outcomeValue)
   const succeeded = isSuccess(outcome)
+  // Label keys are never numbered, so a later run writing them would replace the first run's values.
+  const writesLabels = ordinal === 1
   return {
-    ...mappedAttributesOf(commandEntries, command),
+    ...writesLabels ? mappedAttributesOf(entriesOf(brandMapOf(schemas.command)), command) : {},
     ...commandTag === undefined ? {} : { [workflowKey(name, ordinal, 'command_tag')]: commandTag },
     [workflowKey(name, ordinal, 'member_tags')]: memberTagsOf(command, fieldsOf(schemas.command)),
-    [workflowKey(name, ordinal, 'outcome')]: outcomeTag,
+    [workflowKey(name, ordinal, 'outcome')]: outcomeOf(outcomeValue),
     [workflowKey(name, ordinal, 'result_class')]: succeeded ? 'success' : 'failure',
-    ...mappedAttributesOf(entriesOf(heldMapOf(outcomeValue)), outcomeValue),
+    ...writesLabels ? mappedAttributesOf(entriesOf(heldMapOf(outcomeValue)), outcomeValue) : {},
   }
 }
 
