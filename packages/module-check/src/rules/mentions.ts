@@ -1,0 +1,104 @@
+import type { JSXElementName, Node } from 'oxc-parser'
+import { childNodesOf } from '../ast.js'
+import type { ModuleModel } from '../model.js'
+
+/**
+ * Calls `refer` with each name of this file or of its imports that `root` mentions, as a value or as a
+ * type. A local binding that shadows the name is not a mention.
+ */
+export const mentionsIn = (model: ModuleModel, root: Node, refer: (name: string) => void): void => {
+  const referType = (name: Node, shadowed: ReadonlySet<string>): void => {
+    let head: Node = name
+    for (;;) {
+      if (head.type === 'TSQualifiedName') head = head.left
+      else if (head.type === 'MemberExpression') head = head.object
+      else break
+    }
+    if (head.type === 'Identifier' && !shadowed.has(head.name)) refer(head.name)
+  }
+
+  // A JSX tag is its own node type, so scope analysis records nothing for it; lower-case tags are HTML.
+  const referTag = (tag: JSXElementName): void => {
+    if (tag.type === 'JSXIdentifier') {
+      if (!/^[a-z]/.test(tag.name)) refer(tag.name)
+      return
+    }
+    if (tag.type !== 'JSXMemberExpression') return
+    let object = tag.object
+    while (object.type === 'JSXMemberExpression') object = object.object
+    refer(object.name)
+  }
+
+  // Scope analysis does not enter decorators.
+  const referDecorator = (node: Node): void => {
+    if (node.type === 'Identifier') refer(node.name)
+    else if (node.type === 'MemberExpression' && !node.computed) referDecorator(node.object)
+    else if (node.type === 'Property' && !node.computed) referDecorator(node.value)
+    else for (const child of childNodesOf(node)) referDecorator(child)
+  }
+
+  const visit = (node: Node, outer: ReadonlySet<string>): void => {
+    let shadowed = outer
+    if ('typeParameters' in node && node.typeParameters?.type === 'TSTypeParameterDeclaration') {
+      shadowed = new Set([...outer, ...node.typeParameters.params.map((parameter) => parameter.name.name)])
+    }
+    const inner = (child: Node): void => visit(child, shadowed)
+    const annotations = (child: Node): void => {
+      if (child.type === 'TSTypeAnnotation') inner(child)
+      else for (const grandchild of childNodesOf(child)) annotations(grandchild)
+    }
+    switch (node.type) {
+      case 'Identifier': {
+        const binding = model.bindingOf(node)
+        if (binding !== null && binding.kind !== 'inner') refer(binding.name)
+        break
+      }
+      case 'TSTypeReference':
+        referType(node.typeName, shadowed)
+        if (node.typeArguments !== null) inner(node.typeArguments)
+        return
+      case 'TSTypeQuery':
+        if (node.exprName.type === 'TSImportType') inner(node.exprName)
+        else referType(node.exprName, shadowed)
+        if (node.typeArguments !== null) inner(node.typeArguments)
+        return
+      case 'TSClassImplements':
+      case 'TSInterfaceHeritage':
+        referType(node.expression, shadowed)
+        if (node.typeArguments !== null) inner(node.typeArguments)
+        return
+      case 'JSXOpeningElement':
+        referTag(node.name)
+        if (node.typeArguments !== null && node.typeArguments !== undefined) inner(node.typeArguments)
+        for (const attribute of node.attributes) inner(attribute)
+        return
+      case 'Decorator':
+        referDecorator(node.expression)
+        return
+      // In a type, a parameter's name is only a label: it mentions nothing.
+      case 'TSFunctionType':
+      case 'TSConstructorType':
+      case 'TSCallSignatureDeclaration':
+      case 'TSConstructSignatureDeclaration':
+      case 'TSMethodSignature':
+      case 'TSIndexSignature':
+        if (node.type === 'TSMethodSignature' && node.computed) inner(node.key)
+        if ('typeParameters' in node && node.typeParameters !== null) inner(node.typeParameters)
+        for (const parameter of node.type === 'TSIndexSignature' ? node.parameters : node.params) {
+          annotations(parameter)
+        }
+        if ('returnType' in node && node.returnType !== null) inner(node.returnType)
+        if (node.type === 'TSIndexSignature') inner(node.typeAnnotation)
+        return
+      case 'TSTypePredicate':
+        if (node.typeAnnotation !== null) inner(node.typeAnnotation)
+        return
+      case 'TSNamedTupleMember':
+        inner(node.elementType)
+        return
+    }
+    for (const child of childNodesOf(node)) inner(child)
+  }
+
+  visit(root, new Set())
+}

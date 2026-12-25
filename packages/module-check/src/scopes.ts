@@ -70,9 +70,10 @@ const declaredNamesOf = (declaration: Node): readonly (readonly [string, Node])[
     })
   }
   if (
-    declaration.type === 'FunctionDeclaration' || declaration.type === 'ClassDeclaration' ||
-    declaration.type === 'TSTypeAliasDeclaration' || declaration.type === 'TSInterfaceDeclaration' ||
-    declaration.type === 'TSEnumDeclaration'
+    declaration.type === 'FunctionDeclaration' || declaration.type === 'TSDeclareFunction' ||
+    declaration.type === 'ClassDeclaration' || declaration.type === 'TSTypeAliasDeclaration' ||
+    declaration.type === 'TSInterfaceDeclaration' || declaration.type === 'TSEnumDeclaration' ||
+    declaration.type === 'TSModuleDeclaration' || declaration.type === 'TSImportEqualsDeclaration'
   ) {
     const name = declaration.id?.type === 'Identifier' ? declaration.id.name : undefined
     return name === undefined ? [] : [[name, declaration]]

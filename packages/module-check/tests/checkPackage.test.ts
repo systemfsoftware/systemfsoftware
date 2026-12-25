@@ -147,7 +147,8 @@ it.each(Object.entries(EXPECTED_REFUSALS))(
     const result = checkPackage({ rootDir: fixture('check-refused') })
     expect(result.ok).toBe(false)
     expect(result.files).toBe(36)
-    const forFile = result.findings.filter((finding) => finding.file === file)
+    // Two unrelated boundaries are also two unrelated groups of exports; this table is about the boundary rule.
+    const forFile = result.findings.filter((finding) => finding.file === file && finding.rule !== 'unrelated-exports')
     expect(forFile).toHaveLength(1)
     const finding = forFile[0]
     if (finding === undefined) throw new Error(`no finding for ${file}`)
