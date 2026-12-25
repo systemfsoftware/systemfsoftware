@@ -125,18 +125,15 @@ const snapshotOf = (directory: string): string =>
       }),
   )
 
-it('accepts the one-boundary positive controls and refuses the factory-built decision', () => {
+it('accepts the positive controls, among them a decision and a layer built from many calls', () => {
   const result = checkPackage({ rootDir: fixture('check-accepted') })
-  expect(result.files).toBe(15)
-  expect(result.findings.filter((finding) => finding.rule !== 'decision-call')).toEqual([])
-  expect(result.findings.map((finding) => finding.file)).toEqual(['src/helper-decision.workflow.ts'])
-  expect(result.findings[0]?.rule).toBe('decision-call')
+  expect(result).toEqual({ ok: true, files: 15, findings: [] })
 })
 
 it('reports only files of the checked package when another workspace package violates the rule', () => {
   const accepted = checkPackage({ rootDir: fixture('check-accepted') })
-  expect(accepted.findings.filter((finding) => finding.rule !== 'decision-call')).toEqual([])
-  expect(accepted.findings.map((finding) => finding.file)).toEqual(['src/helper-decision.workflow.ts'])
+  expect(accepted.ok).toBe(true)
+  expect(accepted.findings).toEqual([])
 
   const catalog = checkPackage({ rootDir: fixture('catalog') })
   expect(catalog.files).toBe(4)
