@@ -1,0 +1,8 @@
+{
+  "name": "@fixture/catalog",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

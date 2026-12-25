@@ -1,0 +1,5 @@
+{
+  "name": "@fixture/check-refused",
+  "private": true,
+  "type": "module"
+}

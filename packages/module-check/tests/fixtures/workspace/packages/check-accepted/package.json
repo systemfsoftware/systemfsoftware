@@ -1,0 +1,8 @@
+{
+  "name": "@fixture/check-accepted",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
