@@ -1,0 +1,5 @@
+{
+  "name": "@fixture/check-exports",
+  "private": true,
+  "type": "module"
+}

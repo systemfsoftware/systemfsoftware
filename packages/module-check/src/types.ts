@@ -1,6 +1,7 @@
 export type RuleId =
   | 'one-boundary'
   | 'decision-call'
+  | 'unrelated-exports'
   | 'opaque-hop'
   | 'unparseable-file'
   | 'empty-corpus'

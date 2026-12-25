@@ -1,6 +1,6 @@
 # @systemfsoftware/module-check
 
-A read-only check that the TypeScript files of one package are one module each: every file holds at most one boundary.
+A read-only check that the TypeScript files of one package are one module each: every file holds at most one boundary, and its exports belong together.
 
 A package adopts it one package at a time by adding the command after its typecheck:
 
@@ -31,6 +31,18 @@ The call counts wherever it stands: in an object, an array, a class, a condition
 A service and its own layer in one file are two boundaries, refused even when the layer implements that service, whether the layer is an exported `Layer.effect(...)` beside the service or a static `layer` member on the service class.
 
 All the calls inside one layer expression are that one boundary. An unexported layer used only inside other layers (for example `const base = Layer.succeed(...)` merged into one exported `layer`) is part of them.
+
+## Exports that belong together
+
+A file is refused as `[unrelated-exports]` when its exports form two or more groups that share nothing.
+
+- The points are the top-level declarations of the file. A value and a type of one name are one point, and so are the names one destructuring declarator binds.
+- Two points are joined when one names the other, as a value or as a type. A private helper joins the exports that use it. Two exports that only use the same import are not joined.
+- A group counts when it holds an export. A file that only re-exports has no groups; a re-export inside any other file is a point of its own, joined only to what uses the same import.
+- A comment, a statement that declares nothing (`void other`, `if (import.meta.vitest) { ... }`), a parameter label in a type and a shadowed name join nothing.
+- No file is exempt by name, folder, comment or generated-code marker.
+
+When the groups are alternatives of one thing, such as the errors of one operation, join them in one exported union. Otherwise give each group its own file named for what it holds. A file whose declarations only rename imports (`export const A = Imported`) passes once it re-exports them instead: `export { Imported as A } from "..."`.
 
 ## Decision calls
 
@@ -78,6 +90,8 @@ It reads syntax and resolves imports; it is not a type checker. It counts calls 
 - received as a parameter, including `import('...').then((module) => ...)`;
 - stored in an object or returned by a function, then called from there;
 - assigned after its declaration, or picked by a condition (`(flag ? Workflow : other).make`).
+
+The exports rule reads what is named, not why. It accepts two unrelated things that an author ties together: an object or namespace that lists both (`export const all = { parse, format }`), one object or namespace holding unrelated members, an unexported type or constant that names or is named by both, and a mention in dead code or after `void` inside a function.
 
 It does not read `moduleSuffixes`, so it may follow `x.ts` where `tsc` reads `x.ios.ts`. It does not read `rootDirs` either, so an import that needs it is refused as `[opaque-hop]`.
 
