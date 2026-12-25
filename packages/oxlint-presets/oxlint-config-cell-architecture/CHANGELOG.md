@@ -1,0 +1,9 @@
+# @systemfsoftware/oxlint-config-cell-architecture
+
+## 7.0.4
+
+### Patch Changes
+
+- Refreshes dependency versions: Effect 4.2.2 and the `@effect` platform and OpenTelemetry packages 4.2. No published API changes.
+
+- Resolve `@systemfsoftware/vitest-config` from its published package in `systemfsoftware/testing`. No API change.
