@@ -18,7 +18,7 @@ const rule = (name: string): string => `${PLUGIN_NAME}/${name}`
  * - `make-body-purity` - the KTD3 purity gate: references inside a
  *   `Workflow.make` decision resolve to parameters, const locals, module
  *   declarations, audited-pure imports, or a relative import the body only
- *   constructs; control flow is one converging first-statement guard at most.
+ *   constructs. The body may branch freely.
  * - `workflow-match-exhaustive` - decision-freedom over the dispatch,
  *   keyed on the `Workflow.make` boundary.
  * - `make-command-schema` - the command position holds a schema class. Scoped
