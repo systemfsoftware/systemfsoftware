@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
-import type { PathMapping } from './tsconfig.js'
+import type { PathMapping, ResolutionOptions } from './tsconfig.js'
 
 export type LibraryPackageName = '@systemfsoftware/effect-machine' | 'effect' | 'drizzle-orm'
 
@@ -71,12 +71,39 @@ const swapsOf = (path: string): readonly string[] => {
   return [`${stem ?? ''}.${flavour ?? ''}ts`, `${stem ?? ''}.tsx`, `${stem ?? ''}.d.${flavour ?? ''}ts`]
 }
 
-const candidatesOf = (path: string): readonly string[] => [
+const fileCandidatesOf = (path: string): readonly string[] => [
   ...swapsOf(path),
   ...(isTypeScriptPath(path) ? [path] : []),
   ...TS_EXTENSIONS.map((extension) => `${path}${extension}`),
-  ...TS_EXTENSIONS.map((extension) => join(path, `index${extension}`)),
 ]
+
+const indexCandidatesOf = (path: string): readonly string[] =>
+  TS_EXTENSIONS.map((extension) => join(path, `index${extension}`))
+
+// The one `paths` pattern tsc uses for a specifier: an exact one, else the longest prefix. When none of
+// its targets exists tsc does not try another pattern.
+const patternMatchOf = (paths: readonly PathMapping[], specifier: string) => {
+  let best: { readonly mapping: PathMapping; readonly prefix: number; readonly captured: string } | undefined
+  for (const mapping of paths) {
+    const star = mapping.pattern.indexOf('*')
+    if (star < 0) {
+      if (mapping.pattern === specifier) return { mapping, captured: '' }
+      continue
+    }
+    const prefix = mapping.pattern.slice(0, star)
+    const suffix = mapping.pattern.slice(star + 1)
+    if (
+      !specifier.startsWith(prefix) || !specifier.endsWith(suffix) ||
+      specifier.length < prefix.length + suffix.length || (best !== undefined && prefix.length <= best.prefix)
+    ) continue
+    best = {
+      mapping,
+      prefix: prefix.length,
+      captured: specifier.slice(prefix.length, specifier.length - suffix.length),
+    }
+  }
+  return best
+}
 
 const packagePartsOf = (specifier: string): { readonly name: string; readonly subpath: string } | null => {
   if (specifier === '' || specifier.startsWith('.') || specifier.startsWith('/') || specifier.startsWith('#')) {
@@ -256,16 +283,18 @@ export class Resolver {
   readonly workspaceRoot: string
   private readonly rootDir: string
   private readonly paths: readonly PathMapping[]
+  private readonly baseUrl: string | undefined
   private readonly fileCache = new Map<string, string | undefined>()
   private readonly manifestCache = new Map<string, Manifest | undefined>()
   private readonly resolutionCache = new Map<string, ResolvedModule>()
   private readonly workspacePackagesCache: Map<string, string> | undefined
   private readonly conditions: readonly string[]
 
-  constructor(rootDir: string, paths: readonly PathMapping[], customConditions: readonly string[]) {
+  constructor(rootDir: string, options: ResolutionOptions) {
     this.rootDir = resolve(rootDir)
-    this.paths = paths
-    this.conditions = conditionsOf(customConditions)
+    this.paths = options.paths
+    this.baseUrl = options.baseUrl
+    this.conditions = conditionsOf(options.customConditions)
     this.workspaceRoot = findWorkspaceRoot(this.rootDir)
     const packages = new Map<string, string>()
     if (this.workspaceRoot === this.rootDir || isDirectory(this.workspaceRoot)) {
@@ -305,10 +334,20 @@ export class Resolver {
     const absolute = resolve(path)
     const cached = this.fileCache.get(absolute)
     if (cached !== undefined || this.fileCache.has(absolute)) return cached
-    const found = candidatesOf(absolute).find(isFile)
+    // A directory answers with the entry of its own `package.json`, then with its index.
+    const found = fileCandidatesOf(absolute).find(isFile) ?? this.directoryCandidatesOf(absolute).find(isFile)
     const value = found === undefined ? undefined : realOf(found)
     this.fileCache.set(absolute, value)
     return value
+  }
+
+  private directoryCandidatesOf(directory: string): readonly string[] {
+    const manifest = this.manifestIn(directory)
+    const entries = [manifest?.types, manifest?.typings, manifest?.main].filter((entry) => entry !== undefined)
+    return [
+      ...entries.flatMap((entry) => fileCandidatesOf(resolve(directory, entry))),
+      ...indexCandidatesOf(directory),
+    ]
   }
 
   resolve(specifier: string, fromFile: string): ResolvedModule {
@@ -330,15 +369,11 @@ export class Resolver {
 
   private resolveUncached(specifier: string, fromFile: string): ResolvedModule {
     if (specifier.startsWith('.') || specifier.startsWith('/') || isAbsolute(specifier)) {
-      const target = resolve(dirname(fromFile), specifier)
-      const file = this.fileAt(target)
-      if (file !== undefined) return this.classifyFile(file)
-      // Data and style files (`.json`, `.css`) hold no constructor; a script that is not TypeScript may.
-      if (isFile(target) && !/\.[cm]?jsx?$/.test(target)) return { kind: 'external', packageName: specifier }
-      return { kind: 'unresolved', specifier, reason: 'the file does not exist' }
+      return this.resolveTarget(specifier, resolve(dirname(fromFile), specifier)) ??
+        { kind: 'unresolved', specifier, reason: 'the file does not exist' }
     }
     const mapped = this.resolveTsconfigPath(specifier)
-    if (mapped !== undefined) return this.classifyFile(mapped)
+    if (mapped !== undefined) return mapped
     // A runtime's own module (`node:fs`, `cloudflare:workers`, `virtual:x`) or a bundler asset (`./a.sql?raw`).
     if (specifier.includes(':') || specifier.includes('?')) return { kind: 'external', packageName: specifier }
     if (specifier.startsWith('#')) return this.resolveSubpathImport(specifier, fromFile)
@@ -404,24 +439,23 @@ export class Resolver {
     return { kind: 'unresolved', specifier, reason: 'no package.json imports entry reaches a file' }
   }
 
-  private resolveTsconfigPath(specifier: string): string | undefined {
-    for (const mapping of this.paths) {
-      const star = mapping.pattern.indexOf('*')
-      if (star < 0) {
-        if (mapping.pattern !== specifier) continue
-        const file = this.fileAt(mapping.target)
-        if (file !== undefined) return file
-        continue
-      }
-      const prefix = mapping.pattern.slice(0, star)
-      const suffix = mapping.pattern.slice(star + 1)
-      if (
-        !specifier.startsWith(prefix) || !specifier.endsWith(suffix) ||
-        specifier.length < prefix.length + suffix.length
-      ) continue
-      const captured = specifier.slice(prefix.length, specifier.length - suffix.length)
-      const file = this.fileAt(mapping.target.replaceAll('*', captured))
-      if (file !== undefined) return file
+  private resolveTarget(specifier: string, target: string): ResolvedModule | undefined {
+    const file = this.fileAt(target)
+    if (file !== undefined) return this.classifyFile(file)
+    // Data and style files (`.json`, `.css`) hold no constructor; a script that is not TypeScript may.
+    if (isFile(target) && !/\.[cm]?jsx?$/.test(target)) return { kind: 'external', packageName: specifier }
+    return undefined
+  }
+
+  /** The `paths` targets in order, or `baseUrl` when no pattern matches. */
+  private resolveTsconfigPath(specifier: string): ResolvedModule | undefined {
+    const match = patternMatchOf(this.paths, specifier)
+    const targets = match === undefined
+      ? this.baseUrl === undefined ? [] : [resolve(this.baseUrl, specifier)]
+      : match.mapping.targets.map((target) => target.replace('*', match.captured))
+    for (const target of targets) {
+      const resolved = this.resolveTarget(specifier, target)
+      if (resolved !== undefined) return resolved
     }
     return undefined
   }
