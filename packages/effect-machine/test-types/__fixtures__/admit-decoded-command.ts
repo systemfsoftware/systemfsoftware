@@ -37,6 +37,7 @@ export class InfraCrashError
 export const AdmissionDecision = S.Union([Admitted, Rejected])
 
 export const admitDecodedCommand = Workflow.make({
+  name: 'test.admit_decoded_command',
   command: Decoded,
   decision: AdmissionDecision,
   error: Malformed,

@@ -39,6 +39,7 @@ class Refused extends Schema.TaggedClass<Refused, { readonly brand: unique symbo
 }
 
 const answerDecision = makeWorkflow({
+  name: 'test.answer_decision',
   command: Answer,
   decision: Schema.Union([Accepted, Refused]),
   error: Schema.Never,
@@ -146,6 +147,13 @@ const restartMachine = make({
   },
 })
 
+const copiedServiceLayer = (realLayer: Layer.Layer<Greeter>) =>
+  Effect.gen(function*() {
+    const context = yield* Effect.scoped(Layer.build(realLayer))
+    const sealedService = Context.get(context, Greeter)
+    return Layer.succeedContext(Context.make(Greeter, Object.assign({}, sealedService)))
+  })
+
 const Hold = Schema.TaggedStruct('Hold', {})
 const infiniteMachine = make({
   outcomes: [Expired],
@@ -202,12 +210,7 @@ if (import.meta.vitest !== void 0) {
       Effect.gen(function*() {
         // Contract: only the sealed service value created by Greeter.layer is accepted.
         const realLayer = Greeter.layer(LiveGreeter.make({ prefix: value }))
-        const context = yield* Effect.scoped(Layer.build(realLayer))
-        const sealedService = Context.get(context, Greeter)
-        // Copying the sealed value loses its identity, making this the contract's refusal case.
-        const forgedLayer = Layer.succeedContext(
-          Context.make(Greeter, Object.assign({}, sealedService)),
-        )
+        const forgedLayer = yield* copiedServiceLayer(realLayer)
         const accepted = yield* runMachine(greeterMachine, {
           input: undefined,
           signals: Stream.empty,

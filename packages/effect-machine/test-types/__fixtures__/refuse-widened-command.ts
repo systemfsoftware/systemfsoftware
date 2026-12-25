@@ -33,6 +33,7 @@ export class WidenedTwo extends S.TaggedClass<WidenedTwo, { readonly brand: uniq
 export const WidenedDecision = S.Union([WidenedOne, WidenedTwo])
 
 export const refuseWidenedCommand = Workflow.make({
+  name: 'test.refuse_widened_command',
   command: TaggedCmd,
   decision: WidenedDecision,
   error: CommandRefused,

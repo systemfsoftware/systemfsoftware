@@ -104,6 +104,7 @@ class PollDenied extends Schema.TaggedError<PollDenied, { readonly brand: unique
 }) {}
 
 const erringWorkflow = Workflow.make({
+  name: 'test.erring_workflow',
   command: PollCommand,
   decision: PollDecision,
   error: PollDenied,
@@ -160,6 +161,7 @@ class CollisionErrorUndecodable
 {}
 
 const collideFailure = Workflow.make({
+  name: 'test.collide_failure',
   command: Answer,
   decision: Schema.Union([CollisionOk, CollisionSourceFailed]),
   error: Schema.Never,
@@ -167,6 +169,7 @@ const collideFailure = Workflow.make({
 })
 
 const collideUndecodable = Workflow.make({
+  name: 'test.collide_undecodable',
   command: Answer,
   decision: Schema.Union([CollisionOk, CollisionUndecodable]),
   error: Schema.Never,
@@ -174,6 +177,7 @@ const collideUndecodable = Workflow.make({
 })
 
 const collideTimedOut = Workflow.make({
+  name: 'test.collide_timed_out',
   command: Answer,
   decision: Schema.Union([CollisionOk, CollisionTimedOut]),
   error: Schema.Never,
@@ -181,6 +185,7 @@ const collideTimedOut = Workflow.make({
 })
 
 const collideErrorFailure = Workflow.make({
+  name: 'test.collide_error_failure',
   command: Answer,
   decision: CollisionOk,
   error: CollisionErrorSourceFailed,
@@ -188,6 +193,7 @@ const collideErrorFailure = Workflow.make({
 })
 
 const collideErrorUndecodable = Workflow.make({
+  name: 'test.collide_error_undecodable',
   command: Answer,
   decision: CollisionOk,
   error: CollisionErrorUndecodable,
