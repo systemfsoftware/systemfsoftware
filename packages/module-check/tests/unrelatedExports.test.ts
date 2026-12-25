@@ -10,6 +10,8 @@ const REFUSED: Readonly<Record<string, string>> = {
   'src/default-function.ts': '(`default`), (`formatMoney`)',
   'src/export-list.ts': '(`formatMoney`), (`readSku`)',
   'src/import-beside.ts': '(`orderId`), (`formatMoney`)',
+  'src/infer-name.ts': '(`Item`), (`ElementOf`)',
+  'src/mapped-key.ts': '(`Key`), (`Flags`)',
   'src/namespace-beside.ts': '(`Money`), (`parseSku`)',
   'src/parameter-label.ts': '(`order`), (`Handler`)',
   'src/property-key.ts': '(`sku`), (`line`)',

@@ -2,6 +2,13 @@ import type { JSXElementName, Node } from 'oxc-parser'
 import { childNodesOf } from '../ast.js'
 import type { ModuleModel } from '../model.js'
 
+/** The names `infer` introduces in an `extends` clause; a conditional nested in it keeps its own. */
+const inferredIn = (node: Node): readonly string[] => {
+  if (node.type === 'TSConditionalType') return []
+  const own = node.type === 'TSInferType' ? [node.typeParameter.name.name] : []
+  return [...own, ...childNodesOf(node).flatMap(inferredIn)]
+}
+
 /**
  * Calls `refer` with each name of this file or of its imports that `root` mentions, as a value or as a
  * type. A local binding that shadows the name is not a mention.
@@ -95,6 +102,21 @@ export const mentionsIn = (model: ModuleModel, root: Node, refer: (name: string)
         return
       case 'TSNamedTupleMember':
         inner(node.elementType)
+        return
+      // A mapped type's key is in scope in its `as` clause and its value, not in its constraint.
+      case 'TSMappedType': {
+        const keyed = new Set([...shadowed, node.key.name])
+        inner(node.constraint)
+        if (node.nameType !== null) visit(node.nameType, keyed)
+        if (node.typeAnnotation !== null) visit(node.typeAnnotation, keyed)
+        return
+      }
+      // An `infer` name is in scope in the true branch only.
+      case 'TSConditionalType':
+        inner(node.checkType)
+        inner(node.extendsType)
+        visit(node.trueType, new Set([...shadowed, ...inferredIn(node.extendsType)]))
+        inner(node.falseType)
         return
     }
     for (const child of childNodesOf(node)) inner(child)
