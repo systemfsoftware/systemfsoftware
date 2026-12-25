@@ -1,18 +1,31 @@
 import { spawnSync } from 'node:child_process'
-import { statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { type Expression, parseSync } from 'oxc-parser'
+import { propertyKeyNameOf, staticStringValue, unwrapExpression } from './ast.js'
 
 export interface PathMapping {
   readonly pattern: string
-  readonly target: string
+  readonly targets: readonly string[]
+}
+
+export interface ResolutionOptions {
+  readonly paths: readonly PathMapping[]
+  readonly baseUrl: string | undefined
+  readonly customConditions: readonly string[]
+}
+
+/** The source files that one set of resolution options reads. */
+export interface ProjectProgram extends ResolutionOptions {
+  readonly files: readonly string[]
 }
 
 export interface ProjectConfig {
   readonly tsconfigPath: string
   readonly rootDir: string
   readonly files: readonly string[]
-  readonly paths: readonly PathMapping[]
-  readonly customConditions: readonly string[]
+  readonly programs: readonly ProjectProgram[]
 }
 
 export type ProjectConfigResult =
@@ -89,10 +102,67 @@ const readShowConfig = (tscPath: string, configPath: string): ShowConfigRead => 
   return { ok: true, value: parsed }
 }
 
+const propertyOf = (node: Expression | undefined, name: string): Expression | undefined => {
+  if (node?.type !== 'ObjectExpression') return undefined
+  for (const property of node.properties) {
+    if (property.type === 'Property' && propertyKeyNameOf(property.key, property.computed) === name) {
+      return unwrapExpression(property.value)
+    }
+  }
+  return undefined
+}
+
+/** The config object of a tsconfig file. JSON with comments and trailing commas is an expression. */
+const configLiteralOf = (configPath: string): Expression | undefined => {
+  let text: string
+  try {
+    text = readFileSync(configPath, 'utf8')
+  } catch {
+    return undefined
+  }
+  const statement = parseSync('tsconfig.js', `(${text.replace(/^\uFEFF/, '')}\n)`).program.body[0]
+  return statement?.type === 'ExpressionStatement' ? unwrapExpression(statement.expression) : undefined
+}
+
+const extendedConfigOf = (configPath: string, specifier: string): string | undefined => {
+  if (specifier.startsWith('.') || isAbsolute(specifier)) {
+    const direct = resolve(dirname(configPath), specifier)
+    return [direct, `${direct}.json`].find(isFile)
+  }
+  const require = createRequire(configPath)
+  for (const candidate of [specifier, `${specifier}/tsconfig.json`]) {
+    try {
+      const found = require.resolve(candidate)
+      if (found.endsWith('.json')) return found
+    } catch {
+      continue
+    }
+  }
+  return undefined
+}
+
+// `--showConfig` prints an inherited `paths` as written, and tsc reads it from the directory of the
+// config that declares it: this one, else the last `extends` entry that has one.
+const pathsDirectoryOf = (configPath: string, seen: Set<string>): string | undefined => {
+  if (seen.has(configPath)) return undefined
+  seen.add(configPath)
+  const config = configLiteralOf(configPath)
+  if (propertyOf(propertyOf(config, 'compilerOptions'), 'paths') !== undefined) return dirname(configPath)
+  const parents = propertyOf(config, 'extends')
+  const specifiers = parents?.type === 'ArrayExpression' ? parents.elements : [parents]
+  for (const specifier of specifiers.toReversed()) {
+    const value = specifier?.type === 'SpreadElement' ? null : staticStringValue(specifier)
+    const parent = value === null ? undefined : extendedConfigOf(configPath, value)
+    const found = parent === undefined ? undefined : pathsDirectoryOf(parent, seen)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
 interface Accumulator {
   readonly files: Set<string>
-  readonly paths: PathMapping[]
-  readonly customConditions: string[]
+  /** Configs that resolve alike share one program, so their files are read once. */
+  readonly programs: Map<string, ResolutionOptions & { readonly files: Set<string> }>
 }
 
 const referenceConfigOf = (fromDirectory: string, path: string): string => {
@@ -115,22 +185,30 @@ const collectOne = (
   if (!read.ok) return read
   const directory = dirname(absolute)
   const value = read.value
-  for (const file of stringList(value['files'])) {
-    const absoluteFile = resolve(directory, file)
-    if (isTypeScriptFile(absoluteFile)) out.files.add(absoluteFile)
-  }
+  const files = stringList(value['files']).map((file) => resolve(directory, file)).filter(isTypeScriptFile)
   const compilerOptions = isRecord(value['compilerOptions']) ? value['compilerOptions'] : {}
-  for (const condition of stringList(compilerOptions['customConditions'])) {
-    if (!out.customConditions.includes(condition)) out.customConditions.push(condition)
+  const rawBaseUrl = stringOf(compilerOptions['baseUrl'])
+  const baseUrl = rawBaseUrl === undefined ? undefined : resolve(directory, rawBaseUrl)
+  const rawPaths = isRecord(compilerOptions['paths']) ? Object.entries(compilerOptions['paths']) : []
+  const base = baseUrl ?? (rawPaths.length === 0 ? directory : pathsDirectoryOf(absolute, new Set()))
+  if (base === undefined) {
+    return { ok: false, message: `cannot find the config that declares compilerOptions.paths for ${absolute}` }
   }
-  const baseUrl = stringOf(compilerOptions['baseUrl'])
-  const base = baseUrl === undefined ? directory : resolve(directory, baseUrl)
-  const paths = compilerOptions['paths']
-  if (isRecord(paths)) {
-    for (const [pattern, rawTargets] of Object.entries(paths)) {
-      const target = stringList(rawTargets)[0]
-      if (target === undefined) continue
-      out.paths.push({ pattern, target: resolve(base, target) })
+  if (files.length > 0) {
+    const options: ResolutionOptions = {
+      paths: rawPaths.map(([pattern, targets]) => ({
+        pattern,
+        targets: stringList(targets).map((target) => resolve(base, target)),
+      })),
+      baseUrl,
+      customConditions: stringList(compilerOptions['customConditions']),
+    }
+    const key = JSON.stringify(options)
+    const program = out.programs.get(key) ?? { ...options, files: new Set<string>() }
+    out.programs.set(key, program)
+    for (const file of files) {
+      program.files.add(file)
+      out.files.add(file)
     }
   }
   const references = value['references']
@@ -156,18 +234,9 @@ export const loadProjectConfig = (rootDirInput: string, tsconfigInput: string): 
       message: `cannot find tsc for ${rootDir}: no node_modules/.bin/tsc in its directory or parents`,
     }
   }
-  const out: Accumulator = { files: new Set(), paths: [], customConditions: [] }
+  const out: Accumulator = { files: new Set(), programs: new Map() }
   const collected = collectOne(tscPath, tsconfigPath, new Set(), out)
   if (!collected.ok) return { ok: false, message: collected.message }
-  const byPattern = new Map<string, PathMapping>()
-  for (const mapping of out.paths) if (!byPattern.has(mapping.pattern)) byPattern.set(mapping.pattern, mapping)
-  const prefixLength = (pattern: string): number => {
-    const star = pattern.indexOf('*')
-    return star < 0 ? pattern.length : star
-  }
-  const paths = [...byPattern.values()].sort((left, right) =>
-    prefixLength(right.pattern) - prefixLength(left.pattern) || left.pattern.localeCompare(right.pattern)
-  )
   const insideRoot = (file: string): boolean => {
     const rel = relative(rootDir, file)
     return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
@@ -178,8 +247,10 @@ export const loadProjectConfig = (rootDirInput: string, tsconfigInput: string): 
       tsconfigPath,
       rootDir,
       files: [...out.files].filter(insideRoot).sort(),
-      paths,
-      customConditions: out.customConditions,
+      programs: [...out.programs.values()].map((program) => ({
+        ...program,
+        files: [...program.files].filter(insideRoot).sort(),
+      })),
     },
   }
 }

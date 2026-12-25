@@ -58,9 +58,7 @@ export const checkPackage = (options: CheckOptions): CheckResult => {
       }],
     }
   }
-  const project = new Project(configResult.config)
   const findings: Finding[] = []
-  const models: ModuleModel[] = []
   if (configResult.config.files.length === 0) {
     findings.push({
       file: displayPath(rootDir, tsconfigPath),
@@ -71,24 +69,28 @@ export const checkPackage = (options: CheckOptions): CheckResult => {
       fix: 'add the package source files to the tsconfig include or files field',
     })
   }
-  for (const file of configResult.config.files) {
-    const loaded = project.loadModel(file)
-    if (!loaded.ok) {
-      const position = project.positionIn(file, loaded.offset ?? 0)
-      findings.push({
-        file: displayPath(rootDir, file),
-        line: position.line,
-        column: position.column,
-        rule: 'unparseable-file',
-        found: loaded.message,
-        fix: 'make the file parse before running module-check',
-      })
-      continue
+  for (const program of configResult.config.programs) {
+    const project = new Project(rootDir, program)
+    const models: ModuleModel[] = []
+    for (const file of program.files) {
+      const loaded = project.loadModel(file)
+      if (!loaded.ok) {
+        const position = project.positionIn(file, loaded.offset ?? 0)
+        findings.push({
+          file: displayPath(rootDir, file),
+          line: position.line,
+          column: position.column,
+          rule: 'unparseable-file',
+          found: loaded.message,
+          fix: 'make the file parse before running module-check',
+        })
+        continue
+      }
+      models.push(loaded.model)
     }
-    models.push(loaded.model)
+    const context = { project, files: models }
+    for (const rule of rules) findings.push(...rule.check(context))
   }
-  const context = { project, files: models }
-  for (const rule of rules) findings.push(...rule.check(context))
   const ordered = sortAndDedupe(findings)
   return { ok: ordered.length === 0, files: configResult.config.files.length, findings: ordered }
 }

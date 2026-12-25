@@ -12,6 +12,8 @@ module-check --project .
 
 For the exact file list and resolution options, it runs the checked package's `tsc --showConfig -p` and follows `references`; inherited `include`, `files`, `exclude`, `paths`, `baseUrl` and `customConditions` therefore match what the type check sees. When `tsc` is missing or fails, the check fails and reports the raw error as a `[config]` finding.
 
+Each file is resolved with the options of the config that lists it, and a file two configs list is read under both, as `tsc` does. `paths` works as in `tsc`: only the best-matching pattern, its targets in order, read from the directory of the config that declares it.
+
 ## Boundaries
 
 A boundary is one of these, recognised by the import its constructor resolves to, never by a filename or folder:
@@ -62,6 +64,8 @@ It reads syntax and resolves imports; it is not a type checker. It counts calls 
 - received as a parameter, including `import('...').then((module) => ...)`;
 - stored in an object or returned by a function, then called from there;
 - assigned after its declaration, or picked by a condition (`(flag ? Workflow : other).make`).
+
+It does not read `moduleSuffixes`, so it may follow `x.ts` where `tsc` reads `x.ios.ts`. It does not read `rootDirs` either, so an import that needs it is refused as `[opaque-hop]`.
 
 It also does not count:
 

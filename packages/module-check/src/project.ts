@@ -3,21 +3,17 @@ import { relative, resolve, sep } from 'node:path'
 import { loadSourceModel, type ModelLoad, type ModelLoader } from './model.js'
 import { lineStartsOf, type Position, positionAt } from './position.js'
 import { Resolver } from './resolve.js'
-import type { ProjectConfig } from './tsconfig.js'
+import type { ResolutionOptions } from './tsconfig.js'
 
 export class Project implements ModelLoader {
   readonly resolver: Resolver
   readonly rootDir: string
-  readonly tsconfigPath: string
-  readonly files: readonly string[]
   private readonly models = new Map<string, ModelLoad>()
   private readonly fallbackLineStarts = new Map<string, readonly number[]>()
 
-  constructor(config: ProjectConfig) {
-    this.rootDir = config.rootDir
-    this.tsconfigPath = config.tsconfigPath
-    this.files = config.files
-    this.resolver = new Resolver(config.rootDir, config.paths, config.customConditions)
+  constructor(rootDir: string, options: ResolutionOptions) {
+    this.rootDir = rootDir
+    this.resolver = new Resolver(rootDir, options)
   }
 
   loadModel(file: string): ModelLoad {

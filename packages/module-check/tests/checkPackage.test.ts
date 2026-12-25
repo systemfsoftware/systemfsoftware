@@ -188,6 +188,13 @@ it('follows references printed by tsc --showConfig and ignores files outside the
   expect(result).toEqual({ ok: true, files: 1, findings: [] })
 })
 
+it('resolves `paths` as tsc does: per config, from the declaring directory, trying each target', () => {
+  const result = checkPackage({ rootDir: configFixture('paths') })
+  expect(result.files).toBe(2)
+  // `app` reaches the real constructor through its second target; `other` maps the same pattern to a local object.
+  expect(result.findings.map((finding) => [finding.file, finding.rule])).toEqual([['app/src/two.ts', 'one-boundary']])
+})
+
 it('refuses a config whose parent cannot be read', () => {
   const result = checkPackage({ rootDir: configFixture('missing-parent') })
   expect(result.ok).toBe(false)
