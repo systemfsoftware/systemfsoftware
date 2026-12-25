@@ -13,13 +13,13 @@ import { checkRenames } from './decision-renames.js'
 import { calleeText, EFFECT_MACHINE, TEST_FILE_PATTERN } from './decision-syntax.js'
 import { checkUnreadableDeclarator, checkUnreadableHops } from './decision-unreadable.js'
 
-export const checkModel = (
+export const makeDecisionContext = (
   project: Project,
   model: ModuleModel,
   isDecisionDeclaration: (file: string, declaration: Node) => boolean,
   namespaceHoldsDecision: (file: string) => boolean,
-  findings: Finding[],
-): void => {
+  report: (node: Node, rule: RuleId, found: string, fix: string) => void,
+): DecisionUseContext => {
   const file = project.relativeOf(model.file)
   const testFile = TEST_FILE_PATTERN.test(basename(model.file))
   const effectMachinePackage = project.resolver.packageNameOfFile(model.file) === EFFECT_MACHINE
@@ -32,11 +32,6 @@ export const checkModel = (
     }
   }
   collectParents(model.program)
-
-  const report = (node: Node, rule: RuleId, found: string, fix: string): void => {
-    const position = model.positionAt(node.start)
-    findings.push({ file, line: position.line, column: position.column, rule, found, fix })
-  }
 
   const parentOf = (node: Node): Node | undefined => parents.get(node)
 
@@ -62,7 +57,7 @@ export const checkModel = (
 
   const isDecisionValue = (origin: Origin): boolean => isDecisionValueOrigin(origin, isDecisionDeclaration)
 
-  const context: DecisionUseContext = {
+  return {
     project,
     model,
     file,
@@ -78,6 +73,22 @@ export const checkModel = (
     callCalleeOf,
     report,
   }
+}
+
+export const checkModel = (
+  project: Project,
+  model: ModuleModel,
+  isDecisionDeclaration: (file: string, declaration: Node) => boolean,
+  namespaceHoldsDecision: (file: string) => boolean,
+  findings: Finding[],
+): void => {
+  const file = project.relativeOf(model.file)
+  const report = (node: Node, rule: RuleId, found: string, fix: string): void => {
+    const position = model.positionAt(node.start)
+    findings.push({ file, line: position.line, column: position.column, rule, found, fix })
+  }
+  const context = makeDecisionContext(project, model, isDecisionDeclaration, namespaceHoldsDecision, report)
+  const { testFile } = context
 
   const visit = (node: Node): void => {
     if (node.type === 'CallExpression') {

@@ -56,6 +56,17 @@ A test file whose name matches the runner pattern `*.{test,spec}.{ts,tsx,mts,cts
 
 Every other reference is refused: `x(command)`, `x.decide(command)` in production, `Effect.fromResult(x.decide(command))`, aliases, destructuring, passing, returning, storing or defaulting a decision, renaming on import or export, `Workflow.decide` used as a value, with its first argument a parameter or unresolved value, or outside a named `Effect.fn` generator body, and a computed, dynamic or unreadable hop. A module namespace that holds a decision may only be read as a plain `wf.name`; passing, spreading or `Object.values(wf)` is reported as `[opaque-hop]`. An unreadable workspace import or re-export is refused once at the import or export, whatever is done with the name; an import from outside the workspace and an `import type` are not refused. A `typeof decision` type query is allowed; naming `MadeWorkflow` or `WorkflowBrand` in an annotation outside the library is refused.
 
+## Whole answers
+
+The outcome of `yield* Workflow.decide(x, command)` is refused as `[whole-answer]` when it is forced out, half read or swallowed. The rule follows the outcome through local `const` aliases, conditionals and loops in the same function.
+
+- Read in full: `Match.value(outcome)` or `pipe(outcome, Match.value, ...)` closed by `Match.tagsExhaustive` or `Match.exhaustive`; a `switch` on `outcome._tag` with no `default`; or leaving the whole outcome alone in a return, helper call, array, object or promise. A list outcome is read by going over every member (`for...of`, a called `map`, `flatMap`, `forEach`, `reduce`, `reduceRight` or `values`). An outcome with one variant, or an errorless effect, has nothing left to match.
+- Forced out: `Result.getOrThrow`, `Option.getOrElse`, `Effect.orDie`, `Effect.ignore`, an `Effect.run*` function, a type assertion, `!`, string coercion or `throw`.
+- Half read: dropped, destructured, one field read, `_tag` tested by `if`, a ternary or a predicate, `Match.orElse` or `Match.option`, a `Match` chain that does not close every case, or a `switch` with `default`.
+- Swallowed: an effect operation's typed errors handled all at once by a handler such as `Effect.catch`, `Effect.orElseSucceed`, `Effect.match`, `Effect.catchCause`, `Effect.catchIf`, `Effect.result`, `Effect.exit`, `Effect.option` or `Effect.sandbox`, instead of letting them propagate or catching named tags with `Effect.catchTag` or `Effect.catchTags`.
+
+The rule reads syntax and resolved imports, not types. It does not follow an outcome that leaves the operation: a returned outcome or an outcome passed whole to a helper is accepted, and how the caller or helper reads it is not checked here. It does not inspect the inside of `Workflow.make`, and it reads a list outcome by its iteration, not each member's tags.
+
 ## Output
 
 Each finding is one line:
