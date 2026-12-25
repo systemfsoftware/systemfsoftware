@@ -30,6 +30,16 @@ A service and its own layer in one file are two boundaries, refused even when th
 
 All the calls inside one layer expression are that one boundary. An unexported layer used only inside other layers (for example `const base = Layer.succeed(...)` merged into one exported `layer`) is part of them.
 
+## Decision calls
+
+A decision is a value made by `Workflow.make` from `@systemfsoftware/effect-machine`, followed through local and workspace imports and re-exports. Production code may use one only in three places:
+
+1. where it is made, or a plain re-export under the same name;
+2. `yield* Workflow.decide(x, command)` directly in the generator body of a named `Effect.fn('<name>')`;
+3. `decide: { workflow: x, command }` in `Machine.work`.
+
+A test file whose name matches the runner pattern `*.{test,spec}.{ts,tsx,mts,cts}` may also call `x.decide(command)` directly, and the same direct call is allowed inside `@systemfsoftware/effect-machine` itself. Every other reference is refused: `x(command)`, `x.decide(command)` in production, `Effect.fromResult(x.decide(command))`, aliases, destructuring, passing, returning, storing or defaulting a decision, renaming on import or export, `Workflow.decide` used as a value or outside a named `Effect.fn` generator body, and a computed, dynamic or unreadable hop. Unreadable hops are reported as `[opaque-hop]`.
+
 ## Output
 
 Each finding is one line:

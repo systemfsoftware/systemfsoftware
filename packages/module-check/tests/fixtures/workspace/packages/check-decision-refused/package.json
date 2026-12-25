@@ -1,0 +1,8 @@
+{
+  "name": "@fixture/check-decision-refused",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/stock.workflow.ts"
+  }
+}
