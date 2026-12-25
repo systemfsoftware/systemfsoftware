@@ -23,8 +23,7 @@ const tagsNamedBy = (handler: EffectHandler, step: Step): readonly (string | nul
   )
 }
 
-const hasOrElse = (handler: EffectHandler, step: Step): boolean =>
-  step.args.length > (handler === 'catchTag' ? 2 : 1)
+const hasOrElse = (handler: EffectHandler, step: Step): boolean => step.args.length > (handler === 'catchTag' ? 2 : 1)
 
 /**
  * Walks the steps an operation goes through, in order, and reports the first one that handles an

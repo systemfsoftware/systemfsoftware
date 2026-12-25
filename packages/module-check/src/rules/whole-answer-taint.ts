@@ -8,7 +8,6 @@ export interface Occurrence {
   readonly call: OutcomeCall
 }
 
-
 const VALUE_TS_WRAPPERS: ReadonlySet<string> = new Set([
   'TSAsExpression',
   'TSSatisfiesExpression',

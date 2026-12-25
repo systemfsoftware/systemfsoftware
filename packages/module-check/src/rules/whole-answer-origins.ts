@@ -9,7 +9,8 @@ export const isEffectExport = (origin: Origin, namespace: string, name: string):
 
 const isFunctionExport = (origin: Origin, name: string): boolean =>
   isEffectExport(origin, 'Function', name) ||
-  (origin.kind === 'library' && origin.packageName === 'effect' && origin.subpath === '' && samePath(origin.path, [name]))
+  (origin.kind === 'library' && origin.packageName === 'effect' && origin.subpath === '' &&
+    samePath(origin.path, [name]))
 
 export const isEffectPipe = (origin: Origin): boolean => isFunctionExport(origin, 'pipe')
 export const isEffectFlow = (origin: Origin): boolean => isFunctionExport(origin, 'flow')

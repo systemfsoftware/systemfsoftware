@@ -40,6 +40,8 @@ export const swallowedMessage = (
 ): { readonly found: string; readonly fix: string } => ({
   found: tags === null
     ? `errors of decision \`${name}\` are handled all at once by ${what}`
-    : `errors ${[...tags].map((tag) => `\`${tag}\``).join(', ')} of decision \`${name}\` are handled without their names by ${what}`,
+    : `errors ${
+      [...tags].map((tag) => `\`${tag}\``).join(', ')
+    } of decision \`${name}\` are handled without their names by ${what}`,
   fix: "let the decision's typed errors propagate, or handle each tag with `Effect.catchTag` or `Effect.catchTags`",
 })

@@ -48,11 +48,13 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     fix: 'Match.tagsExhaustive',
   },
   'src/forced-outer-or-die.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orDie`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orDie`',
     fix: 'Effect.catchTag',
   },
   'src/forced-outer-ignore.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.ignore`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.ignore`',
     fix: 'Effect.catchTag',
   },
   'src/half-dropped-yield.ts': {
@@ -172,55 +174,68 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     fix: 'Effect.catchTag',
   },
   'src/swallowed-arrow-data-first.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orDie`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orDie`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-flow.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.ignore`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.ignore`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-called-pipe.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orDie`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orDie`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-or-else-succeed.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orElseSucceed`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orElseSucceed`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-match.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.match`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.match`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-catch-cause.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catchCause`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catchCause`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-result.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.result`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.result`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-exit.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.exit`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.exit`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-option.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.option`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.option`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-catch-if.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catchIf`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catchIf`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-sandbox.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.sandbox`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.sandbox`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-catch.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catch`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catch`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-catch-eager.ts': {
-    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catchEager`',
+    found:
+      'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catchEager`',
     fix: 'Effect.catchTag',
   },
 }
