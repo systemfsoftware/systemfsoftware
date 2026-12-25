@@ -1,0 +1,6 @@
+{
+  "compilerOptions": {
+    "paths": { "@app/*": ["./real/*.ts"] }
+  },
+  "include": ["src"]
+}

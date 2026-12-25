@@ -1,0 +1,7 @@
+{
+  "extends": "./absent.base.json",
+  "compilerOptions": {
+    "strict": true
+  },
+  "include": ["src"]
+}

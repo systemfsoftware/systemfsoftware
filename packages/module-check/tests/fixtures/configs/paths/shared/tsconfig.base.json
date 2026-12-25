@@ -1,0 +1,6 @@
+// `paths` is read from this directory, not from the config that extends it.
+{
+  "compilerOptions": {
+    "paths": { "@app/*": ["./missing/*.ts", "./real/*.ts"] }
+  }
+}

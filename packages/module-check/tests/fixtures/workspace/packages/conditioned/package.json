@@ -1,0 +1,12 @@
+{
+  "name": "@fixture/conditioned",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "shop-source": "./src/index.ts",
+      "types": "./types/index.d.ts",
+      "default": "./dist/index.mjs"
+    }
+  }
+}
