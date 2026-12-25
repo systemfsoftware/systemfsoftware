@@ -1,17 +1,16 @@
 import { createEffectActor, createEffectLogic, join, send, setupEffect } from '@xstate/effect'
 import { Cause, Clock, Context, Duration, Effect, Exit, Fiber, Layer, Schema, Stream } from 'effect'
 import { isSuccess } from 'effect/Result'
-import type { Result } from 'effect/Result'
 import type { Call } from '../Machine.js'
+import { decideWithTrace } from './decision-trace.js'
+import type { TracedWorkflow } from './decision-trace.js'
 
 type TagRecord<Tag extends string> = Readonly<Record<'_tag', Tag>>
 type Tagged = TagRecord<string>
 type TaggedSchema = Schema.Codec<Tagged, Tagged, never, never>
 type Widened<A = unknown> = A
 
-interface WorkflowRuntime {
-  readonly decide: (command: Tagged) => Result<Tagged, Tagged>
-}
+type WorkflowRuntime = TracedWorkflow<Tagged, Tagged, Tagged>
 
 interface Choice {
   readonly workflow: WorkflowRuntime
@@ -215,17 +214,18 @@ const runWork = (state: StateSpec, stateValue: Tagged, self: ActorSelf): Effect.
   const answer = Schema.decodeUnknownEffect(work.answer) as never as (
     value: Tagged,
   ) => Effect.Effect<Tagged, { readonly message: string }, never>
-  const made = (decoded: Tagged): Tagged => {
-    const result = work.choice.workflow.decide(work.choice.command(stateValue, decoded))
-    return isSuccess(result) ? result.success : result.failure
-  }
+  const made = (decoded: Tagged): Effect.Effect<Tagged, never, never> =>
+    Effect.map(
+      decideWithTrace(work.choice.workflow, work.choice.command(stateValue, decoded)),
+      (result) => isSuccess(result) ? result.success : result.failure,
+    )
   const program = Effect.suspend(() => executeCall(work.run(stateValue))).pipe(
     Effect.matchEffect({
       onFailure: (failure) => Effect.succeed(failure),
       onSuccess: (value) =>
         answer(value).pipe(
-          Effect.match({
-            onFailure: (error) => ({ _tag: 'Undecodable', message: error.message }) as never as Tagged,
+          Effect.matchEffect({
+            onFailure: (error) => Effect.succeed({ _tag: 'Undecodable', message: error.message } as never as Tagged),
             onSuccess: made,
           }),
         ),

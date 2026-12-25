@@ -44,6 +44,18 @@ A file is refused as `[unrelated-exports]` when its exports form two or more gro
 
 When the groups are alternatives of one thing, such as the errors of one operation, join them in one exported union. Otherwise give each group its own file named for what it holds. A file whose declarations only rename imports (`export const A = Imported`) passes once it re-exports them instead: `export { Imported as A } from "..."`.
 
+## Decision calls
+
+A decision is a value made by `Workflow.make` from `@systemfsoftware/effect-machine`, followed through local and workspace imports and re-exports. Outside a test file, a `Workflow.make(...)` call must be the direct initialiser of a top-level `const`. Production code may use a decision only in three places:
+
+1. where it is made, or a plain re-export under the same name;
+2. `yield* Workflow.decide(x, command)` directly in the generator body of a named `Effect.fn('<name>')` (including the `{ self: this }` method form), where the first argument resolves to a known decision;
+3. `decide: { workflow: x, command }` in `Machine.work`.
+
+A test file whose name matches the runner pattern `*.{test,spec}.{ts,tsx,mts,cts}` may also call `x.decide(command)` directly, and the same direct call is allowed inside `@systemfsoftware/effect-machine` itself.
+
+Every other reference is refused: `x(command)`, `x.decide(command)` in production, `Effect.fromResult(x.decide(command))`, aliases, destructuring, passing, returning, storing or defaulting a decision, renaming on import or export, `Workflow.decide` used as a value, with its first argument a parameter or unresolved value, or outside a named `Effect.fn` generator body, and a computed, dynamic or unreadable hop. A module namespace that holds a decision may only be read as a plain `wf.name`; passing, spreading or `Object.values(wf)` is reported as `[opaque-hop]`. An unreadable workspace import or re-export is refused once at the import or export, whatever is done with the name; an import from outside the workspace and an `import type` are not refused. A `typeof decision` type query is allowed; naming `MadeWorkflow` or `WorkflowBrand` in an annotation outside the library is refused.
+
 ## Output
 
 Each finding is one line:
@@ -51,6 +63,8 @@ Each finding is one line:
 ```text
 <file>:<line>:<column> [<rule>] found: <what was found>. fix: <the split to make>.
 ```
+
+A `Workflow.make` call outside a test file that is held in an object or array, on a class field, returned from a factory, called inline, assigned later, or wrapped in an identity call is refused even when the held decision is never used.
 
 The command exits 0 when there are no findings, 1 when there are findings, and 2 on an argument or read error.
 
@@ -65,7 +79,7 @@ for (const finding of result.findings) console.log(formatFinding(finding))
 
 ## What it refuses to guess
 
-A call whose name it cannot follow is reported as `[opaque-hop]`: a missing file or export, a re-export cycle, a computed member access on a namespace (`Workflow[name]`), a destructuring rest, or a module imported with `import(name)` and called.
+A workspace import or re-export whose name it cannot follow is reported once at that import or re-export as `[opaque-hop]`: a missing file or export, or a named re-export cycle. A module namespace that re-exports mutually with another module is followed through the cycle; a rest destructuring from it is reported only when the namespace holds a decision or an export the engine cannot read. A module outside the workspace is not reported, and neither is an `import type`. A rest destructuring that may hold a decision is reported at its declaration. A computed member access on a namespace (`Workflow[name]`) or a module imported with `import(name)` and called is also reported as `[opaque-hop]`.
 
 ## What it cannot see
 
