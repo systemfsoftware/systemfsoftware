@@ -609,76 +609,6 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
 
-  packages/oxlint-plugin/oxlint-plugin-effect-schema:
-    dependencies:
-      '@oxc-project/types':
-        specifier: 'catalog:'
-        version: 0.161.0
-      '@oxlint/plugins':
-        specifier: catalog:oxlint
-        version: 1.93.0
-      '@pnpm/logger':
-        specifier: 'catalog:'
-        version: 1100.0.0
-      '@pnpm/workspace.projects-reader':
-        specifier: 'catalog:'
-        version: 1101.1.9(@pnpm/logger@1100.0.0)
-      '@pnpm/workspace.root-finder':
-        specifier: 'catalog:'
-        version: 1100.1.8
-      '@pnpm/workspace.workspace-manifest-reader':
-        specifier: 'catalog:'
-        version: 1100.3.4
-    devDependencies:
-      '@microsoft/api-extractor':
-        specifier: 'catalog:'
-        version: 7.60.2(@types/node@26.6.12)
-      '@systemfsoftware/arethetypeswrong-cli':
-        specifier: 'catalog:'
-        version: 4.2.0
-      '@systemfsoftware/oxlint-config-rule-authoring':
-        specifier: workspace:^
-        version: link:../../oxlint-presets/oxlint-config-rule-authoring
-      '@systemfsoftware/oxlint-import-origin':
-        specifier: workspace:^
-        version: link:../import-origin
-      '@systemfsoftware/tsconfig':
-        specifier: workspace:^
-        version: link:../../toolchain/tsconfig
-      '@systemfsoftware/tsdown-config':
-        specifier: workspace:^
-        version: link:../../toolchain/tsdown-config
-      '@systemfsoftware/vitest-config':
-        specifier: ^0.3.0
-        version: 0.3.0(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.12
-      '@vitest/coverage-v8':
-        specifier: 'catalog:'
-        version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
-      effect:
-        specifier: 'catalog:'
-        version: 4.2.2
-      fast-check:
-        specifier: ^5.0.1
-        version: 5.0.1
-      oxlint:
-        specifier: catalog:oxlint
-        version: 1.93.0(oxlint-tsgolint@7.0.2007)
-      rimraf:
-        specifier: 'catalog:'
-        version: 6.1.4
-      tsdown:
-        specifier: 'catalog:'
-        version: 0.23.8(oxc-resolver@11.21.2)(tsrs@7.1.0)(tsx@4.23.13)(typescript@7.1.2)(unrun@0.2.39)
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
-
   packages/oxlint-plugin/oxlint-plugin-test-discipline:
     dependencies:
       '@oxc-project/types':
@@ -795,8 +725,8 @@ importers:
         specifier: workspace:^
         version: link:../../oxlint-plugin/oxlint-plugin-effect-platform
       '@systemfsoftware/oxlint-plugin-effect-schema':
-        specifier: workspace:^
-        version: link:../../oxlint-plugin/oxlint-plugin-effect-schema
+        specifier: ^6.3.0
+        version: 6.3.0(effect@4.2.2)(typescript@7.1.2)
       oxlint:
         specifier: catalog:oxlint
         version: 1.93.0(oxlint-tsgolint@7.0.2007)
@@ -1925,6 +1855,10 @@ packages:
     resolution: {integrity: sha512-bKWQI1g9jn8bWUZsvhbOLfgva576Fbp1KwoTNSUCMdT9tlTAvQS2JkifX1UrhPPdyN4GHvM20HhvIMqqU1yotQ==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
+  '@oxlint/plugins@1.98.0':
+    resolution: {integrity: sha512-yOZ4Fq7szYty3KwAYADr66WhT27kwK41U26WgV08pWkp27WZFtdjuwJSzzgp5bTmSQe/q9DA1MU0W+j+KbXtZw==}
+    engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
+
   '@pnpm/cli.meta@1100.1.6':
     resolution: {integrity: sha512-rTiyPsmxwyM6dYssGVpyrF4nkMEYmlouwpFKCGAKFhvLBxgpolsMJahyyw+/dnAEQlflLLwTOZwztwy4Meu6Gg==}
     engines: {node: '>=22.13'}
@@ -2449,6 +2383,12 @@ packages:
       '@systemfsoftware/vitest': ^4.4.4
       effect: 4.1.4
       vitest: ^5.1.2
+
+  '@systemfsoftware/oxlint-plugin-effect-schema@6.3.0':
+    resolution: {integrity: sha512-+hhlodAKKBuMLzjaGeMYqvvsbDtkukY6fYaIVSahbeKlvtAwlJGq1aIoBEeb3benaRfqoDBCGiz30xgr4sBFhQ==}
+    peerDependencies:
+      effect: ^4.2.1
+      typescript: '>=5.0.0'
 
   '@systemfsoftware/vitest-config@0.3.0':
     resolution: {integrity: sha512-8852j25rAU3LBLR3Wht9cDh7LdBEK8NqK9dcK2k5of/OTFUxi2DZO2PpoXXwtqdvm+mddqqNcvNfZno0kslbaQ==}
@@ -4795,6 +4735,8 @@ snapshots:
 
   '@oxlint/plugins@1.93.0': {}
 
+  '@oxlint/plugins@1.98.0': {}
+
   '@pnpm/cli.meta@1100.1.6':
     dependencies:
       '@pnpm/types': 1102.1.5
@@ -5300,6 +5242,17 @@ snapshots:
       '@systemfsoftware/vitest': 4.4.4(effect@4.2.2)(redis@6.2.1(@opentelemetry/api@1.10.0))(vitest@5.1.2)
       effect: 4.2.2
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
+
+  '@systemfsoftware/oxlint-plugin-effect-schema@6.3.0(effect@4.2.2)(typescript@7.1.2)':
+    dependencies:
+      '@oxc-project/types': 0.163.0
+      '@oxlint/plugins': 1.98.0
+      '@pnpm/logger': 1100.0.0
+      '@pnpm/workspace.projects-reader': 1101.1.9(@pnpm/logger@1100.0.0)
+      '@pnpm/workspace.root-finder': 1100.1.8
+      '@pnpm/workspace.workspace-manifest-reader': 1100.3.4
+      effect: 4.2.2
+      typescript: 7.1.2
 
   '@systemfsoftware/vitest-config@0.3.0(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
