@@ -34,7 +34,7 @@ All the calls inside one layer expression are that one boundary. An unexported l
 
 ## Line limit
 
-A file is refused as `[line-limit]` when it holds more than 300 lines of code. Every checked source file is covered, schema, table, test and re-export files included, with no exemption by name, folder, comment, kind or generated-code marker, and no option to change the limit.
+A file is refused as `[line-limit]` when it holds more than 400 lines of code. Every checked source file is covered, schema, table, test and re-export files included, with no exemption by name, folder, comment, kind or generated-code marker, and no option to change the limit.
 
 A line counts when at least one token that is not a comment stands on it. Blank lines and lines holding only a comment do not count. A template string or JSX text that spans several lines counts on each line it covers that is not blank. A leading shebang is trivia, not code.
 
