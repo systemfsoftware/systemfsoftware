@@ -329,13 +329,13 @@ const SUPPORT_FILES: readonly string[] = ['src/stock.workflow.ts']
 
 it('accepts the three allowed decision shapes, several outcomes with helpers, two decisions and test files', () => {
   const result = checkPackage({ rootDir: fixture('check-decision-accepted') })
-  expect(result).toEqual({ ok: true, files: 10, findings: [] })
+  expect(result).toEqual({ ok: true, files: 13, findings: [] })
 })
 
 it('refuses every planted decision use with its file, call and fix', () => {
   const result = checkPackage({ rootDir: fixture('check-decision-refused') })
   expect(result.ok).toBe(false)
-  expect(result.files).toBe(63)
+  expect(result.files).toBe(65)
   const byFile = new Map<string, readonly Finding[]>()
   for (const finding of result.findings) {
     const list = byFile.get(finding.file) ?? []

@@ -1,4 +1,4 @@
-import * as stock from './stock.workflow.js'
+import * as stock from './decision-loop-left.js'
 
 const { ...rest } = stock
 export { rest }

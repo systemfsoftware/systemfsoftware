@@ -127,7 +127,7 @@ const moduleNamespaceCanHoldDecision = (
   path: ReadonlySet<string> = new Set(),
 ): boolean => {
   if (context.namespaceHoldsDecision(file)) return true
-  if (path.has(file)) return true
+  if (path.has(file)) return false
   const loaded = context.project.loadModel(file)
   if (!loaded.ok) return true
   const model = loaded.model
@@ -155,10 +155,6 @@ const restBaseCanHoldDecision = (context: DecisionUseContext, base: Origin): boo
 const restPatternsOf = (pattern: Node, out: Node[]): void => {
   if (pattern.type === 'AssignmentPattern') {
     restPatternsOf(pattern.left, out)
-    return
-  }
-  if (pattern.type === 'TSParameterProperty') {
-    restPatternsOf(pattern.parameter, out)
     return
   }
   if (pattern.type === 'RestElement') {

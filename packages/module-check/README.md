@@ -67,7 +67,7 @@ for (const finding of result.findings) console.log(formatFinding(finding))
 
 ## What it refuses to guess
 
-A workspace import or re-export whose name it cannot follow is reported once at that import or re-export as `[opaque-hop]`: a missing file or export, or a re-export cycle. A module outside the workspace is not reported, and neither is an `import type`. A rest destructuring that may hold a decision is reported at its declaration. A computed member access on a namespace (`Workflow[name]`) or a module imported with `import(name)` and called is also reported as `[opaque-hop]`.
+A workspace import or re-export whose name it cannot follow is reported once at that import or re-export as `[opaque-hop]`: a missing file or export, or a named re-export cycle. A module namespace that re-exports mutually with another module is followed through the cycle; a rest destructuring from it is reported only when the namespace holds a decision or an export the engine cannot read. A module outside the workspace is not reported, and neither is an `import type`. A rest destructuring that may hold a decision is reported at its declaration. A computed member access on a namespace (`Workflow[name]`) or a module imported with `import(name)` and called is also reported as `[opaque-hop]`.
 
 ## What it cannot see
 
