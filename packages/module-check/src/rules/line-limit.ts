@@ -3,7 +3,7 @@ import type { TopDeclaration } from '../module-declarations.js'
 import type { Rule } from '../rule.js'
 import type { Finding } from '../types.js'
 
-const LINE_LIMIT = 300
+const LINE_LIMIT = 400
 
 const thingOf = (declaration: TopDeclaration): string => `${declaration.kind} \`${declaration.name}\``
 
