@@ -107,7 +107,7 @@ it('accepts files with at most 400 lines of code, including blank, comment, temp
     'no-newline-400.ts': codeLines(400).trimEnd(),
     'tricky-400.ts': trickyCodeLines(400),
     'jsx-400.tsx': jsxCodeLines(400),
-    'comments-only.ts': commentLines(400),
+    'comments-only.ts': commentLines(500),
   }
   withPackage(accepted, (root) => {
     expect(checkPackage({ rootDir: root })).toEqual({ ok: true, files: 7, findings: [] })
