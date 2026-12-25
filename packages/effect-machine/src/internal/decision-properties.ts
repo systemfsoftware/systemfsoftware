@@ -144,6 +144,70 @@ const holdLines = makeWorkflow({
     Result.succeed(Array.from({ length: command.quantity }, () => LineHeld.make({ sku: command.sku }))),
 })
 
+class SkuLine extends Schema.TaggedClass<SkuLine, { readonly brand: unique symbol }>()('SkuLine', {
+  sku: Schema.String,
+}) {
+  readonly [StockFamily] = StockFamily
+  static readonly [InstrumentationBrand] = { sku: 'app.inventory.line.sku' } as const
+}
+
+class CountLine extends Schema.TaggedClass<CountLine, { readonly brand: unique symbol }>()('CountLine', {
+  count: Schema.Int,
+}) {
+  readonly [StockFamily] = StockFamily
+  static readonly [InstrumentationBrand] = { count: 'app.inventory.line.count' } as const
+}
+
+const lineClassByField = { none: LineHeld, sku: SkuLine, count: CountLine } as const
+
+type Line = LineHeld | SkuLine | CountLine
+type LineClass = typeof LineHeld | typeof SkuLine | typeof CountLine
+type HiddenList = Schema.Schema<ReadonlyArray<Line>>
+
+// Each list is annotated to a type that hides its event classes, so only `make` can see their labels.
+const hiddenLists: Readonly<
+  Record<
+    'array' | 'nonEmpty' | 'mutable' | 'tuple' | 'rest' | 'unionOfLists' | 'branded' | 'ensured',
+    (line: LineClass) => HiddenList
+  >
+> = {
+  array: (line) => Schema.Array(line),
+  nonEmpty: (line) => Schema.NonEmptyArray(line),
+  mutable: (line) => Schema.mutable(Schema.Array(line)),
+  tuple: (line) => Schema.Tuple([line]),
+  rest: (line) => Schema.TupleWithRest(Schema.Tuple([LineHeld]), [line]),
+  unionOfLists: (line) => Schema.Union([Schema.Array(LineHeld), Schema.Array(line)]),
+  branded: (line) => Schema.Array(line.pipe(Schema.brand('Branded'))),
+  ensured: (line) => Schema.ArrayEnsure(line),
+}
+
+const HiddenForm = Schema.Literals([
+  'array',
+  'nonEmpty',
+  'mutable',
+  'tuple',
+  'rest',
+  'unionOfLists',
+  'branded',
+  'ensured',
+])
+
+const refusalOf = <Made>(make: () => Made): Effect.Effect<string> =>
+  Effect.map(Effect.exit(Effect.sync(make)), (exit) =>
+    Exit.match(exit, {
+      onSuccess: () => 'accepted',
+      onFailure: (cause) => String(Cause.squash(cause)),
+    }))
+
+const listWorkflowOf = (make: typeof makeWorkflow, decision: HiddenList) => () =>
+  make({
+    name: 'inventory.hidden_lines',
+    command: ReserveStockCommand,
+    decision,
+    error: Schema.Never,
+    decide: () => Result.succeed<ReadonlyArray<Line>>([]),
+  })
+
 const LineCount = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 5 })))
 const SmallQuantity = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 10 })))
 
@@ -574,6 +638,51 @@ if (import.meta.vitest !== void 0) {
           sameKeySet(labelKeysOf(attributes), ['app.inventory.sku', 'app.inventory.quantity']),
         ])
       }),
+  )
+
+  it.effect.prop(
+    '∀s_HiddenList_=RefusedIffLabelled',
+    {
+      of: [HiddenForm, Schema.Literals(['none', 'sku', 'count'])],
+      subject: makeWorkflow,
+      cover: {
+        labelled: [(_form, field) => field !== 'none', 0.05],
+        plain: [(_form, field) => field === 'none', 0.05],
+      },
+    },
+    (make, [form, field]) =>
+      Effect.map(
+        refusalOf(listWorkflowOf(make, hiddenLists[form](lineClassByField[field]))),
+        (refusal) =>
+          refusal === (field === 'none'
+            ? 'accepted'
+            : `TypeError: "${field}" is labelled on an event class of a list answer, which records no labelled fields; move the label to the command, or return one summary variant`),
+      ),
+  )
+
+  it.effect.prop(
+    '∀s_LabelledVariant_=Accepted',
+    {
+      of: [Schema.Literals(['sku', 'count'])],
+      subject: makeWorkflow,
+      cover: {
+        sku: [(field) => field === 'sku', 0.05],
+        count: [(field) => field === 'count', 0.05],
+      },
+    },
+    (make, [field]) =>
+      Effect.map(
+        refusalOf(() =>
+          make({
+            name: 'inventory.one_line',
+            command: ReserveStockCommand,
+            decision: Schema.Union([LineHeld, lineClassByField[field]]),
+            error: Schema.Never,
+            decide: () => Result.succeed(LineHeld.make({ sku: field })),
+          })
+        ),
+        (refusal) => refusal === 'accepted',
+      ),
   )
 
   it.effect.prop(

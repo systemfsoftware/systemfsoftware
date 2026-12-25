@@ -171,7 +171,7 @@ class ReserveCommand extends Schema.TaggedClass<ReserveCommand, { readonly brand
 
 A label that names no field of its command, outcome or error schema fails to compile, and the error says to add the field to the schema or remove the label. A schema without labels needs no `InstrumentationBrand` declaration.
 
-A list answer records no labelled fields, so `Workflow.make` refuses a `decision` list whose event classes declare them: move the label to the command, or return one summary variant. The same class keeps its labels in a decision that answers with one variant. The check reads the list schema's type, so it cannot see event classes behind `Schema.suspend` or an annotation such as `Schema.Schema<ReadonlyArray<Event>>`; labels there are not recorded.
+A list answer records no labelled fields, so `Workflow.make` refuses a `decision` list whose event classes declare them: move the label to the command, or return one summary variant. The compiler refuses it where the list schema's type shows the event classes. Where a wider type hides them, `Workflow.make` throws the same message when it runs. The same class keeps its labels in a decision that answers with one variant. Neither check can read a class behind `Schema.suspend`, or one rebuilt by `.annotate` or `.check`; labels there are not recorded.
 
 A decision's outcomes are tagged classes that share one family symbol:
 

@@ -35,13 +35,15 @@ type WorkflowSummary = {
 }
 
 type Reflected = string | number | boolean | bigint | symbol | object | null | undefined
-type ReflectedRecord = Readonly<Record<PropertyKey, Reflected>>
+/** @internal */
+export type ReflectedRecord = Readonly<Record<PropertyKey, Reflected>>
 
 const MAX_RECORDED_RUNS = 8
 
 const runsBySpan = new WeakMap<Span, Map<string, number>>()
 
-const isRecord = (value: unknown): value is ReflectedRecord =>
+/** @internal */
+export const isRecord = (value: unknown): value is ReflectedRecord =>
   (typeof value === 'object' || typeof value === 'function') && value !== null
 
 const isInstrumentationMap = (value: unknown): value is InstrumentationMap =>
@@ -49,7 +51,8 @@ const isInstrumentationMap = (value: unknown): value is InstrumentationMap =>
 
 const entriesOf = (map: InstrumentationMap): ReadonlyArray<readonly [string, string]> => Object.entries(map)
 
-const brandMapOf = <Holder>(holder: Holder): InstrumentationMap => {
+/** @internal */
+export const brandMapOf = <Holder>(holder: Holder): InstrumentationMap => {
   if (!isRecord(holder)) return {}
   const declared = holder[InstrumentationBrand]
   return isInstrumentationMap(declared) ? declared : {}

@@ -2,7 +2,9 @@ import * as Effect from 'effect/Effect'
 import { dual } from 'effect/Function'
 import type { Result } from 'effect/Result'
 import type * as Schema from 'effect/Schema'
-import { decideWithTrace } from './internal/decision-trace.js'
+import * as SchemaAST from 'effect/SchemaAST'
+import { brandMapOf, decideWithTrace, isRecord } from './internal/decision-trace.js'
+import type { ReflectedRecord } from './internal/decision-trace.js'
 import { InstrumentationBrand, WorkflowTypeId } from './WorkflowBrand.js'
 import type { InstrumentationMap, WorkflowBrand } from './WorkflowBrand.js'
 
@@ -46,9 +48,10 @@ type OutcomeFieldsGuard<Schema> = [BadOutcomeFields<Schema>] extends [never] ? o
 
 /**
  * The fields labelled by the classes a list schema holds, found through the parts the schema's type exposes.
+ * `make` reads the same parts from the schema value, for a type that hides them.
  *
- * shortcut: a list schema whose type hides those parts (`Schema.suspend`, or an annotation such as
- * `Schema.Schema<ReadonlyArray<Event>>`) passes, and its event labels are not recorded; refuse it inside `make` if one is needed.
+ * shortcut: `Schema.suspend` and a class rebuilt by `.annotate` or `.check` keep only an AST, which does not
+ * point back to the class, so their labels pass both checks and are not recorded.
  */
 type ListedLabels<S> = S extends { readonly [InstrumentationBrand]: infer Map extends InstrumentationMap }
   ? keyof Map & string
@@ -58,13 +61,43 @@ type ListedLabels<S> = S extends { readonly [InstrumentationBrand]: infer Map ex
   : S extends { readonly schema: infer Inner; readonly rest: infer Rest extends ReadonlyArray<Top> }
     ? ListedLabels<Inner> | ListedLabels<Rest[number]>
   : S extends { readonly schema: infer Inner } ? ListedLabels<Inner>
+  : S extends { readonly to: infer To } ? ListedLabels<To>
   : never
 
+type ListLabelMessage<Field extends string> =
+  `"${Field}" is labelled on an event class of a list answer, which records no labelled fields; move the label to the command, or return one summary variant`
+
 type ListLabelRefusal<Field extends string> = {
-  readonly [
-    K
-      in Field as `"${K}" is labelled on an event class of a list answer, which records no labelled fields; move the label to the command, or return one summary variant`
-  ]: never
+  readonly [K in Field as ListLabelMessage<K>]: never
+}
+
+const listLabelMessage = <Field extends string>(field: Field): ListLabelMessage<Field> =>
+  `"${field}" is labelled on an event class of a list answer, which records no labelled fields; move the label to the command, or return one summary variant`
+
+/** The keys under which a schema value holds the schemas of a list answer's events. */
+const LIST_PARTS = ['value', 'members', 'elements', 'rest', 'schema', 'to'] as const
+
+const isUnionOfLists = (ast: SchemaAST.AST): boolean => SchemaAST.isUnion(ast) && ast.types.every(isListAnswer)
+
+const isListAnswer = (ast: SchemaAST.AST): boolean => SchemaAST.isArrays(ast) || isUnionOfLists(ast)
+
+// A class or struct is an event, not a list part: its own parts are its fields.
+const heldPartsOf = (schema: ReflectedRecord) =>
+  'fields' in schema ? [] : LIST_PARTS.flatMap((key) => schema[key] ?? [])
+
+const listPartsOf = <Part>(part: Part) => isRecord(part) ? heldPartsOf(part) : []
+
+const labelledFieldOf = <Part>(part: Part): string | undefined => {
+  const [field] = Object.keys(brandMapOf(part))
+  return field ?? listPartsOf(part).map((inner) => labelledFieldOf(inner)).find((found) => found !== undefined)
+}
+
+const hiddenListLabelOf = (decision: DecisionSchema): string | undefined =>
+  isListAnswer(decision.ast) ? labelledFieldOf(decision) : undefined
+
+const refuseListLabels = (decision: DecisionSchema): void => {
+  const field = hiddenListLabelOf(decision)
+  if (field !== undefined) throw new TypeError(listLabelMessage(field))
 }
 
 type DecisionFieldsGuard<S> = S extends { readonly Type: ReadonlyArray<Top> }
@@ -191,6 +224,7 @@ export const make = <
   },
 ): MadeWorkflow<Command, Decision, Error> => {
   const { name, command, decision, error, decide } = options
+  refuseListLabels(decision)
   return {
     decide: Object.assign((input: Command['Type']) => decide(input), {
       [WorkflowTypeId]: { name, command, decision, error },
