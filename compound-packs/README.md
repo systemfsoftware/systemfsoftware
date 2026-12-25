@@ -39,6 +39,7 @@ A pack's `README.md` describes the pack. The resolver ignores it.
 | `package-surface`     | What a package exports, and the bump a surface change takes                                  |
 | `testing`             | Behaviour tests, tiered integration I/O, fakes, adapters, mutants, and no-test configuration |
 | `property-testing`    | What makes a property a real property                                                        |
+| `proofs`              | Which work starts in Bend, and which stays in the repository's own language                  |
 | `ui-state`            | Atoms, commands and derivations in React code                                                |
 | `ui-testing`          | Storybook journeys, the preview's two stand-ins (I/O layer, router) and queries              |
 | `page-accessibility`  | Accessibility tests of a static or island site's built pages                                 |
