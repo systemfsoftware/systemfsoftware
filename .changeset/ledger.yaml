@@ -828,6 +828,10 @@
   dir: packages/effect-machine
   intents:
     - controlled-effect-machine
+"@systemfsoftware/effect-machine@0.1.0-beta.1":
+  dir: packages/effect-machine
+  intents:
+    - workflow-decide-tracing
 "@systemfsoftware/effect-memfs@1.2.0":
   dir: packages/effect-memfs
   intents:
@@ -1431,6 +1435,10 @@
   dir: packages/schema/hex-schema
   intents:
     - heavy-boxes-marry
+"@systemfsoftware/module-check@0.1.0-beta.1":
+  dir: packages/module-check
+  intents:
+    - module-check-one-boundary
 "@systemfsoftware/npm-package@0.2.0":
   dir: packages/npm-package
   intents:
