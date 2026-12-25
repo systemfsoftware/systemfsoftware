@@ -1,0 +1,203 @@
+import { checkPackage, formatFinding } from '@systemfsoftware/module-check'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { expect, it } from 'vitest'
+
+const packageRoot = fileURLToPath(new URL('..', import.meta.url))
+
+const withPackage = (files: Readonly<Record<string, string>>, check: (root: string) => void): void => {
+  const root = mkdtempSync(join(tmpdir(), 'module-check-lines-'))
+  try {
+    symlinkSync(join(packageRoot, 'node_modules'), join(root, 'node_modules'), 'dir')
+    mkdirSync(join(root, 'src'))
+    writeFileSync(
+      join(root, 'tsconfig.json'),
+      JSON.stringify({ compilerOptions: { strict: true, noEmit: true }, include: ['src'] }),
+    )
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(root, 'src', name), text)
+    check(root)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
+const codeLines = (count: number, eol = '\n'): string => {
+  const lines = ['export const total = (() => {', 'let sum = 0']
+  for (let index = 2; index < count - 2; index += 1) lines.push('sum += 1')
+  lines.push('return sum', '})()')
+  return `${lines.join(eol)}${eol}`
+}
+
+const trickyCodeLines = (count: number): string => {
+  const head = [
+    'export const total = (() => {',
+    'let sum = 0',
+    "const quoted = '// not a comment /* nope */'",
+    'const regex = /[/*]+/',
+    'const template = `first',
+    '// template text line',
+    '/* template text line */',
+    '   ',
+    'last`',
+    '/* leading */ sum += 1',
+    'sum += 1 /* open',
+    '   comment line that is not code',
+    'ends */ sum += 1',
+    'sum += 1 // trailing comment',
+  ]
+  const tail = ['return sum', '})()']
+  const padding = Array.from({ length: count - 14 }, () => 'sum += 1')
+  return [...head, ...padding, ...tail].join('\n') + '\n'
+}
+
+const jsxCodeLines = (count: number): string => {
+  const head = ['export const View = () => (', '  <div>', '    first text', '   ', '    second text']
+  const tail = ['  </div>', ')']
+  const padding = Array.from({ length: count - 6 }, () => '    more text')
+  return [...head, ...padding, ...tail].join('\n') + '\n'
+}
+
+const blockCodeLines = (count: number): string => {
+  const lines = ['{', 'let total = 0']
+  for (let index = 2; index < count - 2; index += 1) lines.push('total += 1')
+  lines.push('void total', '}')
+  return `${lines.join('\n')}\n`
+}
+
+const barrelCodeLines = (count: number): string => {
+  const names = Array.from({ length: count - 2 }, (_, index) => `  total as value${String(index)},`)
+  return ['export {', ...names, "} from './orders.js'"].join('\n') + '\n'
+}
+
+const severalCodeLines = (count: number): string => {
+  const lines = [
+    'const helper = (value: number) => value + 1',
+    'export const first = (() => {',
+    'let sum = 0',
+    'sum += helper(1)',
+  ]
+  for (let index = 4; index < count - 2; index += 1) lines.push('sum += 1')
+  lines.push('return sum', '})()')
+  return lines.join('\n') + '\n'
+}
+
+const functionCodeLines = (count: number): string => {
+  const lines = ['export function big() {', '  let sum = 0']
+  for (let index = 2; index < count - 2; index += 1) lines.push('  sum += 1')
+  lines.push('  return sum', '}')
+  return lines.join('\n') + '\n'
+}
+
+const commentLines = (count: number): string =>
+  `${Array.from({ length: count }, (_, index) => index % 2 === 0 ? `// comment ${String(index)}` : '   ').join('\n')}\n`
+
+const ordersSource = `export const total = (() => {
+  let sum = 0
+  return sum
+})()
+`
+
+it('accepts files with at most 300 lines of code, including blank, comment, template, JSX, shebang and CRLF lines', () => {
+  const accepted = {
+    'plain-300.ts': codeLines(300),
+    'shebang-300.ts': `#!/usr/bin/env node\n${codeLines(300)}`,
+    'crlf-300.ts': codeLines(300, '\r\n'),
+    'no-newline-300.ts': codeLines(300).trimEnd(),
+    'tricky-300.ts': trickyCodeLines(300),
+    'jsx-300.tsx': jsxCodeLines(300),
+    'comments-only.ts': commentLines(400),
+  }
+  withPackage(accepted, (root) => {
+    expect(checkPackage({ rootDir: root })).toEqual({ ok: true, files: 7, findings: [] })
+  })
+})
+
+it('refuses every file with more than 300 lines of code and says the split that works', () => {
+  const refused = {
+    'orders.ts': ordersSource,
+    'plain-301.ts': codeLines(301),
+    'crlf-301.ts': codeLines(301, '\r\n'),
+    'no-newline-301.ts': codeLines(301).trimEnd(),
+    'tricky-301.ts': trickyCodeLines(301),
+    'jsx-301.tsx': jsxCodeLines(301),
+    'comments-301.ts': `// header\n\n${codeLines(301)}\n/* footer */\n`,
+    'several-301.ts': severalCodeLines(301),
+    'function-402.ts': functionCodeLines(402),
+    'block-301.ts': blockCodeLines(301),
+    'barrel-301.ts': barrelCodeLines(301),
+    'generated-301.test.ts': `// @generated by a tool\n${codeLines(301)}`,
+  }
+  const expected: Readonly<Record<string, { readonly count: number; readonly fix: readonly string[] }>> = {
+    'src/plain-301.ts': {
+      count: 301,
+      fix: [
+        'take the parts of const `total` that stand on their own out of it',
+        'each into a file named for what it does',
+      ],
+    },
+    'src/crlf-301.ts': {
+      count: 301,
+      fix: ['take the parts of const `total` that stand on their own out of it'],
+    },
+    'src/no-newline-301.ts': {
+      count: 301,
+      fix: ['take the parts of const `total` that stand on their own out of it'],
+    },
+    'src/tricky-301.ts': {
+      count: 301,
+      fix: ['take the parts of const `total` that stand on their own out of it'],
+    },
+    'src/jsx-301.tsx': {
+      count: 301,
+      fix: ['take the parts of const `View` that stand on their own out of it'],
+    },
+    'src/comments-301.ts': {
+      count: 301,
+      fix: ['take the parts of const `total` that stand on their own out of it'],
+    },
+    'src/several-301.ts': {
+      count: 301,
+      fix: ['move const `first`, with its own exports, to a file named for it'],
+    },
+    'src/function-402.ts': {
+      count: 402,
+      fix: ['take the parts of function `big` that stand on their own out of it'],
+    },
+    'src/block-301.ts': {
+      count: 301,
+      fix: ['take the parts of this file that stand on their own out into files named for what they do'],
+    },
+    'src/barrel-301.ts': {
+      count: 301,
+      fix: ['take the parts of this file that stand on their own out into files named for what they do'],
+    },
+    'src/generated-301.test.ts': {
+      count: 301,
+      fix: ['take the parts of const `total` that stand on their own out of it'],
+    },
+  }
+  withPackage(refused, (root) => {
+    const result = checkPackage({ rootDir: root })
+    expect(result.ok).toBe(false)
+    expect(result.findings.every((finding) => finding.rule === 'line-limit')).toBe(true)
+    expect(result.findings.filter((finding) => finding.file === 'src/orders.ts')).toEqual([])
+    const byFile = new Map(result.findings.map((finding) => [finding.file, finding]))
+    expect([...byFile.keys()].sort()).toEqual(Object.keys(expected).sort())
+    for (const [file, wanted] of Object.entries(expected)) {
+      const finding = byFile.get(file)
+      if (finding === undefined) throw new Error(`no finding for ${file}`)
+      expect(finding.rule).toBe('line-limit')
+      expect(finding.line).toBe(1)
+      expect(finding.column).toBe(1)
+      expect(finding.found).toContain(`${String(wanted.count)} lines of code`)
+      expect(finding.found).toContain('limit of 300')
+      for (const part of wanted.fix) expect(finding.fix).toContain(part)
+      expect(finding.fix).toContain('never cut it into numbered parts')
+      expect(formatFinding(finding)).toMatch(
+        /^[^:]+:\d+:\d+ \[line-limit\] found: .+\. fix: .+\.$/,
+      )
+    }
+  })
+})

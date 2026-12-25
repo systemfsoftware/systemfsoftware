@@ -8,10 +8,6 @@ export interface Occurrence {
   readonly call: OutcomeCall
 }
 
-export interface TaintPlan {
-  readonly taints: ReadonlyMap<string, OutcomeCall>
-  readonly occurrences: readonly Occurrence[]
-}
 
 const VALUE_TS_WRAPPERS: ReadonlySet<string> = new Set([
   'TSAsExpression',
@@ -105,10 +101,10 @@ const forOfAlias = (
   return null
 }
 
-export const buildTaintPlan = (
+export const outcomeOccurrences = (
   context: DecisionUseContext,
   calls: readonly OutcomeCall[],
-): TaintPlan => {
+): readonly Occurrence[] => {
   const taints = new Map<string, OutcomeCall>()
   const callsByYield = new Map<number, OutcomeCall>()
   for (const call of calls) {
@@ -143,5 +139,5 @@ export const buildTaintPlan = (
   for (const call of calls) {
     if (call.rootKey === null) occurrences.push({ node: call.yieldNode, call })
   }
-  return { taints, occurrences }
+  return occurrences
 }

@@ -3,13 +3,13 @@ import { collectOutcomeCalls } from './whole-answer-calls.js'
 import { classifyOccurrences } from './whole-answer-classify.js'
 import { checkEffectErrors } from './whole-answer-effects.js'
 import { droppedMessage, listMessage } from './whole-answer-messages.js'
-import { buildTaintPlan } from './whole-answer-taint.js'
+import { outcomeOccurrences } from './whole-answer-taint.js'
 
 export const checkWholeAnswers = (context: DecisionUseContext): void => {
   const calls = collectOutcomeCalls(context)
   if (calls.length === 0) return
-  const plan = buildTaintPlan(context, calls)
-  const states = classifyOccurrences(context, calls, plan)
+  const occurrences = outcomeOccurrences(context, calls)
+  const states = classifyOccurrences(context, calls, occurrences)
   for (const call of calls) {
     const state = states.get(call)
     if (state === undefined) continue

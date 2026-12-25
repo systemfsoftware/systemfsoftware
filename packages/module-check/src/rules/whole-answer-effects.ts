@@ -1,91 +1,63 @@
 import type { Node } from 'oxc-parser'
-import { memberNameOf } from '../ast.js'
+import { propertyKeyNameOf, staticStringValue } from '../ast.js'
 import type { DecisionUseContext } from './decision-context.js'
-import { calleeText, isExpressionNode } from './decision-syntax.js'
+import { calleeText, isFunctionNode } from './decision-syntax.js'
 import type { OutcomeCall } from './whole-answer-calls.js'
-import { forcedMessage, swallowedMessage } from './whole-answer-messages.js'
-import { effectHandlerKindOf, isEffectPipe } from './whole-answer-origins.js'
+import { swallowedMessage } from './whole-answer-messages.js'
+import { type EffectHandler, effectHandlerOf } from './whole-answer-origins.js'
+import { climbSteps, type Step, stepsOfAll } from './whole-answer-steps.js'
 
 type Report = (node: Node, found: string, fix: string) => void
 
-const originOfArm = (context: DecisionUseContext, arm: Node) => {
-  if (arm.type === 'CallExpression') {
-    return isExpressionNode(arm.callee) ? context.model.originOfExpression(arm.callee) : null
+const tagsNamedBy = (handler: EffectHandler, step: Step): readonly (string | null)[] => {
+  const [named] = step.args
+  if (named === undefined) return []
+  if (handler === 'catchTag') {
+    return named.type === 'ArrayExpression'
+      ? named.elements.map((element) => staticStringValue(element))
+      : [staticStringValue(named)]
   }
-  return isExpressionNode(arm) ? context.model.originOfExpression(arm) : null
+  if (named.type !== 'ObjectExpression') return []
+  return named.properties.map((property) =>
+    property.type === 'Property' ? propertyKeyNameOf(property.key, property.computed) : null
+  )
 }
 
-const armText = (arm: Node): string =>
-  arm.type === 'CallExpression'
-    ? calleeText(arm.callee)
-    : isExpressionNode(arm)
-    ? calleeText(arm)
-    : 'an arm'
+const hasOrElse = (handler: EffectHandler, step: Step): boolean =>
+  step.args.length > (handler === 'catchTag' ? 2 : 1)
 
-const inspectPipeArms = (
-  context: DecisionUseContext,
-  call: OutcomeCall,
-  arms: readonly Node[],
-  report: Report,
-): boolean => {
-  for (const arm of arms) {
-    if (arm.type === 'SpreadElement') continue
-    const origin = originOfArm(context, arm)
-    if (origin === null) continue
-    const kind = effectHandlerKindOf(origin)
-    if (kind === null) continue
-    if (kind === 'named') return true
-    const message = kind === 'forced'
-      ? forcedMessage(call.decisionName, `\`${armText(arm)}\``)
-      : swallowedMessage(call.decisionName, `\`${armText(arm)}\``)
-    report(arm, message.found, message.fix)
-    return true
-  }
-  return false
-}
-
+/**
+ * Walks the steps an operation goes through, in order, and reports the first one that handles an
+ * error of the decision without its name. Naming an error with `catchTag` or `catchTags` settles it.
+ */
 export const checkEffectErrors = (
   context: DecisionUseContext,
   call: OutcomeCall,
   report: Report,
 ): void => {
-  if (call.shape.errorless) return
-  let current: Node = context.climbParens(call.effectFnCall)
+  let left = call.shape.errors
+  const refuses = (step: Step): boolean => {
+    const handler = effectHandlerOf(context.model.originOfExpression(step.callee))
+    if (handler === null) return false
+    if (handler !== 'catch-all') {
+      const named = new Set(tagsNamedBy(handler, step))
+      left = left === null ? null : new Set([...left].filter((tag) => !named.has(tag)))
+      if (!hasOrElse(handler, step)) return false
+    }
+    if (left?.size === 0) return false
+    const message = swallowedMessage(call.decisionName, left, `\`${calleeText(step.callee)}\``)
+    report(step.node, message.found, message.fix)
+    return true
+  }
+
+  const generator = call.effectFnCall.arguments.findIndex((argument) => isFunctionNode(argument))
+  let node = context.climbParens(call.effectFnCall)
+  let steps = stepsOfAll(context, call.effectFnCall.arguments.slice(generator + 1))
   for (;;) {
-    const parent = context.parentOf(current)
-    if (parent === undefined) return
-    if (parent.type === 'ParenthesizedExpression' && parent.expression === current) {
-      current = parent
-      continue
-    }
-    if (parent.type === 'MemberExpression' && parent.object === current) {
-      if (memberNameOf(parent) !== 'pipe') return
-      const pipeCall = context.callCalleeOf(parent)
-      if (pipeCall === undefined) return
-      if (inspectPipeArms(context, call, pipeCall.arguments, report)) return
-      current = pipeCall
-      continue
-    }
-    if (parent.type === 'CallExpression') {
-      const calleeOrigin = isExpressionNode(parent.callee)
-        ? context.model.originOfExpression(parent.callee)
-        : null
-      if (calleeOrigin !== null && isEffectPipe(calleeOrigin) && parent.arguments[0] === current) {
-        if (inspectPipeArms(context, call, parent.arguments.slice(1), report)) return
-        current = parent
-        continue
-      }
-      if (calleeOrigin !== null && parent.arguments.some((argument) => argument === current)) {
-        const kind = effectHandlerKindOf(calleeOrigin)
-        if (kind === null) return
-        if (kind === 'named') return
-        const message = kind === 'forced'
-          ? forcedMessage(call.decisionName, `\`${calleeText(parent.callee)}\``)
-          : swallowedMessage(call.decisionName, `\`${calleeText(parent.callee)}\``)
-        report(parent, message.found, message.fix)
-      }
-      return
-    }
-    return
+    if (left?.size === 0 || steps.some(refuses)) return
+    const climbed = climbSteps(context, node)
+    if (climbed === null) return
+    node = climbed.node
+    steps = climbed.steps
   }
 }

@@ -3,8 +3,7 @@ import { memberNameOf } from '../ast.js'
 import type { DecisionUseContext } from './decision-context.js'
 import { calleeText, isExpressionNode } from './decision-syntax.js'
 import type { OutcomeCall, UseState } from './whole-answer-calls.js'
-import { bindingKeyOf } from './whole-answer-calls.js'
-import { forcedMessage, halfMessage, listMessage, switchFix } from './whole-answer-messages.js'
+import { fieldFix, forcedMessage, halfMessage, listMessage } from './whole-answer-messages.js'
 
 type Report = (node: Node, found: string, fix: string) => void
 
@@ -17,28 +16,10 @@ const LIST_ITERATIONS: ReadonlySet<string> = new Set([
   'values',
 ])
 
-const switchOfDiscriminant = (context: DecisionUseContext, member: Node): Node | null => {
+const isSwitched = (context: DecisionUseContext, member: Node): boolean => {
   const top = context.climbParens(member)
   const parent = context.parentOf(top)
-  return parent?.type === 'SwitchStatement' && parent.discriminant === top ? parent : null
-}
-
-const classifySwitch = (
-  call: OutcomeCall,
-  switchNode: Node,
-  report: Report,
-): void => {
-  if (switchNode.type !== 'SwitchStatement') return
-  const hasDefault = switchNode.cases.some((item) => item.test === null)
-  if (hasDefault) {
-    const message = halfMessage(call.decisionName, 'is switched with a `default` case', switchFix)
-    report(switchNode, message.found, message.fix)
-    return
-  }
-  if (switchNode.cases.length === 0) {
-    const message = halfMessage(call.decisionName, 'is switched with no cases to read', switchFix)
-    report(switchNode, message.found, message.fix)
-  }
+  return parent?.type === 'SwitchStatement' && parent.discriminant === top
 }
 
 const classifyListMember = (
@@ -70,34 +51,6 @@ const classifyListMember = (
   report(member, message.found, message.fix)
 }
 
-export const isInsideAcceptedTagSwitch = (
-  context: DecisionUseContext,
-  call: OutcomeCall,
-  node: Node,
-  taints: ReadonlyMap<string, OutcomeCall>,
-): boolean => {
-  let current = node
-  let inCase = false
-  for (;;) {
-    const parent = context.parentOf(current)
-    if (parent === undefined) return false
-    if (parent.type === 'SwitchCase' && parent.consequent.some((statement) => statement === current)) {
-      inCase = true
-    }
-    if (parent.type === 'SwitchStatement') {
-      if (!inCase) return false
-      if (parent.cases.length === 0 || parent.cases.some((item) => item.test === null)) return false
-      const discriminant = context.climbParens(parent.discriminant)
-      if (discriminant.type !== 'MemberExpression' || memberNameOf(discriminant) !== '_tag') return false
-      const object = context.climbParens(discriminant.object)
-      if (object.type !== 'Identifier') return false
-      const key = bindingKeyOf(context, object)
-      return key !== null && taints.get(key) === call
-    }
-    current = parent
-  }
-}
-
 export const classifyMember = (
   context: DecisionUseContext,
   call: OutcomeCall,
@@ -114,39 +67,20 @@ export const classifyMember = (
     }
     return
   }
-  const name = memberNameOf(member)
-  if (name === '_tag') {
-    if (call.shape.list) {
-      const message = listMessage(
-        call.decisionName,
-        'is tested by `_tag` as one value instead of going over every member',
-      )
-      report(member, message.found, message.fix)
-      return
-    }
-    if (call.shape.singleVariant) return
-    const switchNode = switchOfDiscriminant(context, member)
-    if (switchNode !== null) {
-      classifySwitch(call, switchNode, report)
-      return
-    }
-    const message = halfMessage(call.decisionName, 'is tested by one `_tag` outside an exhaustive `switch`', switchFix)
-    report(member, message.found, message.fix)
-    return
-  }
   if (call.shape.list) {
     classifyListMember(context, call, member, state, report)
     return
   }
   if (call.shape.singleVariant) return
-  const what = name === null
-    ? 'a computed member'
-    : `\`${isExpressionNode(member) ? calleeText(member) : '[...]'}\``
-  const message = halfMessage(
-    call.decisionName,
-    `is read through ${what} without matching its cases`,
-    'match every case with `Match.value(outcome)` closed by `Match.tagsExhaustive({ ... })` or `Match.exhaustive` before reading its fields',
-  )
+  if (memberNameOf(member) === '_tag' && isSwitched(context, member)) {
+    const message = halfMessage(call.decisionName, 'is read with a `switch`, which can leave a case out')
+    report(member, message.found, message.fix)
+    return
+  }
+  const what = memberNameOf(member) === null
+    ? 'a computed field'
+    : `field \`${isExpressionNode(member) ? calleeText(member) : '[...]'}\``
+  const message = halfMessage(call.decisionName, `has ${what} read outside the match`, fieldFix)
   report(member, message.found, message.fix)
 }
 
@@ -167,7 +101,7 @@ export const classifyDestructure = (
   const message = halfMessage(
     call.decisionName,
     'is destructured before its cases are matched',
-    'match every case with `Match.value(outcome)` closed by `Match.tagsExhaustive({ ... })` or `Match.exhaustive` before destructuring',
+    fieldFix,
   )
   report(node, message.found, message.fix)
 }

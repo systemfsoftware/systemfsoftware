@@ -48,12 +48,12 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     fix: 'Match.tagsExhaustive',
   },
   'src/forced-outer-or-die.ts': {
-    found: 'answer of decision `releaseStock` is forced out by `Effect.orDie`',
-    fix: 'Match.tagsExhaustive',
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orDie`',
+    fix: 'Effect.catchTag',
   },
   'src/forced-outer-ignore.ts': {
-    found: 'answer of decision `releaseStock` is forced out by `Effect.ignore`',
-    fix: 'Match.tagsExhaustive',
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.ignore`',
+    fix: 'Effect.catchTag',
   },
   'src/half-dropped-yield.ts': {
     found: 'answer of decision `reserveStock` is dropped',
@@ -68,11 +68,11 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     fix: 'const outcome = yield* Workflow.decide(reserveStock, command)',
   },
   'src/half-if-tag.ts': {
-    found: 'decision `reserveStock` is tested by one `_tag` outside an exhaustive `switch`',
+    found: 'decision `reserveStock` has field `outcome._tag` read outside the match',
     fix: 'Match.tagsExhaustive',
   },
   'src/half-ternary-tag.ts': {
-    found: 'decision `reserveStock` is tested by one `_tag` outside an exhaustive `switch`',
+    found: 'decision `reserveStock` has field `outcome._tag` read outside the match',
     fix: 'Match.tagsExhaustive',
   },
   'src/half-predicate.ts': {
@@ -92,11 +92,31 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     fix: 'Match.exhaustive',
   },
   'src/half-switch-default.ts': {
-    found: 'decision `reserveStock` is switched with a `default` case',
-    fix: 'use a `switch` on `outcome._tag` with no `default`',
+    found: 'decision `reserveStock` is read with a `switch`, which can leave a case out',
+    fix: 'Match.tagsExhaustive',
+  },
+  'src/half-switch-tag.ts': {
+    found: 'decision `reserveStock` is read with a `switch`, which can leave a case out',
+    fix: 'Match.tagsExhaustive',
+  },
+  'src/half-is-tagged.ts': {
+    found: 'decision `reserveStock` is tested by `Predicate.isTagged`',
+    fix: 'Match.tagsExhaustive',
+  },
+  'src/half-is-tagged-curried.ts': {
+    found: 'decision `reserveStock` is tested by `Predicate.isTagged`',
+    fix: 'Match.tagsExhaustive',
+  },
+  'src/half-tag-logged.ts': {
+    found: 'decision `reserveStock` has field `outcome._tag` read outside the match',
+    fix: 'read the field inside the case that needs it',
+  },
+  'src/half-tagged-union.ts': {
+    found: 'decision `moveStock` has field `outcome._tag` read outside the match',
+    fix: 'read the field inside the case that needs it',
   },
   'src/half-field-access.ts': {
-    found: 'decision `reserveStock` is read through `outcome.quantity` without matching its cases',
+    found: 'decision `reserveStock` has field `outcome.quantity` read outside the match',
     fix: 'Match.tagsExhaustive',
   },
   'src/half-destructured.ts': {
@@ -104,19 +124,19 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     fix: 'Match.tagsExhaustive',
   },
   'src/half-second-const.ts': {
-    found: 'decision `reserveStock` is read through `second.quantity` without matching its cases',
+    found: 'decision `reserveStock` has field `second.quantity` read outside the match',
     fix: 'Match.tagsExhaustive',
   },
   'src/half-closure.ts': {
-    found: 'decision `reserveStock` is tested by one `_tag` outside an exhaustive `switch`',
+    found: 'decision `reserveStock` has field `outcome._tag` read outside the match',
     fix: 'Match.tagsExhaustive',
   },
   'src/half-loop.ts': {
-    found: 'decision `reserveStock` is tested by one `_tag` outside an exhaustive `switch`',
+    found: 'decision `reserveStock` has field `outcome._tag` read outside the match',
     fix: 'Match.tagsExhaustive',
   },
   'src/half-conditional.ts': {
-    found: 'decision `reserveStock` is read through `chosen.quantity` without matching its cases',
+    found: 'decision `reserveStock` has field `chosen.quantity` read outside the match',
     fix: 'Match.tagsExhaustive',
   },
   'src/half-list-index.ts': {
@@ -139,58 +159,82 @@ const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     found: 'answer of decision `reserveStock` is dropped',
     fix: 'const outcome = yield* Workflow.decide(reserveStock, command)',
   },
+  'src/swallowed-after-named.ts': {
+    found: 'errors `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catch`',
+    fix: 'Effect.catchTag',
+  },
+  'src/swallowed-or-else-argument.ts': {
+    found: 'errors `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catchTag`',
+    fix: 'Effect.catchTag',
+  },
+  'src/swallowed-arrow-pipe.ts': {
+    found: 'errors `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orDie`',
+    fix: 'Effect.catchTag',
+  },
+  'src/swallowed-arrow-data-first.ts': {
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orDie`',
+    fix: 'Effect.catchTag',
+  },
+  'src/swallowed-flow.ts': {
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.ignore`',
+    fix: 'Effect.catchTag',
+  },
+  'src/swallowed-called-pipe.ts': {
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orDie`',
+    fix: 'Effect.catchTag',
+  },
   'src/swallowed-or-else-succeed.ts': {
-    found: 'a handler catches every error of decision `releaseStock` at once (`Effect.orElseSucceed`)',
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.orElseSucceed`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-match.ts': {
-    found: 'a handler catches every error of decision `releaseStock` at once (`Effect.match`)',
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.match`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-catch-cause.ts': {
-    found: 'a handler catches every error of decision `releaseStock` at once (`Effect.catchCause`)',
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catchCause`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-result.ts': {
-    found: 'a handler catches every error of decision `releaseStock` at once (`Effect.result`)',
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.result`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-exit.ts': {
-    found: 'a handler catches every error of decision `releaseStock` at once (`Effect.exit`)',
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.exit`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-option.ts': {
-    found: 'a handler catches every error of decision `releaseStock` at once (`Effect.option`)',
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.option`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-catch-if.ts': {
-    found: 'a handler catches every error of decision `releaseStock` at once (`Effect.catchIf`)',
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catchIf`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-sandbox.ts': {
-    found: 'a handler catches every error of decision `releaseStock` at once (`Effect.sandbox`)',
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.sandbox`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-catch.ts': {
-    found: 'a handler catches every error of decision `releaseStock` at once (`Effect.catch`)',
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catch`',
     fix: 'Effect.catchTag',
   },
   'src/swallowed-catch-eager.ts': {
-    found: 'a handler catches every error of decision `releaseStock` at once (`Effect.catchEager`)',
+    found: 'errors `StockMissing`, `StockLocked` of decision `releaseStock` are handled without their names by `Effect.catchEager`',
     fix: 'Effect.catchTag',
   },
 }
 
 it('accepts whole reads, bypassed shapes with nothing left to read and pure dispatch', () => {
   const result = checkPackage({ rootDir: fixture('check-whole-answer-accepted') })
-  expect(result).toEqual({ ok: true, files: 26, findings: [] })
+  expect(result).toEqual({ ok: true, files: 28, findings: [] })
 })
 
 it('refuses forced, half-read and swallowed answers with the decision, what was found and the fix', () => {
   const result = checkPackage({ rootDir: fixture('check-whole-answer-refused') })
   expect(result.ok).toBe(false)
   expect(result.findings.every((finding) => finding.rule === 'whole-answer')).toBe(true)
-  expect(result.files).toBe(42)
+  expect(result.files).toBe(53)
   const byFile = new Map<string, readonly Finding[]>()
   for (const finding of result.findings) {
     const list = byFile.get(finding.file) ?? []

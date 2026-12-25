@@ -7,11 +7,12 @@ export const isEffectExport = (origin: Origin, namespace: string, name: string):
   return origin.path.length === 1 && origin.path[0] === name && origin.subpath === namespace
 }
 
-export const isEffectPipe = (origin: Origin): boolean => {
-  if (isEffectExport(origin, 'Function', 'pipe')) return true
-  if (origin.kind !== 'library' || origin.packageName !== 'effect') return false
-  return origin.path.length === 1 && origin.path[0] === 'pipe' && origin.subpath === ''
-}
+const isFunctionExport = (origin: Origin, name: string): boolean =>
+  isEffectExport(origin, 'Function', name) ||
+  (origin.kind === 'library' && origin.packageName === 'effect' && origin.subpath === '' && samePath(origin.path, [name]))
+
+export const isEffectPipe = (origin: Origin): boolean => isFunctionExport(origin, 'pipe')
+export const isEffectFlow = (origin: Origin): boolean => isFunctionExport(origin, 'flow')
 
 const exportNameOf = (origin: Origin, namespace: string): string | null => {
   if (origin.kind !== 'library' || origin.packageName !== 'effect') return null
@@ -36,9 +37,9 @@ export const matchStepOfName = (name: string | null): MatchStep | null => {
   return 'partial'
 }
 
-export type EffectHandlerKind = 'named' | 'forced' | 'swallowed'
+export type EffectHandler = 'catchTag' | 'catchTags' | 'catch-all'
 
-const FORCED_EFFECT: ReadonlySet<string> = new Set([
+const CATCH_ALL_EFFECT: ReadonlySet<string> = new Set([
   'orDie',
   'ignore',
   'ignoreCause',
@@ -54,9 +55,6 @@ const FORCED_EFFECT: ReadonlySet<string> = new Set([
   'runForkWith',
   'runCallback',
   'runCallbackWith',
-])
-
-const SWALLOWED_EFFECT: ReadonlySet<string> = new Set([
   'catch',
   'catchEager',
   'match',
@@ -75,21 +73,12 @@ const SWALLOWED_EFFECT: ReadonlySet<string> = new Set([
   'sandbox',
 ])
 
-const NAMED_EFFECT: ReadonlySet<string> = new Set([
-  'catchTag',
-  'catchTags',
-  'catchReason',
-  'catchReasons',
-])
+export const effectExportNameOf = (origin: Origin): string | null => exportNameOf(origin, 'Effect')
 
-export const effectHandlerKindOf = (origin: Origin): EffectHandlerKind | null => {
-  if (origin.kind !== 'library' || origin.packageName !== 'effect') return null
-  const name = origin.path[origin.path.length - 1]
-  if (name === undefined || !isEffectExport(origin, 'Effect', name)) return null
-  if (NAMED_EFFECT.has(name)) return 'named'
-  if (FORCED_EFFECT.has(name)) return 'forced'
-  if (SWALLOWED_EFFECT.has(name)) return 'swallowed'
-  return null
+export const effectHandlerOf = (origin: Origin): EffectHandler | null => {
+  const name = effectExportNameOf(origin)
+  if (name === 'catchTag' || name === 'catchTags') return name
+  return name !== null && CATCH_ALL_EFFECT.has(name) ? 'catch-all' : null
 }
 
 const RESULT_OPTION_FORCED: ReadonlySet<string> = new Set([
@@ -109,20 +98,20 @@ const RESULT_OPTION_PREDICATE: ReadonlySet<string> = new Set([
   'isNone',
 ])
 
-const resultOrOptionName = (origin: Origin): string | null => {
-  if (origin.kind !== 'library' || origin.packageName !== 'effect') return null
-  const name = origin.path[origin.path.length - 1]
-  if (name === undefined) return null
-  if (isEffectExport(origin, 'Result', name) || isEffectExport(origin, 'Option', name)) return name
-  return null
+const PREDICATE_TESTS: ReadonlySet<string> = new Set(['isTagged', 'hasProperty'])
+
+const resultOrOptionName = (origin: Origin): string | null =>
+  exportNameOf(origin, 'Result') ?? exportNameOf(origin, 'Option')
+
+export const isForcedAnswer = (origin: Origin): boolean => {
+  const name = resultOrOptionName(origin)
+  return name !== null && RESULT_OPTION_FORCED.has(name)
 }
 
-export const forcedAnswerOf = (origin: Origin): string | null => {
+export const isPredicateAnswer = (origin: Origin): boolean => {
+  if (isEffectExport(origin, 'Schema', 'is')) return true
+  const test = exportNameOf(origin, 'Predicate')
+  if (test !== null) return PREDICATE_TESTS.has(test)
   const name = resultOrOptionName(origin)
-  return name !== null && RESULT_OPTION_FORCED.has(name) ? name : null
-}
-
-export const predicateAnswerOf = (origin: Origin): string | null => {
-  const name = resultOrOptionName(origin)
-  return name !== null && RESULT_OPTION_PREDICATE.has(name) ? name : null
+  return name !== null && RESULT_OPTION_PREDICATE.has(name)
 }

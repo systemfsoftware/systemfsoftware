@@ -8,4 +8,4 @@ export const run = Effect.fn('run')(function*() {
     Released: ({ quantity }) => quantity,
     Held: ({ quantity }) => quantity,
   }))
-}).pipe(Effect.catchIf(() => true, () => Effect.succeed(0)))
+}, Effect.catchIf(() => true, () => Effect.succeed(0)))

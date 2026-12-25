@@ -8,4 +8,4 @@ export const run = Effect.fn('run')(function*() {
     Reserved: ({ quantity }) => quantity,
     Backordered: ({ short }) => short,
   }))
-}).pipe(Effect.orDie)
+}, Effect.orDie)

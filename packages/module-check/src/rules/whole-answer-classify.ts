@@ -1,20 +1,21 @@
-import type { Node } from 'oxc-parser'
+import type { Expression, Node } from 'oxc-parser'
+import { unwrapExpression } from '../ast.js'
 import type { DecisionUseContext } from './decision-context.js'
-import { calleeText, isExpressionNode } from './decision-syntax.js'
+import { calleeText } from './decision-syntax.js'
 import type { OutcomeCall, UseState } from './whole-answer-calls.js'
 import { newUseState } from './whole-answer-calls.js'
 import { analyzeMatchFromValue, analyzeOutcomePipe, isMatchValueCall } from './whole-answer-match.js'
-import { classifyDestructure, classifyMember, isInsideAcceptedTagSwitch } from './whole-answer-members.js'
-import { answerFix, dropFix, droppedMessage, forcedMessage, halfMessage, switchFix } from './whole-answer-messages.js'
+import { classifyDestructure, classifyMember } from './whole-answer-members.js'
+import { dropFix, droppedMessage, forcedMessage, halfMessage } from './whole-answer-messages.js'
 import {
-  effectHandlerKindOf,
-  forcedAnswerOf,
+  effectHandlerOf,
   isEffectPipe,
+  isForcedAnswer,
+  isPredicateAnswer,
   matchExportNameOf,
   matchStepOfName,
-  predicateAnswerOf,
 } from './whole-answer-origins.js'
-import type { TaintPlan } from './whole-answer-taint.js'
+import type { Occurrence } from './whole-answer-taint.js'
 
 type Report = (node: Node, found: string, fix: string) => void
 type Climb = { readonly kind: 'alias' } | { readonly kind: 'expr'; readonly node: Node }
@@ -63,6 +64,12 @@ const climbOccurrence = (context: DecisionUseContext, node: Node): Climb => {
   }
 }
 
+/** `f(a)(outcome)` applies `f`. */
+const appliedCalleeOf = (callee: Expression): Expression => {
+  const node = unwrapExpression(callee)
+  return node.type === 'CallExpression' ? appliedCalleeOf(node.callee) : node
+}
+
 const classifyCall = (
   context: DecisionUseContext,
   call: OutcomeCall,
@@ -79,11 +86,9 @@ const classifyCall = (
   }
   const index = callNode.arguments.findIndex((argument) => argument === outer)
   if (index < 0) return
-  const calleeOrigin = isExpressionNode(callNode.callee)
-    ? context.model.originOfExpression(callNode.callee)
-    : null
-  if (calleeOrigin === null) return
-  const callee = calleeText(callNode.callee)
+  const applied = appliedCalleeOf(callNode.callee)
+  const calleeOrigin = context.model.originOfExpression(applied)
+  const callee = calleeText(applied)
   if (isMatchValueCall(context, callNode) && index === 0) {
     analyzeMatchFromValue(context, call, callNode, report)
     return
@@ -92,23 +97,12 @@ const classifyCall = (
     analyzeOutcomePipe(context, call, callNode, report)
     return
   }
-  if (forcedAnswerOf(calleeOrigin) !== null) {
-    const message = forcedMessage(call.decisionName, `\`${callee}\``)
+  if (isPredicateAnswer(calleeOrigin)) {
+    const message = halfMessage(call.decisionName, `is tested by \`${callee}\``)
     report(callNode, message.found, message.fix)
     return
   }
-  if (predicateAnswerOf(calleeOrigin) !== null) {
-    const message = halfMessage(call.decisionName, `is tested by \`${callee}\``, answerFix)
-    report(callNode, message.found, message.fix)
-    return
-  }
-  const handler = effectHandlerKindOf(calleeOrigin)
-  if (handler === 'forced') {
-    const message = forcedMessage(call.decisionName, `\`${callee}\``)
-    report(callNode, message.found, message.fix)
-    return
-  }
-  if (handler === 'swallowed') {
+  if (isForcedAnswer(calleeOrigin) || effectHandlerOf(calleeOrigin) === 'catch-all') {
     const message = forcedMessage(call.decisionName, `\`${callee}\``)
     report(callNode, message.found, message.fix)
     return
@@ -129,7 +123,6 @@ const classifyOuter = (
   call: OutcomeCall,
   outer: Node,
   state: UseState,
-  taints: ReadonlyMap<string, OutcomeCall>,
   report: Report,
 ): void => {
   const parent = context.parentOf(outer)
@@ -158,7 +151,7 @@ const classifyOuter = (
     return
   }
   if (parent.type === 'VariableDeclarator' && parent.init === outer) {
-    if (parent.id.type !== 'Identifier' && !isInsideAcceptedTagSwitch(context, call, outer, taints)) {
+    if (parent.id.type !== 'Identifier') {
       classifyDestructure(call, parent.id, report)
     }
     return
@@ -171,17 +164,13 @@ const classifyOuter = (
     }
     if (parent.right === outer) {
       if (parent.left.type === 'Identifier') return
-      if (
-        (parent.left.type === 'ObjectPattern' || parent.left.type === 'ArrayPattern') &&
-        !isInsideAcceptedTagSwitch(context, call, outer, taints)
-      ) {
+      if (parent.left.type === 'ObjectPattern' || parent.left.type === 'ArrayPattern') {
         classifyDestructure(call, parent.left, report)
       }
       return
     }
   }
   if (parent.type === 'MemberExpression') {
-    if (isInsideAcceptedTagSwitch(context, call, outer, taints)) return
     classifyMember(context, call, parent, outer, state, report)
     return
   }
@@ -190,27 +179,27 @@ const classifyOuter = (
     return
   }
   if (parent.type === 'SwitchStatement' && parent.discriminant === outer) {
-    const message = halfMessage(call.decisionName, 'is switched on as a whole instead of its `_tag`', switchFix)
+    const message = halfMessage(call.decisionName, 'is switched on as a whole instead of its `_tag`')
     report(parent, message.found, message.fix)
     return
   }
   if (parent.type === 'ForOfStatement' && parent.right === outer) {
     if (call.shape.list) state.listRead = true
     else {
-      const message = halfMessage(call.decisionName, 'is iterated as a list before its cases are read', answerFix)
+      const message = halfMessage(call.decisionName, 'is iterated as a list before its cases are read')
       report(parent, message.found, message.fix)
     }
     return
   }
   if (parent.type === 'ForInStatement' && parent.right === outer) {
-    const message = halfMessage(call.decisionName, 'is iterated by key before its cases are read', answerFix)
+    const message = halfMessage(call.decisionName, 'is iterated by key before its cases are read')
     report(parent, message.found, message.fix)
     return
   }
   if (parent.type === 'UnaryExpression') {
     const message = parent.operator === 'void'
       ? droppedMessage(call.decisionName)
-      : halfMessage(call.decisionName, `is inspected with \`${parent.operator}\``, answerFix)
+      : halfMessage(call.decisionName, `is inspected with \`${parent.operator}\``)
     report(parent, message.found, message.fix)
     return
   }
@@ -224,7 +213,7 @@ const classifyOuter = (
     return
   }
   if (parent.type === 'BinaryExpression') {
-    const message = halfMessage(call.decisionName, 'is compared as a whole value before its cases are read', switchFix)
+    const message = halfMessage(call.decisionName, 'is compared as a whole value before its cases are read')
     report(parent, message.found, message.fix)
     return
   }
@@ -234,7 +223,7 @@ const classifyOuter = (
       parent.test === outer) ||
     (parent.type === 'ForStatement' && parent.test === outer)
   ) {
-    const message = halfMessage(call.decisionName, 'is tested as a value before its cases are read', switchFix)
+    const message = halfMessage(call.decisionName, 'is tested as a value before its cases are read')
     report(parent, message.found, message.fix)
     return
   }
@@ -252,12 +241,12 @@ const classifyOuter = (
 export const classifyOccurrences = (
   context: DecisionUseContext,
   calls: readonly OutcomeCall[],
-  plan: TaintPlan,
+  occurrences: readonly Occurrence[],
 ): Map<OutcomeCall, UseState> => {
   const states = new Map<OutcomeCall, UseState>()
   for (const call of calls) states.set(call, newUseState())
   const seen = new Set<string>()
-  for (const occurrence of plan.occurrences) {
+  for (const occurrence of occurrences) {
     const state = states.get(occurrence.call)
     if (state === undefined || state.reported) continue
     const climbed = climbOccurrence(context, occurrence.node)
@@ -271,7 +260,7 @@ export const classifyOccurrences = (
       state.reported = true
       context.report(node, 'whole-answer', found, fix)
     }
-    classifyOuter(context, occurrence.call, outer, state, plan.taints, report)
+    classifyOuter(context, occurrence.call, outer, state, report)
   }
   return states
 }

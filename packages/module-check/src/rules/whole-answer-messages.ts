@@ -1,9 +1,8 @@
-const caseRead = '`Match.value(outcome)` closed by `Match.tagsExhaustive({ ... })` or `Match.exhaustive`'
-
 export const answerFix =
   'read every case with `Match.value(outcome)` closed by `Match.tagsExhaustive({ ... })` or `Match.exhaustive`, or let the whole outcome leave the operation'
 
-export const switchFix = `read every case with ${caseRead}, or use a \`switch\` on \`outcome._tag\` with no \`default\``
+export const fieldFix =
+  'match every case with `Match.value(outcome)` closed by `Match.tagsExhaustive({ ... })` or `Match.exhaustive`, and read the field inside the case that needs it'
 
 export const listFix =
   'go over each member with `for (const item of outcome)` or `outcome.map(...)`, and read every case of each member with `Match.value(item)` closed by `Match.tagsExhaustive({ ... })` or `Match.exhaustive`'
@@ -21,7 +20,7 @@ export const droppedMessage = (name: string): { readonly found: string; readonly
   fix: dropFix(name),
 })
 
-export const halfMessage = (name: string, found: string, fix = switchFix): {
+export const halfMessage = (name: string, found: string, fix = answerFix): {
   readonly found: string
   readonly fix: string
 } => ({
@@ -34,7 +33,13 @@ export const listMessage = (name: string, found: string): { readonly found: stri
   fix: listFix,
 })
 
-export const swallowedMessage = (name: string, what: string): { readonly found: string; readonly fix: string } => ({
-  found: `a handler catches every error of decision \`${name}\` at once (${what})`,
+export const swallowedMessage = (
+  name: string,
+  tags: ReadonlySet<string> | null,
+  what: string,
+): { readonly found: string; readonly fix: string } => ({
+  found: tags === null
+    ? `errors of decision \`${name}\` are handled all at once by ${what}`
+    : `errors ${[...tags].map((tag) => `\`${tag}\``).join(', ')} of decision \`${name}\` are handled without their names by ${what}`,
   fix: "let the decision's typed errors propagate, or handle each tag with `Effect.catchTag` or `Effect.catchTags`",
 })

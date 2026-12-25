@@ -8,7 +8,7 @@ export const run = Effect.fn('run')(function*() {
     Released: ({ quantity }) => Effect.succeed(quantity),
     Held: ({ quantity }) => Effect.succeed(quantity),
   }))
-}).pipe(Effect.catchTags({
+}, Effect.catchTags({
   StockMissing: () => Effect.succeed(0),
   StockLocked: () => Effect.succeed(0),
 }))

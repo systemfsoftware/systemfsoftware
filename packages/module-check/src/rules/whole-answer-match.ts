@@ -4,13 +4,13 @@ import { calleeText, isExpressionNode } from './decision-syntax.js'
 import type { OutcomeCall } from './whole-answer-calls.js'
 import { forcedMessage, halfMessage, listMessage } from './whole-answer-messages.js'
 import {
-  effectHandlerKindOf,
-  forcedAnswerOf,
+  effectHandlerOf,
   isEffectExport,
   isEffectPipe,
+  isForcedAnswer,
+  isPredicateAnswer,
   matchExportNameOf,
   matchStepOfName,
-  predicateAnswerOf,
 } from './whole-answer-origins.js'
 
 type Report = (node: Node, found: string, fix: string) => void
@@ -122,25 +122,12 @@ const reportMatchStep = (
     : isExpressionNode(step)
     ? calleeText(step)
     : 'this match step'
-  const forced = forcedAnswerOf(origin)
-  if (forced !== null) {
-    const message = forcedMessage(call.decisionName, `\`${text}\``)
+  if (isPredicateAnswer(origin)) {
+    const message = halfMessage(call.decisionName, `is tested by \`${text}\``)
     report(step, message.found, message.fix)
     return
   }
-  const predicate = predicateAnswerOf(origin)
-  if (predicate !== null) {
-    const message = halfMessage(call.decisionName, `is tested by \`${text}\``, 'read every case of the outcome')
-    report(step, message.found, message.fix)
-    return
-  }
-  const handler = effectHandlerKindOf(origin)
-  if (handler === 'forced') {
-    const message = forcedMessage(call.decisionName, `\`${text}\``)
-    report(step, message.found, message.fix)
-    return
-  }
-  if (handler === 'swallowed') {
+  if (isForcedAnswer(origin) || effectHandlerOf(origin) === 'catch-all') {
     const message = forcedMessage(call.decisionName, `\`${text}\``)
     report(step, message.found, message.fix)
   }
@@ -162,9 +149,6 @@ export const analyzeOutcomePipe = (
     reportMatchStep(context, call, step, report)
   }
 }
-
-export const isPipeOn = (context: DecisionUseContext, call: CallExpression, node: Node): boolean =>
-  call.arguments[0] === node && isEffectPipe(context.model.originOfExpression(call.callee))
 
 export const isMatchValueCall = (context: DecisionUseContext, call: CallExpression): boolean =>
   isEffectExport(context.model.originOfExpression(call.callee), 'Match', 'value')

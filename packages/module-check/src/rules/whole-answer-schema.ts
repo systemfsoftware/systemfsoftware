@@ -1,5 +1,5 @@
 import type { CallExpression, Expression, Node } from 'oxc-parser'
-import { propertyKeyNameOf, unwrapExpression } from '../ast.js'
+import { propertyKeyNameOf, staticStringValue, unwrapExpression } from '../ast.js'
 import type { ModuleModel, Origin } from '../model.js'
 import type { Project } from '../project.js'
 import { DECISION_MAKE_PATHS, EFFECT_MACHINE, isExpressionNode, originMatches } from './decision-syntax.js'
@@ -8,10 +8,11 @@ import { schemaExportNameOf } from './whole-answer-origins.js'
 export interface DecisionShape {
   readonly list: boolean
   readonly singleVariant: boolean
-  readonly errorless: boolean
+  /** The tags of the decision's typed errors, or `null` when they cannot be read. */
+  readonly errors: ReadonlySet<string> | null
 }
 
-const UNKNOWN: DecisionShape = { list: false, singleVariant: false, errorless: false }
+const UNKNOWN: DecisionShape = { list: false, singleVariant: false, errors: null }
 
 interface SchemaShape {
   readonly list: boolean
@@ -82,6 +83,7 @@ const shapeOfCall = (
   if (name === 'Union') return unionShapeOf(project, model, call, seen)
   if (name === 'Array' || name === 'NonEmptyArray') return LIST_SCHEMA
   if (name === 'Never') return { list: false, variants: 0 }
+  if (name === 'TaggedUnion') return UNKNOWN_SCHEMA
   if (name !== null) return SINGLE_SCHEMA
   if (callee.type === 'MemberExpression') {
     return shapeOfExpression(project, model, callee.object, seen)
@@ -121,35 +123,63 @@ const shapeOfExpression = (
   return shapeOfOrigin(project, model.originOfExpression(node), seen)
 }
 
-const neverOfExpression = (
+const TAGGED_CLASS_MAKERS: ReadonlySet<string> = new Set(['TaggedError', 'TaggedClass'])
+
+const errorTagsOfCall = (
+  project: Project,
+  model: ModuleModel,
+  call: CallExpression,
+  seen: ReadonlySet<string>,
+): ReadonlySet<string> | null => {
+  const callee = unwrapExpression(call.callee)
+  const maker = callee.type === 'CallExpression' ? unwrapExpression(callee.callee) : callee
+  const name = schemaExportNameOf(model.originOfExpression(maker))
+  const first = call.arguments[0]
+  if (name === 'TaggedStruct' || (callee !== maker && name !== null && TAGGED_CLASS_MAKERS.has(name))) {
+    const tag = staticStringValue(first)
+    return tag === null ? null : new Set([tag])
+  }
+  if (name === 'Union') {
+    if (first === undefined || first.type === 'SpreadElement') return null
+    const members = unwrapExpression(first)
+    if (members.type !== 'ArrayExpression') return null
+    const tags = new Set<string>()
+    for (const member of members.elements) {
+      if (member === null || member.type === 'SpreadElement') return null
+      const memberTags = errorTagsOf(project, model, member, seen)
+      if (memberTags === null) return null
+      for (const tag of memberTags) tags.add(tag)
+    }
+    return tags
+  }
+  return callee.type === 'MemberExpression' && name === null
+    ? errorTagsOf(project, model, callee.object, seen)
+    : null
+}
+
+/** The tag of every error a schema admits, or `null` when one of them cannot be read. */
+const errorTagsOf = (
   project: Project,
   model: ModuleModel,
   expression: Expression,
   seen: ReadonlySet<string>,
-): boolean => {
+): ReadonlySet<string> | null => {
   const node = unwrapExpression(expression)
-  if (node.type === 'CallExpression') {
-    const name = schemaExportNameOf(model.originOfExpression(unwrapExpression(node.callee)))
-    if (name !== 'Union') return false
-    const argument = node.arguments[0]
-    if (argument === undefined || argument.type === 'SpreadElement') return false
-    const array = unwrapExpression(argument)
-    if (array.type !== 'ArrayExpression' || array.elements.length === 0) return false
-    return array.elements.every((element) =>
-      element !== null && element.type !== 'SpreadElement' &&
-      neverOfExpression(project, model, element, seen)
-    )
-  }
+  if (node.type === 'CallExpression') return errorTagsOfCall(project, model, node, seen)
   const origin = model.originOfExpression(node)
-  if (schemaExportNameOf(origin) === 'Never') return true
-  if (origin.kind !== 'declaration') return false
-  const key = `${origin.file}#${String(origin.declaration.start)}`
-  if (seen.has(key)) return false
-  const next = new Set(seen).add(key)
-  if (origin.declaration.type !== 'VariableDeclarator' || origin.declaration.init === null) return false
+  if (schemaExportNameOf(origin) === 'Never') return new Set()
+  if (origin.kind !== 'declaration') return null
+  const { declaration } = origin
+  const key = `${origin.file}#${String(declaration.start)}`
+  if (seen.has(key)) return null
+  const source = declaration.type === 'ClassDeclaration' || declaration.type === 'ClassExpression'
+    ? declaration.superClass
+    : declaration.type === 'VariableDeclarator'
+    ? declaration.init
+    : null
   const loaded = project.loadModel(origin.file)
-  if (!loaded.ok) return false
-  return neverOfExpression(project, loaded.model, origin.declaration.init, next)
+  if (source === null || !loaded.ok) return null
+  return errorTagsOf(project, loaded.model, source, new Set(seen).add(key))
 }
 
 export const readDecisionShape = (project: Project, origin: Origin): DecisionShape => {
@@ -164,6 +194,6 @@ export const readDecisionShape = (project: Project, origin: Origin): DecisionSha
   return {
     list: shape.list,
     singleVariant: !shape.list && shape.variants === 1,
-    errorless: error !== null && neverOfExpression(project, loaded.model, error, new Set()),
+    errors: error === null ? null : errorTagsOf(project, loaded.model, error, new Set()),
   }
 }
