@@ -1,6 +1,6 @@
 import type { MemberExpression, Node } from 'oxc-parser'
 import { memberNameOf } from '../ast.js'
-import type { Origin } from '../model.js'
+import type { Origin } from '../origin.js'
 import type { DecisionUseContext } from './decision-context.js'
 import { describeBadDecideContext, describeDecisionRefusal, describeMemberRefusal } from './decision-messages.js'
 import { decisionNameOf } from './decision-origins.js'

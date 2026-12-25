@@ -1,5 +1,7 @@
 import type { Node, VariableDeclarator } from 'oxc-parser'
-import type { ExportEntry, ImportBinding, ModuleModel, Origin } from '../model.js'
+import type { ModuleModel } from '../model.js'
+import type { ExportEntry, ImportBinding } from '../module-declarations.js'
+import type { Origin } from '../origin.js'
 import type { Project } from '../project.js'
 import type { RuleId } from '../types.js'
 import type { DecisionUseContext } from './decision-context.js'
