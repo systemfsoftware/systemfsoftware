@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "jsx": "preserve",
+    "customConditions": ["@systemfsoftware/source"]
+  },
+  "include": ["src"]
+}
