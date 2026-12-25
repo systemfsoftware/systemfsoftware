@@ -14,6 +14,8 @@ const REFUSED: Readonly<Record<string, string>> = {
   'src/import-beside.ts': '(`orderId`), (`formatMoney`)',
   'src/infer-name.ts': '(`Item`), (`ElementOf`)',
   'src/mapped-key.ts': '(`Key`), (`Flags`)',
+  'src/member-decorator-class-name.ts': '(`Name`), (`Box`)',
+  'src/member-decorator-class-type.ts': '(`T`), (`Box`)',
   'src/namespace-beside.ts': '(`Money`), (`parseSku`)',
   'src/parameter-label.ts': '(`order`), (`Handler`)',
   'src/property-key.ts': '(`sku`), (`line`)',

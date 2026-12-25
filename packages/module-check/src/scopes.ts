@@ -211,6 +211,7 @@ export const buildScopes = (program: Program, importIndexByName: ReadonlyMap<str
     }
     if (cls.typeParameters !== undefined && cls.typeParameters !== null) bindTypeParameters(cls.typeParameters, scope)
     for (const element of cls.body.body) {
+      // TypeScript resolves a member decorator in its class.
       visitDecorators(element, scope)
       if (element.type === 'PropertyDefinition' || element.type === 'AccessorProperty') {
         if (element.computed) visitNode(element.key, scope)

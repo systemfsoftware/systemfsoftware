@@ -9,6 +9,8 @@ const inferredIn = (node: Node): readonly string[] => {
   return [...own, ...childNodesOf(node).flatMap(inferredIn)]
 }
 
+const decoratorsOf = (node: Node): readonly Node[] => 'decorators' in node ? node.decorators ?? [] : []
+
 /**
  * Calls `refer` with each name of this file or of its imports that `root` mentions, as a value or as a
  * type. A local binding that shadows the name is not a mention.
@@ -41,6 +43,14 @@ export const mentionsIn = (model: ModuleModel, root: Node, refer: (name: string)
     if ('typeParameters' in node && node.typeParameters?.type === 'TSTypeParameterDeclaration') {
       shadowed = new Set([...outer, ...node.typeParameters.params.map((parameter) => parameter.name.name)])
     }
+    // TypeScript resolves a class declaration's decorator outside the class's type parameters, and a parameter's
+    // decorator outside its method's. The walk below meets them again with more names hidden and adds nothing.
+    const outside = node.type === 'ClassDeclaration'
+      ? decoratorsOf(node)
+      : 'params' in node
+      ? node.params.flatMap(decoratorsOf)
+      : []
+    for (const decorator of outside) visit(decorator, outer)
     const inner = (child: Node): void => visit(child, shadowed)
     const annotations = (child: Node): void => {
       if (child.type === 'TSTypeAnnotation') inner(child)
