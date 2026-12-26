@@ -25,14 +25,19 @@ jobs:
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ -z "$(git ls-tree HEAD -- scripts/locked-surfaces)" ]; then
-            echo "the target branch locks nothing"
-            exit 0
-          fi
           git fetch --quiet --no-tags origin "$HEAD_SHA"
           if ! merged=$(git merge-tree --write-tree HEAD "$HEAD_SHA"); then
             printf '::error title=merge conflicts::This branch conflicts with its target. Resolve the conflicts so the locked surfaces can be checked.\n'
             exit 1
+          fi
+          own=.github/workflows/locked-surfaces.yml
+          if [ -n "$(git ls-tree HEAD -- "$own")" ] && ! git diff --quiet --no-renames HEAD "$merged" -- "$own"; then
+            printf '::error title=locked surface::%s is always locked. Undo that part; no approval is coming.\n' "$own"
+            exit 1
+          fi
+          if [ -z "$(git ls-tree HEAD -- scripts/locked-surfaces)" ]; then
+            echo "the target branch has no list of locked surfaces"
+            exit 0
           fi
           if ! bash scripts/locked-surfaces HEAD "$merged"; then
             printf '::error title=locked surface::This pull request changes a path under "## Locked surfaces" in AGENTS.md. Undo that part; no approval is coming.\n'
