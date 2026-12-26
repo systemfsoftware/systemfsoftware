@@ -1,6 +1,5 @@
 import { Machine, Workflow } from '@systemfsoftware/effect-machine'
 import * as Context from 'effect/Context'
-import * as Data from 'effect/Data'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Result from 'effect/Result'
@@ -10,6 +9,7 @@ import { describe, expect, it } from 'tstyche'
 import {
   Answer,
   Answered,
+  AnswerRead,
   Asked,
   askedStep,
   Expired,
@@ -20,6 +20,7 @@ import {
   outcomes,
   Paused,
   pausedStep,
+  PollCommand,
   PollDecision,
   pollingMachine,
   pollWorkflow,
@@ -30,7 +31,7 @@ import {
   Tick,
   unfinishedMachine,
 } from '../__fixtures__/polling.js'
-import type { AnswerRead, AnswerType, Outcomes, PollCommand, PollingInput, Signals } from '../__fixtures__/polling.js'
+import type { AnswerType, Outcomes, PollingInput, Signals } from '../__fixtures__/polling.js'
 
 type Top<A = unknown> = A
 
@@ -38,11 +39,12 @@ const readStore = (state: typeof Asked.Type) => Store.calls.read(state.traceId)
 
 const validDecide = {
   workflow: pollWorkflow,
-  command: (state: typeof Asked.Type, answer: AnswerType) => ({
-    traceId: state.traceId,
-    value: answer.value,
-    echo: answer._tag === 'Echo',
-  }),
+  command: (state: typeof Asked.Type, answer: AnswerType) =>
+    PollCommand.make({
+      traceId: state.traceId,
+      value: answer.value,
+      echo: answer._tag === 'Echo',
+    }),
 }
 
 const validWork = {
@@ -97,51 +99,105 @@ type FailingOptions = Parameters<
 >[1]
 declare const layerAny: Layer.Any
 
-class PollDenied extends Data.TaggedError('PollDenied')<{ readonly why: string }> {}
+class PollDenied extends Schema.TaggedError<PollDenied, { readonly brand: unique symbol }>()('PollDenied', {
+  why: Schema.String,
+}) {}
 
-const erringWorkflow = Workflow.make<PollCommand, PollDecision, PollDenied>({
+const erringWorkflow = Workflow.make({
   name: 'test.erring_workflow',
-  decide: ({ value }) => Result.succeed(PollDecision.AnswerRead({ value })),
+  command: PollCommand,
+  decision: PollDecision,
+  error: PollDenied,
+  decide: (command: PollCommand) => Result.succeed(AnswerRead.make({ value: command.value })),
 })
 
 const fakeWorkflow = {
-  decide: ({ value }: PollCommand) => Result.succeed(PollDecision.AnswerRead({ value })),
+  decide: (command: PollCommand) => Result.succeed(AnswerRead.make({ value: command.value })),
 }
 
 const Vague = Schema.Struct({ _tag: Schema.String })
 
-interface CollisionOk {
-  readonly _tag: 'CollisionOk'
+const CollisionId: unique symbol = Symbol.for(
+  '@systemfsoftware/effect-machine/test-types/test/machine-surface.tst/Collision',
+)
+type CollisionId = typeof CollisionId
+
+class CollisionOk extends Schema.TaggedClass<CollisionOk, { readonly brand: unique symbol }>()('CollisionOk', {}) {
+  readonly [CollisionId] = CollisionId
 }
 
-interface Colliding<Tag extends string> {
-  readonly _tag: Tag
-  readonly value: string
+class CollisionSourceFailed
+  extends Schema.TaggedClass<CollisionSourceFailed, { readonly brand: unique symbol }>()('SourceFailed', {
+    value: Schema.String,
+  })
+{
+  readonly [CollisionId] = CollisionId
 }
 
-const collideFailure = Workflow.make<AnswerType, CollisionOk | Colliding<'SourceFailed'>>({
+class CollisionUndecodable
+  extends Schema.TaggedClass<CollisionUndecodable, { readonly brand: unique symbol }>()('Undecodable', {
+    value: Schema.String,
+  })
+{
+  readonly [CollisionId] = CollisionId
+}
+
+class CollisionTimedOut extends Schema.TaggedClass<CollisionTimedOut, { readonly brand: unique symbol }>()('TimedOut', {
+  value: Schema.String,
+}) {
+  readonly [CollisionId] = CollisionId
+}
+
+class CollisionErrorSourceFailed
+  extends Schema.TaggedError<CollisionErrorSourceFailed, { readonly brand: unique symbol }>()('SourceFailed', {
+    value: Schema.String,
+  })
+{}
+
+class CollisionErrorUndecodable
+  extends Schema.TaggedError<CollisionErrorUndecodable, { readonly brand: unique symbol }>()('Undecodable', {
+    value: Schema.String,
+  })
+{}
+
+const collideFailure = Workflow.make({
   name: 'test.collide_failure',
-  decide: () => Result.succeed({ _tag: 'CollisionOk' }),
+  command: Answer,
+  decision: Schema.Union([CollisionOk, CollisionSourceFailed]),
+  error: Schema.Never,
+  decide: (answer: AnswerType) => Result.succeed(CollisionSourceFailed.make({ value: answer.value })),
 })
 
-const collideUndecodable = Workflow.make<AnswerType, CollisionOk | Colliding<'Undecodable'>>({
+const collideUndecodable = Workflow.make({
   name: 'test.collide_undecodable',
-  decide: () => Result.succeed({ _tag: 'CollisionOk' }),
+  command: Answer,
+  decision: Schema.Union([CollisionOk, CollisionUndecodable]),
+  error: Schema.Never,
+  decide: (answer: AnswerType) => Result.succeed(CollisionUndecodable.make({ value: answer.value })),
 })
 
-const collideTimedOut = Workflow.make<AnswerType, CollisionOk | Colliding<'TimedOut'>>({
+const collideTimedOut = Workflow.make({
   name: 'test.collide_timed_out',
-  decide: () => Result.succeed({ _tag: 'CollisionOk' }),
+  command: Answer,
+  decision: Schema.Union([CollisionOk, CollisionTimedOut]),
+  error: Schema.Never,
+  decide: (answer: AnswerType) => Result.succeed(CollisionTimedOut.make({ value: answer.value })),
 })
 
-const collideErrorFailure = Workflow.make<AnswerType, CollisionOk, Colliding<'SourceFailed'>>({
+const collideErrorFailure = Workflow.make({
   name: 'test.collide_error_failure',
-  decide: () => Result.succeed({ _tag: 'CollisionOk' }),
+  command: Answer,
+  decision: CollisionOk,
+  error: CollisionErrorSourceFailed,
+  decide: (_answer: AnswerType) => Result.succeed(CollisionOk.make({})),
 })
 
-const collideErrorUndecodable = Workflow.make<AnswerType, CollisionOk, Colliding<'Undecodable'>>({
+const collideErrorUndecodable = Workflow.make({
   name: 'test.collide_error_undecodable',
-  decide: () => Result.succeed({ _tag: 'CollisionOk' }),
+  command: Answer,
+  decision: CollisionOk,
+  error: CollisionErrorUndecodable,
+  decide: (_answer: AnswerType) => Result.succeed(CollisionOk.make({})),
 })
 
 const collisionOn = {

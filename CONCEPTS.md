@@ -10,13 +10,12 @@ Glossary only, not a spec or catch-all. Every term defines what it is, its bound
 
 A pure decision function with one closed dispatch under the repo's syntactic rule: typed command in, `Result<Decision, Error>` out. Zero I/O, zero services, zero ambient clocks or random generators. This is not a McCabe path-count limit: closed dispatch over many variants is valid, and the existing first-statement defensive-guard carve-out may make syntactic CC 2. Ordinary pure predicates and helper functions are permitted.
 
-Created exclusively via `Workflow.make<Command, Outcome, Error>({ name, labels, decide })`. It takes types, not schemas, because a decision decodes nothing:
+Created exclusively via `Workflow.make({ name, command, decision, error, decide })`:
 
-- `Command`: The input's type. It may be the decoded type of a schema (`typeof Order.Type`).
-- `Outcome`: Either an exclusive choice of tagged variants, usually a `Data.TaggedEnum`, or a list of tagged events.
-- `Error`: A tagged error or a union of them, left out if the decision cannot fail. It is a `Data.TaggedError` unless it crosses a wire or is stored.
 - `name`: The name its recorded attribute keys carry.
-- `labels`: The attribute key each traced field is recorded under, by variant.
+- `command`: The input Schema, either a plain schema or a schema class. A class may label fields for the trace with `[Workflow.InstrumentationBrand]`.
+- `decision`: A schema declaring either an exclusive choice of tagged variants or a list of events (`Schema.Array(EventUnion)`). Exclusive variants share a family identity.
+- `error`: An `S.TaggedError` variant, a union of tagged errors, or `Schema.Never` if the decision cannot fail.
 - `decide`: Total decision function ending in `Match.exhaustive` or `Match.orElse`.
 
 An operation runs it with `yield* Workflow.decide(workflow, command)`, which records the outcome on the operation's span. `workflow.decide(command)` stays pure and synchronous, for tests.
@@ -35,11 +34,11 @@ A branch on domain data outside a pure decision: in a `Machine.Service` layer, i
 
 _Gate:_ `review`; `work-belongs-to-ports` keeps outside work and waiting inside a `Machine.Service` layer and refuses `Effect.run*`.
 
-### Earned Schema
+### Decision Family Brand
 
-A schema for a value that something decodes, encodes, validates or converts at a runtime boundary: a wire message, a stored row, a config value, a JSON schema, or the `answer` of `Machine.work`. Every value that stays inside the process is a plain type, a `Data.TaggedEnum` or a `Data.TaggedError`.
+A shared symbol key carried by every variant of one exclusive decision family. The identity grants no filename or discovery semantics.
 
-_Gate:_ `review`; `Workflow.make` accepts no schema.
+_Gate:_ `Workflow.make` rejects exclusive outcomes that do not share the family identity.
 
 ### Grain Table
 

@@ -9,11 +9,10 @@ const Refused = Schema.TaggedStruct('Refused', {})
 const enough = (quantity: number, onHand: number): boolean => quantity <= onHand
 const shortage = (quantity: number, onHand: number): number => quantity - onHand
 
-export const settleOrder = Workflow.make<
-  typeof Command.Type,
-  typeof Filled.Type | typeof Backordered.Type | typeof Refused.Type
->({
-  name: 'fixture.decision',
+export const settleOrder = Workflow.make({
+  command: Command,
+  decision: Schema.Union([Filled, Backordered, Refused]),
+  error: Schema.Never,
   decide: ({ quantity, onHand }) =>
     Match.value(enough(quantity, onHand)).pipe(
       Match.when(true, () => Result.succeed(Filled.make({ quantity }))),

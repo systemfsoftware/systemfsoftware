@@ -7,8 +7,10 @@ const Command = Schema.Struct({ id: Schema.String })
 const Accepted = Schema.TaggedStruct('Accepted', {})
 const Refused = Schema.TaggedStruct('Refused', {})
 
-export const checkStock = EffectMachine[member].make<typeof Command.Type, typeof Accepted.Type | typeof Refused.Type>({
-  name: 'fixture.decision',
+export const checkStock = EffectMachine[member].make({
+  command: Command,
+  decision: Schema.Union([Accepted, Refused]),
+  error: Schema.Never,
   decide: () => Result.succeed(Accepted.make({})),
 })
 

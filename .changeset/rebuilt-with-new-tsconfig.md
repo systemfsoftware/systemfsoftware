@@ -7,4 +7,4 @@
 "@systemfsoftware/omp-typescript-discipline": patch
 ---
 
-Built with the updated `@systemfsoftware/tsconfig`. No API change.
+No change from the previous version. A change to decisions was undone before it was published.

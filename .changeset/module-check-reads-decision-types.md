@@ -1,5 +1,5 @@
 ---
-"@systemfsoftware/module-check": minor
+"@systemfsoftware/module-check": none
 ---
 
-The whole-answer rule reads a decision's outcomes and errors from its types: the type arguments of `Workflow.make<Command, Outcome, Error>`, or the `Result.Result<Outcome, Error>` that `decide` declares it returns. It follows type aliases, interfaces, unions, `Data.TaggedEnum` and tagged error classes, through imports.
+Nothing to release: a change to decisions was undone before it was published.

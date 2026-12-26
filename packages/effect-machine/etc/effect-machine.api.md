@@ -6,12 +6,12 @@
 
 // @public (undocumented)
 export namespace Machine {
-    export { Call, Closed, Machine, Service, State, Tagged, TimedOut, Undecodable, make, run, wait, work };
+    export { Call, Closed, Machine, Service, State, Tagged, TimedOut, Undecodable, make$1 as make, run, wait, work };
 }
 
 // @public (undocumented)
 export namespace Workflow {
-    export { ErrorClassDecision, FieldLabels, Inhabited, Labels, ListAnswerLabels, SingleVariantDecision, UninhabitedDecision, UntaggedDecision, UntaggedError, Workflow, WorkflowBrand, WorkflowSummary, decide, make$1 as make };
+    export { CommandSchema, DecisionSchema, ErrorClassDecision, Inhabited, InstrumentationBrand, InstrumentationMap, MadeWorkflow, SingleVariantDecision, UninhabitedDecision, UnsharedTypeId, UntaggedDecision, UntaggedError, Workflow, WorkflowBrand, WorkflowSchemas, decide, make };
 }
 
 // (No @packageDocumentation comment for this package)
