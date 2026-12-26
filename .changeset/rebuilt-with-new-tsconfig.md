@@ -1,10 +1,10 @@
 ---
-"@systemfsoftware/oxlint-plugin-effect-platform": patch
-"@systemfsoftware/oxlint-plugin-test-discipline": patch
-"@systemfsoftware/oxlint-config-cell-architecture": patch
-"@systemfsoftware/oxlint-config-rule-authoring": patch
-"@systemfsoftware/tsdown-config": patch
-"@systemfsoftware/omp-typescript-discipline": patch
+"@systemfsoftware/oxlint-plugin-effect-platform": none
+"@systemfsoftware/oxlint-plugin-test-discipline": none
+"@systemfsoftware/oxlint-config-cell-architecture": none
+"@systemfsoftware/oxlint-config-rule-authoring": none
+"@systemfsoftware/tsdown-config": none
+"@systemfsoftware/omp-typescript-discipline": none
 ---
 
-Built with the updated `@systemfsoftware/tsconfig`. No API change.
+Nothing to release: a change to decisions was undone before it was published.

@@ -1,5 +1,5 @@
 ---
-"@systemfsoftware/tsconfig": minor
+"@systemfsoftware/tsconfig": none
 ---
 
-The Effect presets no longer ask for a file path as the tag of a `Data.TaggedError`. `deterministicKeys` now checks service keys only, so an error is tagged with its own name (`Data.TaggedError('SoldOut')`), as a `Schema.TaggedError` already was.
+Nothing to release: a change to decisions was undone before it was published.

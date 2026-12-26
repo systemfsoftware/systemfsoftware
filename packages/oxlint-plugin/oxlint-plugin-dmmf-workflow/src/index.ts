@@ -2,6 +2,7 @@ import { decisionAnswerIsUsed } from './rules/decision-answer-is-used.js'
 import { machineBuiltIsRun } from './rules/machine-built-is-run.js'
 import { machineDecideNamesEveryCase } from './rules/machine-decide-names-every-case.js'
 import { makeBodyPurity } from './rules/make-body-purity.js'
+import { makeCommandSchema } from './rules/make-command-schema.js'
 import { noLayerAny } from './rules/no-layer-any.js'
 import { workBelongsToPorts } from './rules/work-belongs-to-ports.js'
 import { workflowMatchExhaustive } from './rules/workflow-match-exhaustive.js'
@@ -20,6 +21,10 @@ const rule = (name: string): string => `${PLUGIN_NAME}/${name}`
  *   constructs. The body may branch freely.
  * - `workflow-match-exhaustive` - decision-freedom over the dispatch,
  *   keyed on the `Workflow.make` boundary.
+ * - `make-command-schema` - the command position holds a schema class. Scoped
+ *   to the shapes `make`'s own type bound cannot refuse: an assertion, a
+ *   laundering call, a `declare`d binding. It reports nothing the compiler
+ *   already reports.
  * - `workflow-variant-constructed` - a variant the decider's return
  *   annotation declares in its decision or error channel has no
  *   construction site in this file. Reads this file's AST alone: a variant
@@ -41,6 +46,7 @@ const rule = (name: string): string => `${PLUGIN_NAME}/${name}`
 const recommendedRules = {
   [rule('workflow-match-exhaustive')]: 'error',
   [rule('make-body-purity')]: 'error',
+  [rule('make-command-schema')]: 'error',
   [rule('workflow-variant-constructed')]: 'error',
   [rule('machine-decide-names-every-case')]: 'error',
   [rule('work-belongs-to-ports')]: 'error',
@@ -56,6 +62,7 @@ export default {
   rules: {
     'workflow-match-exhaustive': workflowMatchExhaustive,
     'make-body-purity': makeBodyPurity,
+    'make-command-schema': makeCommandSchema,
     'workflow-variant-constructed': workflowVariantConstructed,
     'machine-decide-names-every-case': machineDecideNamesEveryCase,
     'work-belongs-to-ports': workBelongsToPorts,

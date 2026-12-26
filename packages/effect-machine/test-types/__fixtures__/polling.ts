@@ -1,5 +1,4 @@
 import { Machine, Workflow } from '@systemfsoftware/effect-machine'
-import * as Data from 'effect/Data'
 import * as Effect from 'effect/Effect'
 import * as Match from 'effect/Match'
 import * as Result from 'effect/Result'
@@ -16,22 +15,47 @@ export const Settled = Schema.TaggedStruct('Settled', { value: Schema.String })
 export const Failed = Schema.TaggedStruct('Failed', { detail: Schema.String })
 export const Expired = Schema.TaggedStruct('Expired', {})
 
-export class SourceFailed extends Data.TaggedError('SourceFailed')<{ readonly detail: string }> {}
+export class SourceFailed
+  extends Schema.TaggedError<SourceFailed, { readonly brand: unique symbol }>()('SourceFailed', {
+    detail: Schema.String,
+  })
+{}
 
-export type PollDecision = Data.TaggedEnum<{
-  AnswerRead: { readonly value: string }
-  EchoRead: { readonly value: string }
-}>
-export const PollDecision = Data.taggedEnum<PollDecision>()
-export type AnswerRead = Data.TaggedEnum.Value<PollDecision, 'AnswerRead'>
-export type EchoRead = Data.TaggedEnum.Value<PollDecision, 'EchoRead'>
+const PollDecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/test-types/polling/Decision')
+type PollDecisionTypeId = typeof PollDecisionTypeId
 
-export type PollCommand = { readonly traceId: string; readonly value: string; readonly echo: boolean }
+export class AnswerRead extends Schema.TaggedClass<AnswerRead, { readonly brand: unique symbol }>()('AnswerRead', {
+  value: Schema.String,
+}) {
+  readonly [PollDecisionTypeId] = PollDecisionTypeId
+}
 
-export const pollWorkflow = Workflow.make<PollCommand, PollDecision>({
+export class EchoRead extends Schema.TaggedClass<EchoRead, { readonly brand: unique symbol }>()('EchoRead', {
+  value: Schema.String,
+}) {
+  readonly [PollDecisionTypeId] = PollDecisionTypeId
+}
+
+export const PollDecision = Schema.Union([AnswerRead, EchoRead])
+export type PollDecision = typeof PollDecision.Type
+
+export class PollCommand extends Schema.TaggedClass<PollCommand, { readonly brand: unique symbol }>()('PollCommand', {
+  traceId: Schema.String,
+  value: Schema.String,
+  echo: Schema.Boolean,
+}) {}
+
+export const pollWorkflow = Workflow.make({
   name: 'test.poll_workflow',
-  decide: ({ value, echo }) =>
-    Result.succeed(echo ? PollDecision.EchoRead({ value }) : PollDecision.AnswerRead({ value })),
+  command: PollCommand,
+  decision: PollDecision,
+  error: Schema.Never,
+  decide: (command: PollCommand) =>
+    Match.value(command.echo).pipe(
+      Match.when(true, () => Result.succeed(EchoRead.make({ value: command.value }))),
+      Match.when(false, () => Result.succeed(AnswerRead.make({ value: command.value }))),
+      Match.exhaustive,
+    ),
 })
 
 export type PollingInput = { readonly traceId: string }
@@ -64,11 +88,16 @@ export const askedStep = Machine.work(Asked, {
   within: () => 1000,
   decide: {
     workflow: pollWorkflow,
-    command: (state, answer) => ({
-      traceId: state.traceId,
-      value: answer.value,
-      echo: Match.valueTags(answer, { Echo: () => true, Answered: () => false }),
-    }),
+    command: (state, answer) =>
+      PollCommand.make({
+        traceId: state.traceId,
+        value: answer.value,
+        echo: Match.value(answer).pipe(
+          Match.tag('Echo', () => true),
+          Match.tag('Answered', () => false),
+          Match.exhaustive,
+        ),
+      }),
   },
   on: handlers,
 })
