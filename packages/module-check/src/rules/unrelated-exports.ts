@@ -158,7 +158,7 @@ interface Groups {
   readonly onlyAliases: boolean
 }
 
-const groupsOf = (model: ModuleModel): Groups => {
+export const groupsOf = (model: ModuleModel): Groups => {
   const { points, byName } = pointsOf(model, model.program)
   // A file that only re-exports declares nothing, so it has no groups.
   if (points.every((point) => point.passesOn !== null)) return { groups: [], onlyAliases: false }

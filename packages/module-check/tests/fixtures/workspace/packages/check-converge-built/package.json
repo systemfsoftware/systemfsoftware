@@ -1,0 +1,6 @@
+{
+  "name": "@fixture/check-converge-built",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./dist/index.js" }
+}
