@@ -9,6 +9,19 @@ A program that only reads, decides and writes needs no machine. Write it as a pl
 
 Needs `effect` 4 and Node 24.11 or later.
 
+## The module check
+
+The package also carries a build-time check that each file is one module. It needs `oxc-parser` as a development dependency, and a program that never imports it is not affected.
+
+```typescript
+import { moduleCheck } from '@systemfsoftware/effect-machine/module-check/vite'
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({ plugins: [moduleCheck()] })
+```
+
+The same check is a command, `module-check --project .`, and a function, `checkPackage` from `@systemfsoftware/effect-machine/module-check`. Its rules are in [the module check's README](https://github.com/systemfsoftware/systemfsoftware/blob/main/packages/module-check/README.md).
+
 ## A machine
 
 Charge an order once, and give up after a minute. This is [`examples/pay-order.ts`](https://github.com/systemfsoftware/systemfsoftware/blob/main/packages/effect-machine/examples/pay-order.ts).

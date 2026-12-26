@@ -13,7 +13,7 @@ execution: code
 
 - Objective: a package's build fails when one file holds things that do not belong together, and when one thing is scattered over files that have no reason to be apart. The message tells a coding agent the exact next edit.
 - Means: one new rule in `@systemfsoftware/module-check`, `single-reader-shape`, and one new entry, `@systemfsoftware/module-check/vite`, that runs the existing engine inside Vite, Vitest and Rolldown builds.
-- Execution profile: one pull request holds U1 to U3, in `packages/module-check` only. U4 is a later pull request in the first package that adopts the plugin, after `module-check` is published; the package is private today, so nothing outside this workspace can install it.
+- Execution profile: one pull request holds U1 to U3, in `packages/module-check` only. U4 is a later pull request in the first package that adopts the plugin, after an `@systemfsoftware/effect-machine` release that carries the check; until then nothing outside this workspace can install it.
 - Stop conditions: stop if the dry run (U1) joins more than a handful of files into one, or refuses a file that a test or a story reads.
 
 ## Records read
@@ -104,7 +104,10 @@ Each was followed to its end on a large TypeScript codebase of 5,379 source file
 
 ### U4. The first package (a later pull request)
 
-- Needs a published `module-check`: drop `private`, add its changeset, and see the version on npm.
+- Needs the check on npm. It ships inside `@systemfsoftware/effect-machine` as `./module-check`, `./module-check/vite` and the `module-check` command, and `packages/module-check` stays private. The command is needed because a type check takes no plugin and some packages have no build. Three homes were weighed:
+  - Its own package, `@systemfsoftware/module-check`. Rejected: the npm name does not exist, and the release workflow can only publish a name that does.
+  - `@systemfsoftware/tsdown-config`. Rejected: it builds the check, so hosting it there is a dependency loop, and it has no build step of its own.
+  - `@systemfsoftware/effect-machine`. Chosen: the rules recognise this package's `Workflow.make` and `Machine.make`, so both version together. The cost is that a program which never runs the check still downloads its files. `oxc-parser` is an optional peer so that no such program installs a native parser.
 - One package that has at least one converge finding, so the change is seen to fail and then pass.
 - In the same pull request: add the plugin to its build and its test configuration, turn off `schema-declaration-location` and `schema-file-exports-schemas-only` for that package, fix its findings, and amend `make-boundary-owns-a-decision.md`. Without the lint change, the two would refuse the same file for opposite reasons.
 - Measure before the second package: findings of each kind, schema files joined and left with the reason, wrong refusals, build time added, and whether an agent fixes each finding on its first try from the message alone.
