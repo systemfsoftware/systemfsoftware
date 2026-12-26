@@ -1,7 +1,8 @@
 import { basename, join, relative, resolve, sep } from 'node:path'
 import type { ModuleModel } from './model.js'
 import { Project } from './project.js'
-import { rules } from './rules.js'
+import type { RuleContext } from './rule.js'
+import { packageRules, rules } from './rules.js'
 import { loadProjectConfig } from './tsconfig.js'
 import type { CheckOptions, CheckResult, Finding } from './types.js'
 
@@ -69,6 +70,8 @@ export const checkPackage = (options: CheckOptions): CheckResult => {
       fix: 'add the package source files to the tsconfig include or files field',
     })
   }
+  const contexts: RuleContext[] = []
+  let unread = false
   for (const program of configResult.config.programs) {
     const project = new Project(rootDir, program)
     const models: ModuleModel[] = []
@@ -84,13 +87,17 @@ export const checkPackage = (options: CheckOptions): CheckResult => {
           found: loaded.message,
           fix: 'make the file parse before running module-check',
         })
+        unread = true
         continue
       }
       models.push(loaded.model)
     }
     const context = { project, files: models }
+    contexts.push(context)
     for (const rule of rules) findings.push(...rule.check(context))
   }
+  // A file that does not parse hides what it reads, so nothing can be said of the package as a whole.
+  if (!unread) { for (const rule of packageRules) findings.push(...rule.check(contexts)) }
   const ordered = sortAndDedupe(findings)
   return { ok: ordered.length === 0, files: configResult.config.files.length, findings: ordered }
 }

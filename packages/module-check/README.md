@@ -1,14 +1,28 @@
 # @systemfsoftware/module-check
 
-A read-only check that the TypeScript files of one package are one module each: every file holds at most one boundary, and its exports belong together.
+A read-only check that the TypeScript files of one package are one module each. It refuses a file from both sides:
 
-A package adopts it one package at a time by adding the command after its typecheck:
+- A file **divides** when it holds two boundaries, or exports that share nothing.
+- A file **joins its reader** when it only declares a shape, and one other file is all that reads it.
+
+A package adopts it one package at a time, by adding the plugin to its Vite, Vitest or tsdown config:
+
+```typescript
+import { moduleCheck } from '@systemfsoftware/module-check/vite'
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({ plugins: [moduleCheck()] })
+```
+
+The build or the test run then stops before it starts, and the error lists each file with the change to make. The plugin reads the files from disk, so a run of one test gets the same verdict as a run of all of them. It checks once at the start, so a watch run has to be started again to check again. It checks the nearest package to Vite's root; pass `rootDir` to name another.
+
+The same check is a command:
 
 ```bash
 module-check --project .
 ```
 
-`--project` takes a package directory or a tsconfig path. It reads the files that tsconfig lists (`files`, `include`, or its `references`), writes no file, keeps no cache on disk, and reports only files of the package it was run on. A package that has not added the command sees no change.
+`--project` takes a package directory or a tsconfig path. It reads the files that tsconfig lists (`files`, `include`, or its `references`), writes no file, keeps no cache on disk, and reports only files of the package it was run on. A package that has added neither the plugin nor the command sees no change.
 
 For the exact file list and resolution options, it runs the checked package's `tsc --showConfig -p` and follows `references`; inherited `include`, `files`, `exclude`, `paths`, `baseUrl` and `customConditions` therefore match what the type check sees. When `tsc` is missing or fails, the check fails and reports the raw error as a `[config]` finding.
 
@@ -43,6 +57,19 @@ A file is refused as `[unrelated-exports]` when its exports form two or more gro
 - No file is exempt by name, folder, comment or generated-code marker.
 
 When the groups are alternatives of one thing, such as the errors of one operation, join them in one exported union. Otherwise give each group its own file named for what it holds. A file whose declarations only rename imports (`export const A = Imported`) passes once it re-exports them instead: `export { Imported as A } from "..."`; a `type A = typeof Imported` of an imported value instead needs `export type A = typeof import("...").Imported`.
+
+## Shapes with one reader
+
+A file is refused as `[single-reader-shape]` when all of these hold:
+
+- It declares only types and schemas. A schema is an expression made only of calls into Effect's `Schema*` modules and `pipe`, over plain values, or a class with an empty body that extends one. A private `const` may also hold a plain value. A function, a class member or any other statement makes the file more than a shape.
+- Exactly one other file of the package reads it, and a declaration of that file uses it. Every file of every config the tsconfig references counts, tests included, and so does every form of import and any relative string that names the file.
+- No other package can reach it, through an entry of `package.json` or a chain of re-exports from one.
+- It holds no boundary, its exports are one group, and what it imports as a value from its own package is a shape too.
+
+Move its declarations into the reader and delete the file. They arrive without `export`, so the reader gains no boundary and no unrelated group, and a join never asks a file to divide.
+
+A small file that does more than declare a shape is left alone, however few files read it. So is the whole package when an entry of its `package.json` leads to no file of its tsconfig, since the check cannot tell what is public.
 
 ## Decision calls
 
@@ -81,7 +108,7 @@ A `Workflow.make` call outside a test file that is held in an object or array, o
 
 The command exits 0 when there are no findings, 1 when there are findings, and 2 on an argument or read error.
 
-The library surface is the same engine:
+The library is the same engine:
 
 ```typescript
 import { checkPackage, formatFinding } from '@systemfsoftware/module-check'
@@ -107,6 +134,8 @@ It reads syntax and resolves imports; it is not a type checker. It counts calls 
 The exports rule reads what is named, not why. It accepts two unrelated things that an author ties together: an object or namespace that lists both (`export const all = { parse, format }`), one object or namespace holding unrelated members, an unexported type or constant that names or is named by both, and a mention in dead code or after `void` inside a function.
 
 It does not read `moduleSuffixes`, so it may follow `x.ts` where `tsc` reads `x.ios.ts`. It does not read `rootDirs` either, so an import that needs it is refused as `[opaque-hop]`.
+
+The one-reader rule sees only the files the tsconfig lists. A shape that a plain JavaScript file reads, or a file a glob or a path built at run time reads, counts as unread by it.
 
 It also does not count:
 

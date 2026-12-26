@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { isRecord } from './ast.js'
-import { exportTargetsOf } from './export-targets.js'
+import { exportEntriesOf, exportTargetsOf } from './export-targets.js'
 import { isFile } from './is-file.js'
 import { type PathMapping, patternMatchOf, type ResolutionOptions } from './tsconfig.js'
 import { workspaceDirectoriesOf } from './workspace-directories.js'
@@ -19,6 +19,7 @@ interface Manifest {
   readonly name: string | undefined
   readonly exports: unknown
   readonly imports: unknown
+  readonly bin: unknown
   readonly module: string | undefined
   readonly main: string | undefined
   readonly types: string | undefined
@@ -88,6 +89,7 @@ const manifestOf = (directory: string): Manifest | undefined => {
       name: stringOf(parsed['name']),
       exports: parsed['exports'],
       imports: parsed['imports'],
+      bin: parsed['bin'],
       module: stringOf(parsed['module']),
       main: stringOf(parsed['main']),
       types: stringOf(parsed['types']),
@@ -186,6 +188,23 @@ export class Resolver {
       ...entries.flatMap((entry) => fileCandidatesOf(resolve(directory, entry))),
       ...indexCandidatesOf(directory),
     ]
+  }
+
+  /** What the manifest in `directory` gives other packages to run or import, by entry, as paths relative to it. */
+  entryTargetsOf(directory: string): readonly (readonly [string, readonly string[]])[] {
+    const manifest = this.manifestIn(directory)
+    if (manifest === undefined) return []
+    const bin = typeof manifest.bin === 'string' ? { bin: manifest.bin } : isRecord(manifest.bin) ? manifest.bin : {}
+    const commands = Object.entries(bin).flatMap(([name, target]) =>
+      typeof target === 'string' ? [[`bin ${name}`, [target]] as const] : []
+    )
+    if (manifest.exports !== undefined) {
+      return [...commands, ...exportEntriesOf(manifest.exports, this.customConditions)]
+    }
+    const mains = [manifest.module, manifest.main, manifest.types, manifest.typings].filter((main) =>
+      main !== undefined
+    )
+    return mains.length === 0 ? commands : [...commands, ['.', mains]]
   }
 
   resolve(specifier: string, fromFile: string): ResolvedModule {
