@@ -832,6 +832,10 @@
   dir: packages/effect-machine
   intents:
     - workflow-decide-tracing
+"@systemfsoftware/effect-machine@0.1.0-beta.2":
+  dir: packages/effect-machine
+  intents:
+    - module-check-ships-with-effect-machine
 "@systemfsoftware/effect-memfs@1.2.0":
   dir: packages/effect-memfs
   intents:
