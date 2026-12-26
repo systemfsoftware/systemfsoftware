@@ -1,14 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type {
-  Comment,
-  Expression,
-  MemberExpression,
-  ModuleExportName,
-  Node,
-  OxcError,
-  Program,
-  PropertyKey,
-} from 'oxc-parser'
+import type { Expression, MemberExpression, ModuleExportName, Node, OxcError, Program, PropertyKey } from 'oxc-parser'
 import { parseSync, visitorKeys } from 'oxc-parser'
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -123,7 +114,6 @@ export type ParsedSource =
     readonly ok: true
     readonly text: string
     readonly program: Program
-    readonly comments: readonly Comment[]
     readonly errors: readonly OxcError[]
   }
   | { readonly ok: false; readonly message: string }
@@ -137,7 +127,7 @@ export const parseSourceFile = (file: string): ParsedSource => {
   }
   try {
     const parsed = parseSync(file, text)
-    return { ok: true, text, program: parsed.program, comments: parsed.comments, errors: parsed.errors }
+    return { ok: true, text, program: parsed.program, errors: parsed.errors }
   } catch (error) {
     return { ok: false, message: `cannot parse ${file}: ${error instanceof Error ? error.message : String(error)}` }
   }
