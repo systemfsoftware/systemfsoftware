@@ -1,9 +1,9 @@
 name: Locked surfaces
 
-# `pull_request_target` takes this file from the default branch, so a pull request cannot change the check that judges it.
-# The pull request is only read as git objects; nothing from it runs.
+# This file runs as the pull request has it, so `.mergify.yml` refuses to queue a pull request that modifies or removes it.
+# The list and the script that judges come from the target branch.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited]
 
 permissions:
@@ -28,11 +28,6 @@ jobs:
           git fetch --quiet --no-tags origin "$HEAD_SHA"
           if ! merged=$(git merge-tree --write-tree HEAD "$HEAD_SHA"); then
             printf '::error title=merge conflicts::This branch conflicts with its target. Resolve the conflicts so the locked surfaces can be checked.\n'
-            exit 1
-          fi
-          own=.github/workflows/locked-surfaces.yml
-          if [ -n "$(git ls-tree HEAD -- "$own")" ] && ! git diff --quiet --no-renames HEAD "$merged" -- "$own"; then
-            printf '::error title=locked surface::%s is always locked. Undo that part; no approval is coming.\n' "$own"
             exit 1
           fi
           if [ -z "$(git ls-tree HEAD -- scripts/locked-surfaces)" ]; then
