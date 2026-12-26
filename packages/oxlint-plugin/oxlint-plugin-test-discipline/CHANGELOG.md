@@ -1,5 +1,11 @@
 # @systemfsoftware/oxlint-plugin-test-discipline
 
+## 11.0.0-beta.2
+
+### Patch Changes
+
+- No change from the previous version. A change to decisions was undone before it was published.
+
 ## 11.0.0-beta.1
 
 ### Patch Changes

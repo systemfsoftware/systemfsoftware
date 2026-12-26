@@ -1446,6 +1446,11 @@
     - module-check-line-limit
     - module-check-unrelated-exports
     - module-check-whole-answer
+"@systemfsoftware/module-check@0.1.0-beta.3":
+  dir: packages/module-check
+  intents:
+    - module-check-no-line-limit
+    - module-check-single-reader-shape
 "@systemfsoftware/npm-package@0.2.0":
   dir: packages/npm-package
   intents:
@@ -1607,6 +1612,10 @@
   dir: omp/plugins/omp-typescript-discipline
   intents:
     - dull-mangos-sneeze
+"@systemfsoftware/omp-typescript-discipline@1.1.4-beta.0":
+  dir: omp/plugins/omp-typescript-discipline
+  intents:
+    - rebuilt-with-new-tsconfig
 "@systemfsoftware/oxlint-config-cell-architecture@1.0.0":
   dir: packages/oxlint-presets/oxlint-config-cell-architecture
   intents:
@@ -1645,6 +1654,10 @@
   dir: packages/oxlint-presets/oxlint-config-cell-architecture
   intents:
     - no-filename-rules
+"@systemfsoftware/oxlint-config-cell-architecture@8.0.0-beta.1":
+  dir: packages/oxlint-presets/oxlint-config-cell-architecture
+  intents:
+    - rebuilt-with-new-tsconfig
 "@systemfsoftware/oxlint-config-dmmf@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-dmmf
   intents:
@@ -1755,6 +1768,10 @@
   dir: packages/oxlint-presets/oxlint-config-rule-authoring
   intents:
     - dependency-catalog-refresh
+"@systemfsoftware/oxlint-config-rule-authoring@3.0.7-beta.1":
+  dir: packages/oxlint-presets/oxlint-config-rule-authoring
+  intents:
+    - rebuilt-with-new-tsconfig
 "@systemfsoftware/oxlint-config@0.1.0":
   dir: packages/oxlint-plugin/oxlint-config
   intents:
@@ -2041,6 +2058,10 @@
     - dependency-catalog-refresh
     - effect-platform-plugin-schema-port
     - testing-cutover-oxlint-plugin-effect-platform
+"@systemfsoftware/oxlint-plugin-effect-platform@3.0.4-beta.1":
+  dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
+  intents:
+    - rebuilt-with-new-tsconfig
 "@systemfsoftware/oxlint-plugin-effect-schema@2.0.0":
   dir: packages/oxlint-plugins/effect-schema
   intents:
@@ -2298,6 +2319,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
     - test-helper-advice
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.2":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - rebuilt-with-new-tsconfig
 "@systemfsoftware/oxlint-plugin-test-discipline@3.6.0":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
@@ -3553,11 +3578,19 @@
   dir: packages/toolchain/tsconfig
   intents:
     - dependency-catalog-refresh
+"@systemfsoftware/tsconfig@2.4.0-beta.0":
+  dir: packages/toolchain/tsconfig
+  intents:
+    - error-tags-are-short-names
 "@systemfsoftware/tsdown-config@0.2.5-beta.0":
   dir: packages/toolchain/tsdown-config
   intents:
     - dependency-catalog-refresh
     - testing-cutover-tsdown-config
+"@systemfsoftware/tsdown-config@0.2.5-beta.1":
+  dir: packages/toolchain/tsdown-config
+  intents:
+    - rebuilt-with-new-tsconfig
 "@systemfsoftware/vitest-config@0.1.0":
   dir: packages/toolchain/vitest-config
   intents:
