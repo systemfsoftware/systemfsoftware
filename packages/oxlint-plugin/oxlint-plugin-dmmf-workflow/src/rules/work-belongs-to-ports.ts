@@ -7,7 +7,7 @@ import {
   resolveImportOrigin,
 } from '@systemfsoftware/oxlint-import-origin'
 import { MACHINE_IMPORT_NAME, walkNodes, WORKFLOW_SOURCE } from '@systemfsoftware/oxlint-make-boundary'
-import { isGlobalUse, variableOf } from './ReferenceClassification.js'
+import { isGlobalUse, valueDefinitionOf, variableOf } from './ReferenceClassification.js'
 import * as Config from './work-belongs-to-ports.config.js'
 import { isTestFile } from './workflow-match-exhaustive.config.js'
 
@@ -306,7 +306,7 @@ const globalObjectOf = (
 /** A name that is read here, not one that is declared, imported or used as a property key. */
 const isUseOfAName = (node: ESTree.Node, context: Context): boolean => {
   if (node.type !== 'Identifier') return false
-  const definition = variableOf(node, context.sourceCode.getScope)?.defs[0]
+  const definition = valueDefinitionOf(variableOf(node, context.sourceCode.getScope))
   if (definition === undefined) return false
   // An alias of `Effect.x` was already reported where it was made.
   return !(definition.type === 'Variable' && definition.node.type === 'VariableDeclarator' &&

@@ -14,7 +14,7 @@ export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {
 
 Absence checks open with `'{{name}} is untested.'` and keep the same three tail parts. `{{actual}}` is what the visitor observed; `{{fix}}` carries code tokens, not advice.
 
-wrong: `'Data.TaggedError is not allowed.'` / right: `'Data.TaggedError is forbidden. Expected: a Schema.TaggedError class. Actual: Data.TaggedError(...). Fix: class E extends S.TaggedError<E>()("E", {}) {}.'`
+wrong: `'void on a decision is not allowed.'` / right: `'void on a decision is forbidden. Expected: the answer reaches a Match or a return. Actual: void reserve.decide(...). Fix: return Match.value(reserve.decide(...)).'`
 
 ## Plugin boundaries
 

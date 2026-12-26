@@ -23,10 +23,11 @@ class Refused {
 const fits = (requested: number, onHand: number): boolean => requested <= onHand
 const shortfall = (requested: number, onHand: number): number => requested - onHand
 
-export const priceOrder = Workflow.make({
-  command: Schema.Struct({ requested: Schema.Int, onHand: Schema.Int, allowed: Schema.Boolean }),
-  decision: Schema.Union([Priced, Backordered, Refused]),
-  error: Schema.Never,
+export const priceOrder = Workflow.make<
+  { readonly requested: number; readonly onHand: number; readonly allowed: boolean },
+  Priced | Backordered | Refused
+>({
+  name: 'fixture.decision',
   decide: ({ requested, onHand, allowed }) =>
     Match.value(allowed).pipe(
       Match.when(false, () => Result.succeed(Refused.make({}))),

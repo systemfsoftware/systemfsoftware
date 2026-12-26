@@ -1,18 +1,15 @@
 import { Workflow } from '@systemfsoftware/effect-machine'
-import { Match, Result, Schema } from 'effect'
+import { Data, Result } from 'effect'
 
-const Command = Schema.Struct({ quantity: Schema.Int, onHand: Schema.Int })
-const Reserved = Schema.TaggedStruct('Reserved', { quantity: Schema.Int })
-const Backordered = Schema.TaggedStruct('Backordered', { short: Schema.Int })
+type Reserve = { readonly quantity: number; readonly onHand: number }
+type StockAnswer = Data.TaggedEnum<{
+  Reserved: { readonly quantity: number }
+  Backordered: { readonly short: number }
+}>
+const { Reserved, Backordered } = Data.taggedEnum<StockAnswer>()
 
-export const reserveStock = Workflow.make({
-  command: Command,
-  decision: Schema.Union([Reserved, Backordered]),
-  error: Schema.Never,
+export const reserveStock = Workflow.make<Reserve, StockAnswer>({
+  name: 'stock.reserve',
   decide: ({ quantity, onHand }) =>
-    Match.value(quantity <= onHand).pipe(
-      Match.when(true, () => Result.succeed(Reserved.make({ quantity }))),
-      Match.when(false, () => Result.succeed(Backordered.make({ short: quantity - onHand }))),
-      Match.exhaustive,
-    ),
+    Result.succeed(quantity <= onHand ? Reserved({ quantity }) : Backordered({ short: quantity - onHand })),
 })

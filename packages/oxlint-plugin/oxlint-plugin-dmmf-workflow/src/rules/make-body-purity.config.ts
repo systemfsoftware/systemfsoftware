@@ -66,7 +66,7 @@ export const UNSEALED_IMPORT_ACTUAL =
   'a reference to an imported binding whose module this rule cannot read, so nothing decides whether it is pure' as const
 
 export const UNSEALED_IMPORT_FIX =
-  'move the referenced code into this file, where this rule can read it, or move the decision into the file that already holds it. Pass anything a caller must supply in as data. The one use of a relative import a decision may make is constructing a type: new X(...) or X.make(...)' as const
+  'move the referenced code into this file, where this rule can read it, or move the decision into the file that already holds it. Pass anything a caller must supply in as data. The one use of a relative import a decision may make is constructing a value: new X(...), X.make(...) or a capitalised constructor such as X(...)' as const
 
 export const IO_FIX =
   'hoist the I/O into the file that performs it and pass the result into the decision as data; delete the reference when nothing consumes it' as const
@@ -106,7 +106,7 @@ export const meta = {
   type: 'problem',
   docs: {
     description:
-      'A decision body, given to Workflow.make, performs no I/O visible in the file that declares it: an I/O import, module-level state, a mutable local, an I/O global and an unbound name are refused. How the body branches is not limited. A relative import may be constructed (new X or X.make) and used in no other way, whatever its file is called.',
+      'A decision body, given to Workflow.make, performs no I/O visible in the file that declares it: an I/O import, module-level state, a mutable local, an I/O global and an unbound name are refused. How the body branches is not limited. A relative import may be constructed (new X, X.make or a capitalised constructor X) or matched ($match, $is) and used in no other way, whatever its file is called.',
   },
   schema: [Options],
   messages: {

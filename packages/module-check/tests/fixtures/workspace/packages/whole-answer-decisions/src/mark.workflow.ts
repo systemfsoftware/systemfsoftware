@@ -1,13 +1,11 @@
 import { Workflow } from '@systemfsoftware/effect-machine'
 import { Result, Schema } from 'effect'
 
-const Command = Schema.Struct({ quantity: Schema.Int })
-const Marked = Schema.TaggedStruct('Marked', { quantity: Schema.Int })
-const StockNotFound = Schema.TaggedError<StockNotFound>()('StockNotFound', {})
+type Mark = { readonly quantity: number }
+type Marked = { readonly _tag: 'Marked'; readonly quantity: number }
+export class StockNotFound extends Schema.TaggedError<StockNotFound>()('StockNotFound', {}) {}
 
 export const markStock = Workflow.make({
-  command: Command,
-  decision: Marked,
-  error: StockNotFound,
-  decide: ({ quantity }) => Result.succeed(Marked.make({ quantity })),
+  name: 'stock.mark',
+  decide: ({ quantity }: Mark): Result.Result<Marked, StockNotFound> => Result.succeed({ _tag: 'Marked', quantity }),
 })

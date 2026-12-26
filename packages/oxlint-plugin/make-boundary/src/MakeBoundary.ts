@@ -23,12 +23,9 @@ export const MACHINE_IMPORT_NAME = 'Machine' as const
 /** The options-object property carrying the decision body. */
 const DECIDE_PROPERTY = 'decide' as const
 
-/** The options-object property carrying the command schema. */
-const COMMAND_PROPERTY = 'command' as const
-
 /**
  * The members of the workflow value that construct a workflow: `make`, the one
- * constructor, taking an options object `{ command, decision, error, decide }`.
+ * constructor, taking an options object `{ name, labels, decide }`.
  * Declared once, as a set: every make-keyed rule locates the boundary through
  * this kernel, so a constructor added to the workflow value is added here and no
  * rule goes dark on it.
@@ -54,16 +51,10 @@ export type MakeBodyKind = ESTree.ArrowFunctionExpression | FunctionLike
  * the decision cannot be located from this file's AST (a missing `decide`
  * property, an imported decision, a value that is neither a function nor a
  * resolvable reference), which the caller reports.
- *
- * `commandProperty` is the `command` property of that same options object — the
- * schema-class position the compiler checks. It is `null` when the object
- * carries no `command` property, which the compiler already refuses; a rule
- * reading it stays silent there rather than reporting a second time.
  */
 export interface MakeBoundary {
   readonly makeCall: ESTree.CallExpression
   readonly resolvedBody: MakeBodyKind | null
-  readonly commandProperty: ESTree.Node | null
 }
 
 interface ScopeLike {
@@ -312,11 +303,7 @@ export const collectMakeBoundaries = (context: Context): readonly MakeBoundary[]
         resolvedBody = followIdentifier(decide, context.sourceCode.getScope, 0)
       }
     }
-    boundaries.push({
-      makeCall: node,
-      resolvedBody,
-      commandProperty: propertyValueOf(options, COMMAND_PROPERTY),
-    })
+    boundaries.push({ makeCall: node, resolvedBody })
   })
   return boundaries
 }
