@@ -1,4 +1,4 @@
 {
-  "compilerOptions": { "strict": true, "noEmit": true },
+  "compilerOptions": { "strict": true, "noEmit": true, "customConditions": ["@systemfsoftware/source"] },
   "include": ["src"]
 }
