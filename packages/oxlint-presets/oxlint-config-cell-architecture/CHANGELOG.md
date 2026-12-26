@@ -1,5 +1,11 @@
 # @systemfsoftware/oxlint-config-cell-architecture
 
+## 8.0.0-beta.1
+
+### Patch Changes
+
+- No change from the previous version. A change to decisions was undone before it was published.
+
 ## 8.0.0-beta.0
 
 ### Major Changes

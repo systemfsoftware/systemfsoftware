@@ -1,5 +1,11 @@
 # @systemfsoftware/oxlint-plugin-effect-platform
 
+## 3.0.4-beta.1
+
+### Patch Changes
+
+- No change from the previous version. A change to decisions was undone before it was published.
+
 ## 3.0.4-beta.0
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @systemfsoftware/tsdown-config
 
+## 0.2.5-beta.1
+
+### Patch Changes
+
+- No change from the previous version. A change to decisions was undone before it was published.
+
 ## 0.2.5-beta.0
 
 ### Patch Changes
