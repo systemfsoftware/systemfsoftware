@@ -4,8 +4,7 @@ import { defineConfig } from 'tsdown'
 type ExportEntry = string | Record<string, string | undefined>
 
 const injectTypes = (exports: Record<string, ExportEntry>): Record<string, ExportEntry> => {
-  delete exports['./cli']
-  for (const [subpath, name] of [['.', 'index'], ['./vite', 'vite']] as const) {
+  for (const [subpath, name] of [['.', 'index'], ['./cli', 'cli'], ['./vite', 'vite']] as const) {
     const types = `./dist/${name}.d.ts`
     const entry = exports[subpath]
     if (typeof entry === 'string') {

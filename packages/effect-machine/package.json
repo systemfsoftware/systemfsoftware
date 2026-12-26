@@ -22,13 +22,26 @@
   "engines": {
     "node": ">=24.11.0"
   },
+  "bin": {
+    "module-check": "./dist/module-check-cli.mjs"
+  },
   "exports": {
     ".": {
       "@systemfsoftware/source": "./src/mod.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.mjs"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./module-check": {
+      "@systemfsoftware/source": "./src/module-check.ts",
+      "types": "./dist/module-check.d.ts",
+      "default": "./dist/module-check.mjs"
+    },
+    "./module-check/vite": {
+      "@systemfsoftware/source": "./src/module-check-vite.ts",
+      "types": "./dist/module-check-vite.d.ts",
+      "default": "./dist/module-check-vite.mjs"
+    }
   },
   "files": [
     "dist"
@@ -48,6 +61,7 @@
     "@effect/platform-node": "catalog:",
     "@microsoft/api-extractor": "catalog:",
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
+    "@systemfsoftware/module-check": "workspace:^",
     "@systemfsoftware/oxlint-config-recommended": "workspace:^",
     "@systemfsoftware/tsconfig": "workspace:^",
     "@systemfsoftware/tsdown-config": "workspace:^",
@@ -55,6 +69,7 @@
     "@systemfsoftware/vitest-config": "^0.3.0",
     "@types/node": "catalog:",
     "effect": "catalog:",
+    "oxc-parser": "catalog:",
     "oxlint": "catalog:oxlint",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
@@ -62,7 +77,8 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "effect": "catalog:peers"
+    "effect": "catalog:peers",
+    "oxc-parser": ">=0.150.0 <1"
   },
   "publishConfig": {
     "access": "public",
@@ -71,8 +87,21 @@
         "types": "./dist/index.d.ts",
         "default": "./dist/index.mjs"
       },
-      "./package.json": "./package.json"
+      "./package.json": "./package.json",
+      "./module-check": {
+        "types": "./dist/module-check.d.ts",
+        "default": "./dist/module-check.mjs"
+      },
+      "./module-check/vite": {
+        "types": "./dist/module-check-vite.d.ts",
+        "default": "./dist/module-check-vite.mjs"
+      }
     },
     "provenance": true
+  },
+  "peerDependenciesMeta": {
+    "oxc-parser": {
+      "optional": true
+    }
   }
 }

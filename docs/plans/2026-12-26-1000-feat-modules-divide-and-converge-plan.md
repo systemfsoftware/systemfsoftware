@@ -104,7 +104,7 @@ Each was followed to its end on a large TypeScript codebase of 5,379 source file
 
 ### U4. The first package (a later pull request)
 
-- Needs a published `module-check`: drop `private`, add its changeset, and see the version on npm.
+- Needs the check on npm. It ships inside `@systemfsoftware/effect-machine` as `./module-check` and `./module-check/vite`, and `packages/module-check` stays private.
 - One package that has at least one converge finding, so the change is seen to fail and then pass.
 - In the same pull request: add the plugin to its build and its test configuration, turn off `schema-declaration-location` and `schema-file-exports-schemas-only` for that package, fix its findings, and amend `make-boundary-owns-a-decision.md`. Without the lint change, the two would refuse the same file for opposite reasons.
 - Measure before the second package: findings of each kind, schema files joined and left with the reason, wrong refusals, build time added, and whether an agent fixes each finding on its first try from the message alone.

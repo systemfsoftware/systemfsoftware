@@ -4,7 +4,10 @@ import { defineConfig } from 'tsdown'
 
 type ExportEntry = string | Record<string, string | undefined>
 
-const injectTypes = (exports: Record<string, ExportEntry>): Record<string, ExportEntry> => {
+const injectTypes = (
+  exports: Record<string, ExportEntry>,
+  { isPublish }: { readonly isPublish: boolean },
+): Record<string, ExportEntry> => {
   const entry = exports['.']
   if (typeof entry === 'string') {
     exports['.'] = { types: './dist/index.d.ts', default: entry }
@@ -16,10 +19,19 @@ const injectTypes = (exports: Record<string, ExportEntry>): Record<string, Expor
     }
     exports['.'] = { ...rest, types: './dist/index.d.ts', ...withDefault }
   }
+  for (
+    const [subpath, name] of [['./module-check', 'module-check'], ['./module-check/vite', 'module-check-vite']] as const
+  ) {
+    exports[subpath] = {
+      ...(isPublish ? {} : { '@systemfsoftware/source': `./src/${name}.ts` }),
+      types: `./dist/${name}.d.ts`,
+      default: `./dist/${name}.mjs`,
+    }
+  }
   return exports
 }
 
-export default defineConfig({
+const library = defineConfig({
   ...quietBuild,
   entry: { index: './src/mod.ts' },
   format: 'esm',
@@ -40,3 +52,21 @@ export default defineConfig({
   deps: { onlyBundle: false },
   define: { 'import.meta.vitest': 'undefined' },
 })
+
+/** The private `@systemfsoftware/module-check`, bundled here so that it needs no npm name of its own. */
+const moduleCheck = defineConfig({
+  ...quietBuild,
+  entry: {
+    'module-check': './src/module-check.ts',
+    'module-check-vite': './src/module-check-vite.ts',
+    'module-check-cli': './src/module-check-cli.ts',
+  },
+  format: 'esm',
+  dts: true,
+  tsconfig: './tsconfig.module-check.json',
+  outExtensions: () => ({ js: '.mjs', dts: '.d.ts' }),
+  deps: { neverBundle: ['oxc-parser'], onlyBundle: false },
+  define: { 'import.meta.vitest': 'undefined' },
+})
+
+export default [library, moduleCheck]
