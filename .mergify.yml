@@ -11,6 +11,8 @@ queue_rules:
       - or:
           - check-success = harness / review-gate
           - approved-reviews-by = ryanleecode
+      - "-modified-files = .github/workflows/locked-surfaces.yml"
+      - "-removed-files = .github/workflows/locked-surfaces.yml"
     merge_conditions:
       - check-success = build · lint · typecheck · test / the gate (pnpm check:ci)
       - check-success = nix / outputs match across systems
@@ -29,6 +31,8 @@ queue_rules:
           - approved-reviews-by = ryanleecode
       - 'commits[*].commit_message ~= (?ms)\A(?=.*^git-subtree-dir: \S+$)(?=.*^git-subtree-split: [0-9a-f]{40}$)'
       - -linear-history
+      - "-modified-files = .github/workflows/locked-surfaces.yml"
+      - "-removed-files = .github/workflows/locked-surfaces.yml"
     merge_conditions:
       - check-success = build · lint · typecheck · test / the gate (pnpm check:ci)
       - check-success = nix / outputs match across systems
@@ -50,6 +54,8 @@ queue_rules:
           or:
             - "added-files ~= ^(repos/alchemy|repos/constitution|repos/effect|repos/ttsc|repos/typia|repos/worktrunk-scripts)/"
             - "modified-files ~= ^(repos/alchemy|repos/constitution|repos/effect|repos/ttsc|repos/typia|repos/worktrunk-scripts)/"
+      - "-modified-files = .github/workflows/locked-surfaces.yml"
+      - "-removed-files = .github/workflows/locked-surfaces.yml"
     merge_conditions:
       - check-success = build · lint · typecheck · test / the gate (pnpm check:ci)
       - check-success = nix / outputs match across systems
