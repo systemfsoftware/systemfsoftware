@@ -5,13 +5,16 @@ type ExportEntry = string | Record<string, string | undefined>
 
 const injectTypes = (exports: Record<string, ExportEntry>): Record<string, ExportEntry> => {
   delete exports['./cli']
-  const entry = exports['.']
-  if (typeof entry === 'string') {
-    exports['.'] = { types: './dist/index.d.ts', default: entry }
-  } else if (typeof entry === 'object' && Boolean(entry)) {
-    const { default: defaultEntry, types: _existingTypes, ...rest } = entry
-    const withDefault = typeof defaultEntry === 'string' ? { default: defaultEntry } : {}
-    exports['.'] = { ...rest, types: './dist/index.d.ts', ...withDefault }
+  for (const [subpath, name] of [['.', 'index'], ['./vite', 'vite']] as const) {
+    const types = `./dist/${name}.d.ts`
+    const entry = exports[subpath]
+    if (typeof entry === 'string') {
+      exports[subpath] = { types, default: entry }
+    } else if (typeof entry === 'object') {
+      const { default: defaultEntry, types: _existingTypes, ...rest } = entry
+      const withDefault = typeof defaultEntry === 'string' ? { default: defaultEntry } : {}
+      exports[subpath] = { ...rest, types, ...withDefault }
+    }
   }
   return exports
 }
@@ -20,6 +23,7 @@ export default defineConfig({
   ...quietBuild,
   entry: {
     index: './src/mod.ts',
+    vite: './src/vite.ts',
     cli: './src/cli.ts',
   },
   format: 'esm',
