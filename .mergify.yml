@@ -16,6 +16,7 @@ queue_rules:
       - check-success = nix / outputs match across systems
       - check-success = abort on mid-run merge conflict
       - check-success = not a plan-only pull request
+      - check-success = locked surfaces
       - or:
           - check-success = changeset · shared tooling / a publishable-package change needs an intent
           - check-skipped = changeset · shared tooling / a publishable-package change needs an intent
@@ -33,6 +34,7 @@ queue_rules:
       - check-success = nix / outputs match across systems
       - check-success = abort on mid-run merge conflict
       - check-success = not a plan-only pull request
+      - check-success = locked surfaces
       - or:
           - check-success = changeset · shared tooling / a publishable-package change needs an intent
           - check-skipped = changeset · shared tooling / a publishable-package change needs an intent
@@ -53,6 +55,7 @@ queue_rules:
       - check-success = nix / outputs match across systems
       - check-success = abort on mid-run merge conflict
       - check-success = not a plan-only pull request
+      - check-success = locked surfaces
       - or:
           - check-success = changeset · shared tooling / a publishable-package change needs an intent
           - check-skipped = changeset · shared tooling / a publishable-package change needs an intent
