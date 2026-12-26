@@ -12,8 +12,7 @@
         "ignoreEffectErrorsInTscExitCode": true,
         "ignoreEffectWarningsInTscExitCode": true,
         "keyPatterns": [
-          { "target": "service", "pattern": "default", "skipLeadingPath": ["src/"] },
-          { "target": "error", "pattern": "default", "skipLeadingPath": ["src/"] }
+          { "target": "service", "pattern": "default", "skipLeadingPath": ["src/"] }
         ],
         "diagnosticSeverity": {
           // Effect values and services the type system must reject.

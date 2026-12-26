@@ -14,7 +14,6 @@ const _default: {
     rules: {
         'workflow-match-exhaustive': Rule;
         'make-body-purity': Rule;
-        'make-command-schema': Rule;
         'workflow-variant-constructed': Rule;
         'machine-decide-names-every-case': Rule;
         'work-belongs-to-ports': Rule;

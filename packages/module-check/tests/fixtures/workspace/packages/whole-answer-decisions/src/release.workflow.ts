@@ -1,20 +1,19 @@
 import { Workflow } from '@systemfsoftware/effect-machine'
-import { Match, Result, Schema } from 'effect'
+import { Data, Result } from 'effect'
 
-const Command = Schema.Struct({ quantity: Schema.Int, onHand: Schema.Int })
-const Released = Schema.TaggedStruct('Released', { quantity: Schema.Int })
-const Held = Schema.TaggedStruct('Held', { quantity: Schema.Int })
-const StockMissing = Schema.TaggedError<StockMissing>()('StockMissing', {})
-const StockLocked = Schema.TaggedError<StockLocked>()('StockLocked', {})
+type Release = { readonly quantity: number; readonly onHand: number }
+type Released = { readonly _tag: 'Released'; readonly quantity: number }
+interface Held {
+  readonly _tag: 'Held'
+  readonly quantity: number
+}
+class StockMissing extends Data.TaggedError('StockMissing')<{}> {}
+class StockLocked extends Data.TaggedError('StockLocked')<{}> {}
 
-export const releaseStock = Workflow.make({
-  command: Command,
-  decision: Schema.Union([Released, Held]),
-  error: Schema.Union([StockMissing, StockLocked]),
+export const releaseStock = Workflow.make<Release, Released | Held, StockMissing | StockLocked>({
+  name: 'stock.release',
   decide: ({ quantity, onHand }) =>
-    Match.value(quantity <= onHand).pipe(
-      Match.when(true, () => Result.succeed(Released.make({ quantity }))),
-      Match.when(false, () => Result.succeed(Held.make({ quantity: onHand }))),
-      Match.exhaustive,
-    ),
+    quantity <= onHand
+      ? Result.succeed({ _tag: 'Released', quantity })
+      : Result.succeed({ _tag: 'Held', quantity: onHand }),
 })

@@ -35,13 +35,11 @@ answer.constructor === Object // no labels, and no error
 
 ## What would have caught it
 
-A test whose answer is a copy of an instance rather than the instance. Every test built its answers with `.make`, so the prototype was always there. `∀q_CopiedAnswer_=Labelled` holds this now, and `∀s_UnreadableVariant_=Refused` and `∀s_UnreadableEvent_=Refused` hold the schemas that cannot be read.
+A test whose answer is a copy of an instance rather than the instance. Every test built its answers with `.make`, so the prototype was always there.
 
 ## Solution: the invariant
 
-Take metadata about a type from the declaration that names the type, and look the value up by its discriminant. `Workflow.make` reads the classes in `decision` and `error`; the recorder looks the outcome up by `_tag`.
+Take metadata about a type from a table beside the declaration, keyed by the discriminant, and look the value up by its `_tag`. `Workflow.make` takes that table as `labels`, and the compiler checks every tag and field in it.
 
-- One map for each schema: a decision and an error may share a `_tag` and label different fields.
-- Refuse two classes with one `_tag` in the same schema, because the lookup would pick one.
-- Refuse what cannot be resolved to a class, labelled or not. Whether it has labels is what cannot be read.
-- Follow a wrapper's inner schema only where the wrapper's runtime value is that inner value. `Schema.Option` exposes `value`, but its `_tag` is `Some` or `None`, never the wrapped class's.
+- Keep one table for each channel: an outcome and an error may share a `_tag` and label different fields.
+- A table written as data has nothing to resolve. An earlier version read the labels off schema classes and had to refuse every schema it could not see into (`Schema.declare`, `Schema.suspend`, a class rebuilt by `.annotate`), a whole set of errors that came only from where the labels were kept.

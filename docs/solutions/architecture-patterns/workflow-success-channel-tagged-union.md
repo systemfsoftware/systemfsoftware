@@ -16,6 +16,8 @@ tags: [effect-ts, workflow, tagged-union, typeid, family-brand, match-exhaustive
 
 # Workflow Success Channel Must Be a Branded Tagged Union
 
+> **Superseded in part (2026-12-26).** Outcomes are still a tagged union of at least two variants, or one variant and an error. They no longer need a schema class or a shared family symbol: `Workflow.make` takes plain types, usually a `Data.TaggedEnum`, and `UnsharedTypeId` is gone. The symbol only proved that someone had copied it onto each class, and the union in the type arguments already says which outcomes belong together.
+
 ## Context
 
 The error channel of a workflow was policed from the start: `Inhabited` resolves an

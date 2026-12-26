@@ -14,7 +14,7 @@ type IdentifierLike = ESTree.Node & { readonly type: 'Identifier'; readonly name
  * The KTD3 verdict for one reference inside a `Workflow.make` body. The pass set
  * is parameters, const locals, module declarations, benign builtins, the sealed
  * pure `effect` surface and a relative import the body only constructs
- * (`new X(…)`, `X.make(…)`); the fail set is I/O imports, any other use of an
+ * (`new X(…)`, `X.make(…)`, `X(…)`); the fail set is I/O imports, any other use of an
  * import, module-level state, locally mutable bindings, I/O globals,
  * an unbound name, a runtime import, and a mutation of a module-scope container.
  */
@@ -174,14 +174,20 @@ const isInsideRegion = (
   regions: ReadonlyArray<readonly [number, number]>,
 ): boolean => regions.some(([regionStart, regionEnd]) => start >= regionStart && end <= regionEnd)
 
+/** `$is` and `$match` are the two members `Data.taggedEnum` adds beside its constructors. */
+const DATA_MEMBERS: ReadonlySet<string> = new Set(['make', '$is', '$match'])
+
+const isConstructorName = (name: string): boolean => /^[A-Z]/.test(name)
+
 /**
- * Whether a body only builds a value from this reference: the callee of `new`,
- * or of a `.make(…)` call, through a namespace import included.
+ * Whether a body only builds or matches a value through this reference: the callee
+ * of `new`, of a `.make(…)` call, or of a call to a capitalised name such as a
+ * `Data.taggedEnum` constructor, through a namespace import included.
  */
-const isConstruction = (identifier: ESTree.Node): boolean => {
+const isConstruction = (identifier: IdentifierLike): boolean => {
   let callee: ESTree.Node = identifier
   let parent: ESTree.Node | null = identifier.parent
-  let member: string | null = null
+  let member: string | null = identifier.name
   while (parent !== null && parent.type === 'MemberExpression' && parent.object === callee) {
     member = memberNameOf(parent)
     callee = parent
@@ -189,7 +195,8 @@ const isConstruction = (identifier: ESTree.Node): boolean => {
   }
   if (parent === null) return false
   if (parent.type === 'NewExpression') return parent.callee === callee
-  return parent.type === 'CallExpression' && parent.callee === callee && member === 'make'
+  if (parent.type !== 'CallExpression' || parent.callee !== callee || member === null) return false
+  return isConstructorName(member) || (callee !== identifier && DATA_MEMBERS.has(member))
 }
 
 const isRelativeSpecifier = (source: string): boolean => source.startsWith('./') || source.startsWith('../')
@@ -201,8 +208,8 @@ const isRelativeSpecifier = (source: string): boolean => source.startsWith('./')
  * declares, because a decision has to build its answer. The filename of that
  * module decides nothing: renaming `clock.ts` cannot make `now()` pass.
  *
- * The bound: a hand-written object whose `make` does I/O looks like a schema
- * from here, and is left to review.
+ * The bound: a hand-written object whose `make` does I/O, or a capitalised
+ * function that does, looks like a constructor from here, and is left to review.
  *
  * The verdict keys on the module source and the *imported* name, never on the
  * local binding: `import { Array as Arr } from 'effect'` is the one canonical
@@ -269,6 +276,10 @@ export const variableOf = (
   return found === undefined ? null : found.resolved
 }
 
+/** What a name means as a value: `type Answer` and `const Answer` share one name, and only the second one runs. */
+export const valueDefinitionOf = (variable: VariableLike | null): DefinitionLike | undefined =>
+  variable?.defs.find((def) => def.type !== 'Type') ?? variable?.defs[0]
+
 /** True for a use of a name that nothing in this file declares or imports: a global. */
 export const isGlobalUse = (identifier: IdentifierLike, getScope: (node: ESTree.Node) => unknown): boolean => {
   const scope: unknown = getScope(identifier)
@@ -289,7 +300,7 @@ export const reachableCode = (body: ESTree.Node, context: Context): ReadonlySet<
     reached.add(root)
     walkNodes(root, context.sourceCode.visitorKeys, (node) => {
       if (node.type !== 'Identifier') return
-      const def = variableOf(node, context.sourceCode.getScope)?.defs[0]
+      const def = valueDefinitionOf(variableOf(node, context.sourceCode.getScope))
       if (def === undefined) return
       if (def.type === 'FunctionName' || def.type === 'ClassName') reach(def.node)
       if (def.type === 'Variable' && isVariableDeclarator(def.node) && def.node.init !== null) reach(def.node.init)
@@ -549,7 +560,7 @@ const isModuleConstContainer = (
   for (const def of variable.defs) {
     if (def.type === 'Parameter') return false
   }
-  const def = variable.defs[0]
+  const def = valueDefinitionOf(variable)
   if (def === undefined || def.type !== 'Variable') return false
   const declaration = def.parent
   if (declaration === null || !isVariableDeclaration(declaration) || declaration.kind !== 'const') return false
@@ -679,7 +690,7 @@ export const classifyFunctionReferences = (
         reportUnresolved(reports, identifier)
         continue
       }
-      const def = variable.defs[0]
+      const def = valueDefinitionOf(variable)
       if (def === undefined) {
         reportUnresolved(reports, identifier)
         continue

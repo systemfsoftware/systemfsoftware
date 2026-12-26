@@ -19,9 +19,9 @@ const ruleTester = new RuleTester({
 // config: an import would compare the config with itself and pass on any rewording.
 const UNCONSTRUCTED_EXPECTED =
   'a construction site in this file for every variant the construction declares in its decision and error channels'
-const UNCONSTRUCTED_ACTUAL = 'a declared variant with no new X(…) or X.make(…) anywhere in this file'
+const UNCONSTRUCTED_ACTUAL = 'a declared variant that no code in this file builds'
 const UNCONSTRUCTED_FIX =
-  'construct the variant in this file with new X(…) or X.make(…), or delete it from the union and from every dispatch over it'
+  'build the variant in this file with X(…), new X(…), X.make(…) or an object carrying its _tag, or delete it from the union and from every dispatch over it'
 
 const variantError = (name: string): { readonly messageId: string; readonly data: Record<string, string> } => ({
   messageId: 'unconstructedVariant',
@@ -30,6 +30,63 @@ const variantError = (name: string): { readonly messageId: string; readonly data
 
 ruleTester.run('workflow-variant-constructed', workflowVariantConstructed, {
   valid: [
+    {
+      name: 'Should_Pass_When_EveryDataTaggedEnumVariantIsBuilt',
+      filename: '/repo/pkg/src/admit-amount.ts',
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
+import { Data, Result } from 'effect'
+
+type Amount = { readonly amount: number }
+type AmountDecision = Data.TaggedEnum<{ Admitted: {}; Rejected: { readonly amount: number } }>
+const { Admitted, Rejected } = Data.taggedEnum<AmountDecision>()
+class Overflow extends Data.TaggedError('Overflow')<{}> {}
+
+export const admitAmount = Workflow.make<Amount, AmountDecision, Overflow>({
+  name: 'amount.admit',
+  decide: ({ amount }) => {
+    if (amount > 99) return Result.fail(new Overflow())
+    return Result.succeed(amount > 0 ? Admitted() : Rejected({ amount }))
+  },
+})
+`,
+    },
+    {
+      name: 'Should_Pass_When_ADataConstructorIsHandedToAnotherFunction',
+      filename: '/repo/pkg/src/admit-amount.ts',
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
+import { Data, Result } from 'effect'
+
+type Amount = { readonly amount: number }
+type AmountDecision = Data.TaggedEnum<{ Admitted: {}; Rejected: { readonly amount: number } }>
+const { Admitted, Rejected } = Data.taggedEnum<AmountDecision>()
+class Overflow extends Data.TaggedError('Overflow')<{}> {}
+
+export const admitAmount = Workflow.make<Amount, AmountDecision, Overflow>({
+  name: 'amount.admit',
+  decide: ({ amount }) => {
+    if (amount > 99) return Result.fail(new Overflow())
+    return Result.succeed(amount > 0 ? Admitted() : [{ amount }].map(Rejected)[0])
+  },
+})
+`,
+    },
+    {
+      name: 'Should_Pass_When_PlainObjectsCarryEveryDeclaredTag',
+      filename: '/repo/pkg/src/admit-amount.ts',
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
+import { Result } from 'effect'
+
+interface Admitted {
+  readonly _tag: 'Admitted'
+}
+type Rejected = { readonly _tag: 'Rejected' }
+
+export const admitAmount = Workflow.make<number, Admitted | Rejected>({
+  name: 'amount.admit',
+  decide: (amount) => Result.succeed({ _tag: amount > 0 ? 'Admitted' : 'Rejected' }),
+})
+`,
+    },
     {
       // Kills the mutant that reports a lawful file: every variant the named alias
       // declares is constructed, one per Match arm.
@@ -45,9 +102,7 @@ export class Rejected extends S.TaggedClass<Rejected>()('Rejected', {}) {}
 export type AmountDecision = Admitted | Rejected
 
 export const admitAmount = Workflow.make({
-  command: AmountCommand,
-  decision: AmountDecision,
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: AmountCommand): Result.Result<AmountDecision, never> =>
     Match.value(command.amount > 0).pipe(
       Match.when(true, () => Result.succeed(new Admitted({}))),
@@ -72,9 +127,7 @@ export class RestartDecisionRestart extends S.TaggedClass<RestartDecisionRestart
 export type RestartDecisionOutcome = Result.Result<RestartDecisionContinue | RestartDecisionRestart, never>
 
 export const chooseStrategy = Workflow.make({
-  command: DecideInput,
-  decision: RestartDecisionOutcome,
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: DecideInput): RestartDecisionOutcome =>
     Match.value(command.intensityExceeded).pipe(
       Match.when(true, () => Result.succeed(RestartDecisionContinue.make())),
@@ -95,9 +148,7 @@ import * as S from 'effect/Schema'
 import { Admitted, Rejected } from './admit-variants.schema.js'
 
 export const admitDecodedCommand = Workflow.make({
-  command: SettleCommand,
-  decision: S.Union([Admitted, Rejected]),
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: SettleCommand): Result.Result<Admitted | Rejected, never> => Result.succeed(command.decision),
 })
 `,
@@ -117,9 +168,7 @@ export class Admitted extends S.TaggedClass<Admitted>()('Admitted', {}) {}
 export class Rejected extends S.TaggedClass<Rejected>()('Rejected', {}) {}
 
 export const admitAmount = Workflow.make({
-  command: AmountCommand,
-  decision: S.Union([Admitted, Rejected]),
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: AmountCommand): Result.Result<Admitted | Rejected, never> =>
     Match.value(command.amount > 0).pipe(
       Match.when(true, () => Result.succeed(new Admitted({}))),
@@ -139,9 +188,7 @@ import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 
 export const admitAmount = Workflow.make({
-  command: AmountCommand,
-  decision: S.Union([S.String]),
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: AmountCommand) => Result.succeed(command.decision),
 })
 `,
@@ -167,9 +214,7 @@ const decisionFor = (amount: number): Admitted | Rejected =>
   )
 
 export const admitAmount = Workflow.make({
-  command: AmountCommand,
-  decision: S.Union([Admitted, Rejected]),
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: AmountCommand): Result.Result<Admitted | Rejected, never> =>
     Result.succeed(decisionFor(command.amount)),
 })
@@ -202,9 +247,7 @@ export const SurvivorsAdmission = S.Union([Admitted, NoSurvivors])
 export type SurvivorsAdmission = S.Schema.Type<typeof SurvivorsAdmission>
 
 export const admitSurvivorsRun = Workflow.make({
-  command: AdmitSurvivorsRunCommand,
-  decision: SurvivorsAdmission,
-  error: SurvivorsRejection,
+  name: 'fixture.decision',
   decide: (command: AdmitSurvivorsRunCommand): Result.Result<SurvivorsAdmission, SurvivorsRejection> =>
     Match.value(command.outcome).pipe(
       Match.when('admitted', () => Result.succeed(Admitted.make({ survivors: command.priorSurvivors }))),
@@ -231,9 +274,7 @@ export const SurvivorsAdmission = S.Union([S.Union([Admitted, NoSurvivors]), Wit
 export type SurvivorsAdmission = S.Schema.Type<typeof SurvivorsAdmission>
 
 export const admitSurvivorsRun = Workflow.make({
-  command: AdmitSurvivorsRunCommand,
-  decision: SurvivorsAdmission,
-  error: SurvivorsRejection,
+  name: 'fixture.decision',
   decide: (command: AdmitSurvivorsRunCommand): Result.Result<SurvivorsAdmission, SurvivorsRejection> =>
     Match.value(command.outcome).pipe(
       Match.when('admitted', () => Result.succeed(Admitted.make({ survivors: command.priorSurvivors }))),
@@ -259,9 +300,7 @@ export const SurvivorsAdmission = Sx.Union([Admitted, NoSurvivors])
 export type SurvivorsAdmission = Sx.Schema.Type<typeof SurvivorsAdmission>
 
 export const admitSurvivorsRun = Workflow.make({
-  command: AdmitSurvivorsRunCommand,
-  decision: SurvivorsAdmission,
-  error: Sx.Never,
+  name: 'fixture.decision',
   decide: (command: AdmitSurvivorsRunCommand): Result.Result<SurvivorsAdmission, never> =>
     Match.value(command.priorSurvivors.length > 0).pipe(
       Match.when(true, () => Result.succeed(Admitted.make({ survivors: command.priorSurvivors }))),
@@ -287,9 +326,7 @@ export class Admitted extends S.TaggedClass<Admitted>()('Admitted', {}) {}
 const accepted = new Admitted({})
 
 export const admitAmount = Workflow.make({
-  command: AmountCommand,
-  decision: S.Never,
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: AmountCommand): Result.Result<accepted, never> => Result.succeed(accepted),
 })
 `,
@@ -308,9 +345,7 @@ export class Admitted extends S.TaggedClass<Admitted>()('Admitted', {}) {}
 const accepted = new Admitted({}) as Admitted
 
 export const admitAmount = Workflow.make({
-  command: AmountCommand,
-  decision: S.Never,
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: AmountCommand): Result.Result<accepted, never> => Result.succeed(accepted),
 })
 `,
@@ -336,15 +371,72 @@ const decide = (command: AmountCommand): Result.Result<Admitted | Rejected, neve
   )
 
 export const admitAmount = Workflow['make']({
-  command: AmountCommand,
-  decision: S.Union([Admitted, Rejected]),
-  error: S.Never,
+  name: 'fixture.decision',
   decide,
 })
 `,
     },
   ],
   invalid: [
+    {
+      name: 'Should_ReportTheUnconstructedVariant_When_ADataTaggedEnumKeyIsNeverBuilt',
+      filename: '/repo/pkg/src/admit-amount.ts',
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
+import { Data, Result } from 'effect'
+
+type Amount = { readonly amount: number }
+type AmountDecision = Data.TaggedEnum<{ Admitted: {}; Rejected: { readonly amount: number } }>
+const { Admitted, Rejected } = Data.taggedEnum<AmountDecision>()
+class Overflow extends Data.TaggedError('Overflow')<{}> {}
+
+export const admitAmount = Workflow.make<Amount, AmountDecision, Overflow>({
+  name: 'amount.admit',
+  decide: ({ amount }) => {
+    if (amount > 99) return Result.fail(new Overflow())
+    return Result.succeed(Admitted())
+  },
+})
+`,
+      errors: [variantError('the declared decision variant Rejected')],
+    },
+    {
+      name: 'Should_ReportTheUnconstructedError_When_ADataTaggedErrorIsNeverBuilt',
+      filename: '/repo/pkg/src/admit-amount.ts',
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
+import { Data, Result } from 'effect'
+
+type Amount = { readonly amount: number }
+type AmountDecision = Data.TaggedEnum<{ Admitted: {}; Rejected: { readonly amount: number } }>
+const { Admitted, Rejected } = Data.taggedEnum<AmountDecision>()
+class Overflow extends Data.TaggedError('Overflow')<{}> {}
+
+export const admitAmount = Workflow.make<Amount, AmountDecision, Overflow>({
+  name: 'amount.admit',
+  decide: ({ amount }) => {
+    return Result.succeed(amount > 0 ? Admitted() : Rejected({ amount }))
+  },
+})
+`,
+      errors: [variantError('the declared error variant Overflow')],
+    },
+    {
+      name: 'Should_ReportTheUnconstructedVariant_When_APlainTagIsOnlyMentioned',
+      filename: '/repo/pkg/src/admit-amount.ts',
+      code: `import { Workflow } from '@systemfsoftware/effect-machine'
+import { Result } from 'effect'
+
+interface Admitted {
+  readonly _tag: 'Admitted'
+}
+type Rejected = { readonly _tag: 'Rejected' }
+
+export const admitAmount = Workflow.make<number, Admitted | Rejected>({
+  name: 'amount.admit',
+  decide: (amount) => Result.succeed({ _tag: 'Admitted', note: 'Rejected' }),
+})
+`,
+      errors: [variantError('the declared decision variant Rejected')],
+    },
     {
       // Kills the mutant that never reports: one variant of the named alias has no
       // construction site, so exactly one report naming it must appear.
@@ -360,9 +452,7 @@ export class Rejected extends S.TaggedClass<Rejected>()('Rejected', {}) {}
 export type AmountDecision = Admitted | Rejected
 
 export const admitAmount = Workflow.make({
-  command: AmountCommand,
-  decision: AmountDecision,
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: AmountCommand): Result.Result<AmountDecision, never> =>
     Match.value(command.amount > 0).pipe(
       Match.when(true, () => Result.succeed(new Admitted({}))),
@@ -388,9 +478,7 @@ export class Admitted extends S.TaggedClass<Admitted>()('Admitted', {}) {}
 export class Rejected extends S.TaggedClass<Rejected>()('Rejected', {}) {}
 
 export const admitAmount = Workflow.make({
-  command: AmountCommand,
-  decision: S.Union([Admitted, Rejected]),
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: AmountCommand): Result.Result<Admitted | Rejected, never> =>
     Match.value(command.amount > 0).pipe(
       Match.when(true, () => Result.succeed(new Admitted({}))),
@@ -416,9 +504,7 @@ export class Malformed extends S.TaggedError<Malformed>()('Malformed', {}) {}
 export class Refused extends S.TaggedError<Refused>()('Refused', {}) {}
 
 export const admitAmount = Workflow.make({
-  command: AmountCommand,
-  decision: Admitted,
-  error: S.Union([Malformed, Refused]),
+  name: 'fixture.decision',
   decide: (command: AmountCommand): Result.Result<Admitted, Malformed | Refused> =>
     Match.value(command.amount > 0).pipe(
       Match.when(true, () => Result.succeed(new Admitted({}))),
@@ -445,9 +531,7 @@ export class Rejected extends S.TaggedClass<Rejected>()('Rejected', {}) {}
 const note = 'new Rejected({})'
 
 export const admitAmount = Workflow.make({
-  command: AmountCommand,
-  decision: S.Union([Admitted, Rejected]),
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: AmountCommand): Result.Result<Admitted | Rejected, never> => Result.succeed(new Admitted({})),
 })
 `,
@@ -469,9 +553,7 @@ export class RestartDecisionRestart extends S.TaggedClass<RestartDecisionRestart
 export type RestartDecisionOutcome = Result.Result<RestartDecisionContinue | RestartDecisionRestart, never>
 
 export const chooseStrategy = Workflow.make({
-  command: DecideInput,
-  decision: RestartDecisionOutcome,
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: DecideInput): RestartDecisionOutcome =>
     Match.value(command.intensityExceeded).pipe(
       Match.when(true, () => Result.succeed(RestartDecisionContinue.make())),
@@ -498,9 +580,7 @@ export const SurvivorsAdmission = S.Union([Admitted, NoSurvivors])
 export type SurvivorsAdmission = S.Schema.Type<typeof SurvivorsAdmission>
 
 export const admitSurvivorsRun = Workflow.make({
-  command: AdmitSurvivorsRunCommand,
-  decision: SurvivorsAdmission,
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: AdmitSurvivorsRunCommand): Result.Result<SurvivorsAdmission, never> =>
     Match.value(command.priorSurvivors.length > 0).pipe(
       Match.when(true, () => Result.succeed(Admitted.make({ survivors: command.priorSurvivors }))),
@@ -524,9 +604,7 @@ export class Rejected extends S.TaggedClass<Rejected>()('Rejected', {}) {}
 export type RejectedKeyed = { [new Rejected({})]: string }
 
 export const admitAmount = Workflow.make({
-  command: AmountCommand,
-  decision: S.Union([Admitted, Rejected]),
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (command: AmountCommand): Result.Result<Admitted | Rejected, never> => Result.succeed(new Admitted({})),
 })
 `,
@@ -548,9 +626,7 @@ export const SurvivorsAdmission = S.Union([S.Union([Admitted, NoSurvivors]), Wit
 export type SurvivorsAdmission = S.Schema.Type<typeof SurvivorsAdmission>
 
 export const admitSurvivorsRun = Workflow.make({
-  command: AdmitSurvivorsRunCommand,
-  decision: SurvivorsAdmission,
-  error: SurvivorsRejection,
+  name: 'fixture.decision',
   decide: (command: AdmitSurvivorsRunCommand): Result.Result<SurvivorsAdmission, SurvivorsRejection> =>
     Match.value(command.outcome).pipe(
       Match.when('admitted', () => Result.succeed(Admitted.make({ survivors: command.priorSurvivors }))),
@@ -577,9 +653,7 @@ export const SurvivorsAdmission = Sx.Union([Admitted, NoSurvivors])
 export type SurvivorsAdmission = Sx.Schema.Type<typeof SurvivorsAdmission>
 
 export const admitSurvivorsRun = Workflow.make({
-  command: AdmitSurvivorsRunCommand,
-  decision: SurvivorsAdmission,
-  error: Sx.Never,
+  name: 'fixture.decision',
   decide: (command: AdmitSurvivorsRunCommand): Result.Result<SurvivorsAdmission, never> =>
     Match.value(command.priorSurvivors.length > 0).pipe(
       Match.when(true, () => Result.succeed(Admitted.make({ survivors: command.priorSurvivors }))),
@@ -606,9 +680,7 @@ const decide = (command: AmountCommand): Result.Result<Admitted | Rejected, neve
   Result.succeed(new Admitted({}))
 
 export const admitAmount = Workflow.make({
-  command: AmountCommand,
-  decision: S.Union([Admitted, Rejected]),
-  error: S.Never,
+  name: 'fixture.decision',
   decide,
 })
 `,

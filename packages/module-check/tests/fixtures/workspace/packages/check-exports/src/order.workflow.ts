@@ -12,11 +12,8 @@ export class Overpaid extends S.TaggedError<Overpaid>()('Overpaid', { extra: S.N
 
 export const missingFrom = (command: Settle): number => command.total - command.paid
 
-export const settleOrder = Workflow.make({
+export const settleOrder = Workflow.make<Settle, Outcome, Overpaid>({
   name: 'order.settle',
-  command: Settle,
-  decision: Outcome,
-  error: Overpaid,
   decide: (command) =>
     Match.value(missingFrom(command)).pipe(
       Match.when(0, () => Result.succeed(new Settled({}))),

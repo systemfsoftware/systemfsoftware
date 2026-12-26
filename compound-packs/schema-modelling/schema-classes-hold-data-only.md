@@ -1,5 +1,5 @@
 ---
-title: A schema class is declared only for a hand-written decision variant or a TaggedError and holds no methods, and every exported struct is branded
+title: A schema class is declared only for a TaggedError and holds no methods, and every exported struct is branded
 applies_when:
   - declaring a schema with Schema.Class, Schema.TaggedClass or Schema.TaggedError
   - adding a method, getter or static to a schema class
@@ -8,7 +8,7 @@ applies_when:
 tags: [schema, schema-class, module-functions, brand]
 ---
 
-Declare a schema class in two cases only: a `Schema.TaggedClass` for each variant of a decision you write yourself for `Workflow.make`, because those variants share a family symbol, and a `Schema.TaggedError` for an error. A machine's states, facts and outcomes need no classes: they are `S.TaggedStruct`s. Every other type, commands included, is `S.Struct`, `S.TaggedStruct` or a tagged union. Brand every exported struct (`.pipe(S.brand('<Name>'))`), so two records with the same fields are different types; the effect-tsgo `schemaClassMissingBrand` rule covers classes only, never structs.
+Once a value has earned a schema (a-schema-is-earned-at-a-boundary.md), declare a schema class in one case only: a `Schema.TaggedError` for an error that crosses a wire or is stored. Every other schema is `S.Struct`, `S.TaggedStruct` or a tagged union. Brand every exported struct (`.pipe(S.brand('<Name>'))`), so two records with the same fields are different types; the effect-tsgo `schemaClassMissingBrand` rule covers classes only, never structs.
 
 A schema class defines no instance method, no static, and no getter other than a TaggedError's message.
 

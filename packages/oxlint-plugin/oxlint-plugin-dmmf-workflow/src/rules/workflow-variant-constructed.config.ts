@@ -4,15 +4,15 @@ export const Options = S.Struct({})
 
 export const UNCONSTRUCTED_EXPECTED =
   'a construction site in this file for every variant the construction declares in its decision and error channels' as const
-export const UNCONSTRUCTED_ACTUAL = 'a declared variant with no new X(…) or X.make(…) anywhere in this file' as const
+export const UNCONSTRUCTED_ACTUAL = 'a declared variant that no code in this file builds' as const
 export const UNCONSTRUCTED_FIX =
-  'construct the variant in this file with new X(…) or X.make(…), or delete it from the union and from every dispatch over it' as const
+  'build the variant in this file with X(…), new X(…), X.make(…) or an object carrying its _tag, or delete it from the union and from every dispatch over it' as const
 
 export const meta = {
   type: 'problem',
   docs: {
     description:
-      "Every variant a workflow construction declares in its decision or error channel must be constructed in the same file, with new X(…) or X.make(…). The channels are the two type arguments of the decider's Result.Result<…, …> return annotation — written inline, through an in-file alias over the whole Result, or as a S.Union([…]) const the annotation names; a variant whose class is imported rather than declared in this file is out of reach, because this file's AST cannot name it.",
+      "Every variant a workflow construction declares in its decision or error channel must be built in the same file. The channels are the type arguments of Workflow.make, or those of the decider's Result.Result<…, …> return annotation; a variant is a class, a key of a Data.TaggedEnum, or an object type with a literal _tag. A variant whose type is imported rather than declared in this file is out of reach, because this file's AST cannot name it.",
   },
   schema: [Options],
   messages: {

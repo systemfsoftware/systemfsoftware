@@ -1,19 +1,15 @@
 import { Workflow } from '@systemfsoftware/effect-machine'
-import { Match, Result, Schema } from 'effect'
+import { Data, Result } from 'effect'
 
-const Command = Schema.Struct({ order: Schema.String })
-const LineReserved = Schema.TaggedStruct('LineReserved', { sku: Schema.String })
-const LineBackordered = Schema.TaggedStruct('LineBackordered', { sku: Schema.String })
-const StockLine = Schema.Union([LineReserved, LineBackordered])
+type ReserveLines = { readonly order: string }
+type StockLine = Data.TaggedEnum<{
+  LineReserved: { readonly sku: string }
+  LineBackordered: { readonly sku: string }
+}>
+const { LineReserved, LineBackordered } = Data.taggedEnum<StockLine>()
 
-export const reserveLines = Workflow.make({
-  command: Command,
-  decision: Schema.Array(StockLine),
-  error: Schema.Never,
+export const reserveLines = Workflow.make<ReserveLines, ReadonlyArray<StockLine>>({
+  name: 'stock.reserve_lines',
   decide: ({ order }) =>
-    Match.value(order.length > 0).pipe(
-      Match.when(true, () => Result.succeed([LineReserved.make({ sku: order })])),
-      Match.when(false, () => Result.succeed([LineBackordered.make({ sku: order })])),
-      Match.exhaustive,
-    ),
+    Result.succeed([order.length > 0 ? LineReserved({ sku: order }) : LineBackordered({ sku: order })]),
 })
