@@ -7,7 +7,7 @@ export const LOCAL_SUBJECT_NAME = 'a workflow property whose subject is declared
 export const LOCAL_SUBJECT_EXPECTED = 'a subject imported from the *.workflow.ts file the property tests' as const
 
 export const LOCAL_SUBJECT_FIX =
-  'delete the local declaration and pass the workflow function itself; a subject the test builds is the test checking itself' as const
+  'delete the local declaration and pass the workflow function itself, or the `decide` of a workflow that is an object; a subject the test builds is the test checking itself' as const
 
 export const FOREIGN_SUBJECT_NAME = 'a workflow property whose subject is declared outside a workflow module' as const
 
