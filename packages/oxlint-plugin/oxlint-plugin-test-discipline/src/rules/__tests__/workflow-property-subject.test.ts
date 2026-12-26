@@ -51,7 +51,7 @@ const localError = (actual: string) => ({
     expected: 'a subject imported from the *.workflow.ts file the property tests',
     actual,
     fix:
-      'delete the local declaration and pass the workflow function itself; a subject the test builds is the test checking itself',
+      'delete the local declaration and pass the workflow function itself, or the `decide` of a workflow that is an object; a subject the test builds is the test checking itself',
   },
 })
 
@@ -67,6 +67,22 @@ const foreignError = (actual: string) => ({
 
 ruleTester.run('workflow-property-subject', workflowPropertySubject, {
   valid: [
+    {
+      name: 'Should_Allow_DecideOfAWorkflow_When_TheWorkflowIsImportedFromAWorkflowModule',
+      code: `
+        import { settle } from '../settle.workflow.ts'
+        it.prop('∀l_Ledger_≡Balanced', { of: [], subject: settle.decide }, (subject) => true)
+      `,
+      filename: FILE,
+    },
+    {
+      name: 'Should_Allow_DecideOfANamespaceMember_When_TheMemberIsDeclaredInAWorkflowModule',
+      code: `
+        import * as Settle from '../settle.workflow.js'
+        it.prop('∀l_Ledger_≡Balanced', { of: [], subject: Settle.settle.decide }, (subject) => true)
+      `,
+      filename: FILE,
+    },
     {
       name: 'Should_Allow_Subject_When_ImportedFromAWorkflowModule',
       code: `
@@ -153,6 +169,24 @@ ruleTester.run('workflow-property-subject', workflowPropertySubject, {
     },
   ],
   invalid: [
+    {
+      name: 'Should_Report_ForeignSubject_When_DecideBelongsToAValueDeclaredOutsideAWorkflowModule',
+      code: `
+        import { balanceOf } from '../entry.schema.ts'
+        it.prop('∀e_Entries_≡Balanced', { of: [], subject: balanceOf.decide }, (subject) => true)
+      `,
+      filename: FILE,
+      errors: [foreignError('the subject balanceOf, imported from ../entry.schema.ts and declared in entry.schema.ts')],
+    },
+    {
+      name: 'Should_Report_LocalSubject_When_DecideBelongsToAValueDeclaredInTheTestFile',
+      code: `
+        const settle = { decide: (l) => l }
+        it.prop('∀l_Ledger_≡Balanced', { of: [], subject: settle.decide }, (subject) => true)
+      `,
+      filename: FILE,
+      errors: [localError('the subject settle.decide, declared in the test file')],
+    },
     {
       name: 'Should_Report_ForeignSubject_When_ExportsBlockTheSubpath',
       code: `
