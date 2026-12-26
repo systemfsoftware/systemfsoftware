@@ -18,9 +18,9 @@ constructor, and the `Sandwich` chain's `decide` step demands the brand.
 - **Branching density** — nothing limits it, in a decision or outside one. A number cannot tell a rule
   hidden in the shell from a long but plain mapping, and splitting a function into helpers lowers it
   without moving the rule. That the shell decides nothing is owned by review.
-- **A hand-written `_tag` member** — `no-manual-tag-member`
-  (`@systemfsoftware/oxlint-plugin-effect-schema`): a `_tag` property signature is refused in every type
-  position, `.tst.ts` fixtures the only exclusion.
+- **A hand-written `_tag` member** — no lint rule. A plain tagged type, `Data.TaggedEnum` and
+  `Data.TaggedError` are allowed, because syntax cannot show whether a value crosses a boundary. The
+  command, decision and error a `Workflow.make` takes are still schemas.
 - **Where a schema may be declared** — `schema-declaration-location` and
   `schema-file-exports-schemas-only` (`@systemfsoftware/oxlint-plugin-effect-schema`): a module-scope
   schema lives in a `*.schema.ts` or in the owning `<stem>.workflow.ts`, and a schema file exports

@@ -137,11 +137,12 @@ const tsgoRulesPendingAdoption: ReadonlyArray<string> = [
   'effecttsgo/strict-effect-provide', // 24
   'effecttsgo/yield-in-call-argument', // 15
   'effecttsgo/prefer-schema-type-property', // 12
-  'effecttsgo/prefer-schema-tagged-error', // 2
   'effecttsgo/map-map-error-to-map-both', // 1
   'effecttsgo/prefer-effect-number',
   'effecttsgo/no-static-layer-on-service',
 ]
+
+const tsgoRulesThatBanDataTypes: ReadonlyArray<string> = ['effecttsgo/prefer-schema-tagged-error']
 
 const everyTsgoRule = Object.assign({}, ...Object.values(tsgoPresets).map((preset) => promoteWarnToError(preset.rules)))
 
@@ -165,7 +166,9 @@ const effectNativeRules = {
 } as const
 
 const adoptedTsgoRules = Object.fromEntries(
-  Object.entries(everyTsgoRule).filter(([rule]) => !tsgoRulesPendingAdoption.includes(rule)),
+  Object.entries(everyTsgoRule).filter(([rule]) =>
+    !tsgoRulesPendingAdoption.includes(rule) && !tsgoRulesThatBanDataTypes.includes(rule)
+  ),
 )
 
 export const libraryRules: NonNullable<OxlintConfig['rules']> = {
