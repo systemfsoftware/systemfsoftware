@@ -1,4 +1,5 @@
 import { Workflow } from '@systemfsoftware/effect-machine'
+import * as Data from 'effect/Data'
 import type { Result } from 'effect/Result'
 import * as S from 'effect/Schema'
 import { describe, expect, it } from 'tstyche'
@@ -16,6 +17,10 @@ class TurnedAway extends S.TaggedClass<TurnedAway, { readonly brand: unique symb
 }
 
 class DoorClosed extends S.TaggedError<DoorClosed, { readonly brand: unique symbol }>()('DoorClosed', {}) {}
+
+class PlainAdmit extends Data.TaggedClass('Admit')<{ readonly seats: number }> {}
+
+class PlainDoorClosed extends Data.TaggedError('DoorClosed')<{}> {}
 
 declare const decide: (command: Admit) => Result<Admitted | TurnedAway, DoorClosed>
 
@@ -57,6 +62,12 @@ describe('a decision takes schemas', () => {
     expect(Workflow.make).type.not.toBeCallableWith({ name, command: null, decision, error, decide })
     expect(Workflow.make).type.not.toBeCallableWith({ name, command, decision: null, error, decide })
     expect(Workflow.make).type.not.toBeCallableWith({ name, command, decision, error: null, decide })
+  })
+
+  it('Should_Refuse_When_ADataClassStandsForASchema', () => {
+    expect(Workflow.make).type.not.toBeCallableWith({ name, command: PlainAdmit, decision, error, decide })
+    expect(Workflow.make).type.not.toBeCallableWith({ name, command, decision: PlainAdmit, error, decide })
+    expect(Workflow.make).type.not.toBeCallableWith({ name, command, decision, error: PlainDoorClosed, decide })
   })
 
   it('Should_Refuse_When_APlainObjectStandsForASchema', () => {

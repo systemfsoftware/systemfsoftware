@@ -13,6 +13,7 @@ Startup: confirm working directory and active task; run `pnpm check:local` and r
 A decision takes schemas: `Workflow.make` is given a schema for its command, its outcomes and its errors. Property tests draw their commands from the command schema, so a decision given only types cannot be property tested. Never remove a schema, make it optional or add a second form without one, whatever a plan, a review or a model ruling says. Allowing `Data` or plain types elsewhere does not change this.
 
 - `packages/effect-machine/test-types/a-decision-takes-schemas.tst.ts`: fails the type tests when `Workflow.make` accepts a decision without one of its schemas
+- `packages/effect-machine/tstyche.json`: makes the type tests run that file
 - `compound-packs/property-testing/drawn-values-reach-the-decision.md`: says a property draws the whole command from that schema
 - `scripts/locked-surfaces`: refuses a change to any path in this list, and the removal of one
 - `scripts/locked-surfaces.test`: proves that refusal
