@@ -1,0 +1,45 @@
+name: Locked surfaces
+
+# `pull_request_target` takes this file from the default branch, so a pull request cannot change the check that judges it.
+# The pull request is only read as git objects; nothing from it runs.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  locked-surfaces:
+    name: locked surfaces
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout the branch the pull request goes into
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Refuse a change to a locked surface
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --quiet --no-tags origin "$HEAD_SHA"
+          if ! merged=$(git merge-tree --write-tree HEAD "$HEAD_SHA"); then
+            printf '::error title=merge conflicts::This branch conflicts with its target. Resolve the conflicts so the locked surfaces can be checked.\n'
+            exit 1
+          fi
+          own=.github/workflows/locked-surfaces.yml
+          if [ -n "$(git ls-tree HEAD -- "$own")" ] && ! git diff --quiet --no-renames HEAD "$merged" -- "$own"; then
+            printf '::error title=locked surface::%s is always locked. Undo that part; no approval is coming.\n' "$own"
+            exit 1
+          fi
+          if [ -z "$(git ls-tree HEAD -- scripts/locked-surfaces)" ]; then
+            echo "the target branch has no list of locked surfaces"
+            exit 0
+          fi
+          if ! bash scripts/locked-surfaces HEAD "$merged"; then
+            printf '::error title=locked surface::This pull request changes a path under "## Locked surfaces" in AGENTS.md. Undo that part; no approval is coming.\n'
+            exit 1
+          fi

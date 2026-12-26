@@ -17,8 +17,10 @@ class Backordered {
 
 const fits = (requested: number, onHand: number): boolean => requested <= onHand
 
-export const priceOrder = Workflow.make<{ readonly requested: number; readonly onHand: number }, Priced | Backordered>({
-  name: 'fixture.decision',
+export const priceOrder = Workflow.make({
+  command: Schema.Struct({ requested: Schema.Int, onHand: Schema.Int }),
+  decision: Schema.Union([Priced, Backordered]),
+  error: Schema.Never,
   decide: ({ requested, onHand }) =>
     Match.value(fits(requested, onHand)).pipe(
       Match.when(true, () => Result.succeed(Priced.make({ amount: requested }))),

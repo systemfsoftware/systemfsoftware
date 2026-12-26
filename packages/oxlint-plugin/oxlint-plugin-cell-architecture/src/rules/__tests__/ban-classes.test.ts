@@ -146,7 +146,7 @@ ruleTester.run('ban-classes', banClasses, {
       filename: PROD,
     },
     {
-      name: 'Should_Pass_When_ExtendsDataTaggedError',
+      name: 'Should_Pass_When_ExtendsDataTaggedError_SiblingRuleTerritoryIsSilent',
       code: `
         import { Data } from 'effect'
         class F extends Data.TaggedError("F")<{ readonly code: number }> {}

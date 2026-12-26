@@ -72,16 +72,10 @@ const schemaRulesKeyedOnFilename = {
   '@systemfsoftware/oxlint-plugin-effect-schema/schema-file-imports-pure-modules-only': 'off',
 } as const
 
-const typesWithoutASchemaAllowed = {
-  '@systemfsoftware/oxlint-plugin-effect-schema/ban-data-taggederror': 'off',
-  '@systemfsoftware/oxlint-plugin-effect-schema/no-manual-tag-member': 'off',
-} as const
-
 export const rules: NonNullable<OxlintConfig['rules']> = {
   ...stockRules,
   ...effectSchema.configs.recommended.rules,
   ...schemaRulesKeyedOnFilename,
-  ...typesWithoutASchemaAllowed,
   ...dmmfWorkflow.configs.recommended.rules,
 }
 

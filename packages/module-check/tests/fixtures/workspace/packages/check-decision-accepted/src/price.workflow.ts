@@ -9,11 +9,10 @@ const Refused = Schema.TaggedStruct('Refused', {})
 const fits = (requested: number, onHand: number): boolean => requested <= onHand
 const shortfall = (requested: number, onHand: number): number => requested - onHand
 
-export const priceOrder = Workflow.make<
-  typeof Command.Type,
-  typeof Priced.Type | typeof Backordered.Type | typeof Refused.Type
->({
-  name: 'fixture.decision',
+export const priceOrder = Workflow.make({
+  command: Command,
+  decision: Schema.Union([Priced, Backordered, Refused]),
+  error: Schema.Never,
   decide: ({ requested, onHand }) =>
     Match.value(fits(requested, onHand)).pipe(
       Match.when(true, () => Result.succeed(Priced.make({ amount: requested }))),
