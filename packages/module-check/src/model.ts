@@ -1,6 +1,5 @@
-import type { Comment, Expression, Node, Program } from 'oxc-parser'
+import type { Expression, Node, Program } from 'oxc-parser'
 import { firstErrorPosition, memberNameOf, parseSourceFile, unwrapExpression } from './ast.js'
-import { codeLineCountOf } from './codeLines.js'
 import { declarationsIn, type ExportEntry, type ImportBinding, type TopDeclaration } from './module-declarations.js'
 import { describeOrigin, type Origin } from './origin.js'
 import { findPatternPath } from './patterns.js'
@@ -23,7 +22,6 @@ export class ModuleModel {
   readonly file: string
   readonly program: Program
   readonly lineStarts: readonly number[]
-  readonly codeLineCount: number
   readonly topDeclarations: readonly TopDeclaration[]
   readonly imports: readonly ImportBinding[]
   readonly exports: readonly ExportEntry[]
@@ -33,11 +31,10 @@ export class ModuleModel {
   private readonly exportOriginCache = new Map<string, Origin>()
   private readonly resolver: Resolver
 
-  constructor(file: string, text: string, program: Program, comments: readonly Comment[], loader: ModelLoader) {
+  constructor(file: string, text: string, program: Program, loader: ModelLoader) {
     this.file = file
     this.program = program
     this.lineStarts = lineStartsOf(text)
-    this.codeLineCount = codeLineCountOf(text, this.lineStarts, comments, program.hashbang)
     this.loader = loader
     this.resolver = loader.resolver
 
@@ -314,5 +311,5 @@ export const loadSourceModel = (file: string, loader: ModelLoader): ModelLoad =>
       offset: firstErrorPosition(parsed.errors),
     }
   }
-  return { ok: true, model: new ModuleModel(file, parsed.text, parsed.program, parsed.comments, loader) }
+  return { ok: true, model: new ModuleModel(file, parsed.text, parsed.program, loader) }
 }
