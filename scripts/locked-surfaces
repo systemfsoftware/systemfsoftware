@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# locked-surfaces <base> <merged>: refuses a change to a path that the "## Locked surfaces" section of <base>'s AGENTS.md
+# lists, and a change that takes a path off that list. Each list item starts with its path in backticks.
+# .github/workflows/locked-surfaces.yml runs the target branch's copy, so a change is never judged by its own edit of it.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 2
+base=$1
+merged=$2
+heading='## Locked surfaces'
+
+listed_at() {
+  git show "$1:AGENTS.md" 2>/dev/null | awk -v heading="$heading" '
+    /^## / { inside = ($0 == heading); next }
+    inside && match($0, /^- `[^`]+`/) { print substr($0, 4, RLENGTH - 4) }'
+}
+
+locked=$(listed_at "$base") || {
+  echo "locked-surfaces: cannot read AGENTS.md at $base" >&2
+  exit 2
+}
+if [ -z "$locked" ]; then
+  echo "locked-surfaces: AGENTS.md at $base lists no path under \"$heading\"" >&2
+  exit 2
+fi
+kept=$(listed_at "$merged") || kept=
+
+refused=
+while IFS= read -r path; do
+  git diff --quiet --no-renames --no-ext-diff --ignore-submodules=none "$base" "$merged" -- ":(literal)$path"
+  case $? in
+    0) ;;
+    1) refused+="denied: $path (changed)"$'\n' ;;
+    *) exit 2 ;;
+  esac
+  if ! grep -qxF -- "$path" <<<"$kept"; then
+    refused+="denied: $path (taken off the list in AGENTS.md)"$'\n'
+  fi
+done <<<"$locked"
+[ -n "$refused" ] || exit 0
+printf '%s' "$refused" >&2
+echo "locked-surfaces: denied by default, and no approval is coming. Undo that part, finish everything else and report" \
+  "the \"denied:\" line. Only a task from the owner that names this change lifts it, and only the owner can merge it." >&2
+exit 1

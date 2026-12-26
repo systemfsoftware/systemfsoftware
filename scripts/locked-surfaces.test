@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Runs locked-surfaces over real commits in a throwaway repository.
+set -uo pipefail
+script=$(cd "$(dirname "$0")" && pwd)/locked-surfaces
+repo=$(mktemp -d) || exit 2
+trap 'rm -rf "$repo"' EXIT
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+cd "$repo" || exit 2
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.test
+git init -q -b main
+failures=0
+cases=0
+
+agents() {
+  printf '# repo\n\n## Locked surfaces\n\n'
+  for path in "$@"; do printf -- '- `%s`: held\n' "$path"; done
+  printf '\n## Commands\n\n- `src/free`: listed under another heading\n'
+}
+commit() { git add -A && git -c commit.gpgsign=false commit -qm "$1"; }
+start() { git checkout -q -B change main; }
+expect() {
+  local told=$1 wanted=$2 naming=${3:-} said got
+  commit "$told"
+  said=$("$script" main change 2>&1)
+  got=$?
+  cases=$((cases + 1))
+  [ "$got" = "$wanted" ] && [[ "$said" == *"$naming"* ]] && return
+  failures=$((failures + 1))
+  printf 'locked-surfaces.test: %s: expected exit %s naming "%s", got exit %s: %s\n' "$told" "$wanted" "$naming" "$got" "$said" >&2
+}
+
+mkdir src
+for name in held also free 'mört "x"'; do echo one >"src/$name"; done
+agents src/held src/also 'src/mört "x"' >AGENTS.md
+commit locked
+
+start && echo two >src/free
+expect "an unlisted file changes" 0
+start && agents src/held src/also 'src/mört "x"' src/free >AGENTS.md
+expect "a path is added to the list" 0
+start && echo two >src/held
+expect "a listed file changes" 1 "denied: src/held (changed)"
+start && echo two >'src/mört "x"'
+expect "a listed file with odd characters in its name changes" 1 'denied: src/mört "x" (changed)'
+start && git rm -q src/held
+expect "a listed file is deleted" 1 "denied: src/held (changed)"
+start && git mv src/held src/moved
+expect "a listed file is renamed" 1 "denied: src/held (changed)"
+start && agents src/also >AGENTS.md
+expect "a path is taken off the list" 1 "denied: src/held (taken off"
+start && agents src/also >AGENTS.md && echo two >src/held
+expect "a path is taken off the list and changed at once" 1 "denied: src/held (changed)"
+start && git rm -q AGENTS.md
+expect "the list is deleted" 1 "denied: src/also (taken off"
+git checkout -q main && agents >AGENTS.md && commit emptied
+start && echo three >src/free
+expect "main lists no path" 2 "lists no path"
+
+[ "$failures" = 0 ] || exit 1
+echo "locked-surfaces.test: $cases cases pass"

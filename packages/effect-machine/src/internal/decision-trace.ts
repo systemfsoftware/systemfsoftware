@@ -3,9 +3,24 @@ import { dual } from 'effect/Function'
 import * as Option from 'effect/Option'
 import { isSuccess } from 'effect/Result'
 import type { Result } from 'effect/Result'
+import type * as Schema from 'effect/Schema'
 import type { Span } from 'effect/Tracer'
-import { WorkflowTypeId } from '../WorkflowBrand.js'
-import type { WorkflowSummary } from '../WorkflowBrand.js'
+import { InstrumentationBrand, WorkflowTypeId } from '../WorkflowBrand.js'
+import type { InstrumentationMap } from '../WorkflowBrand.js'
+
+/**
+ * The labels each class of a decision or error schema declares, under the `_tag` its instances carry.
+ *
+ * @internal
+ */
+export type LabelsByTag = ReadonlyMap<string, InstrumentationMap>
+
+type WorkflowSummary = {
+  readonly name: string
+  readonly command: Schema.Constraint
+  // `make` always sets it. Optional because the public `WorkflowSchemas` type does not declare it.
+  readonly labels?: { readonly success: LabelsByTag; readonly failure: LabelsByTag }
+}
 
 /** @internal */
 export interface TracedWorkflow<Command, Decision, Error> {
@@ -26,18 +41,28 @@ export interface TracedDecider {
 }
 
 type Reflected = string | number | boolean | bigint | symbol | object | null | undefined
-
-type ReflectedRecord = Readonly<Record<PropertyKey, Reflected>>
+/** @internal */
+export type ReflectedRecord = Readonly<Record<PropertyKey, Reflected>>
 
 const MAX_RECORDED_RUNS = 8
 
 const runsBySpan = new WeakMap<Span, Map<string, number>>()
 
-const isRecord = (value: unknown): value is ReflectedRecord =>
+/** @internal */
+export const isRecord = (value: unknown): value is ReflectedRecord =>
   (typeof value === 'object' || typeof value === 'function') && value !== null
 
-const heldUnder = <Holder>(holder: Holder, key: string): Reflected =>
-  isRecord(holder) && Object.hasOwn(holder, key) ? holder[key] : undefined
+const isInstrumentationMap = (value: unknown): value is InstrumentationMap =>
+  isRecord(value) && Object.values(value).every((entry) => typeof entry === 'string')
+
+const entriesOf = (map: InstrumentationMap): ReadonlyArray<readonly [string, string]> => Object.entries(map)
+
+/** @internal */
+export const brandMapOf = <Holder>(holder: Holder): InstrumentationMap => {
+  if (!isRecord(holder)) return {}
+  const declared = holder[InstrumentationBrand]
+  return isInstrumentationMap(declared) ? declared : {}
+}
 
 const tagIfPresent = <Value>(value: Value): string | undefined => {
   if (!isRecord(value)) return undefined
@@ -48,25 +73,33 @@ const tagIfPresent = <Value>(value: Value): string | undefined => {
 const outcomeOf = <Value>(value: Value): string =>
   Array.isArray(value) ? `list:${value.length}` : tagIfPresent(value) ?? ''
 
-const memberTagsOf = <Command>(command: Command): Readonly<Record<string, string>> => {
-  if (!isRecord(command) || Array.isArray(command)) return {}
+const fieldsOf = <SchemaValue>(schema: SchemaValue): ReadonlyArray<string> => {
+  if (!isRecord(schema)) return []
+  const fields = schema['fields']
+  return isRecord(fields) ? Object.keys(fields) : []
+}
+
+const memberTagsOf = <Command>(
+  command: Command,
+  fields: ReadonlyArray<string>,
+): Readonly<Record<string, string>> => {
+  if (!isRecord(command)) return {}
   return Object.fromEntries(
-    Object.entries(command)
-      .filter(([field]) => field !== '_tag')
-      .flatMap(([field, member]) => {
-        const tag = tagIfPresent(member)
+    fields
+      .filter((field) => field !== '_tag')
+      .flatMap((field) => {
+        const tag = tagIfPresent(command[field])
         return tag === undefined ? [] : [[field, tag] as const]
       }),
   )
 }
 
-const labelledAttributesOf = <Labels, Value>(labels: Labels, value: Value): Readonly<Record<string, Reflected>> => {
-  if (!isRecord(labels) || !isRecord(value)) return {}
-  return Object.fromEntries(
-    Object.entries(labels).flatMap(([field, attribute]) =>
-      typeof attribute === 'string' ? [[attribute, value[field]] as const] : []
-    ),
-  )
+const mappedAttributesOf = <Value>(
+  entries: ReadonlyArray<readonly [string, string]>,
+  value: Value,
+): Readonly<Record<string, Reflected>> => {
+  if (!isRecord(value)) return {}
+  return Object.fromEntries(entries.map(([field, attribute]) => [attribute, value[field]] as const))
 }
 
 const workflowKey = (name: string, ordinal: number, field: string): string =>
@@ -82,43 +115,46 @@ const nextOrdinal = (span: Span, name: string): number => {
 }
 
 const attributesOf = <Command, Decision, Error>(
-  { name, labels }: WorkflowSummary,
+  schemas: WorkflowSummary,
   command: Command,
   outcome: Result<Decision, Error>,
   ordinal: number,
 ): Readonly<Record<string, Reflected>> => {
+  const name = schemas.name
   const commandTag = tagIfPresent(command)
   const outcomeValue = isSuccess(outcome) ? outcome.success : outcome.failure
+  const resultClass = isSuccess(outcome) ? 'success' : 'failure'
   const outcomeText = outcomeOf(outcomeValue)
-  const outcomeLabels = heldUnder(heldUnder(labels, isSuccess(outcome) ? 'decision' : 'error'), outcomeText)
+  // Labels come from the declared class that shares the outcome's `_tag`, so a copy of an instance keeps them.
+  const outcomeLabels = schemas.labels?.[resultClass].get(outcomeText) ?? {}
   // Label keys are never numbered, so a later run writing them would replace the first run's values.
   const writesLabels = ordinal === 1
   return {
-    ...writesLabels ? labelledAttributesOf(heldUnder(labels, 'command'), command) : {},
+    ...writesLabels ? mappedAttributesOf(entriesOf(brandMapOf(schemas.command)), command) : {},
     ...commandTag === undefined ? {} : { [workflowKey(name, ordinal, 'command_tag')]: commandTag },
-    [workflowKey(name, ordinal, 'member_tags')]: memberTagsOf(command),
+    [workflowKey(name, ordinal, 'member_tags')]: memberTagsOf(command, fieldsOf(schemas.command)),
     [workflowKey(name, ordinal, 'outcome')]: outcomeText,
-    [workflowKey(name, ordinal, 'result_class')]: isSuccess(outcome) ? 'success' : 'failure',
-    ...writesLabels ? labelledAttributesOf(outcomeLabels, outcomeValue) : {},
+    [workflowKey(name, ordinal, 'result_class')]: resultClass,
+    ...writesLabels ? mappedAttributesOf(entriesOf(outcomeLabels), outcomeValue) : {},
   }
 }
 
 const annotateDecision = <Command, Decision, Error>(
-  summary: WorkflowSummary,
+  schemas: WorkflowSummary,
   command: Command,
   outcome: Result<Decision, Error>,
 ): Effect.Effect<void> =>
   Effect.gen(function*() {
     const span = yield* Effect.currentSpan.pipe(Effect.option)
     if (Option.isNone(span)) return
-    const ordinal = nextOrdinal(span.value, summary.name)
+    const ordinal = nextOrdinal(span.value, schemas.name)
     if (ordinal > MAX_RECORDED_RUNS) {
       yield* Effect.annotateCurrentSpan({
-        [`workflow.${summary.name}.omitted`]: ordinal - MAX_RECORDED_RUNS,
+        [`workflow.${schemas.name}.omitted`]: ordinal - MAX_RECORDED_RUNS,
       })
       return
     }
-    yield* Effect.annotateCurrentSpan(attributesOf(summary, command, outcome, ordinal))
+    yield* Effect.annotateCurrentSpan(attributesOf(schemas, command, outcome, ordinal))
   })
 
 /**
@@ -136,8 +172,8 @@ export const decideWithTrace: TracedDecider = dual(
     command: Command,
   ): Effect.Effect<Result<Decision, Error>> =>
     Effect.suspend(() => {
-      const summary = workflow.decide[WorkflowTypeId]
+      const schemas = workflow.decide[WorkflowTypeId]
       const outcome = workflow.decide(command)
-      return Effect.as(annotateDecision(summary, command, outcome), outcome)
+      return Effect.as(annotateDecision(schemas, command, outcome), outcome)
     }),
 )

@@ -124,7 +124,9 @@ ruleTester.run('make-body-purity', makeBodyPurity, {
 export class DecisionA extends S.TaggedClass<DecisionA>()('DecisionA', {}) {}
 
 export const workflow = Workflow.make({
-  name: 'fixture.decision',
+  command: Cmd,
+  decision: Decision,
+  error: S.Never,
   decide: (command: { readonly tag: 'a' }): Result.Result<DecisionA, never> =>
     Match.value(command).pipe(
       Match.tag('a', () => Result.succeed(DecisionA.make())),
@@ -143,7 +145,9 @@ class Cmd extends S.TaggedClass<Cmd>()('Cmd', {}) {}
 class Decision extends S.TaggedClass<Decision>()('Decision', {}) {}
 
 export const workflow = W.make({
-  name: 'fixture.decision',
+  command: Cmd,
+  decision: Decision,
+  error: S.Never,
   decide: (command: { readonly tag: 'a' }): Result.Result<string, never> =>
     Match.value(command).pipe(
       Match.tag('a', () => Result.succeed('a')),
@@ -162,7 +166,9 @@ class Cmd extends S.TaggedClass<Cmd>()('Cmd', {}) {}
 class Decision extends S.TaggedClass<Decision>()('Decision', {}) {}
 
 export const workflow = Workflow.make({
-  name: 'fixture.decision',
+  command: Cmd,
+  decision: Decision,
+  error: S.Never,
   decide: (command: { readonly tag: 'a' }): Result.Result<string, never> =>
     Match.value(command).pipe(
       Match.tag('a', () => Result.succeed('a')),
@@ -320,7 +326,9 @@ class Decision extends S.TaggedClass<Decision>()('Decision', {}) {}
 
 const W = Workflow
 export const workflow = W.make({
-  name: 'fixture.decision',
+  command: Cmd,
+  decision: Decision,
+  error: S.Never,
   decide: (x: number): Result.Result<number, never> => Result.succeed(x + 1),
 })`,
     },
@@ -334,7 +342,9 @@ class Cmd extends S.TaggedClass<Cmd>()('Cmd', {}) {}
 class Decision extends S.TaggedClass<Decision>()('Decision', {}) {}
 
 export const workflow = Workflow['make']({
-  name: 'fixture.decision',
+  command: Cmd,
+  decision: Decision,
+  error: S.Never,
   decide: (x: number): Result.Result<number, never> => Result.succeed(x + 1),
 })`,
     },
@@ -348,7 +358,9 @@ class Cmd extends S.TaggedClass<Cmd>()('Cmd', {}) {}
 class Decision extends S.TaggedClass<Decision>()('Decision', {}) {}
 
 export const workflow = Workflow.make.bind(Workflow)({
-  name: 'fixture.decision',
+  command: Cmd,
+  decision: Decision,
+  error: S.Never,
   decide: (x: number): Result.Result<number, never> => Result.succeed(x + 1),
 })`,
     },
@@ -363,7 +375,9 @@ class Decision extends S.TaggedClass<Decision>()('Decision', {}) {}
 
 const { make } = Workflow
 export const workflow = make({
-  name: 'fixture.decision',
+  command: Cmd,
+  decision: Decision,
+  error: S.Never,
   decide: (x: number): Result.Result<number, never> => Result.succeed(x + 1),
 })`,
     },
@@ -378,7 +392,9 @@ class Decision extends S.TaggedClass<Decision>()('Decision', {}) {}
 
 const { make: m } = Workflow
 export const workflow = m({
-  name: 'fixture.decision',
+  command: Cmd,
+  decision: Decision,
+  error: S.Never,
   decide: (x: number): Result.Result<number, never> => Result.succeed(x + 1),
 })`,
     },
@@ -394,7 +410,9 @@ class Decision extends S.TaggedClass<Decision>()('Decision', {}) {}
 const W = Workflow
 const V = W
 export const workflow = V.make({
-  name: 'fixture.decision',
+  command: Cmd,
+  decision: Decision,
+  error: S.Never,
   decide: (x: number): Result.Result<number, never> => Result.succeed(x + 1),
 })`,
     },
@@ -458,29 +476,6 @@ export const workflow = V.make({
       code: makeWorkflow(
         `(offset: number): Result.Result<Positions.Position, never> => Result.succeed(Positions.Position.make({ offset }))`,
         `import * as Positions from './positions.js'`,
-      ),
-    },
-    {
-      name: 'Should_Pass_When_BodyCallsAnImportedDataConstructor',
-      code: makeWorkflow(
-        `(offset: number) => Result.succeed(offset > 0 ? Placed({ offset }) : Answer.Missing())`,
-        `import { Answer, Placed } from './positions.js'`,
-      ),
-    },
-    {
-      name: 'Should_Pass_When_BodyBuildsFromATaggedEnumThatSharesItsTypesName',
-      code: makeWorkflow(
-        `(offset: number) => Result.succeed(offset > 0 ? Answer.Placed({ offset }) : Answer.Missing())`,
-        `import * as Data from 'effect/Data'
-type Answer = Data.TaggedEnum<{ Placed: { readonly offset: number }; Missing: {} }>
-const Answer = Data.taggedEnum<Answer>()`,
-      ),
-    },
-    {
-      name: 'Should_Pass_When_BodyMatchesWithAnImportedTaggedEnum',
-      code: makeWorkflow(
-        `(answer: Answer) => Result.succeed(Answer.$match(answer, { Placed: () => 1, Missing: () => 0 }))`,
-        `import { Answer } from './positions.js'`,
       ),
     },
     {

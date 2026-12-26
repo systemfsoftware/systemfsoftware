@@ -3,7 +3,6 @@ import {
   Cause,
   Clock,
   Context,
-  Data,
   Deferred,
   Duration,
   Effect,
@@ -26,12 +25,30 @@ const Expired = Schema.TaggedStruct('Expired', { at: Schema.Finite })
 const Waiting = Schema.TaggedStruct('Waiting', {})
 const Asking = Schema.TaggedStruct('Asking', {})
 
-type AnswerDecision = Data.TaggedEnum<{ Accepted: { readonly value: string }; Refused: {} }>
-const { Accepted, Refused } = Data.taggedEnum<AnswerDecision>()
+const AnswerTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/tests/AnswerDecision')
+type AnswerTypeId = typeof AnswerTypeId
 
-const answerDecision = makeWorkflow<typeof Answer.Type, AnswerDecision>({
+class Accepted extends Schema.TaggedClass<Accepted, { readonly brand: unique symbol }>()('Accepted', {
+  value: Schema.String,
+}) {
+  readonly [AnswerTypeId] = AnswerTypeId
+}
+
+class Refused extends Schema.TaggedClass<Refused, { readonly brand: unique symbol }>()('Refused', {}) {
+  readonly [AnswerTypeId] = AnswerTypeId
+}
+
+const answerDecision = makeWorkflow({
   name: 'test.answer_decision',
-  decide: ({ value }) => Result.succeed(value.length > 0 ? Accepted({ value }) : Refused()),
+  command: Answer,
+  decision: Schema.Union([Accepted, Refused]),
+  error: Schema.Never,
+  decide: (answer: typeof Answer.Type) =>
+    Match.value(answer.value.length > 0).pipe(
+      Match.when(true, () => Result.succeed(Accepted.make({ value: answer.value }))),
+      Match.when(false, () => Result.succeed(Refused.make({}))),
+      Match.exhaustive,
+    ),
 })
 
 class Greeter extends Service<Greeter, {
