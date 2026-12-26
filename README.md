@@ -30,59 +30,35 @@ pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 
 ### 1. Declare the Pure Decision Workflow
 
-A workflow is a pure function from a command to one of its declared outcomes or a typed error. Outcomes share a family brand (`Symbol.for`):
+A workflow is a pure function from a command to one of its declared outcomes or a typed error. It decodes nothing, so its types are plain types:
 
 ```ts
 import { Workflow } from '@systemfsoftware/effect-machine'
-import { Match, Result, Schema as S } from 'effect'
+import { Data, Result } from 'effect'
 
-// Family brand distinguishing this decision's variants
-const AllocationTypeId: unique symbol = Symbol.for('inventory/Allocation')
-type AllocationTypeId = typeof AllocationTypeId
-
-export class AllocateStockCommand extends S.Class<AllocateStockCommand>('AllocateStockCommand')({
-  orderId: S.String,
-  requestedQuantity: S.Int.pipe(S.check(S.isGreaterThan(0))),
-  availableQuantity: S.Int.pipe(S.check(S.isGreaterThanOrEqualTo(0))),
-}) {}
-
-export class StockAllocated extends S.TaggedClass<StockAllocated>()('StockAllocated', {
-  orderId: S.String,
-  quantity: S.Int,
-}) {
-  readonly [AllocationTypeId] = AllocationTypeId
+export interface AllocateStock {
+  readonly orderId: string
+  readonly requestedQuantity: number
+  readonly availableQuantity: number
 }
 
-export class InsufficientStockRefusal extends S.TaggedError<InsufficientStockRefusal>()('InsufficientStockRefusal', {
-  orderId: S.String,
-  deficit: S.Int,
-}) {
-  readonly [AllocationTypeId] = AllocationTypeId
+export interface StockAllocated {
+  readonly _tag: 'StockAllocated'
+  readonly orderId: string
+  readonly quantity: number
 }
 
-export const allocateStockWorkflow = Workflow.make({
+export class InsufficientStock extends Data.TaggedError('InsufficientStock')<{
+  readonly orderId: string
+  readonly deficit: number
+}> {}
+
+export const allocateStockWorkflow = Workflow.make<AllocateStock, StockAllocated, InsufficientStock>({
   name: 'inventory.allocate_stock',
-  command: AllocateStockCommand,
-  decision: StockAllocated,
-  error: InsufficientStockRefusal,
-  decide: (cmd) =>
-    Match.value(cmd.availableQuantity >= cmd.requestedQuantity).pipe(
-      Match.when(true, () =>
-        Result.succeed(
-          new StockAllocated({
-            orderId: cmd.orderId,
-            quantity: cmd.requestedQuantity,
-          }),
-        )),
-      Match.when(false, () =>
-        Result.fail(
-          new InsufficientStockRefusal({
-            orderId: cmd.orderId,
-            deficit: cmd.requestedQuantity - cmd.availableQuantity,
-          }),
-        )),
-      Match.exhaustive,
-    ),
+  decide: ({ orderId, requestedQuantity, availableQuantity }) =>
+    availableQuantity >= requestedQuantity
+      ? Result.succeed({ _tag: 'StockAllocated', orderId, quantity: requestedQuantity })
+      : Result.fail(new InsufficientStock({ orderId, deficit: requestedQuantity - availableQuantity })),
 })
 ```
 
@@ -93,7 +69,7 @@ Read through an Effect service, run the pure decision with `Workflow.decide`, an
 ```ts
 import { Workflow } from '@systemfsoftware/effect-machine'
 import { Context, Effect, Result } from 'effect'
-import { AllocateStockCommand, allocateStockWorkflow } from './allocate-stock.workflow.js'
+import { allocateStockWorkflow } from './allocate-stock.workflow.js'
 
 export class InventoryStore extends Context.Service<InventoryStore, {
   readonly getAvailableStock: (sku: string) => Effect.Effect<{ readonly quantity: number }>
@@ -111,11 +87,11 @@ export const allocateStock = Effect.fn('allocateStock')(function*(request: Order
   const stock = yield* inventory.getAvailableStock(request.sku)
   const outcome = yield* Effect.result(Workflow.decide(
     allocateStockWorkflow,
-    AllocateStockCommand.make({
+    {
       orderId: request.orderId,
       requestedQuantity: request.requestedQuantity,
       availableQuantity: stock.quantity,
-    }),
+    },
   ))
   return yield* Result.match(outcome, {
     onSuccess: ({ orderId, quantity }) =>

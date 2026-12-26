@@ -34,9 +34,7 @@ const inMakeBody = (body: string): string =>
   `${MAKE_IMPORTS}
 ${SCHEMA_CLASSES}
 export const decision = Workflow.make({
-  command: Cmd,
-  decision: Decision,
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (input: unknown): Result.Result<string, never> => ${body},
 })`
 
@@ -276,9 +274,7 @@ export const decision = Workflow.make({ decide, command: Cmd, decision: Decision
       code: `${MAKE_IMPORTS}
 ${SCHEMA_CLASSES}
 export const decision = Workflow['make']({
-  command: Cmd,
-  decision: Decision,
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (input: unknown): Result.Result<string, never> =>
     Match.value(input).pipe(
       Match.tag('A', () => Result.succeed('a')),
@@ -349,9 +345,7 @@ export const decision = Workflow.make({ decide, command: Cmd, decision: Decision
       code: `${MAKE_IMPORTS}
 ${SCHEMA_CLASSES}
 export const decision = Workflow['make']({
-  command: Cmd,
-  decision: Decision,
-  error: S.Never,
+  name: 'fixture.decision',
   decide: (input: Cmd): Result.Result<string, never> =>
     Match.value(input).pipe(
       Match.tag('A', () => a),

@@ -6,16 +6,12 @@ const Command = Schema.Struct({ id: Schema.String })
 const Accepted = Schema.TaggedStruct('Accepted', {})
 const Refused = Schema.TaggedStruct('Refused', {})
 
-export const checkStock = W.make({
-  command: Command,
-  decision: Schema.Union([Accepted, Refused]),
-  error: Schema.Never,
+export const checkStock = W.make<typeof Command.Type, typeof Accepted.Type | typeof Refused.Type>({
+  name: 'fixture.decision',
   decide: () => Result.succeed(Accepted.make({})),
 })
 
-export const reserveStock = Workflow.make({
-  command: Command,
-  decision: Schema.Union([Accepted, Refused]),
-  error: Schema.Never,
+export const reserveStock = Workflow.make<typeof Command.Type, typeof Accepted.Type | typeof Refused.Type>({
+  name: 'fixture.decision',
   decide: () => Result.succeed(Accepted.make({})),
 })

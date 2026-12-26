@@ -3,7 +3,7 @@ import { walk } from '../ast.js'
 import type { DecisionUseContext } from './decision-context.js'
 import { allowedWorkflowDecideCall, isKnownDecisionExpression, nearestFunctionOf } from './decision-policy.js'
 import { isDecideFnOrigin } from './decision-syntax.js'
-import { type DecisionShape, readDecisionShape } from './whole-answer-schema.js'
+import { type DecisionShape, readDecisionShape } from './whole-answer-shape.js'
 
 export interface OutcomeCall {
   readonly call: CallExpression

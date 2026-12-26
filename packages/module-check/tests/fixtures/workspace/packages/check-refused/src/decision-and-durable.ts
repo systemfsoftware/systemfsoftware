@@ -6,10 +6,8 @@ const Command = Schema.Struct({ id: Schema.String })
 const Done = Schema.TaggedStruct('Done', {})
 const Waiting = Schema.TaggedStruct('Waiting', {})
 
-export const settleOrder = Workflow.make({
-  command: Command,
-  decision: Schema.Union([Done, Waiting]),
-  error: Schema.Never,
+export const settleOrder = Workflow.make<typeof Command.Type, typeof Done.Type | typeof Waiting.Type>({
+  name: 'fixture.decision',
   decide: () => Result.succeed(Done.make({})),
 })
 

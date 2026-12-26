@@ -14,6 +14,8 @@ export type MessageIds = 'unconstructedVariant'
 const RESULT_TYPE_NAME = 'Result'
 const SCHEMA_MAKE_MEMBER = 'make'
 const SCHEMA_UNION_MEMBER = 'Union'
+const DATA_ENUM_NAME = 'TaggedEnum'
+const TAG_PROPERTY = '_tag'
 const MAX_ALIAS_HOPS = 8
 
 type Channel = 'decision' | 'error'
@@ -26,6 +28,7 @@ interface DeclaredVariant {
 
 interface FileFacts {
   readonly aliases: ReadonlyMap<string, ESTree.Node>
+  readonly interfaces: ReadonlyMap<string, readonly ESTree.TSSignature[]>
   readonly unionMembers: ReadonlyMap<string, readonly ESTree.Node[]>
   /** Variant classes this file declares — the only names a channel annotation can declare. */
   readonly declaredClassNames: ReadonlySet<string>
@@ -80,8 +83,45 @@ const unionMembersOf = (node: ESTree.Expression): readonly ESTree.Node[] | null 
   return members.length === 0 ? null : members
 }
 
+const keyName = (key: ESTree.PropertyKey): string | null => {
+  if (key.type === 'Identifier') return key.name
+  return key.type === 'Literal' && typeof key.value === 'string' ? key.value : null
+}
+
+const literalTagOf = (members: readonly ESTree.TSSignature[]): string | null => {
+  for (const member of members) {
+    if (member.type !== 'TSPropertySignature' || keyName(member.key) !== TAG_PROPERTY) continue
+    const type = member.typeAnnotation?.typeAnnotation
+    if (type?.type !== 'TSLiteralType' || type.literal.type !== 'Literal') return null
+    return typeof type.literal.value === 'string' ? type.literal.value : null
+  }
+  return null
+}
+
+/** The variants of a written `Data.TaggedEnum<{ … }>`, or `null` when the node is not one. */
+const enumKeysOf = (node: ESTree.Node): readonly ESTree.TSPropertySignature[] | null => {
+  if (node.type !== 'TSTypeReference' || writtenTypeName(node.typeName) !== DATA_ENUM_NAME) return null
+  const variants = node.typeArguments?.params[0]
+  if (variants?.type !== 'TSTypeLiteral') return null
+  return variants.members.filter((member) => member.type === 'TSPropertySignature')
+}
+
+/** Every string an expression may take: a literal, or either side of a condition. */
+const stringsOf = (node: ESTree.Node): readonly string[] => {
+  if (node.type === 'Literal') return typeof node.value === 'string' ? [node.value] : []
+  if (node.type === 'ConditionalExpression') return [...stringsOf(node.consequent), ...stringsOf(node.alternate)]
+  return node.type === 'TSAsExpression' ? stringsOf(node.expression) : []
+}
+
+const calledNameOf = (callee: ESTree.Expression): string | null => {
+  if (isIdentifierNode(callee)) return callee.name
+  if (callee.type !== 'MemberExpression' || callee.computed) return null
+  return callee.property.type === 'Identifier' ? callee.property.name : null
+}
+
 const collectFileFacts = (context: Context): FileFacts => {
   const aliases = new Map<string, ESTree.Node>()
+  const interfaces = new Map<string, readonly ESTree.TSSignature[]>()
   const unionMembers = new Map<string, readonly ESTree.Node[]>()
   const declaredClassNames = new Set<string>()
   const constructedNames = new Set<string>()
@@ -90,6 +130,9 @@ const collectFileFacts = (context: Context): FileFacts => {
     switch (node.type) {
       case 'TSTypeAliasDeclaration':
         aliases.set(node.id.name, node.typeAnnotation)
+        return
+      case 'TSInterfaceDeclaration':
+        interfaces.set(node.id.name, node.body.body)
         return
       case 'ClassDeclaration':
       case 'ClassExpression':
@@ -113,14 +156,24 @@ const collectFileFacts = (context: Context): FileFacts => {
       case 'CallExpression': {
         const name = receiverOfSchemaMemberCall(node.callee, SCHEMA_MAKE_MEMBER)
         if (name !== null) constructedNames.add(name)
+        const called = calledNameOf(node.callee)
+        if (called !== null) constructedNames.add(called)
+        // `Result.map(checked, Accepted)` hands the constructor over instead of calling it.
+        for (const argument of node.arguments) {
+          const handed = argument.type === 'SpreadElement' ? null : calledNameOf(argument)
+          if (handed !== null) constructedNames.add(handed)
+        }
         return
       }
+      case 'Property':
+        if (keyName(node.key) === TAG_PROPERTY) { for (const tag of stringsOf(node.value)) constructedNames.add(tag) }
+        return
       default:
         return
     }
   })
 
-  return { aliases, unionMembers, declaredClassNames, constructedNames }
+  return { aliases, interfaces, unionMembers, declaredClassNames, constructedNames }
 }
 
 const resolveResultReference = (node: ESTree.Node, facts: FileFacts, hops: number): ESTree.Node => {
@@ -143,8 +196,24 @@ const declaredVariantsOf = (
   if (unwrapped.type === 'TSUnionType') {
     return unwrapped.types.flatMap((member) => declaredVariantsOf(member, channel, facts, hops))
   }
+  const enumKeys = enumKeysOf(unwrapped)
+  if (enumKeys !== null) {
+    return enumKeys.flatMap((member) => {
+      const tag = keyName(member.key)
+      return tag === null ? [] : [{ channel, name: tag, node: member }]
+    })
+  }
+  if (unwrapped.type === 'TSTypeLiteral') {
+    const tag = literalTagOf(unwrapped.members)
+    return tag === null ? [] : [{ channel, name: tag, node: unwrapped }]
+  }
   const name = referencedName(unwrapped)
   if (name === null) return []
+  const interfaceMembers = facts.interfaces.get(name)
+  if (interfaceMembers !== undefined) {
+    const tag = literalTagOf(interfaceMembers)
+    return tag === null ? [] : [{ channel, name: tag, node: unwrapped }]
+  }
   if (facts.declaredClassNames.has(name)) return [{ channel, name, node: unwrapped }]
   if (hops >= MAX_ALIAS_HOPS) return []
   const members = facts.unionMembers.get(name)
@@ -155,7 +224,23 @@ const declaredVariantsOf = (
   return aliased === undefined ? [] : declaredVariantsOf(aliased, channel, facts, hops + 1)
 }
 
-const declaredChannelsOf = (body: MakeBodyKind, facts: FileFacts): readonly DeclaredVariant[] => {
+const channelsOf = (
+  decision: ESTree.Node | undefined,
+  error: ESTree.Node | undefined,
+  facts: FileFacts,
+): readonly DeclaredVariant[] => [
+  ...(decision === undefined ? [] : declaredVariantsOf(decision, 'decision', facts, 0)),
+  ...(error === undefined ? [] : declaredVariantsOf(error, 'error', facts, 0)),
+]
+
+const declaredChannelsOf = (
+  makeCall: ESTree.CallExpression,
+  body: MakeBodyKind,
+  facts: FileFacts,
+): readonly DeclaredVariant[] => {
+  const stated = makeCall.typeArguments?.params
+  if (stated !== undefined) return channelsOf(stated[1], stated[2], facts)
+
   const annotation = body.returnType
   if (annotation === null || annotation === undefined) return []
 
@@ -164,24 +249,18 @@ const declaredChannelsOf = (body: MakeBodyKind, facts: FileFacts): readonly Decl
   if (writtenTypeName(reference.typeName) !== RESULT_TYPE_NAME) return []
 
   const args = reference.typeArguments === null ? [] : reference.typeArguments.params
-  const decision = args[0]
-  const error = args[1]
-  return [
-    ...(decision === undefined ? [] : declaredVariantsOf(decision, 'decision', facts, 0)),
-    ...(error === undefined ? [] : declaredVariantsOf(error, 'error', facts, 0)),
-  ]
+  return channelsOf(args[0], args[1], facts)
 }
 
 /**
- * The variant-reachability rule. A workflow construction's decider declares its decision
- * and error channels in the return annotation — inline, through an in-file alias over the
- * whole `Result`, or as a `S.Union([…])` const the annotation names; every variant of a
- * channel whose class this file declares must be constructed in this file, by `new X(…)`
- * or `X.make(…)`. Construction is read from constructor call sites anywhere in the file,
- * never from the union declaration, so a variant named only in a comment or a string
- * literal is still unreachable. The declared set holds the classes this file declares and
- * nothing else: a local bound to a constructed value declares no variant class, so an
- * annotation that names such a local declares nothing and stays silent.
+ * The variant-reachability rule. A workflow construction declares its decision and error
+ * channels in the type arguments of `Workflow.make`, or in the decider's `Result.Result`
+ * return annotation, inline or through in-file aliases. Every variant this file declares
+ * for a channel, as a class, a `Data.TaggedEnum` key or an object type with a literal
+ * `_tag`, must be built in this file. Building is read from constructor calls and from
+ * objects carrying the `_tag`, never from the declaration, so a variant named only in a
+ * comment or an unrelated string is still unreachable. A local bound to a constructed
+ * value declares no variant, so an annotation that names one stays silent.
  *
  * A decision whose body cannot be located from this file (an imported `decide`)
  * opens nothing to judge here, and a variant whose class is imported is a name this
@@ -204,7 +283,7 @@ export const workflowVariantConstructed = defineRule({
           const body = boundary.resolvedBody
           if (body === null) continue
 
-          for (const variant of declaredChannelsOf(body, facts)) {
+          for (const variant of declaredChannelsOf(boundary.makeCall, body, facts)) {
             if (facts.constructedNames.has(variant.name)) continue
             const key = `${variant.channel}:${variant.name}`
             if (reported.has(key)) continue
