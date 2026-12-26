@@ -42,7 +42,7 @@ A file `v` joins its reader `u` when all of these hold:
 1. `v` is not public. Starting from each file the package's `exports`, `bin`, `main`, `module` and `types` lead to, no chain of re-exports reaches it, type re-exports included. When a code entry leads to no file of the package's tsconfig, the public surface is unknown and the rule reports nothing for that package.
 2. Exactly one other file of the package reads `v`. Every file counts, over every program the tsconfig and its references give, tests and stories included: a static, type-only, dynamic or `import()`-type import, a re-export, and any relative string that names the file.
 3. A top-level declaration of `u` mentions a name imported from `v`. A plain re-export does not count.
-4. `v` holds no boundary, and no call the check cannot follow.
+4. `v` holds no boundary. This follows from 6, since a boundary is no schema.
 5. The exports of `v` form one group, as `unrelated-exports` counts them.
 6. Each export of `v` is a type, an interface, a schema, or a class with an empty body that extends a schema. A schema is an expression made only of calls into Effect's `Schema*` modules and `pipe`, member reads, literals, objects, arrays and names. A private declaration may also be a literal value. There are no functions and no other statements.
 7. Each value import of `v` from its own package leads to a file that meets 4, 6 and 7. A cycle of such files meets it.
@@ -68,7 +68,7 @@ Each was followed to its end on a large TypeScript codebase of 5,379 source file
 | **Only schemas and types (chosen)**             | 178           | 5                    | 2,677 lines, from 2,656 |
 
 - The first two build the monoliths that divide exists to prevent. One reader is how a large thing is broken down, not a sign of scatter.
-- The counts come from a text scan of relative imports. U1 repeats them with the real parser before anything is enforced.
+- The counts come from a text scan of relative imports. The real rule, over the same code, refuses 96 files, joins at most 4 into one, and refuses none that another file reads. It is lower because it also counts readers in tests, and leaves a schema that holds a function where it is.
 - Joining a service with its only layer was rejected: the recorded decision keeps them apart.
 - Using the bundler's own module graph was rejected: it leaves out tests and stories, and a test run loads only part of a package.
 
@@ -90,15 +90,15 @@ Each was followed to its end on a large TypeScript codebase of 5,379 source file
 
 ### U2. Divide and converge never disagree
 
-- Files: `packages/module-check/tests/divide-and-converge.property.test.ts`.
+- Files: `packages/module-check/tests/single-reader-shape.property.test.ts`.
 - Generate small packages of files, boundaries, schemas and imports, and write them to a temporary directory. No file gets both kinds of finding. Applying the message to a refused file adds no divide finding, and repeating it ends.
 - Verification: drop condition 5 once and see the property fail.
 
 ### U3. The plugin
 
-- Files: `packages/module-check/src/vite.ts`, `package.json` (`./vite` export), `tsdown.config.ts`, `tests/vite-plugin.test.ts`, `README.md`.
+- Files: `packages/module-check/src/vite.ts`, `package.json` (`./vite` export), `tsdown.config.ts`, `tests/vite.test.ts`, `README.md`.
 - `moduleCheck({ rootDir })` returns a plugin object typed here, so the package gains no dependency on Vite. `rootDir` defaults to the nearest directory with a `package.json`, from Vite's root or the working directory. It calls `checkPackage({ rootDir })` in `buildStart` and passes the findings to `this.error`. The engine reads the package's files from disk, so the verdict is the same when a test run loads one file and when a build loads all of them.
-- In a dev server or a watch, it checks again when a file changes and shows the finding as an error.
+- It checks once, when the host starts. A build that watches starts again on each change, so it checks again. A dev server and a test run that watches do not: the check takes about 8 seconds on the largest package measured and blocks the server meanwhile, which is too much for every save.
 - Tests: a real Vite build, a real Vitest run on one test file and a real tsdown build of a refused fixture each fail with the message; the same three pass on a good fixture and write the same output as without the plugin.
 - The command stays for packages with no build, and next to the type check.
 
