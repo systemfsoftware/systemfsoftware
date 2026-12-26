@@ -2,8 +2,8 @@ import { Context, Layer } from 'effect'
 import type { Duration, Effect, Schema } from 'effect'
 import { dual } from 'effect/Function'
 import { bridge } from './internal/vendor-bridge.js'
-import type { Workflow } from './Workflow.js'
-import type { WorkflowBrand } from './WorkflowBrand.js'
+import { WorkflowTypeId } from './WorkflowBrand.js'
+import type { WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
 
 type TagRecord<Tag extends string> = Readonly<Record<'_tag', Tag>>
 
@@ -165,16 +165,24 @@ type HandlerReturn<Handler> = Handler extends (...args: never[]) => infer Next ?
 
 type NextOf<On> = { readonly [K in keyof On]: HandlerReturn<On[K]> }[keyof On]
 
-type AnyWorkflow = WorkflowBrand & {
+type AnyWorkflow = WorkflowBrand<Schema.Constraint, Schema.Constraint, Schema.Constraint> & {
   readonly decide: (...args: never[]) => object
 }
 
-type WorkflowTypes<W> = W extends Workflow<infer Command, infer Decision, infer DecisionError> ? {
-    readonly command: Command
-    readonly decision: Decision
-    readonly error: DecisionError
+type WorkflowTypes<W> = W extends {
+  readonly decide: {
+    readonly [WorkflowTypeId]: WorkflowSchemas<
+      infer Command extends Schema.Constraint,
+      infer Decision extends Schema.Constraint,
+      infer Error extends Schema.Constraint
+    >
   }
-  : { readonly command: Widened; readonly decision: never; readonly error: never }
+} ? {
+    readonly command: Command['Type']
+    readonly decision: Decision['Type']
+    readonly error: Error['Type']
+  }
+  : never
 
 type WorkFlowCommand<W> = WorkflowTypes<W>['command']
 

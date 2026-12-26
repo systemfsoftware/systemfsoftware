@@ -1,5 +1,5 @@
 import { Machine, Workflow } from '@systemfsoftware/effect-machine'
-import { Data, Duration, Effect, Match, Result, Schema, Stream } from 'effect'
+import { Duration, Effect, Match, Result, Schema, Stream } from 'effect'
 
 // What it can be doing, and how it can end.
 const Charging = Schema.TaggedStruct('Charging', { order: Schema.String })
@@ -11,17 +11,33 @@ const Charged = Schema.TaggedStruct('Charged', { receipt: Schema.String })
 const Declined = Schema.TaggedStruct('Declined', {})
 const ChargeAnswer = Schema.Union([Charged, Declined])
 
-type ChargeDecision = Data.TaggedEnum<{ ChargeAccepted: { readonly receipt: string }; ChargeRefused: {} }>
-const { ChargeAccepted, ChargeRefused } = Data.taggedEnum<ChargeDecision>()
+const ChargeDecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/examples/ChargeDecision')
+type ChargeDecisionTypeId = typeof ChargeDecisionTypeId
 
-const chargeDecision = Workflow.make<typeof ChargeAnswer.Type, ChargeDecision>({
+class ChargeAccepted extends Schema.TaggedClass<ChargeAccepted, { readonly brand: unique symbol }>()('ChargeAccepted', {
+  receipt: Schema.String,
+}) {
+  readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
+}
+
+class ChargeRefused
+  extends Schema.TaggedClass<ChargeRefused, { readonly brand: unique symbol }>()('ChargeRefused', {})
+{
+  readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
+}
+
+const ChargeDecision = Schema.Union([ChargeAccepted, ChargeRefused])
+
+const chargeDecision = Workflow.make({
   name: 'payments.charge',
-  decide: (answer) =>
-    Result.succeed(
-      Match.valueTags(answer, {
-        Charged: ({ receipt }) => ChargeAccepted({ receipt }),
-        Declined: () => ChargeRefused(),
-      }),
+  command: ChargeAnswer,
+  decision: ChargeDecision,
+  error: Schema.Never,
+  decide: (answer: typeof ChargeAnswer.Type) =>
+    Match.value(answer).pipe(
+      Match.tag('Charged', ({ receipt }) => Result.succeed(ChargeAccepted.make({ receipt }))),
+      Match.tag('Declined', () => Result.succeed(ChargeRefused.make({}))),
+      Match.exhaustive,
     ),
 })
 
