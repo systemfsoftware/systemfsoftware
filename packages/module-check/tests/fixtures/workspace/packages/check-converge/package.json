@@ -1,0 +1,13 @@
+{
+  "name": "@fixture/check-converge",
+  "private": true,
+  "type": "module",
+  "imports": { "#typed": "./src/typed.types.ts" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./wire": "./src/wire.schema.ts",
+    "./parts/*": "./src/parts/*.js",
+    "./styles.css": "./src/styles.css",
+    "./package.json": "./package.json"
+  }
+}

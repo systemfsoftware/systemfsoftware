@@ -14,7 +14,7 @@
   },
   "homepage": "https://github.com/systemfsoftware/systemfsoftware/tree/main/packages/module-check#readme",
   "bugs": "https://github.com/systemfsoftware/systemfsoftware/issues",
-  "description": "Read-only check that each TypeScript file of a package is one module: one boundary in one file.",
+  "description": "Read-only check that each TypeScript file of a package is one module: it divides when it holds two, and joins its reader when it is only a part of one.",
   "keywords": [
     "typescript",
     "static-analysis",
@@ -34,6 +34,11 @@
       "@systemfsoftware/source": "./src/mod.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.mjs"
+    },
+    "./vite": {
+      "@systemfsoftware/source": "./src/vite.ts",
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.mjs"
     },
     "./package.json": "./package.json"
   },
@@ -58,10 +63,12 @@
     "@systemfsoftware/tsdown-config": "workspace:^",
     "@systemfsoftware/vitest-config": "^0.3.0",
     "@types/node": "catalog:",
+    "fast-check": "catalog:",
     "oxlint": "catalog:oxlint",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   },
   "publishConfig": {
@@ -74,6 +81,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.mjs"
+      },
+      "./vite": {
+        "types": "./dist/vite.d.ts",
+        "default": "./dist/vite.mjs"
       },
       "./package.json": "./package.json"
     }

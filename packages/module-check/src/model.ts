@@ -1,5 +1,5 @@
 import type { Expression, Node, Program } from 'oxc-parser'
-import { firstErrorPosition, memberNameOf, parseSourceFile, unwrapExpression } from './ast.js'
+import { firstErrorPosition, memberNameOf, type ParsedSource, unwrapExpression } from './ast.js'
 import { declarationsIn, type ExportEntry, type ImportBinding, type TopDeclaration } from './module-declarations.js'
 import { describeOrigin, type Origin } from './origin.js'
 import { findPatternPath } from './patterns.js'
@@ -300,8 +300,7 @@ export class ModuleModel {
   }
 }
 
-export const loadSourceModel = (file: string, loader: ModelLoader): ModelLoad => {
-  const parsed = parseSourceFile(file)
+export const modelOf = (file: string, parsed: ParsedSource, loader: ModelLoader): ModelLoad => {
   if (!parsed.ok) return { ok: false, message: parsed.message, offset: null }
   if (parsed.errors.length > 0) {
     const first = parsed.errors[0]

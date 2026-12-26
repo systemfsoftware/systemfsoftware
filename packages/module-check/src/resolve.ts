@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { isRecord } from './ast.js'
-import { exportTargetsOf } from './export-targets.js'
+import { exportEntriesOf, exportTargetsOf } from './export-targets.js'
 import { isFile } from './is-file.js'
 import { type PathMapping, patternMatchOf, type ResolutionOptions } from './tsconfig.js'
 import { workspaceDirectoriesOf } from './workspace-directories.js'
@@ -19,6 +19,7 @@ interface Manifest {
   readonly name: string | undefined
   readonly exports: unknown
   readonly imports: unknown
+  readonly bin: unknown
   readonly module: string | undefined
   readonly main: string | undefined
   readonly types: string | undefined
@@ -88,6 +89,7 @@ const manifestOf = (directory: string): Manifest | undefined => {
       name: stringOf(parsed['name']),
       exports: parsed['exports'],
       imports: parsed['imports'],
+      bin: parsed['bin'],
       module: stringOf(parsed['module']),
       main: stringOf(parsed['main']),
       types: stringOf(parsed['types']),
@@ -123,6 +125,7 @@ export class Resolver {
   private readonly paths: readonly PathMapping[]
   private readonly baseUrl: string | undefined
   private readonly fileCache = new Map<string, string | undefined>()
+  private readonly realCache = new Map<string, string>()
   private readonly manifestCache = new Map<string, Manifest | undefined>()
   private readonly resolutionCache = new Map<string, ResolvedModule>()
   private readonly workspacePackagesCache: Map<string, string> | undefined
@@ -151,8 +154,16 @@ export class Resolver {
     return this.manifestCache.get(directory)
   }
 
+  private realOf(path: string): string {
+    const cached = this.realCache.get(path)
+    if (cached !== undefined) return cached
+    const real = realOf(path)
+    this.realCache.set(path, real)
+    return real
+  }
+
   packageNameOfFile(file: string): string | null {
-    let directory = dirname(realOf(file))
+    let directory = dirname(this.realOf(file))
     for (;;) {
       const manifest = this.manifestIn(directory)
       if (manifest?.name !== undefined) return manifest.name
@@ -163,8 +174,8 @@ export class Resolver {
   }
 
   isInWorkspace(path: string): boolean {
-    const real = realOf(path)
-    const root = realOf(this.workspaceRoot)
+    const real = this.realOf(path)
+    const root = this.realOf(this.workspaceRoot)
     return real === root || real.startsWith(`${root}${sep}`)
   }
 
@@ -174,7 +185,7 @@ export class Resolver {
     if (cached !== undefined || this.fileCache.has(absolute)) return cached
     // A directory answers with the entry of its own `package.json`, then with its index.
     const found = fileCandidatesOf(absolute).find(isFile) ?? this.directoryCandidatesOf(absolute).find(isFile)
-    const value = found === undefined ? undefined : realOf(found)
+    const value = found === undefined ? undefined : this.realOf(found)
     this.fileCache.set(absolute, value)
     return value
   }
@@ -188,8 +199,25 @@ export class Resolver {
     ]
   }
 
+  /** What the manifest in `directory` gives other packages to run or import, by entry, as paths relative to it. */
+  entryTargetsOf(directory: string): readonly (readonly [string, readonly string[]])[] {
+    const manifest = this.manifestIn(directory)
+    if (manifest === undefined) return []
+    const bin = typeof manifest.bin === 'string' ? { bin: manifest.bin } : isRecord(manifest.bin) ? manifest.bin : {}
+    const commands = Object.entries(bin).flatMap(([name, target]) =>
+      typeof target === 'string' ? [[`bin ${name}`, [target]] as const] : []
+    )
+    if (manifest.exports !== undefined) {
+      return [...commands, ...exportEntriesOf(manifest.exports, this.customConditions)]
+    }
+    const mains = [manifest.module, manifest.main, manifest.types, manifest.typings].filter((main) =>
+      main !== undefined
+    )
+    return mains.length === 0 ? commands : [...commands, ['.', mains]]
+  }
+
   resolve(specifier: string, fromFile: string): ResolvedModule {
-    const realFrom = realOf(fromFile)
+    const realFrom = this.realOf(fromFile)
     const key = `${realFrom}\0${specifier}`
     const cached = this.resolutionCache.get(key)
     if (cached !== undefined) return cached
@@ -302,7 +330,7 @@ export class Resolver {
     let directory = dirname(fromFile)
     for (;;) {
       const candidate = join(directory, 'node_modules', packageName)
-      if (isDirectory(candidate)) return realOf(candidate)
+      if (isDirectory(candidate)) return this.realOf(candidate)
       const parent = dirname(directory)
       if (parent === directory) return undefined
       directory = parent

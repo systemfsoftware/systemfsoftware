@@ -30,6 +30,18 @@ const flattenTargets = (value: unknown, stem: string, conditions: readonly strin
   return targets
 }
 
+/** Every entry `exports` declares, by subpath, with the files it names; a pattern keeps its `*`. */
+export const exportEntriesOf = (
+  exportsField: unknown,
+  customConditions: readonly string[],
+): readonly (readonly [string, readonly string[]])[] => {
+  const conditions = conditionsOf(customConditions)
+  if (!isRecord(exportsField) || !Object.keys(exportsField).some((key) => key.startsWith('.'))) {
+    return [['.', flattenTargets(exportsField, '*', conditions)]]
+  }
+  return Object.entries(exportsField).map(([key, value]) => [key, flattenTargets(value, '*', conditions)])
+}
+
 /** The files a manifest's `exports` or `imports` field names for a subpath, most wanted condition first. */
 export const exportTargetsOf = (
   exportsField: unknown,
