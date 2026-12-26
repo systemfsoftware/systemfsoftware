@@ -15,10 +15,9 @@ constructor, and the `Sandwich` chain's `decide` step demands the brand.
 - **Purity and one-path inside a decision** — the `make` boundary. The compiler refuses an unbranded
   `decide`; `make-body-purity` and `workflow-match-exhaustive`
   (`@systemfsoftware/oxlint-plugin-dmmf-workflow`) are scoped to `Workflow.make` argument bodies.
-- **Branching density** — oxlint's stock `complexity` rule in its `modified` variant: `max 1` for
-  `**/src/**/*.workflow.ts` (`@systemfsoftware/oxlint-plugin-dmmf-workflow`'s recommended overrides) and
-  `max 2` for the rest of `src` (`@systemfsoftware/oxlint-config-dmmf`), tests exempt. The shell's
-  "decides nothing" is owned by that complement ceiling and by review, never by a filename.
+- **Branching density** — nothing limits it, in a decision or outside one. A number cannot tell a rule
+  hidden in the shell from a long but plain mapping, and splitting a function into helpers lowers it
+  without moving the rule. That the shell decides nothing is owned by review.
 - **A hand-written `_tag` member** — `no-manual-tag-member`
   (`@systemfsoftware/oxlint-plugin-effect-schema`): a `_tag` property signature is refused in every type
   position, `.tst.ts` fixtures the only exclusion.

@@ -1,6 +1,7 @@
 ---
 title: Complexity ceilings must not outlaw pure dispatch
 date: 2026-12-21
+last_updated: 2026-12-26
 category: architecture-patterns
 module: effect-cell-types
 problem_type: architecture_pattern
@@ -40,6 +41,15 @@ Enforce the boundary by what code does, not by how many pure outcomes it has:
 - Do not attribute a numeric CC ceiling or pipe-only syntax mandate to Wlaschin or Seemann. Their relevant constraint is the impure → pure → impure boundary.
 
 A new rule needs two positive controls before its negative cases: an accepted pure decision with several outcomes and pure helpers, and accepted shell plumbing with no domain choice. If either control fails, the rule measures syntax rather than the architectural boundary.
+
+## Lifting a ceiling means linting what it refused
+
+The wrong assumption was that one rule stopped decisions from branching. The rule that banned `if`, `? :` and loops in a `Workflow.make` body was deleted, its own tests showed a branching body passing, and the work was called done. A decision with two `if`s was still refused, because oxlint's stock `complexity` rule capped every function at 2 from a different package.
+
+A limit is what the whole preset does to a file, so a rule's own tests cannot show that it is gone. They load that rule alone.
+
+- **How to spot it:** the refusal keeps its effect under another rule's name. Thousands of decision functions that all score exactly 1 are a second sign: nobody writes that way unless something forces it.
+- **What would have caught it:** write the code the change is meant to allow, lint it with the preset a consumer extends, and read every diagnostic. Do it before the change and after.
 
 ## Why This Matters
 

@@ -86,36 +86,13 @@ export const packageRules: NonNullable<OxlintConfig['rules']> = {
   ...dmmfWorkflow.configs.recommended.rules,
 }
 
-const testFilePatterns = [
-  '**/*.test.ts',
-  '**/*.spec.ts',
-  '**/__tests__/**',
-  '**/tests/**',
-] as const
-
-const complexityOverrides: NonNullable<OxlintConfig['overrides']> = [
-  {
-    files: ['**/src/**'],
-    rules: { complexity: ['error', { max: 2, variant: 'modified' }] },
-  },
-  {
-    files: [...testFilePatterns],
-    rules: { complexity: 'off' },
-  },
-]
-
-const sourceAndTestOverrides: NonNullable<OxlintConfig['overrides']> = [
+export const overrides: NonNullable<OxlintConfig['overrides']> = [
   {
     files: ['**/src/**', '**/*.test.ts'],
     rules: {
       ...rules,
     },
   },
-]
-
-export const overrides: NonNullable<OxlintConfig['overrides']> = [
-  ...sourceAndTestOverrides,
-  ...complexityOverrides,
 ]
 
 const dmmf: OxlintConfig = {
