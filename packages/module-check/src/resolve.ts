@@ -125,6 +125,7 @@ export class Resolver {
   private readonly paths: readonly PathMapping[]
   private readonly baseUrl: string | undefined
   private readonly fileCache = new Map<string, string | undefined>()
+  private readonly realCache = new Map<string, string>()
   private readonly manifestCache = new Map<string, Manifest | undefined>()
   private readonly resolutionCache = new Map<string, ResolvedModule>()
   private readonly workspacePackagesCache: Map<string, string> | undefined
@@ -153,8 +154,16 @@ export class Resolver {
     return this.manifestCache.get(directory)
   }
 
+  private realOf(path: string): string {
+    const cached = this.realCache.get(path)
+    if (cached !== undefined) return cached
+    const real = realOf(path)
+    this.realCache.set(path, real)
+    return real
+  }
+
   packageNameOfFile(file: string): string | null {
-    let directory = dirname(realOf(file))
+    let directory = dirname(this.realOf(file))
     for (;;) {
       const manifest = this.manifestIn(directory)
       if (manifest?.name !== undefined) return manifest.name
@@ -165,8 +174,8 @@ export class Resolver {
   }
 
   isInWorkspace(path: string): boolean {
-    const real = realOf(path)
-    const root = realOf(this.workspaceRoot)
+    const real = this.realOf(path)
+    const root = this.realOf(this.workspaceRoot)
     return real === root || real.startsWith(`${root}${sep}`)
   }
 
@@ -176,7 +185,7 @@ export class Resolver {
     if (cached !== undefined || this.fileCache.has(absolute)) return cached
     // A directory answers with the entry of its own `package.json`, then with its index.
     const found = fileCandidatesOf(absolute).find(isFile) ?? this.directoryCandidatesOf(absolute).find(isFile)
-    const value = found === undefined ? undefined : realOf(found)
+    const value = found === undefined ? undefined : this.realOf(found)
     this.fileCache.set(absolute, value)
     return value
   }
@@ -208,7 +217,7 @@ export class Resolver {
   }
 
   resolve(specifier: string, fromFile: string): ResolvedModule {
-    const realFrom = realOf(fromFile)
+    const realFrom = this.realOf(fromFile)
     const key = `${realFrom}\0${specifier}`
     const cached = this.resolutionCache.get(key)
     if (cached !== undefined) return cached
@@ -321,7 +330,7 @@ export class Resolver {
     let directory = dirname(fromFile)
     for (;;) {
       const candidate = join(directory, 'node_modules', packageName)
-      if (isDirectory(candidate)) return realOf(candidate)
+      if (isDirectory(candidate)) return this.realOf(candidate)
       const parent = dirname(directory)
       if (parent === directory) return undefined
       directory = parent

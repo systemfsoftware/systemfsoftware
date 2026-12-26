@@ -1,4 +1,5 @@
 import { basename, join, relative, resolve, sep } from 'node:path'
+import type { ParsedSource } from './ast.js'
 import type { ModuleModel } from './model.js'
 import { Project } from './project.js'
 import type { RuleContext } from './rule.js'
@@ -71,9 +72,10 @@ export const checkPackage = (options: CheckOptions): CheckResult => {
     })
   }
   const contexts: RuleContext[] = []
+  const parsed = new Map<string, ParsedSource>()
   let unread = false
   for (const program of configResult.config.programs) {
-    const project = new Project(rootDir, program)
+    const project = new Project(rootDir, program, parsed)
     const models: ModuleModel[] = []
     for (const file of program.files) {
       const loaded = project.loadModel(file)
