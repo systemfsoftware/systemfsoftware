@@ -44,11 +44,11 @@ A new rule needs two positive controls before its negative cases: an accepted pu
 
 ## Lifting a ceiling means linting what it refused
 
-The wrong assumption was that one rule stopped decisions from branching. The rule that banned `if`, `? :` and loops in a `Workflow.make` body was deleted, its own tests showed a branching body passing, and the work was called done. A decision with two `if`s was still refused, because oxlint's stock `complexity` rule capped every function at 2 from a different package.
+The wrong assumption is that one rule holds the limit, so deleting its ban lifts it. The ban on branching had two holders: `make-body-purity` in `@systemfsoftware/oxlint-plugin-dmmf-workflow`, and the `complexityOverrides` export of `@systemfsoftware/oxlint-config-dmmf`, which capped every function at 2 through oxlint's stock `complexity` rule. With only the first gone, a decision with two `if`s is still refused.
 
 A limit is what the whole preset does to a file, so a rule's own tests cannot show that it is gone. They load that rule alone.
 
-- **How to spot it:** the refusal keeps its effect under another rule's name. Thousands of decision functions that all score exactly 1 are a second sign: nobody writes that way unless something forces it.
+- **How to spot it:** the refusal keeps its effect under another rule's name. A codebase where no decision function ever scores above the old cap is a second sign: nobody writes that way unless something forces it.
 - **What would have caught it:** write the code the change is meant to allow, lint it with the preset a consumer extends, and read every diagnostic. Do it before the change and after.
 
 ## Why This Matters
