@@ -43,5 +43,26 @@ describe('a decision takes schemas', () => {
 
   it('Should_Refuse_When_OnlyTypesAreGiven', () => {
     expect(Workflow.make).type.not.toBeCallableWith({ name, decide })
+    expect(Workflow.make).type.not.toBeCallableWith({ name, labels: {}, decide })
+    expect(Workflow.make).type.not.toBeCallableWith(name, decide)
+  })
+
+  it('Should_Refuse_When_ASchemaIsUndefined', () => {
+    expect(Workflow.make).type.not.toBeCallableWith({ name, command: undefined, decision, error, decide })
+    expect(Workflow.make).type.not.toBeCallableWith({ name, command, decision: undefined, error, decide })
+    expect(Workflow.make).type.not.toBeCallableWith({ name, command, decision, error: undefined, decide })
+  })
+
+  it('Should_Refuse_When_ASchemaIsNull', () => {
+    expect(Workflow.make).type.not.toBeCallableWith({ name, command: null, decision, error, decide })
+    expect(Workflow.make).type.not.toBeCallableWith({ name, command, decision: null, error, decide })
+    expect(Workflow.make).type.not.toBeCallableWith({ name, command, decision, error: null, decide })
+  })
+
+  it('Should_Refuse_When_APlainObjectStandsForASchema', () => {
+    const plain = { _tag: 'Admit', seats: 1 } as const
+    expect(Workflow.make).type.not.toBeCallableWith({ name, command: plain, decision, error, decide })
+    expect(Workflow.make).type.not.toBeCallableWith({ name, command, decision: plain, error, decide })
+    expect(Workflow.make).type.not.toBeCallableWith({ name, command, decision, error: plain, decide })
   })
 })

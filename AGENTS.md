@@ -16,7 +16,7 @@ A decision takes schemas: `Workflow.make` is given a schema for its command, its
 - `compound-packs/property-testing/drawn-values-reach-the-decision.md`: says a property draws the whole command from that schema
 - `scripts/locked-surfaces`: refuses a change to any path in this list, and the removal of one
 - `scripts/locked-surfaces.test`: proves that refusal
-- `scripts/locked-surfaces.gate`: runs the refusal against the branch a change goes into
+- `.github/workflows/locked-surfaces.yml`: runs the refusal on every pull request, from the branch it goes into
 
 A change to anything here is denied by default, and no approval is coming. If your work seems to need one, do not edit it, open a pull request for it, ask for it or wait. Finish everything else, then report `denied: <path>` with the change it would have needed. That part is then closed, not pending. Only a task from the owner that asks for that change by name lifts this; make that change on its own.
 
