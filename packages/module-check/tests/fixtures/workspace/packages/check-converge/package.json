@@ -6,7 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./wire": "./src/wire.schema.ts",
-    "./parts/*": "./src/parts/*.ts",
+    "./parts/*": "./src/parts/*.js",
     "./styles.css": "./src/styles.css",
     "./package.json": "./package.json"
   }

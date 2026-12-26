@@ -5,6 +5,9 @@ import type { Resolver } from './resolve.js'
 /** A target with a script extension, or with none; a style sheet or a JSON file is no module. */
 const isCode = (target: string): boolean => /\.[cm]?[jt]sx?$/.test(target) || !/\.[^./*]+$/.test(target)
 
+/** A path without its script extension: an entry may name the `.js` file of a `.ts` one. */
+const scriptless = (path: string): string => path.replace(/\.[cm]?[jt]sx?$/, '')
+
 const filesAt = (resolver: Resolver, path: string, files: Readers['files']): readonly string[] => {
   const star = path.indexOf('*')
   if (star < 0) {
@@ -12,9 +15,9 @@ const filesAt = (resolver: Resolver, path: string, files: Readers['files']): rea
     return file !== undefined && files.has(file) ? [file] : []
   }
   const prefix = path.slice(0, star)
-  const suffix = path.slice(star + 1)
+  const suffix = scriptless(path.slice(star + 1))
   return [...files].flatMap(([file, { model }]) =>
-    model.file.startsWith(prefix) && model.file.endsWith(suffix) ? [file] : []
+    model.file.startsWith(prefix) && scriptless(model.file).endsWith(suffix) ? [file] : []
   )
 }
 

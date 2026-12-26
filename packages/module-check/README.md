@@ -63,7 +63,7 @@ When the groups are alternatives of one thing, such as the errors of one operati
 A file is refused as `[single-reader-shape]` when all of these hold:
 
 - It declares only types and schemas. A schema is an expression made only of calls into Effect's `Schema*` modules and `pipe`, over plain values, or a class with an empty body that extends one. A private `const` may also hold a plain value. A function, a class member or any other statement makes the file more than a shape.
-- Exactly one other file of the package reads it, and a declaration of that file uses it. Every file of every config the tsconfig references counts, tests included, and so does every form of import and any relative string that names the file.
+- Exactly one other file of the package reads it, and a declaration of that file uses it by its own name, not through a namespace. Every file of every config the tsconfig references counts, tests included, and so does every form of import and any relative string that names the file.
 - No other package can reach it, through an entry of `package.json` or a chain of re-exports from one.
 - It holds no boundary, its exports are one group, and what it imports as a value from its own package is a shape too.
 

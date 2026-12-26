@@ -41,7 +41,7 @@ A file `v` joins its reader `u` when all of these hold:
 
 1. `v` is not public. Starting from each file the package's `exports`, `bin`, `main`, `module` and `types` lead to, no chain of re-exports reaches it, type re-exports included. When a code entry leads to no file of the package's tsconfig, the public surface is unknown and the rule reports nothing for that package.
 2. Exactly one other file of the package reads `v`. Every file counts, over every program the tsconfig and its references give, tests and stories included: a static, type-only, dynamic or `import()`-type import, a re-export, and any relative string that names the file.
-3. A top-level declaration of `u` mentions a name imported from `v`. A plain re-export does not count.
+3. A top-level declaration of `u` mentions a name imported from `v`. A plain re-export does not count, and neither does a `v` that `u` imports or re-exports as a namespace: the join would leave nothing for it to name.
 4. `v` holds no boundary. This follows from 6, since a boundary is no schema.
 5. The exports of `v` form one group, as `unrelated-exports` counts them.
 6. Each export of `v` is a type, an interface, a schema, or a class with an empty body that extends a schema. A schema is an expression made only of calls into Effect's `Schema*` modules and `pipe`, member reads, literals, objects, arrays and names. A private declaration may also be a literal value. There are no functions and no other statements.

@@ -71,15 +71,21 @@ const shapeFilesOf = (readers: Readers): ReadonlySet<string> => {
   return shapes
 }
 
-/** Whether a declaration of `reader` names something it imports from `file`. */
+/**
+ * Whether a declaration of `reader` names something it imports from `file`. A reader that takes the file as a
+ * namespace needs it to stay a file.
+ */
 const buildsOn = (readers: Readers, reader: string, file: string): boolean => {
   const model = readers.files.get(reader)?.model
   if (model === undefined) return false
-  const names = new Set(
-    model.imports.filter((binding) => readers.importedFile(binding.source, reader) === file)
-      .map((binding) => binding.localName),
-  )
-  if (names.size === 0) return false
+  const leadsToFile = (specifier: string): boolean => readers.importedFile(specifier, reader) === file
+  const bindings = model.imports.filter((binding) => leadsToFile(binding.source))
+  const isNamespace = bindings.some((binding) => binding.importKind === 'namespace') ||
+    model.program.body.some((statement) =>
+      statement.type === 'ExportAllDeclaration' && statement.exported !== null && leadsToFile(statement.source.value)
+    )
+  if (isNamespace) return false
+  const names = new Set(bindings.map((binding) => binding.localName))
   let found = false
   for (const { variable, declarationNode } of model.topDeclarations) {
     mentionsIn(model, variable ?? declarationNode, (name) => {
