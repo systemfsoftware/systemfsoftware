@@ -15,7 +15,7 @@ Charge an order once, and give up after a minute. This is [`examples/pay-order.t
 
 ```typescript
 import { Machine, Workflow } from '@systemfsoftware/effect-machine'
-import { Data, Duration, Effect, Match, Result, Schema, Stream } from 'effect'
+import { Duration, Effect, Result, Schema, Stream } from 'effect'
 
 const Charging = Schema.TaggedStruct('Charging', { order: Schema.String })
 const Paid = Schema.TaggedStruct('Paid', { receipt: Schema.String })
@@ -25,17 +25,31 @@ const Charged = Schema.TaggedStruct('Charged', { receipt: Schema.String })
 const Declined = Schema.TaggedStruct('Declined', {})
 const ChargeAnswer = Schema.Union([Charged, Declined])
 
-type ChargeDecision = Data.TaggedEnum<{ ChargeAccepted: { readonly receipt: string }; ChargeRefused: {} }>
-const { ChargeAccepted, ChargeRefused } = Data.taggedEnum<ChargeDecision>()
+const ChargeDecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/example/ChargeDecision')
+type ChargeDecisionTypeId = typeof ChargeDecisionTypeId
 
-const chargeDecision = Workflow.make<typeof ChargeAnswer.Type, ChargeDecision>({
+class ChargeAccepted extends Schema.TaggedClass<ChargeAccepted, { readonly brand: unique symbol }>()('ChargeAccepted', {
+  receipt: Schema.String,
+}) {
+  readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
+}
+
+class ChargeRefused
+  extends Schema.TaggedClass<ChargeRefused, { readonly brand: unique symbol }>()('ChargeRefused', {})
+{
+  readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
+}
+
+const chargeDecision = Workflow.make({
   name: 'payments.charge',
-  decide: (answer) =>
+  command: ChargeAnswer,
+  decision: Schema.Union([ChargeAccepted, ChargeRefused]),
+  error: Schema.Never,
+  decide: (answer: typeof ChargeAnswer.Type) =>
     Result.succeed(
-      Match.valueTags(answer, {
-        Charged: ({ receipt }) => ChargeAccepted({ receipt }),
-        Declined: () => ChargeRefused(),
-      }),
+      answer._tag === 'Charged'
+        ? ChargeAccepted.make({ receipt: answer.receipt })
+        : ChargeRefused.make({}),
     ),
 })
 
@@ -139,54 +153,70 @@ Machine.run(machine, {
 
 ## Decisions
 
-`Workflow.make<Command, Outcome, Error>({ name, labels, decide })` returns a decision. `name` is required and names the operation's recorded attributes. The workflow's `.decide(command)` stays pure and synchronous, does no I/O and returns a `Result` for tests and library internals. In an Effect program, call `yield* Workflow.decide(workflow, command)` instead: it runs the same decision, keeps its success and error types with no service requirement, and records it on the operation's span. A `Machine.work` `decide: { workflow, command }` uses the same recording path.
+`Workflow.make({ name, command, decision, error, decide })` returns a decision. `name` is required and names the operation's recorded attributes. The workflow's `.decide(command)` stays pure and synchronous, does no I/O and returns a `Result` for tests and library internals. In an Effect program, call `yield* Workflow.decide(workflow, command)` instead: it runs the same decision, keeps its success and error types with no service requirement, and records it on the operation's span. A `Machine.work` `decide: { workflow, command }` uses the same recording path.
 
-A decision takes no schemas, because it decodes nothing. Its command, outcomes and errors are plain types:
+A command, outcome or error class may declare labelled fields by mapping each field name to the attribute key it records:
 
 ```typescript
-import { Workflow } from '@systemfsoftware/effect-machine'
-import { Data, Result } from 'effect'
+class ReserveCommand extends Schema.TaggedClass<ReserveCommand, { readonly brand: unique symbol }>()(
+  'ReserveCommand',
+  { sku: Schema.String, quantity: Schema.Int },
+) {
+  static readonly [Workflow.InstrumentationBrand] = {
+    sku: 'app.inventory.sku',
+    quantity: 'app.inventory.quantity',
+  } as const
+}
+```
 
-type Reserve = { readonly sku: string; readonly requested: number; readonly onHand: number }
+A label that names no field of its command, outcome or error schema fails to compile, and the error says to add the field to the schema or remove the label. A schema without labels needs no `InstrumentationBrand` declaration.
 
-type Reservation = Data.TaggedEnum<{
-  Reserved: { readonly quantity: number }
-  Backordered: { readonly short: number }
-}>
-const { Reserved, Backordered } = Data.taggedEnum<Reservation>()
+A list answer records no labelled fields, so `Workflow.make` refuses a `decision` list whose event classes declare them: move the label to the command, or return one summary variant. The compiler refuses it where the list schema's type shows the event classes. Where a wider type hides them, `Workflow.make` throws the same message when it runs. The same class keeps its labels in a decision that answers with one variant.
 
-class Discontinued extends Data.TaggedError('Discontinued')<{ readonly sku: string }> {}
+Labels come from the schemas a workflow is declared with, never from the returned value. `make` reads every class in `decision` and `error`, and an outcome records the labels of the class that shares its `_tag`, so a copy of an instance keeps them. `make` throws for a class it cannot read, labelled or not (a schema made with `Schema.declare`, a class behind `Schema.suspend`, or one rebuilt by `.annotate` or `.check`), and for two classes that share a `_tag` in one schema. Put the class itself in the schema. `Schema.Never` holds no class and is always accepted.
 
-const reserveStock = Workflow.make<Reserve, Reservation, Discontinued>({
+A decision's outcomes are tagged classes that share one family symbol:
+
+```typescript
+const Reservation: unique symbol = Symbol.for('shop/Reservation')
+
+class Reserved
+  extends Schema.TaggedClass<Reserved, { readonly brand: unique symbol }>()('Reserved', { quantity: Schema.Int })
+{
+  readonly [Reservation] = Reservation
+}
+class Backordered
+  extends Schema.TaggedClass<Backordered, { readonly brand: unique symbol }>()('Backordered', { short: Schema.Int })
+{
+  readonly [Reservation] = Reservation
+}
+
+const reserveStock = Workflow.make({
   name: 'inventory.reserve_stock',
-  labels: {
-    command: { sku: 'app.inventory.sku' },
-    decision: { Reserved: { quantity: 'app.inventory.quantity' } },
-  },
-  decide: ({ sku, requested, onHand }) => {
-    if (onHand < 0) return Result.fail(new Discontinued({ sku }))
-    return Result.succeed(
-      requested <= onHand ? Reserved({ quantity: requested }) : Backordered({ short: requested - onHand }),
-    )
-  },
+  command: Schema.Struct({ requested: Schema.Int, onHand: Schema.Int }),
+  decision: Schema.Union([Reserved, Backordered]),
+  error: Schema.Never,
+  decide: ({ requested, onHand }) =>
+    Match.value(requested <= onHand).pipe(
+      Match.when(true, () => Result.succeed(Reserved.make({ quantity: requested }))),
+      Match.when(false, () => Result.succeed(Backordered.make({ short: requested - onHand }))),
+      Match.exhaustive,
+    ),
 })
 ```
 
-State the types. TypeScript keeps only the first outcome when a `decide` with no stated types returns two different ones. Leave out `Error` when the decision cannot fail. Annotating `decide` with the `Result.Result<Outcome, Error>` it returns works too.
+`decision` can also be a `Schema.Array` of tagged events. The compiler refuses a decision that breaks these rules, and the error names the fix:
 
-Use a schema where a value is decoded, encoded or checked: an answer from outside, a stored row, a message on a wire. A decision over such a value takes its type (`typeof Order.Type`). An error that crosses a wire or is stored is a `Schema.TaggedError`; any other error is a `Data.TaggedError`.
-
-The outcome can also be a `ReadonlyArray` of tagged events. The compiler refuses a decision that breaks these rules, and the error names the fix:
-
-| You wrote                                           | The error names         |
-| --------------------------------------------------- | ----------------------- |
-| a `boolean` outcome, or an outcome without a `_tag` | `UntaggedDecision`      |
-| one outcome and no error                            | `SingleVariantDecision` |
-| an outcome that is an `Error`                       | `ErrorClassDecision`    |
-| an error without a `_tag`                           | `UntaggedError`         |
-| `never` as the outcome                              | `UninhabitedDecision`   |
-
-`labels` maps a field to the attribute key it is recorded under: `command` by field, `decision` and `error` by `_tag` and then field. A label that names no field of its value, or no tag of the decision, does not compile. A list answer records no labelled fields, so `labels.decision` is refused for one: label the command, or return one summary variant. An outcome takes its labels by its `_tag`, so a copy of it keeps them.
+| You wrote                                                        | The error names           |
+| ---------------------------------------------------------------- | ------------------------- |
+| a `decision` of `Schema.Boolean`, or an outcome without a `_tag` | `UntaggedDecision`        |
+| one outcome and `error: Schema.Never`                            | `SingleVariantDecision`   |
+| outcome classes without a shared family symbol                   | `UnsharedTypeId`          |
+| an outcome that is a `Schema.TaggedError`                        | `ErrorClassDecision`      |
+| an error without a `_tag`                                        | `UntaggedError`           |
+| a `decision` of `Schema.Never`                                   | `UninhabitedDecision`     |
+| a `Workflow.InstrumentationBrand` label not on its schema        | the missing field and fix |
+| a labelled event class in a list `decision`                      | the field and the fix     |
 
 ## Tracing
 
@@ -198,7 +228,7 @@ In an operation span, the decision's records are:
 - `workflow.<name>.member_tags`: the command's non-`_tag` fields that carry a string `_tag`;
 - `workflow.<name>.outcome`: the success or failure value's `_tag`, or `list:<length>` for a list answer, such as `list:0` or `list:2`;
 - `workflow.<name>.result_class`: `success` or `failure`;
-- on the first run only, each labelled field under the exact attribute key `labels` gives it, for the command and for the returned decision or refusal.
+- on the first run only, each labelled field under the exact attribute key its class declares in `[Workflow.InstrumentationBrand]`, for the command and for the returned decision or refusal. A decision or refusal takes the labels of the declared class that shares its `_tag`.
 
 No `workflow.<name>.name`, `workflow.<name>.declared`, `app.<name>.decision` or `app.<name>.failure` attribute is recorded. A labelled value appears only under its declared key.
 
@@ -212,14 +242,13 @@ This package replaces `@systemfsoftware/effect-cell-types`, which gets no furthe
 
 - `Workflow.make` now requires `name`; pass the dotted operation name.
 - Import `Workflow` from here. In an Effect call `yield* Workflow.decide(workflow, command)` instead of `workflow(command)` or `Effect.fromResult(workflow.decide(command))`. The workflow's `.decide(command)` remains the synchronous `Result` method for tests and library internals.
-- `Workflow.make` takes no `command`, `decision` or `error` schema. State the types instead: `Workflow.make<Command, Outcome, Error>`. Outcomes need no shared family symbol, so delete it.
-- Move each `static [Workflow.InstrumentationBrand]` map into `labels`.
+- `static [Workflow.InstrumentationBrand]` remains the class-side field-to-attribute map, now checked at compile time against the fields of the command, outcome or error schema. A command without labels can be any schema.
 - Recorded span keys changed:
   - `cell.command_tag` becomes `workflow.<name>.command_tag`;
   - `cell.member_tags` becomes `workflow.<name>.member_tags`;
   - `cell.outcome` becomes `workflow.<name>.outcome`, which reads `list:<length>` for a list answer;
   - `workflow.<name>.result_class` is recorded on the span as `success` or `failure`;
-  - command and outcome labelled fields keep the attribute keys you give them in `labels`.
+  - command and outcome labelled fields keep the exact attribute keys their classes declare.
 - Removed keys: `cell.name`, `cell.stacktrace`, `cell.decide_stacktrace`, `cell.declared`, `app.<name>.decision` and `app.<name>.failure`. The `app.<name>.duration` histogram is not emitted; the operation's `Effect.fn` span supplies duration.
 - Repeated runs of one decision name in one operation use `.2` through `.8` suffixes and write no labelled fields; later runs are counted in `workflow.<name>.omitted`.
 - Replace `Cell`, `Sandwich`, `Blueprint` and `Handle` with plain Effect programs and services.

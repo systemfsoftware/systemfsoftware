@@ -1,5 +1,5 @@
 ---
-"@systemfsoftware/oxlint-plugin-cell-architecture": patch
+"@systemfsoftware/oxlint-plugin-cell-architecture": none
 ---
 
-The `ban-classes` message names `Data.TaggedError` and plain types as the first choice, and a schema class only for a value that is decoded or encoded.
+Nothing to release: a change to decisions was undone before it was published.

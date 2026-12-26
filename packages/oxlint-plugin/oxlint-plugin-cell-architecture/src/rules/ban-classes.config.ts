@@ -16,7 +16,6 @@
  * - `Data.Class`            -> Data.ts:48
  * - `Data.Error`            -> Data.ts:712
  * - `Data.TaggedClass`      -> Data.ts (tagged class factory)
- * - `Data.TaggedError`      -> Data.ts (tagged error factory)
  * - `Request.Class`         -> Request.ts:370
  * - `Request.TaggedClass`   -> Request.ts:409
  * - `Pipeable.Class`        -> Pipeable.ts:625
@@ -28,6 +27,8 @@
  * - `RpcGroup.make`         -> unstable/rpc/RpcGroup.ts (used in `extends`, e.g. McpSchema.ts)
  *
  * Deliberately NOT in the set:
+ * - `Data.TaggedError` — v3-era idiom already owned by the sibling
+ *   `ban-data-taggederror` rule; see `SIBLING_RULE_TERRITORY`.
  * - `Schema.Union` — returns a schema value, not a constructor; a class
  *   extending it is not a sanctioned idiom.
  * - `Context.ServiceClass` — an interface (Context.ts:123), type-only, not a
@@ -46,7 +47,6 @@ export const SANCTIONED_BASES: ReadonlySet<string> = new Set([
   'effect/Data.Class',
   'effect/Data.Error',
   'effect/Data.TaggedClass',
-  'effect/Data.TaggedError',
   'effect/Request.Class',
   'effect/Request.TaggedClass',
   'effect/Pipeable.Class',
@@ -56,6 +56,15 @@ export const SANCTIONED_BASES: ReadonlySet<string> = new Set([
   'effect/Rpc.make',
   'effect/RpcMiddleware.Service',
   'effect/RpcGroup.make',
+])
+
+/**
+ * Bases another rule in this plugin family already bans. `ban-data-taggederror`
+ * owns the v3 `Data.TaggedError` idiom; this rule stays silent on it so the two
+ * rules never double-report the same class.
+ */
+export const SIBLING_RULE_TERRITORY: ReadonlySet<string> = new Set([
+  'effect/Data.TaggedError',
 ])
 
 /**
@@ -73,10 +82,10 @@ export const ANONYMOUS_CLASS = '<anonymous>' as const
 export const TEST_OR_FIXTURE_PATH = /(^|\/)(__tests__|__fixtures__|tests|testResources)\/|\.(test|spec)\.[cm]?[jt]sx?$/
 
 export const EXPECTED =
-  `a class extending a sanctioned Effect v4 constructor (capability: Context.Service / Context.Reference; data model: Schema.Class / Schema.Opaque / Data.Class / Data.TaggedClass / Request.Class / Request.TaggedClass; error model: Data.TaggedError / Data.Error / Schema.TaggedError / Schema.Error; rpc: Rpc.make / RpcMiddleware.Service / RpcGroup.make; base class: Pipeable.Class / Inspectable.Class / Effectable.Class / Persistable.Class) or no class at all` as const
+  `a class extending a sanctioned Effect v4 constructor (capability: Context.Service / Context.Reference; data model: Schema.Class / Schema.Opaque / Data.Class / Data.TaggedClass / Request.Class / Request.TaggedClass; error model: Schema.Error / Schema.TaggedError / Schema.TaggedClass / Data.Error; rpc: Rpc.make / RpcMiddleware.Service / RpcGroup.make; base class: Pipeable.Class / Inspectable.Class / Effectable.Class / Persistable.Class) or no class at all` as const
 
 export const FIX =
-  "delete the class when it defends nothing the rest of the code depends on; otherwise replace it with a function returning an Effect — for a capability use Context.Service<Self>('Tag'), for data a plain type or Data.TaggedEnum, for an error Data.TaggedError('Tag')<{ ... }>, and the Schema form of either only when the value is decoded or encoded" as const
+  "delete the class when it defends nothing the rest of the code depends on; otherwise replace it with a function returning an Effect — for a capability use Context.Service<Self>('Tag'), for a data model Schema.Class<Self>()('Name')({ ... }), for an error model Schema.TaggedError<Self>()('Tag', { ... })" as const
 
 export const MESSAGE_BANNED = "'{{name}}' is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}."
 
