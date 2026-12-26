@@ -753,8 +753,8 @@ importers:
         specifier: workspace:^
         version: link:../../oxlint-plugin/oxlint-plugin-effect-platform
       '@systemfsoftware/oxlint-plugin-effect-schema':
-        specifier: ^6.3.0
-        version: 6.3.0(effect@4.2.2)(typescript@7.1.2)
+        specifier: ^7.0.0
+        version: 7.0.0(effect@4.2.2)(typescript@7.1.2)
       oxlint:
         specifier: catalog:oxlint
         version: 1.93.0(oxlint-tsgolint@7.0.2007)
@@ -2251,8 +2251,8 @@ packages:
     engines: {node: '>=24'}
     hasBin: true
 
-  '@systemfsoftware/oxlint-plugin-effect-schema@6.3.0':
-    resolution: {integrity: sha512-+hhlodAKKBuMLzjaGeMYqvvsbDtkukY6fYaIVSahbeKlvtAwlJGq1aIoBEeb3benaRfqoDBCGiz30xgr4sBFhQ==}
+  '@systemfsoftware/oxlint-plugin-effect-schema@7.0.0':
+    resolution: {integrity: sha512-Wumr92nzUJb2DOiqI6CLgWqrfJv4QNqAWdwQ6JJliMi155xk8BfGq3WXk4HgiRGVzSrfCi6H9XI6dxAiRs3Qfw==}
     peerDependencies:
       effect: ^4.2.1
       typescript: '>=5.0.0'
@@ -4888,7 +4888,7 @@ snapshots:
 
   '@systemfsoftware/arethetypeswrong-cli@4.2.0': {}
 
-  '@systemfsoftware/oxlint-plugin-effect-schema@6.3.0(effect@4.2.2)(typescript@7.1.2)':
+  '@systemfsoftware/oxlint-plugin-effect-schema@7.0.0(effect@4.2.2)(typescript@7.1.2)':
     dependencies:
       '@oxc-project/types': 0.163.0
       '@oxlint/plugins': 1.98.0
