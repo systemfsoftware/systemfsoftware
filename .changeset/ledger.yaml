@@ -1439,6 +1439,13 @@
   dir: packages/module-check
   intents:
     - module-check-one-boundary
+"@systemfsoftware/module-check@0.1.0-beta.2":
+  dir: packages/module-check
+  intents:
+    - module-check-decision-call
+    - module-check-line-limit
+    - module-check-unrelated-exports
+    - module-check-whole-answer
 "@systemfsoftware/npm-package@0.2.0":
   dir: packages/npm-package
   intents:
@@ -1668,6 +1675,10 @@
   dir: packages/oxlint-presets/oxlint-config-dmmf
   intents:
     - no-filename-rules
+"@systemfsoftware/oxlint-config-dmmf@7.0.0-beta.1":
+  dir: packages/oxlint-presets/oxlint-config-dmmf
+  intents:
+    - no-branching-limit
 "@systemfsoftware/oxlint-config-recommended@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1692,6 +1703,10 @@
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
     - no-filename-rules
+"@systemfsoftware/oxlint-config-recommended@11.0.0-beta.2":
+  dir: packages/oxlint-presets/oxlint-config-recommended
+  intents:
+    - no-branching-limit
 "@systemfsoftware/oxlint-config-recommended@2.0.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1867,6 +1882,11 @@
   dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
   intents:
     - no-filename-rules
+"@systemfsoftware/oxlint-plugin-dmmf-workflow@9.0.0-beta.1":
+  dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
+  intents:
+    - decisions-may-branch
+    - dmmf-workflow-description
 "@systemfsoftware/oxlint-plugin-effect-dmmf@2.0.0":
   dir: packages/oxlint-plugins/effect-dmmf
   intents:

@@ -1,5 +1,17 @@
 # @systemfsoftware/module-check
 
+## 0.1.0-beta.2
+
+### Minor Changes
+
+- Second rule: a `Workflow.make` decision from `@systemfsoftware/effect-machine` is declared as a direct top-level `const` and called in one shape only. Production code may declare or plainly re-export it, pass it to `yield* Workflow.decide(decision, command)` with a known decision directly in the generator body of a named `Effect.fn('<name>')` (including its `{ self: this }` method form), or set it as `decide: { workflow: decision, command }` in `Machine.work`. A test file named `*.{test,spec}.{ts,tsx,mts,cts}` may call `decision.decide(command)` directly, as may `@systemfsoftware/effect-machine` itself. An unreadable workspace import or re-export is refused once at the import or export; imports from outside the workspace and `import type` are not refused. Direct calls, `.decide` calls in production, `Effect.fromResult(...)`, aliases, renames, passing or storing the decision, a `Workflow.make` call that is not a top-level `const` initializer, `Workflow.decide` with a parameter or unresolved first argument or outside the named generator body, a module namespace held as a value, naming `MadeWorkflow` or `WorkflowBrand` in an annotation, computed access and unreadable hops are refused with the file, the call and the fix.
+
+- `module-check` now refuses a file with more than 400 lines of code (`[line-limit]`). A line counts when at least one token that is not a comment stands on it; blank lines and lines holding only a comment do not count. Every checked source file is covered, with no exemption by name, folder, kind or generated-code marker, and no option changes the limit. The finding gives the count and the limit and says to move one top-level declaration when the file holds several, to take the parts of a single declaration that stand on their own out of it, or to take the parts of a file without declarations that stand on their own out into files named for what they do, never into numbered parts.
+
+- `module-check` now also refuses a file whose exports form two or more groups that share nothing (`[unrelated-exports]`). The finding lists each group and says to join them in one exported union when they are alternatives of one thing, and otherwise to give each group its own file. A file that only renames imports is told to re-export them instead.
+
+- The outcome of `yield* Workflow.decide(decision, command)` is read in full. An answer forced out, half read or whose typed errors are swallowed is refused as `[whole-answer]`. Whole reads with an exhaustive `Match`, lists iterated over every member, one-variant outcomes and decisions without errors pass. A `switch` on the tag is refused, because one that leaves a case out still compiles. An outcome returned or passed whole to a helper is accepted because the caller is not followed.
+
 ## 0.1.0-beta.1
 
 ### Minor Changes
