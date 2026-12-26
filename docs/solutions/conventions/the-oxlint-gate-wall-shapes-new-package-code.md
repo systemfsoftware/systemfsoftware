@@ -22,7 +22,7 @@ While authoring `packages/effect-microsandbox` (PR branch `right-sizenode`), thr
 
 ## Guidance
 
-**The complexity≤2 gate is why small helpers exist.** `applyPlan` with four plain `if (x !== undefined)` lines scores complexity 5; the `optional` helper is the compliant shape. The same gate splits `describeCause` into `messageOf` (string passthrough) + `describeCause` (Error unwrap): one nested ternary is complexity 3. When a reviewer asks to inline one of these, the answer is no — cite the complexity rule, not taste.
+**Small helpers that existed only for the old complexity limit may be inlined.** The preset once refused any function scoring above 2, which forced the `optional` helper in `applyPlan` and split `describeCause` in two. That limit is gone. Keep such a helper only when its name says something the code does not.
 
 **A helper must still not be a naked new export in the src/internal folder.** `internal-export-jsdoc` (see `packages/effect-microsandbox/oxlint.config.ts`) demands a JSDoc `@internal` on every export under an internal folder, while the comment annotator flags short docs as "restating what the code says". The deadlock-free resolution: give the export a contract-bearing doc (what it guarantees, not what the signature says) — the annotator passes doc blocks that state a guarantee, and the linter passes any `@internal`. A bare new export in the internal folder fails lint outright.
 

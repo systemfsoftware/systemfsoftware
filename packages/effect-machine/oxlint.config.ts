@@ -31,11 +31,5 @@ export default defineConfig({
         'typescript/no-unnecessary-type-assertion': 'off',
       },
     },
-    {
-      files: ['src/internal/**/*.ts'],
-      rules: {
-        complexity: 'off',
-      },
-    },
   ],
 })
