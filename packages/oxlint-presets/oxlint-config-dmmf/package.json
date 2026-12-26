@@ -13,7 +13,7 @@
   },
   "homepage": "https://github.com/systemfsoftware/systemfsoftware/tree/main/packages/oxlint-presets/oxlint-config-dmmf#readme",
   "bugs": "https://github.com/systemfsoftware/systemfsoftware/issues",
-  "description": "Shareable Oxlint configuration for DMMF: deterministic model-driven development with pure workflows, Effect Schema laws, property testing, and cyclomatic complexity <= 2.",
+  "description": "Shareable Oxlint configuration for DMMF: deterministic model-driven development with pure workflows, Effect Schema laws and property testing.",
   "keywords": [
     "oxlint",
     "oxlint-config",

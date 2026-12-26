@@ -1,6 +1,7 @@
 ---
 title: Complexity ceilings must not outlaw pure dispatch
 date: 2026-12-21
+last_updated: 2026-12-26
 category: architecture-patterns
 module: effect-cell-types
 problem_type: architecture_pattern
@@ -40,6 +41,15 @@ Enforce the boundary by what code does, not by how many pure outcomes it has:
 - Do not attribute a numeric CC ceiling or pipe-only syntax mandate to Wlaschin or Seemann. Their relevant constraint is the impure → pure → impure boundary.
 
 A new rule needs two positive controls before its negative cases: an accepted pure decision with several outcomes and pure helpers, and accepted shell plumbing with no domain choice. If either control fails, the rule measures syntax rather than the architectural boundary.
+
+## Lifting a ceiling means linting what it refused
+
+The wrong assumption is that one rule holds the limit, so deleting its ban lifts it. The ban on branching had two holders: `make-body-purity` in `@systemfsoftware/oxlint-plugin-dmmf-workflow`, and the `complexityOverrides` export of `@systemfsoftware/oxlint-config-dmmf`, which capped every function at 2 through oxlint's stock `complexity` rule. With only the first gone, a decision with two `if`s is still refused.
+
+A limit is what the whole preset does to a file, so a rule's own tests cannot show that it is gone. They load that rule alone.
+
+- **How to spot it:** the refusal keeps its effect under another rule's name. A codebase where no decision function ever scores above the old cap is a second sign: nobody writes that way unless something forces it.
+- **What would have caught it:** write the code the change is meant to allow, lint it with the preset a consumer extends, and read every diagnostic. Do it before the change and after.
 
 ## Why This Matters
 
