@@ -218,6 +218,22 @@ const verdictOf = (raw: ESTree.Node, getScope: GetScope, filename: string): Verd
   return importVerdict(definition, expression.member, label, filename)
 }
 
+const workflowOwningDecide = (subject: ESTree.Node): ESTree.Node | undefined => {
+  const read = unwrap(subject)
+  return read.type === 'MemberExpression' && !read.computed && read.property.type === 'Identifier' &&
+      read.property.name === 'decide'
+    ? read.object
+    : undefined
+}
+
+const subjectVerdictOf = (subject: ESTree.Node, getScope: GetScope, filename: string): Verdict => {
+  const asFunction = verdictOf(subject, getScope, filename)
+  const workflow = workflowOwningDecide(subject)
+  if (asFunction._tag === 'Workflow' || workflow === undefined) return asFunction
+  const asWorkflow = verdictOf(workflow, getScope, filename)
+  return asWorkflow._tag === 'Local' ? asFunction : asWorkflow
+}
+
 export const workflowPropertySubject = defineRule({
   meta,
   create(context: Context) {
@@ -234,7 +250,7 @@ export const workflowPropertySubject = defineRule({
         if (read._tag === 'None') return
         const verdict: Verdict = read._tag === 'Unreadable'
           ? { _tag: 'Local', actual: 'a subject hidden behind a spread, a computed key or a non-literal options value' }
-          : verdictOf(read.node, getScope, context.filename)
+          : subjectVerdictOf(read.node, getScope, context.filename)
         findings.push({ node: read._tag === 'Subject' ? read.node : node, verdict })
       },
       'Program:exit'() {
