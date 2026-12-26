@@ -3,6 +3,7 @@ export type RuleId =
   | 'decision-call'
   | 'whole-answer'
   | 'unrelated-exports'
+  | 'single-reader-shape'
   | 'opaque-hop'
   | 'unparseable-file'
   | 'empty-corpus'
