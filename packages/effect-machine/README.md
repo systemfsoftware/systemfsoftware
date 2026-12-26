@@ -20,7 +20,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({ plugins: [moduleCheck()] })
 ```
 
-The same check is a command, `module-check --project .`. Its rules are in [the module check's README](https://github.com/systemfsoftware/systemfsoftware/blob/main/packages/module-check/README.md).
+The same check is a command, `module-check --project .`, and a function, `checkPackage` from `@systemfsoftware/effect-machine/module-check`. Its rules are in [the module check's README](https://github.com/systemfsoftware/systemfsoftware/blob/main/packages/module-check/README.md).
 
 ## A machine
 

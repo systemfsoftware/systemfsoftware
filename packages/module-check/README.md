@@ -5,7 +5,7 @@ A read-only check that the TypeScript files of one package are one module each. 
 - A file **divides** when it holds two boundaries, or exports that share nothing.
 - A file **joins its reader** when it only declares a shape, and one other file is all that reads it.
 
-It ships inside `@systemfsoftware/effect-machine`; this package is private. Install `@systemfsoftware/effect-machine` and `oxc-parser` as development dependencies.
+It ships inside `@systemfsoftware/effect-machine`; this package is private. Add `oxc-parser` to your development dependencies, and `@systemfsoftware/effect-machine` too unless your program already depends on it.
 
 A package adopts it one package at a time, by adding the plugin to its Vite, Vitest or tsdown config:
 
