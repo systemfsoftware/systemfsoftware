@@ -17,7 +17,7 @@
     "gate:tasks": "pnpm -s agent-scope refuse-gate gate:tasks --instead 'pnpm turbo run typecheck --filter <package>' && pnpm gate:repo && turbo --concurrency=${TURBO_CONCURRENCY:-50%} --continue lint lint:engines lint:tsgo typecheck test:types attw check",
     "gate:test": "pnpm -s agent-scope refuse-gate gate:test --instead 'pnpm turbo run test --filter <package>' && turbo --concurrency=${TURBO_CONCURRENCY:-50%} --continue test test:engine",
     "gate:local": "pnpm -s agent-scope refuse-gate gate:local --instead 'pnpm turbo run test --filter <package>' && pnpm gate:repo && turbo --concurrency=${TURBO_CONCURRENCY:-100%} build && turbo --concurrency=${TURBO_CONCURRENCY:-100%} --continue lint lint:engines lint:tsgo typecheck test test:engine test:types check",
-    "gate:repo": "scripts/tools/deno-locks.sh",
+    "gate:repo": "scripts/tools/deno-locks.sh && scripts/locked-surfaces.test && scripts/locked-surfaces.gate",
     "agent-scope": "agent-scope",
     "gate:layers": "depcruise --config .dependency-cruiser.cjs --output-type err packages",
     "gate:dist": "turbo --concurrency=${TURBO_CONCURRENCY:-100%} build",

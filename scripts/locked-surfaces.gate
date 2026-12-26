@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Judges HEAD against the branch it goes into, with that branch's copy of scripts/locked-surfaces.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 2
+
+commits_since() { git rev-list --count "$1..HEAD" 2>/dev/null || echo 999999; }
+
+if [ -n "${GITHUB_BASE_REF:-}" ]; then
+  git fetch --quiet --no-tags --depth=1 origin "$GITHUB_BASE_REF" || exit 2
+  base=$(git rev-parse FETCH_HEAD) || exit 2
+else
+  branch=origin/main
+  [ "$(commits_since origin/beta)" -lt "$(commits_since origin/main)" ] && branch=origin/beta
+  base=$(git merge-base "$branch" HEAD) || exit 2
+fi
+
+if ! git cat-file -e "$base:scripts/locked-surfaces" 2>/dev/null; then
+  echo "locked-surfaces: ${base:0:12} has no list yet, so nothing is locked against this change"
+  exit 0
+fi
+judge=$(git show "$base:scripts/locked-surfaces") && [ -n "$judge" ] || exit 2
+exec bash -c "$judge" locked-surfaces "$base" HEAD
