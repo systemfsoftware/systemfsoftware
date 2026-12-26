@@ -1,5 +1,5 @@
 ---
-"@systemfsoftware/tsconfig": none
+"@systemfsoftware/tsconfig": minor
 ---
 
-Nothing to release: a change to decisions was undone before it was published.
+No change from the previous version. A change to decisions was undone before it was published.
