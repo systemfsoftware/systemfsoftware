@@ -29,6 +29,21 @@ createRuleTester().run('no-throw-in-property', noThrowInProperty, {
         `it.prop('∀x_X_≡Y', { of: [A], subject: x.decide }, (decide, [v]) => Option.getOrElse(decide(v), () => false))`,
       filename: PROPERTY,
     },
+    {
+      name: 'Should_Allow_GetOrThrow_When_ACallbackBuildsTheFixtureAsTheFileLoads',
+      code: `const terms = raws.map((raw) => Result.getOrThrow(decodeTerms(raw)))`,
+      filename: PROPERTY,
+    },
+    {
+      name: 'Should_Allow_GetOrThrow_When_AnImmediatelyCalledFunctionBuildsTheFixture',
+      code: `const terms = (() => Result.getOrThrow(decodeTerms(raw)))()`,
+      filename: PROPERTY,
+    },
+    {
+      name: 'Should_Allow_Import_When_TheNameIsOnlyImported',
+      code: `import { getOrThrow } from 'effect/Result'`,
+      filename: PROPERTY,
+    },
   ],
   invalid: [
     {
@@ -88,6 +103,25 @@ createRuleTester().run('no-throw-in-property', noThrowInProperty, {
         `it.prop('∀x_X_≡Y', { of: [A], subject: x.decide }, (decide, [v]) => { if (!decide(v)) throw new Error('no'); return true })`,
       filename: PROPERTY,
       errors: [{ messageId: 'throwStatement' }],
+    },
+    {
+      name: 'Should_Report_GetOrThrow_When_AnImportedNameIsPassedAsAValue',
+      code: `it.prop('∀x_X_≡Y', { of: [A], subject: x.decide }, (decide, [v]) => pipe(decide(v), getOrThrow, isDone))`,
+      filename: PROPERTY,
+      errors: [{ messageId: 'throwingUnwrap' }],
+    },
+    {
+      name: 'Should_Report_GetOrThrow_When_ACallbackInsideAHelperCallsIt',
+      code: `const all = (xs) => xs.every((x) => Result.getOrThrow(decide(x)))`,
+      filename: PROPERTY,
+      errors: [{ messageId: 'throwingUnwrap' }],
+    },
+    {
+      name: 'Should_Report_GetOrThrow_When_ACoverClassCallsIt',
+      code:
+        `it.prop('∀x_X_≡Y', { of: [A], subject: x.decide, cover: { done: [(v) => Result.getOrThrow(read(v)), 0.1] } }, () => true)`,
+      filename: PROPERTY,
+      errors: [{ messageId: 'throwingUnwrap' }],
     },
   ],
 })

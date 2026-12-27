@@ -16,11 +16,22 @@ const FUNCTIONS: ReadonlySet<string> = new Set([
 const isPropCallback = (node: ESTree.Node): boolean =>
   node.parent?.type === 'CallExpression' && isPropCallee(node.parent.callee)
 
+/** A function handed straight to a call, or called where it stands, runs when the code around it runs. */
+const runsWithItsSurroundings = (node: ESTree.Node): boolean => node.parent?.type === 'CallExpression'
+
 const runsInAProperty = (node: ESTree.Node, inPropertyFile: boolean): boolean => {
   for (let at: ESTree.Node | null = node.parent; at !== null; at = at.parent) {
-    if (FUNCTIONS.has(at.type) && (inPropertyFile || isPropCallback(at))) return true
+    if (!FUNCTIONS.has(at.type)) continue
+    if (isPropCallback(at) || (inPropertyFile && !runsWithItsSurroundings(at))) return true
   }
   return false
+}
+
+const isReadByName = (node: ESTree.Node): boolean => {
+  const parent = node.parent
+  if (parent === null || parent.type === 'ImportSpecifier') return false
+  if (parent.type === 'MemberExpression') return parent.object === node || parent.computed
+  return parent.type !== 'Property' || parent.value === node
 }
 
 const memberNameOf = ({ computed, property }: ESTree.MemberExpression): string | undefined => {
@@ -50,10 +61,8 @@ export const noThrowInProperty = defineRule({
         const name = memberNameOf(node)
         if (name !== undefined && THROWING_UNWRAPS.has(name)) reportWhenRun(node, 'throwingUnwrap', name)
       },
-      CallExpression({ callee }: ESTree.CallExpression) {
-        if (callee.type === 'Identifier' && THROWING_UNWRAPS.has(callee.name)) {
-          reportWhenRun(callee, 'throwingUnwrap', callee.name)
-        }
+      Identifier(node) {
+        if (THROWING_UNWRAPS.has(node.name) && isReadByName(node)) reportWhenRun(node, 'throwingUnwrap', node.name)
       },
       ThrowStatement(node: ESTree.ThrowStatement) {
         reportWhenRun(node, 'throwStatement', 'throw')
