@@ -836,6 +836,10 @@
   dir: packages/effect-machine
   intents:
     - module-check-ships-with-effect-machine
+"@systemfsoftware/effect-machine@0.1.0-beta.3":
+  dir: packages/effect-machine
+  intents:
+    - property-may-take-decide
 "@systemfsoftware/effect-memfs@1.2.0":
   dir: packages/effect-memfs
   intents:
@@ -1455,6 +1459,10 @@
   intents:
     - module-check-no-line-limit
     - module-check-single-reader-shape
+"@systemfsoftware/module-check@0.1.0-beta.4":
+  dir: packages/module-check
+  intents:
+    - property-may-take-decide
 "@systemfsoftware/npm-package@0.2.0":
   dir: packages/npm-package
   intents:
