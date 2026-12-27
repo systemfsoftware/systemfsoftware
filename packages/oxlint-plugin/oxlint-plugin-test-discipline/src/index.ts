@@ -15,6 +15,7 @@ import { noNestedQuantification } from './rules/no-nested-quantification.js'
 import { noPseudoGherkinUnitTests } from './rules/no-pseudo-gherkin-unit-tests.js'
 import { noSilentReturn } from './rules/no-silent-return.js'
 import { noTestFileInSrc } from './rules/no-test-file-in-src.js'
+import { noThrowInProperty } from './rules/no-throw-in-property.js'
 import { pbtNaming } from './rules/pbt-naming.js'
 import { propArbitrarySchemaOrigin } from './rules/prop-arbitrary-schema-origin.js'
 import { propFixtureSchemaOrigin } from './rules/prop-fixture-schema-origin.js'
@@ -39,6 +40,7 @@ const recommendedRules = {
   [rule('pbt-naming')]: 'error',
   [rule('no-silent-return')]: 'error',
   [rule('no-assert-in-property')]: 'error',
+  [rule('no-throw-in-property')]: 'error',
   [rule('property-file-purity')]: 'error',
   [rule('no-nested-quantification')]: 'error',
   [rule('prop-arbitrary-schema-origin')]: 'error',
@@ -76,6 +78,7 @@ export default {
     'pbt-naming': pbtNaming,
     'no-silent-return': noSilentReturn,
     'no-assert-in-property': noAssertInProperty,
+    'no-throw-in-property': noThrowInProperty,
     'property-file-purity': propertyFilePurity,
     'no-nested-quantification': noNestedQuantification,
     'prop-generated-law-duplicate': propGeneratedLawDuplicate,
