@@ -81,6 +81,14 @@ export const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     found: 'decision `settleOrder.decide` is used as a value',
     fix: 'Workflow.decide(settleOrder, command)',
   },
+  'src/subject-of-a-helper.test.mts': {
+    found: 'decision `settleOrder.decide` is used as a value',
+    fix: 'settleOrder',
+  },
+  'src/subject-without-a-predicate.test.mts': {
+    found: 'decision `settleOrder.decide` is used as a value',
+    fix: 'settleOrder',
+  },
   'src/subject-under-another-key.test.mts': {
     found: 'decision `settleOrder.decide` is used as a value',
     fix: 'settleOrder',

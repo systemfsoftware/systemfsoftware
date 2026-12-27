@@ -1,5 +1,5 @@
 import { settleOrder } from '@fixture/decision-barrel'
 
-declare const prop: (name: string, spec: object) => void
+declare const it: { readonly prop: (name: string, spec: object, holds?: () => boolean) => void }
 
-prop('settle', { subject: settleOrder.decide })
+it.prop('settle', { subject: settleOrder.decide }, () => true)

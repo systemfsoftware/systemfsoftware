@@ -22,7 +22,7 @@ it('accepts the three allowed decision shapes, several outcomes with helpers, tw
 it('refuses every planted decision use with its file, call and fix', () => {
   const result = checkPackage({ rootDir: fixture('check-decision-refused') })
   expect(result.ok).toBe(false)
-  expect(result.files).toBe(67)
+  expect(result.files).toBe(69)
   const byFile = new Map<string, readonly Finding[]>()
   for (const finding of result.findings) {
     const list = byFile.get(finding.file) ?? []

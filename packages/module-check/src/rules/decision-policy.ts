@@ -130,7 +130,8 @@ const isPropertySubject = (context: DecisionUseContext, member: MemberExpression
   const options = context.parentOf(property)
   if (options?.type !== 'ObjectExpression') return false
   const call = context.parentOf(options)
-  return call?.type === 'CallExpression' && call.arguments[1] === options
+  if (call?.type !== 'CallExpression' || call.arguments[1] !== options || call.arguments.length < 3) return false
+  return call.callee.type === 'MemberExpression' && memberNameOf(call.callee) === 'prop'
 }
 
 export const allowedDecideMemberCall = (context: DecisionUseContext, member: MemberExpression): boolean => {
