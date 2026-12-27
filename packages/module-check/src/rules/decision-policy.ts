@@ -121,10 +121,24 @@ export const allowedWorkflowDecideCall = (context: DecisionUseContext, call: Cal
   return namedEffectFnGeneratorOf(context, fn)
 }
 
+/** `it.prop(name, { subject: x.decide }, predicate)`: the runner calls the decision with the values it draws. */
+const isPropertySubject = (context: DecisionUseContext, member: MemberExpression): boolean => {
+  const top = context.climbParens(member)
+  const property = context.parentOf(top)
+  if (property?.type !== 'Property' || property.value !== top) return false
+  if (propertyKeyNameOf(property.key, property.computed) !== 'subject') return false
+  const options = context.parentOf(property)
+  if (options?.type !== 'ObjectExpression') return false
+  const call = context.parentOf(options)
+  if (call?.type !== 'CallExpression' || call.arguments[1] !== options || call.arguments.length < 3) return false
+  return call.callee.type === 'MemberExpression' && memberNameOf(call.callee) === 'prop'
+}
+
 export const allowedDecideMemberCall = (context: DecisionUseContext, member: MemberExpression): boolean => {
   if (member.computed) return false
   if (memberNameOf(member) !== 'decide') return false
   if (!context.testFile && !context.effectMachinePackage) return false
+  if (context.testFile && isPropertySubject(context, member)) return true
   const call = context.callCalleeOf(member)
   if (call === undefined) return false
   if (call.arguments.length !== 1 || call.arguments[0]?.type === 'SpreadElement') return false
