@@ -17,6 +17,7 @@ const _default: {
         'pbt-naming': Rule;
         'no-silent-return': Rule;
         'no-assert-in-property': Rule;
+        'no-throw-in-property': Rule;
         'property-file-purity': Rule;
         'no-nested-quantification': Rule;
         'prop-generated-law-duplicate': Rule;
