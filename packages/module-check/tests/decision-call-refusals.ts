@@ -77,6 +77,14 @@ export const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     found: 'decision `settleOrder` is used as a default parameter',
     fix: 'Workflow.decide(settleOrder, command)',
   },
+  'src/subject-in-production.ts': {
+    found: 'decision `settleOrder.decide` is used as a value',
+    fix: 'Workflow.decide(settleOrder, command)',
+  },
+  'src/subject-under-another-key.test.mts': {
+    found: 'decision `settleOrder.decide` is used as a value',
+    fix: 'settleOrder',
+  },
   'src/cross-direct-call.ts': {
     found: 'decision `settleOrder` is called directly as `settleOrder(command)`',
     fix: 'Workflow.decide(settleOrder, command)',
