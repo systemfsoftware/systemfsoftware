@@ -8,9 +8,9 @@ const fixture = (name: string): string =>
 
 const SUPPORT_FILES: readonly string[] = ['src/stock.workflow.ts']
 
-it('accepts the three allowed decision shapes, several outcomes with helpers, two decisions and test files', () => {
+it('accepts the three allowed decision shapes, several outcomes with helpers, two decisions, test files and a property subject', () => {
   const result = checkPackage({ rootDir: fixture('check-decision-accepted') })
-  expect(result.files).toBe(13)
+  expect(result.files).toBe(14)
   // No decision finding. These three files do hold unrelated exports.
   expect(result.findings.map((finding) => [finding.file, finding.rule, finding.found.split('other: ')[1]])).toEqual([
     ['src/cycle-left.ts', 'unrelated-exports', "(`* from './cycle-right.js'`), (`left`)"],
@@ -22,7 +22,7 @@ it('accepts the three allowed decision shapes, several outcomes with helpers, tw
 it('refuses every planted decision use with its file, call and fix', () => {
   const result = checkPackage({ rootDir: fixture('check-decision-refused') })
   expect(result.ok).toBe(false)
-  expect(result.files).toBe(65)
+  expect(result.files).toBe(69)
   const byFile = new Map<string, readonly Finding[]>()
   for (const finding of result.findings) {
     const list = byFile.get(finding.file) ?? []
