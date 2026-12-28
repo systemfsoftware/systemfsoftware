@@ -1,20 +1,26 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
 import { Option, Schema as S } from 'effect'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { isTypeOnly } from './lane.js'
 import { GHERKIN_PACKAGE, INTEGRATION_TEST_BASENAME, meta, Options } from './no-integration-test-in-library.config.js'
 import { basenameOf, isTestFile } from './path.js'
 
 export type MessageIds = 'integrationTestInLibrary' | 'configurationError'
 
-const normalizedFolder = (folder: string): string => {
-  const normalized = folder.replace(/\\/g, '/').replace(/^\.\/+/, '').replace(/^\/+/, '')
-  return normalized.endsWith('/') ? normalized : `${normalized}/`
-}
+const normalizedPath = (path: string): string => path.replace(/\\/g, '/')
 
-const isUnderApplication = (filename: string, applications: readonly string[]): boolean => {
-  const path = `/${filename.replace(/\\/g, '/').replace(/^\/+/, '')}`
-  return applications.some((folder) => path.includes(`/${normalizedFolder(folder)}`))
+const applicationRoots = (cwd: string, applications: readonly string[]): readonly string[] =>
+  applications
+    .filter((folder) => folder.trim() !== '')
+    .map((folder) => resolve(cwd, normalizedPath(folder)))
+
+const isUnderApplication = (filename: string, cwd: string, roots: readonly string[]): boolean => {
+  const path = resolve(cwd, normalizedPath(filename))
+  return roots.some((root) => {
+    const rel = relative(root, path)
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+  })
 }
 
 export const noIntegrationTestInLibrary = defineRule({
@@ -35,7 +41,8 @@ export const noIntegrationTestInLibrary = defineRule({
 
     const filename = context.filename
     const name = basenameOf(filename)
-    const outsideApplications = !isUnderApplication(filename, applications)
+    const roots = applicationRoots(context.cwd, applications)
+    const outsideApplications = !isUnderApplication(filename, context.cwd, roots)
     const namedIntegration = INTEGRATION_TEST_BASENAME.test(name)
     const testFile = isTestFile(name)
     const applicationsLabel = applications.length === 0 ? 'none' : applications.join(', ')

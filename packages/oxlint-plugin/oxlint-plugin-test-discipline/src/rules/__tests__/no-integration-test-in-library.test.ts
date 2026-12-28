@@ -10,7 +10,7 @@ const refused = (name: string, folders = applications) => [{
   data: { name, applications: folders.join(', ') },
 }]
 
-const ruleTester = createRuleTester()
+const ruleTester = createRuleTester('/repo')
 
 ruleTester.run('no-integration-test-in-library', noIntegrationTestInLibrary, {
   valid: [
@@ -49,6 +49,13 @@ ruleTester.run('no-integration-test-in-library', noIntegrationTestInLibrary, {
       filename: '/repo/test/suites/checkout.integration.test.ts',
       code: `it('checks out', () => {})`,
       options,
+    },
+    {
+      name: 'a Gherkin test in the repository application folder when lint runs from a package folder',
+      cwd: '/repo/packages/lib',
+      filename: '/repo/apps/shop/tests/checkout.test.ts',
+      code: `import { makeFeature } from '${gherkin}'`,
+      options: [{ applications: ['../../apps/', '../../test/'] }],
     },
   ],
   invalid: [
@@ -93,6 +100,28 @@ ruleTester.run('no-integration-test-in-library', noIntegrationTestInLibrary, {
       code: `it('checks out', () => {})`,
       options: [{ applications: ['apps/'] }],
       errors: refused('checkout.integration.test.ts', ['apps/']),
+    },
+    {
+      name: 'an integration test in a package test folder when test/ is configured at the repository root',
+      filename: '/repo/packages/lib/test/x.integration.test.ts',
+      code: `it('checks out', () => {})`,
+      options,
+      errors: refused('x.integration.test.ts'),
+    },
+    {
+      name: 'an integration test in a package apps folder when apps/ is configured at the repository root',
+      filename: '/repo/packages/apps/x.integration.test.ts',
+      code: `it('checks out', () => {})`,
+      options,
+      errors: refused('x.integration.test.ts'),
+    },
+    {
+      name: 'an integration test in the package own test folder when lint runs from that package',
+      cwd: '/repo/packages/lib',
+      filename: '/repo/packages/lib/test/checkout.integration.test.ts',
+      code: `it('checks out', () => {})`,
+      options: [{ applications: ['../../apps/', '../../test/'] }],
+      errors: refused('checkout.integration.test.ts', ['../../apps/', '../../test/']),
     },
     {
       name: 'a missing applications option reports a configuration error',
