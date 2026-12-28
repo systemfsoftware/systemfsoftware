@@ -41,6 +41,7 @@ const _default: {
         'conformance-test-requires-harness': Rule;
         'model-fixture-imports-subject': Rule;
         'workflow-property-subject': Rule;
+        'workflow-property-draws-command': Rule;
         'ban-raw-span-name-emit': Rule;
         'trace-test-requires-taxonomy': Rule;
     };

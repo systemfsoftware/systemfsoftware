@@ -3,10 +3,12 @@ import * as Effect from 'effect/Effect'
 import { describe, expect, it } from 'tstyche'
 
 import {
+  BadCommandKey,
   BadCommandLabel,
   BadErrorLabel,
   BadOutcomeDecision,
   decideBadCommand,
+  decideBadCommandKey,
   decideBadError,
   decideBadOutcome,
   decideGoodCommand,
@@ -50,6 +52,16 @@ describe('the labelled fields a schema declares', () => {
     })).type.toRaiseError(
       /missing.*is named in \[Workflow\.InstrumentationBrand\] but is not a field of its schema; add the field to the schema or remove the label/,
     )
+  })
+
+  it('Should_RefuseACommandLabel_When_TheAttributeKeyIsNotLowercaseAndDotted', () => {
+    expect(Workflow.make({
+      name: 'test.bad_command_key',
+      command: BadCommandKey,
+      decision: GoodDecision,
+      error: GoodRefusal,
+      decide: decideBadCommandKey,
+    })).type.toRaiseError(/Quantity.*is not an OpenTelemetry attribute key; use lowercase dot-separated segments/)
   })
 
   it('Should_RefuseAnOutcomeLabel_When_TheFieldIsNotOnThatOutcome', () => {

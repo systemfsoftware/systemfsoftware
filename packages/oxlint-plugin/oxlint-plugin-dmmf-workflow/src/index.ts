@@ -1,10 +1,16 @@
+import type { OxlintOverride } from 'oxlint'
+import { dampWorkflowStem } from './rules/damp-workflow-stem.js'
 import { decisionAnswerIsUsed } from './rules/decision-answer-is-used.js'
+import { decisionCodeImports } from './rules/decision-code-imports.js'
 import { machineBuiltIsRun } from './rules/machine-built-is-run.js'
 import { machineDecideNamesEveryCase } from './rules/machine-decide-names-every-case.js'
 import { makeBodyPurity } from './rules/make-body-purity.js'
 import { makeCommandSchema } from './rules/make-command-schema.js'
+import { makeFileLocation } from './rules/make-file-location.js'
 import { noLayerAny } from './rules/no-layer-any.js'
 import { workBelongsToPorts } from './rules/work-belongs-to-ports.js'
+import { workflowFileExportTopology } from './rules/workflow-file-export-topology.js'
+import { workflowFileMakePresence } from './rules/workflow-file-make-presence.js'
 import { workflowMatchExhaustive } from './rules/workflow-match-exhaustive.js'
 import { workflowVariantConstructed } from './rules/workflow-variant-constructed.js'
 
@@ -18,7 +24,7 @@ const rule = (name: string): string => `${PLUGIN_NAME}/${name}`
  * - `make-body-purity` - the KTD3 purity gate: references inside a
  *   `Workflow.make` decision resolve to parameters, const locals, module
  *   declarations, audited-pure imports, or a relative import the body only
- *   constructs. The body may branch freely.
+ *   constructs; control flow is one converging first-statement guard at most.
  * - `workflow-match-exhaustive` - decision-freedom over the dispatch,
  *   keyed on the `Workflow.make` boundary.
  * - `make-command-schema` - the command position holds a schema class. Scoped
@@ -41,9 +47,22 @@ const rule = (name: string): string => `${PLUGIN_NAME}/${name}`
  * - `no-layer-any` - `Layer.Any` and `Layer.Layer<any>` are forbidden, including
  *   through aliases and renamed imports.
  *
- * Every rule finds a decision by the call that takes it. None reads a filename.
+ * The next five hold a decision to its own `<stem>.workflow.ts` file:
+ *
+ * - `make-file-location` - `Workflow.make` is called only there, once per file.
+ * - `workflow-file-make-presence` - such a file constructs a decision.
+ * - `workflow-file-export-topology` - it exports one non-schema value and
+ *   re-exports nothing.
+ * - `damp-workflow-stem` - its stem is 2-5 lowercase tokens whose camelCase is
+ *   that export's name.
+ * - `decision-code-imports` - it reaches only decision code.
  */
 const recommendedRules = {
+  [rule('make-file-location')]: 'error',
+  [rule('workflow-file-export-topology')]: 'error',
+  [rule('damp-workflow-stem')]: 'error',
+  [rule('workflow-file-make-presence')]: 'error',
+  [rule('decision-code-imports')]: 'error',
   [rule('workflow-match-exhaustive')]: 'error',
   [rule('make-body-purity')]: 'error',
   [rule('make-command-schema')]: 'error',
@@ -55,11 +74,23 @@ const recommendedRules = {
   [rule('no-layer-any')]: 'error',
 } as const
 
+const workflowComplexity: readonly OxlintOverride[] = [
+  {
+    files: ['**/src/**/*.workflow.ts'],
+    rules: { complexity: ['error', { max: 1, variant: 'modified' }] },
+  },
+]
+
 export default {
   meta: {
     name: PLUGIN_NAME,
   },
   rules: {
+    'damp-workflow-stem': dampWorkflowStem,
+    'decision-code-imports': decisionCodeImports,
+    'make-file-location': makeFileLocation,
+    'workflow-file-export-topology': workflowFileExportTopology,
+    'workflow-file-make-presence': workflowFileMakePresence,
     'workflow-match-exhaustive': workflowMatchExhaustive,
     'make-body-purity': makeBodyPurity,
     'make-command-schema': makeCommandSchema,
@@ -73,6 +104,7 @@ export default {
   configs: {
     recommended: {
       rules: recommendedRules,
+      overrides: workflowComplexity,
     },
   },
 }

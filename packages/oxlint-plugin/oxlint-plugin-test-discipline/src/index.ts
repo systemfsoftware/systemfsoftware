@@ -28,6 +28,7 @@ import { testsImportPublicApi } from './rules/tests-import-public-api.js'
 import { traceTestRequiresTaxonomy } from './rules/trace-test-requires-taxonomy.js'
 import { tracingTestRequiresTraceSuite } from './rules/tracing-test-requires-trace-suite.js'
 import { vitestFromSystemfsoftwareVitest } from './rules/vitest-from-systemfsoftware-vitest.js'
+import { workflowPropertyDrawsCommand } from './rules/workflow-property-draws-command.js'
 import { workflowPropertySubject } from './rules/workflow-property-subject.js'
 
 const PLUGIN_NAME = '@systemfsoftware/oxlint-plugin-test-discipline'
@@ -66,6 +67,7 @@ const recommendedRules = {
   [rule('ban-raw-span-name-emit')]: 'error',
   [rule('trace-test-requires-taxonomy')]: 'error',
   [rule('workflow-property-subject')]: 'error',
+  [rule('workflow-property-draws-command')]: 'error',
 } as const
 
 export default {
@@ -102,6 +104,7 @@ export default {
     'conformance-test-requires-harness': conformanceTestRequiresHarness,
     'model-fixture-imports-subject': modelFixtureImportsSubject,
     'workflow-property-subject': workflowPropertySubject,
+    'workflow-property-draws-command': workflowPropertyDrawsCommand,
     'ban-raw-span-name-emit': banRawSpanNameEmit,
     'trace-test-requires-taxonomy': traceTestRequiresTaxonomy,
   },

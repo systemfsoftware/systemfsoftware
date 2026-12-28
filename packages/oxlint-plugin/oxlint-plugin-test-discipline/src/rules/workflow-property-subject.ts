@@ -3,6 +3,7 @@ import type { Context, ESTree } from '@oxlint/plugins'
 import { type ExportOrigin, moduleFileOf, originOfExport } from './export-origin.js'
 import { basenameOf, isTestFile } from './path.js'
 import { isPropCallee } from './prop-call.js'
+import { type DefinitionLike, definitionOf, type GetScope, propOptionOf, unwrap } from './prop-options.js'
 import {
   FOREIGN_SUBJECT_EXPECTED,
   FOREIGN_SUBJECT_FIX,
@@ -22,138 +23,6 @@ type Verdict =
   | { readonly _tag: 'Workflow' }
   | { readonly _tag: 'Local'; readonly actual: string }
   | { readonly _tag: 'Foreign'; readonly actual: string }
-
-type GetScope = (node: ESTree.Node) => unknown
-
-interface DefinitionLike {
-  readonly type: string
-  readonly node: ESTree.Node
-  readonly parent?: ESTree.Node | null
-}
-
-interface VariableLike {
-  readonly defs: readonly DefinitionLike[]
-}
-
-interface ReferenceLike {
-  readonly identifier: ESTree.Node
-  readonly resolved: VariableLike | null
-}
-
-interface ScopeLike {
-  readonly references: readonly ReferenceLike[]
-  readonly upper: unknown
-}
-
-const isScopeLike = (value: unknown): value is ScopeLike =>
-  typeof value === 'object' && value !== null && 'references' in value && 'upper' in value
-
-const VALUE_DEFINITIONS: ReadonlySet<string> = new Set([
-  'ImportBinding',
-  'Variable',
-  'FunctionName',
-  'ClassName',
-  'Parameter',
-])
-
-const definitionOf = (identifier: ESTree.Node, getScope: GetScope): DefinitionLike | undefined => {
-  for (let scope: unknown = getScope(identifier); isScopeLike(scope); scope = scope.upper) {
-    const reference = scope.references.find((candidate) => candidate.identifier === identifier)
-    if (reference === undefined) continue
-    const defs = reference.resolved?.defs ?? []
-    return defs.find((definition) => VALUE_DEFINITIONS.has(definition.type)) ?? defs[0]
-  }
-  return undefined
-}
-
-const WRAPPERS: ReadonlySet<string> = new Set([
-  'TSAsExpression',
-  'TSSatisfiesExpression',
-  'TSNonNullExpression',
-  'TSTypeAssertion',
-  'ParenthesizedExpression',
-])
-
-const isNode = (value: unknown): value is ESTree.Node =>
-  typeof value === 'object' && value !== null && 'type' in value && typeof value.type === 'string'
-
-const unwrap = (node: ESTree.Node): ESTree.Node => {
-  if (!WRAPPERS.has(node.type) || !('expression' in node)) return node
-  const inner: unknown = node.expression
-  return isNode(inner) ? unwrap(inner) : node
-}
-
-const NOT_OPTIONS: ReadonlySet<string> = new Set([
-  'ArrowFunctionExpression',
-  'FunctionExpression',
-  'CallExpression',
-  'ArrayExpression',
-  'MemberExpression',
-  'Literal',
-  'TemplateLiteral',
-])
-
-const SUBJECT_KEY = 'subject'
-
-type OptionsRead =
-  | { readonly _tag: 'Subject'; readonly node: ESTree.Node }
-  | { readonly _tag: 'Unreadable' }
-  | { readonly _tag: 'None' }
-
-const subjectInObject = (object: ESTree.ObjectExpression): OptionsRead => {
-  let opaque = false
-  for (const property of object.properties) {
-    if (property.type !== 'Property') {
-      opaque = true
-      continue
-    }
-    if (property.computed) {
-      if (property.key.type === 'Literal' && property.key.value === SUBJECT_KEY) {
-        return { _tag: 'Subject', node: property.value }
-      }
-      opaque = true
-      continue
-    }
-    const key = property.key.type === 'Identifier'
-      ? property.key.name
-      : property.key.type === 'Literal'
-      ? property.key.value
-      : undefined
-    if (key === SUBJECT_KEY) return { _tag: 'Subject', node: property.value }
-  }
-  return opaque ? { _tag: 'Unreadable' } : { _tag: 'None' }
-}
-
-const optionsObjectOf = (raw: ESTree.Node, getScope: GetScope): ESTree.ObjectExpression | 'opaque' | undefined => {
-  const argument = unwrap(raw)
-  if (argument.type === 'ObjectExpression') return argument
-  if (argument.type !== 'Identifier') return undefined
-  const definition = definitionOf(argument, getScope)
-  if (definition?.type !== 'Variable' || definition.node.type !== 'VariableDeclarator') return undefined
-  const declaration = definition.parent
-  const init = definition.node.init === null || definition.node.init === undefined
-    ? undefined
-    : unwrap(definition.node.init)
-  if (init !== undefined && NOT_OPTIONS.has(init.type)) return undefined
-  if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const') return 'opaque'
-  return init?.type === 'ObjectExpression' ? init : 'opaque'
-}
-
-const subjectOf = (call: ESTree.CallExpression, getScope: GetScope): OptionsRead => {
-  let read: OptionsRead = { _tag: 'None' }
-  for (const argument of call.arguments) {
-    const object = optionsObjectOf(argument, getScope)
-    if (object === undefined) continue
-    if (object === 'opaque') {
-      read = { _tag: 'Unreadable' }
-      continue
-    }
-    const found = subjectInObject(object)
-    if (found._tag === 'Subject') return found
-    if (found._tag === 'Unreadable') read = found
-  }
-  return read
-}
 
 const verdictOfOrigin = (origin: ExportOrigin, label: string, source: string): Verdict => {
   if (origin._tag === 'Unresolved') {
@@ -246,12 +115,12 @@ export const workflowPropertySubject = defineRule({
     return {
       'CallExpression:exit'(node: ESTree.CallExpression) {
         if (!isPropCallee(node.callee)) return
-        const read = subjectOf(node, getScope)
+        const read = propOptionOf(node, 'subject', getScope)
         if (read._tag === 'None') return
         const verdict: Verdict = read._tag === 'Unreadable'
           ? { _tag: 'Local', actual: 'a subject hidden behind a spread, a computed key or a non-literal options value' }
           : subjectVerdictOf(read.node, getScope, context.filename)
-        findings.push({ node: read._tag === 'Subject' ? read.node : node, verdict })
+        findings.push({ node: read._tag === 'Found' ? read.node : node, verdict })
       },
       'Program:exit'() {
         const testsAWorkflow = namedWorkflowProperty || findings.some(({ verdict }) => verdict._tag === 'Workflow')

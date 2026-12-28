@@ -31,5 +31,19 @@ export default defineConfig({
         'typescript/no-unnecessary-type-assertion': 'off',
       },
     },
+    {
+      files: ['src/internal/**/*.ts'],
+      rules: {
+        complexity: 'off',
+      },
+    },
+    {
+      // In-source suites of `make` itself: they build sample workflows to run it on.
+      files: ['src/internal/*-properties.ts'],
+      rules: {
+        '@systemfsoftware/oxlint-plugin-dmmf-workflow/make-file-location': 'off',
+        '@systemfsoftware/oxlint-plugin-effect-schema/schema-declaration-location': 'off',
+      },
+    },
   ],
 })
