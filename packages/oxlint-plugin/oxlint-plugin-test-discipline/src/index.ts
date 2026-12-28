@@ -10,6 +10,7 @@ import { inSourceTestTargetsPrivate } from './rules/in-source-test-targets-priva
 import { modelFixtureImportsSubject } from './rules/model-fixture-imports-subject.js'
 import { noAssertInProperty } from './rules/no-assert-in-property.js'
 import { noBehaviourlessAssertion } from './rules/no-behaviourless-assertion.js'
+import { noIntegrationTestInLibrary } from './rules/no-integration-test-in-library.js'
 import { noIoModuleInSourceTest } from './rules/no-io-module-in-source-test.js'
 import { noNestedQuantification } from './rules/no-nested-quantification.js'
 import { noProductFakes } from './rules/no-product-fakes.js'
@@ -117,6 +118,7 @@ export default {
     'properties-only-for-workflows': propertiesOnlyForWorkflows,
     'no-product-fakes': noProductFakes,
     'workerd-feature-live': workerdFeatureLive,
+    'no-integration-test-in-library': noIntegrationTestInLibrary,
   },
   configs: {
     recommended: {

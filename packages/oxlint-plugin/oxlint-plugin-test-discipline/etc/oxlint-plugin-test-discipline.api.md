@@ -49,6 +49,7 @@ const _default: {
         'properties-only-for-workflows': Rule;
         'no-product-fakes': Rule;
         'workerd-feature-live': Rule;
+        'no-integration-test-in-library': Rule;
     };
     configs: {
         recommended: {
