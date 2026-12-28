@@ -2371,6 +2371,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
     - workflow-property-draws-command
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.6":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - test-discipline-general-rules
 "@systemfsoftware/oxlint-plugin-test-discipline@3.6.0":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
