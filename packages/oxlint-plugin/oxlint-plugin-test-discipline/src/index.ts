@@ -10,8 +10,10 @@ import { inSourceTestTargetsPrivate } from './rules/in-source-test-targets-priva
 import { modelFixtureImportsSubject } from './rules/model-fixture-imports-subject.js'
 import { noAssertInProperty } from './rules/no-assert-in-property.js'
 import { noBehaviourlessAssertion } from './rules/no-behaviourless-assertion.js'
+import { noIntegrationTestInLibrary } from './rules/no-integration-test-in-library.js'
 import { noIoModuleInSourceTest } from './rules/no-io-module-in-source-test.js'
 import { noNestedQuantification } from './rules/no-nested-quantification.js'
+import { noProductFakes } from './rules/no-product-fakes.js'
 import { noPseudoGherkinUnitTests } from './rules/no-pseudo-gherkin-unit-tests.js'
 import { noSilentReturn } from './rules/no-silent-return.js'
 import { noTestFileInSrc } from './rules/no-test-file-in-src.js'
@@ -20,6 +22,7 @@ import { pbtNaming } from './rules/pbt-naming.js'
 import { propArbitrarySchemaOrigin } from './rules/prop-arbitrary-schema-origin.js'
 import { propFixtureSchemaOrigin } from './rules/prop-fixture-schema-origin.js'
 import { propGeneratedLawDuplicate } from './rules/prop-generated-law-duplicate.js'
+import { propertiesOnlyForWorkflows } from './rules/properties-only-for-workflows.js'
 import { propertyFilePurity } from './rules/property-file-purity.js'
 import { srcPropertyTestCell } from './rules/src-property-test-cell.js'
 import { testSuffixOutsideSrc } from './rules/test-suffix-outside-src.js'
@@ -27,7 +30,10 @@ import { testsDirHelpersInFixtures } from './rules/tests-dir-helpers-in-fixtures
 import { testsImportPublicApi } from './rules/tests-import-public-api.js'
 import { traceTestRequiresTaxonomy } from './rules/trace-test-requires-taxonomy.js'
 import { tracingTestRequiresTraceSuite } from './rules/tracing-test-requires-trace-suite.js'
+import { unitTestHome } from './rules/unit-test-home.js'
+import { unitTestNoIo } from './rules/unit-test-no-io.js'
 import { vitestFromSystemfsoftwareVitest } from './rules/vitest-from-systemfsoftware-vitest.js'
+import { workerdFeatureLive } from './rules/workerd-feature-live.js'
 import { workflowPropertyDrawsCommand } from './rules/workflow-property-draws-command.js'
 import { workflowPropertySubject } from './rules/workflow-property-subject.js'
 
@@ -107,6 +113,12 @@ export default {
     'workflow-property-draws-command': workflowPropertyDrawsCommand,
     'ban-raw-span-name-emit': banRawSpanNameEmit,
     'trace-test-requires-taxonomy': traceTestRequiresTaxonomy,
+    'unit-test-home': unitTestHome,
+    'unit-test-no-io': unitTestNoIo,
+    'properties-only-for-workflows': propertiesOnlyForWorkflows,
+    'no-product-fakes': noProductFakes,
+    'workerd-feature-live': workerdFeatureLive,
+    'no-integration-test-in-library': noIntegrationTestInLibrary,
   },
   configs: {
     recommended: {
