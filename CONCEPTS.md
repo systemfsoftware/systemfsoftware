@@ -20,7 +20,7 @@ Created exclusively via `Workflow.make({ name, command, decision, error, decide 
 
 An operation runs it with `yield* Workflow.decide(workflow, command)`, which records the outcome on the operation's span. `workflow.decide(command)` stays pure and synchronous, for tests.
 
-_Gate:_ Typecheck and structural `@systemfsoftware/oxlint-plugin-dmmf-workflow` rules selected by the resolved `Workflow.make` constructor, never by a filename suffix.
+_Gate:_ Typecheck and structural `@systemfsoftware/oxlint-plugin-dmmf-workflow` rules selected by the resolved `Workflow.make` constructor. That constructor may be called only in a `<stem>.workflow.ts` file, once per file.
 
 ### Controlled Machine
 

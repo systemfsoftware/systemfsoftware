@@ -4,6 +4,7 @@
 
 ```ts
 
+import { OxlintOverride } from 'oxlint';
 import { Rule } from '@oxlint/plugins';
 
 // @public (undocumented)
@@ -12,6 +13,11 @@ const _default: {
         name: string;
     };
     rules: {
+        'damp-workflow-stem': Rule;
+        'decision-code-imports': Rule;
+        'make-file-location': Rule;
+        'workflow-file-export-topology': Rule;
+        'workflow-file-make-presence': Rule;
         'workflow-match-exhaustive': Rule;
         'make-body-purity': Rule;
         'make-command-schema': Rule;
@@ -27,6 +33,7 @@ const _default: {
             rules: {
                 readonly [x: string]: "error";
             };
+            overrides: readonly OxlintOverride[];
         };
     };
 };

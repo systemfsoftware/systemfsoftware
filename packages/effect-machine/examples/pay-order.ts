@@ -28,12 +28,16 @@ class ChargeRefused
 
 const ChargeDecision = Schema.Union([ChargeAccepted, ChargeRefused])
 
+class JudgeCharge extends Schema.TaggedClass<JudgeCharge, { readonly brand: unique symbol }>()('JudgeCharge', {
+  answer: ChargeAnswer,
+}) {}
+
 const chargeDecision = Workflow.make({
   name: 'payments.charge',
-  command: ChargeAnswer,
+  command: JudgeCharge,
   decision: ChargeDecision,
   error: Schema.Never,
-  decide: (answer: typeof ChargeAnswer.Type) =>
+  decide: ({ answer }) =>
     Match.value(answer).pipe(
       Match.tag('Charged', ({ receipt }) => Result.succeed(ChargeAccepted.make({ receipt }))),
       Match.tag('Declined', () => Result.succeed(ChargeRefused.make({}))),
@@ -59,7 +63,7 @@ const payOrderMachine = Machine.make({
       within: () => Duration.seconds(60),
       decide: {
         workflow: chargeDecision,
-        command: (_state, answer) => answer,
+        command: (_state, answer) => JudgeCharge.make({ answer }),
       },
       on: {
         ChargeAccepted: (_state, decision) => Paid.make({ receipt: decision.receipt }),

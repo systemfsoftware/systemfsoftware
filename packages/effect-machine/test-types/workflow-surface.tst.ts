@@ -67,15 +67,25 @@ interface SplitTwo {
 }
 
 interface EncodingCommand extends Schema.Constraint {
+  readonly fields: { readonly value: typeof Schema.Int }
+  readonly identifier: string
   readonly Type: { readonly value: number }
   readonly DecodingServices: never
   readonly EncodingServices: 'EncodeCommand'
 }
 
 interface DecodingCommand extends Schema.Constraint {
+  readonly fields: { readonly value: typeof Schema.Int }
+  readonly identifier: string
   readonly Type: { readonly value: number }
   readonly DecodingServices: 'DecodeCommand'
 }
+
+class UnlabelledCmd extends Schema.TaggedClass<UnlabelledCmd, { readonly brand: unique symbol }>()('UnlabelledCmd', {
+  value: Schema.Int,
+}) {}
+
+const UnionCmd = Schema.Union([UnlabelledCmd, TaggedCmd])
 
 declare const encodingCommand: EncodingCommand
 declare const decodingCommand: DecodingCommand
@@ -106,6 +116,9 @@ interface WidenedSlotTwo {
 }
 
 declare const decideOverTagged: (command: TaggedCmd) => Result.Result<DecisionVariants, CommandRefused>
+declare const decideOverValue: (
+  command: { readonly value: number },
+) => Result.Result<DecisionVariants, CommandRefused>
 declare const decideOverStruct: (
   command: Schema.Schema.Type<typeof StructCmd>,
 ) => Result.Result<DecisionVariants, CommandRefused>
@@ -178,13 +191,33 @@ describe('the workflow the constructor publishes', () => {
 })
 
 describe('the commands the constructor accepts', () => {
-  it('Should_AcceptAPlainStructCommand_When_TheConstraintIsASchema', () => {
-    expect<typeof Workflow.make>().type.toBeCallableWith({
+  it('Should_RefuseAPlainStructCommand_When_ItIsNotAClass', () => {
+    expect<typeof Workflow.make>().type.not.toBeCallableWith({
       name: 'test.struct_workflow',
       command: StructCmd,
       decision: Decision,
       error: CommandRefused,
       decide: decideOverStruct,
+    })
+  })
+
+  it('Should_AcceptACommandClass_When_ItDeclaresNoLabels', () => {
+    expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.unlabelled_workflow',
+      command: UnlabelledCmd,
+      decision: Decision,
+      error: CommandRefused,
+      decide: decideOverValue,
+    })
+  })
+
+  it('Should_RefuseAUnionCommand_When_ItIsNotAClass', () => {
+    expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.union_workflow',
+      command: UnionCmd,
+      decision: Decision,
+      error: CommandRefused,
+      decide: decideOverValue,
     })
   })
 })

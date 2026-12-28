@@ -10,7 +10,9 @@ type DecisionTypeId = typeof DecisionTypeId
 
 export class TaggedCmd extends S.TaggedClass<TaggedCmd, { readonly brand: unique symbol }>()('TaggedCmd', {
   value: S.Int,
-}) {}
+}) {
+  static readonly [Workflow.InstrumentationBrand] = { value: 'app.test.value' } as const
+}
 
 export class DecisionOne extends S.TaggedClass<DecisionOne, { readonly brand: unique symbol }>()('DecisionOne', {
   value: S.Int,

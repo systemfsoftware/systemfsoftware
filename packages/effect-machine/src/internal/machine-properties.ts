@@ -38,12 +38,16 @@ class Refused extends Schema.TaggedClass<Refused, { readonly brand: unique symbo
   readonly [AnswerTypeId] = AnswerTypeId
 }
 
+class JudgeAnswer extends Schema.TaggedClass<JudgeAnswer, { readonly brand: unique symbol }>()('JudgeAnswer', {
+  value: Schema.String,
+}) {}
+
 const answerDecision = makeWorkflow({
   name: 'test.answer_decision',
-  command: Answer,
+  command: JudgeAnswer,
   decision: Schema.Union([Accepted, Refused]),
   error: Schema.Never,
-  decide: (answer: typeof Answer.Type) =>
+  decide: (answer) =>
     Match.value(answer.value.length > 0).pipe(
       Match.when(true, () => Result.succeed(Accepted.make({ value: answer.value }))),
       Match.when(false, () => Result.succeed(Refused.make({}))),
@@ -65,7 +69,7 @@ const greeterMachine = make({
       run: () => Greeter.calls.greet(),
       answer: Answer,
       within: () => Duration.seconds(1),
-      decide: { workflow: answerDecision, command: (_state, answer) => answer },
+      decide: { workflow: answerDecision, command: (_state, answer) => JudgeAnswer.make({ value: answer.value }) },
       on: {
         Accepted: (_state, decision) => toDone(decision.value),
         Refused: () => toDone(''),

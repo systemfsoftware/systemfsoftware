@@ -535,6 +535,18 @@ importers:
       '@oxlint/plugins':
         specifier: catalog:oxlint
         version: 1.93.0
+      '@pnpm/logger':
+        specifier: 'catalog:'
+        version: 1100.0.0
+      '@pnpm/workspace.projects-reader':
+        specifier: 'catalog:'
+        version: 1101.1.9(@pnpm/logger@1100.0.0)
+      '@pnpm/workspace.root-finder':
+        specifier: 'catalog:'
+        version: 1100.1.8
+      '@pnpm/workspace.workspace-manifest-reader':
+        specifier: 'catalog:'
+        version: 1100.3.4
       oxlint:
         specifier: catalog:oxlint
         version: 1.93.0(oxlint-tsgolint@7.0.2007)

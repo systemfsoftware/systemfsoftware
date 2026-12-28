@@ -1,7 +1,7 @@
 ---
 title: Complexity ceilings must not outlaw pure dispatch
 date: 2026-12-21
-last_updated: 2026-12-26
+last_updated: 2026-12-28
 category: architecture-patterns
 module: effect-cell-types
 problem_type: architecture_pattern
@@ -22,6 +22,8 @@ tags:
 ---
 
 # Complexity ceilings must not outlaw pure dispatch
+
+> **Changed 2026-12-28.** The limits this page argued against are back: `make-body-purity` refuses `if`, `? :`, `&&`, `||`, loops and `switch` past one guard in a `Workflow.make` body, `complexity` is 1 in `*.workflow.ts` and 2 elsewhere under `src/`. Exhaustive `Match` dispatch, the form the first example shows, passes them. What still holds here is that variant count is not a defect, that I/O stays banned through helpers, and that no domain choice hides in the shell.
 
 ## Context
 

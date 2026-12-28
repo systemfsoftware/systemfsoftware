@@ -5,7 +5,9 @@ import * as S from 'effect/Schema'
 
 export class Decoded extends S.Class<Decoded, { readonly brand: unique symbol }>('Decoded')({
   length: S.Int,
-}) {}
+}) {
+  static readonly [Workflow.InstrumentationBrand] = { length: 'app.test.length' } as const
+}
 
 const DecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/test-types/InterpreterDecide')
 type DecisionTypeId = typeof DecisionTypeId

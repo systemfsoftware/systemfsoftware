@@ -1,11 +1,11 @@
-import type { Declaration, ModuleExportName, Program } from '@oxc-project/types'
+import type { Declaration, Expression, ModuleExportName, Program } from '@oxc-project/types'
 import { Option, Schema as S } from 'effect'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { parseSync } from 'oxc-parser'
 
 export type ExportOrigin =
-  | { readonly _tag: 'Declared'; readonly file: string }
+  | { readonly _tag: 'Declared'; readonly file: string; readonly name: string }
   | { readonly _tag: 'Namespace'; readonly file: string }
   | { readonly _tag: 'Untraceable'; readonly file: string }
   | { readonly _tag: 'Unresolved'; readonly specifier: string }
@@ -272,7 +272,7 @@ export const originOfExport = (
     const binding = depth > MAX_HOPS ? { _tag: 'None' as const } : localBindingOf(body, local)
     if (binding._tag === 'Import') return follow(binding.source, binding.imported)
     if (binding._tag === 'Alias') return originOfLocal(binding.name, depth + 1)
-    if (binding._tag === 'Own') return { _tag: 'Declared', file }
+    if (binding._tag === 'Own') return { _tag: 'Declared', file, name: local }
     return { _tag: 'Untraceable', file }
   }
 
@@ -293,7 +293,9 @@ export const originOfExport = (
     }
     if (statement.type === 'ExportDefaultDeclaration' && name === 'default') {
       const declaration = statement.declaration
-      return declaration.type === 'Identifier' ? originOfLocal(declaration.name) : { _tag: 'Declared', file }
+      return declaration.type === 'Identifier'
+        ? originOfLocal(declaration.name)
+        : { _tag: 'Declared', file, name: 'default' }
     }
     if (
       statement.type === 'ExportAllDeclaration' && statement.exported !== null && nameOf(statement.exported) === name
@@ -305,6 +307,46 @@ export const originOfExport = (
     if (target === undefined) continue
     const origin = originOfExport(target, name, hops + 1, next)
     if (origin._tag !== 'Untraceable') return origin
+  }
+  return { _tag: 'Untraceable', file }
+}
+
+const originOfLocal = (file: string, local: string, hops = 0): ExportOrigin => {
+  const binding = localBindingOf(programOf(file) ?? [], local)
+  if (binding._tag === 'Own') return { _tag: 'Declared', file, name: local }
+  if (binding._tag === 'Alias' && hops < MAX_HOPS) return originOfLocal(file, binding.name, hops + 1)
+  if (binding._tag !== 'Import' || binding.imported === undefined) return { _tag: 'Untraceable', file }
+  const target = moduleFileOf(binding.source, file)
+  return target === undefined
+    ? { _tag: 'Unresolved', specifier: binding.source }
+    : originOfExport(target, binding.imported)
+}
+
+const initOf = (file: string, name: string): Expression | undefined => {
+  for (const statement of programOf(file) ?? []) {
+    const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement
+    if (declaration?.type !== 'VariableDeclaration') continue
+    for (const declarator of declaration.declarations) {
+      if (declarator.id.type === 'Identifier' && declarator.id.name === name) return declarator.init ?? undefined
+    }
+  }
+  return undefined
+}
+
+/**
+ * The class a workflow declares as its `command`: `name` in `file` is
+ * `Workflow.make({ command: Class, ... })`, followed to where `Class` is declared.
+ */
+export const commandOriginOf = (file: string, name: string): ExportOrigin => {
+  const init = initOf(file, name)
+  const options = init?.type === 'CallExpression' ? init.arguments[0] : undefined
+  if (options?.type !== 'ObjectExpression') return { _tag: 'Untraceable', file }
+  for (const property of options.properties) {
+    if (property.type !== 'Property' || property.computed || property.key.type !== 'Identifier') continue
+    if (property.key.name !== 'command') continue
+    return property.value.type === 'Identifier'
+      ? originOfLocal(file, property.value.name)
+      : { _tag: 'Untraceable', file }
   }
   return { _tag: 'Untraceable', file }
 }
