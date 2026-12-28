@@ -162,9 +162,7 @@ class CollisionErrorUndecodable
 
 class Collide extends Schema.TaggedClass<Collide, { readonly brand: unique symbol }>()('Collide', {
   value: Schema.String,
-}) {
-  static readonly [Workflow.InstrumentationBrand] = {} as const
-}
+}) {}
 
 const collideFailure = Workflow.make({
   name: 'test.collide_failure',

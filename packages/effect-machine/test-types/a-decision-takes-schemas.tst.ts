@@ -6,9 +6,7 @@ import { describe, expect, it } from 'tstyche'
 
 const Family: unique symbol = Symbol.for('@systemfsoftware/effect-machine/test-types/Admission')
 
-class Admit extends S.TaggedClass<Admit, { readonly brand: unique symbol }>()('Admit', { seats: S.Int }) {
-  static readonly [Workflow.InstrumentationBrand] = {} as const
-}
+class Admit extends S.TaggedClass<Admit, { readonly brand: unique symbol }>()('Admit', { seats: S.Int }) {}
 
 class Admitted extends S.TaggedClass<Admitted, { readonly brand: unique symbol }>()('Admitted', { seats: S.Int }) {
   readonly [Family] = Family

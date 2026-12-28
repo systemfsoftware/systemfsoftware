@@ -30,9 +30,7 @@ const ChargeDecision = Schema.Union([ChargeAccepted, ChargeRefused])
 
 class JudgeCharge extends Schema.TaggedClass<JudgeCharge, { readonly brand: unique symbol }>()('JudgeCharge', {
   answer: ChargeAnswer,
-}) {
-  static readonly [Workflow.InstrumentationBrand] = {} as const
-}
+}) {}
 
 const chargeDecision = Workflow.make({
   name: 'payments.charge',

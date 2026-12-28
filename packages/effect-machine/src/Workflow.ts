@@ -12,13 +12,13 @@ export { InstrumentationBrand } from './WorkflowBrand.js'
 export type { InstrumentationMap, WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
 
 /**
- * What a workflow takes: a schema class with fields that declares its span labels.
+ * What a workflow takes: a schema class with fields. Only a class has an `identifier`, so a struct or union is refused.
  */
 export type CommandSchema = Schema.Constraint & {
+  readonly identifier: string
   readonly fields: Schema.Struct.Fields
   readonly Type: object
   readonly DecodingServices: never
-  readonly [InstrumentationBrand]: InstrumentationMap
 }
 
 export type DecisionSchema = Schema.Constraint

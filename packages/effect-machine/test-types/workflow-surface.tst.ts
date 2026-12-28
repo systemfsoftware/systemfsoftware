@@ -68,7 +68,7 @@ interface SplitTwo {
 
 interface EncodingCommand extends Schema.Constraint {
   readonly fields: { readonly value: typeof Schema.Int }
-  readonly [Workflow.InstrumentationBrand]: {}
+  readonly identifier: string
   readonly Type: { readonly value: number }
   readonly DecodingServices: never
   readonly EncodingServices: 'EncodeCommand'
@@ -76,7 +76,7 @@ interface EncodingCommand extends Schema.Constraint {
 
 interface DecodingCommand extends Schema.Constraint {
   readonly fields: { readonly value: typeof Schema.Int }
-  readonly [Workflow.InstrumentationBrand]: {}
+  readonly identifier: string
   readonly Type: { readonly value: number }
   readonly DecodingServices: 'DecodeCommand'
 }
@@ -85,13 +85,7 @@ class UnlabelledCmd extends Schema.TaggedClass<UnlabelledCmd, { readonly brand: 
   value: Schema.Int,
 }) {}
 
-class NothingToTraceCmd
-  extends Schema.TaggedClass<NothingToTraceCmd, { readonly brand: unique symbol }>()('NothingToTraceCmd', {
-    value: Schema.Int,
-  })
-{
-  static readonly [Workflow.InstrumentationBrand] = {} as const
-}
+const UnionCmd = Schema.Union([UnlabelledCmd, TaggedCmd])
 
 declare const encodingCommand: EncodingCommand
 declare const decodingCommand: DecodingCommand
@@ -197,7 +191,7 @@ describe('the workflow the constructor publishes', () => {
 })
 
 describe('the commands the constructor accepts', () => {
-  it('Should_RefuseAPlainStructCommand_When_ItIsNotAClassWithLabels', () => {
+  it('Should_RefuseAPlainStructCommand_When_ItIsNotAClass', () => {
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
       name: 'test.struct_workflow',
       command: StructCmd,
@@ -207,8 +201,8 @@ describe('the commands the constructor accepts', () => {
     })
   })
 
-  it('Should_RefuseACommandClass_When_ItDeclaresNoLabels', () => {
-    expect<typeof Workflow.make>().type.not.toBeCallableWith({
+  it('Should_AcceptACommandClass_When_ItDeclaresNoLabels', () => {
+    expect<typeof Workflow.make>().type.toBeCallableWith({
       name: 'test.unlabelled_workflow',
       command: UnlabelledCmd,
       decision: Decision,
@@ -217,10 +211,10 @@ describe('the commands the constructor accepts', () => {
     })
   })
 
-  it('Should_AcceptACommandClass_When_ItDeclaresNothingToTrace', () => {
-    expect<typeof Workflow.make>().type.toBeCallableWith({
-      name: 'test.nothing_to_trace_workflow',
-      command: NothingToTraceCmd,
+  it('Should_RefuseAUnionCommand_When_ItIsNotAClass', () => {
+    expect<typeof Workflow.make>().type.not.toBeCallableWith({
+      name: 'test.union_workflow',
+      command: UnionCmd,
       decision: Decision,
       error: CommandRefused,
       decide: decideOverValue,

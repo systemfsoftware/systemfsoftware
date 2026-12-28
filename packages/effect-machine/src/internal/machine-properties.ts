@@ -16,7 +16,7 @@ import {
 } from 'effect'
 import { TestClock } from 'effect/testing'
 import { make, run, Service, wait, work } from '../Machine.js'
-import { InstrumentationBrand, make as makeWorkflow } from '../Workflow.js'
+import { make as makeWorkflow } from '../Workflow.js'
 
 const Answer = Schema.TaggedStruct('Answered', { value: Schema.String })
 const Done = Schema.TaggedStruct('Done', { value: Schema.String })
@@ -40,9 +40,7 @@ class Refused extends Schema.TaggedClass<Refused, { readonly brand: unique symbo
 
 class JudgeAnswer extends Schema.TaggedClass<JudgeAnswer, { readonly brand: unique symbol }>()('JudgeAnswer', {
   value: Schema.String,
-}) {
-  static readonly [InstrumentationBrand] = {} as const
-}
+}) {}
 
 const answerDecision = makeWorkflow({
   name: 'test.answer_decision',

@@ -23,8 +23,8 @@ constructor, and the `Sandwich` chain's `decide` step demands the brand.
   (`@systemfsoftware/oxlint-plugin-dmmf-workflow`): one decision per `<stem>.workflow.ts`, named after
   its one export, importing decision code only. The constructor still decides what is a decision; these
   rules decide where it sits.
-- **What a command is** — the compiler: a schema class with `fields` that declares
-  `Workflow.InstrumentationBrand`, its label keys fields of the class and its values attribute keys.
+- **What a command is** — the compiler: a schema class with `fields`. When it declares
+  `Workflow.InstrumentationBrand`, the label keys are fields of the class and the values attribute keys.
 - **What a workflow property draws** — `workflow-property-draws-command`
   (`@systemfsoftware/oxlint-plugin-test-discipline`): the workflow's own command class and nothing else.
 - **A hand-written `_tag` member** — no lint rule. A plain tagged type, `Data.TaggedEnum` and
