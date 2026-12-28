@@ -44,6 +44,12 @@ const _default: {
         'workflow-property-draws-command': Rule;
         'ban-raw-span-name-emit': Rule;
         'trace-test-requires-taxonomy': Rule;
+        'unit-test-home': Rule;
+        'unit-test-no-io': Rule;
+        'properties-only-for-workflows': Rule;
+        'no-product-fakes': Rule;
+        'workerd-feature-live': Rule;
+        'no-integration-test-in-library': Rule;
     };
     configs: {
         recommended: {
