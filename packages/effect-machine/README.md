@@ -28,7 +28,7 @@ Charge an order once, and give up after a minute. This is [`examples/pay-order.t
 
 ```typescript
 import { Machine, Workflow } from '@systemfsoftware/effect-machine'
-import { Duration, Effect, Result, Schema, Stream } from 'effect'
+import { Duration, Effect, Match, Result, Schema, Stream } from 'effect'
 
 const Charging = Schema.TaggedStruct('Charging', { order: Schema.String })
 const Paid = Schema.TaggedStruct('Paid', { receipt: Schema.String })
@@ -53,16 +53,22 @@ class ChargeRefused
   readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
 }
 
+class JudgeCharge extends Schema.TaggedClass<JudgeCharge, { readonly brand: unique symbol }>()('JudgeCharge', {
+  answer: ChargeAnswer,
+}) {
+  static readonly [Workflow.InstrumentationBrand] = {} as const
+}
+
 const chargeDecision = Workflow.make({
   name: 'payments.charge',
-  command: ChargeAnswer,
+  command: JudgeCharge,
   decision: Schema.Union([ChargeAccepted, ChargeRefused]),
   error: Schema.Never,
-  decide: (answer: typeof ChargeAnswer.Type) =>
-    Result.succeed(
-      answer._tag === 'Charged'
-        ? ChargeAccepted.make({ receipt: answer.receipt })
-        : ChargeRefused.make({}),
+  decide: ({ answer }) =>
+    Match.value(answer).pipe(
+      Match.tag('Charged', ({ receipt }) => Result.succeed(ChargeAccepted.make({ receipt }))),
+      Match.tag('Declined', () => Result.succeed(ChargeRefused.make({}))),
+      Match.exhaustive,
     ),
 })
 
@@ -84,7 +90,7 @@ const payOrderMachine = Machine.make({
       within: () => Duration.seconds(60),
       decide: {
         workflow: chargeDecision,
-        command: (_state, answer) => answer,
+        command: (_state, answer) => JudgeCharge.make({ answer }),
       },
       on: {
         ChargeAccepted: (_state, decision) => Paid.make({ receipt: decision.receipt }),
@@ -168,7 +174,7 @@ Machine.run(machine, {
 
 `Workflow.make({ name, command, decision, error, decide })` returns a decision. `name` is required and names the operation's recorded attributes. The workflow's `.decide(command)` stays pure and synchronous, does no I/O and returns a `Result` for tests and library internals. In an Effect program, call `yield* Workflow.decide(workflow, command)` instead: it runs the same decision, keeps its success and error types with no service requirement, and records it on the operation's span. A `Machine.work` `decide: { workflow, command }` uses the same recording path.
 
-A command, outcome or error class may declare labelled fields by mapping each field name to the attribute key it records:
+A command is a schema class with fields, and it must declare `Workflow.InstrumentationBrand`: a map from each field worth tracing to the attribute key it records. A command with nothing to trace declares `{}`. An outcome or error class may declare the same map:
 
 ```typescript
 class ReserveCommand extends Schema.TaggedClass<ReserveCommand, { readonly brand: unique symbol }>()(
@@ -182,7 +188,7 @@ class ReserveCommand extends Schema.TaggedClass<ReserveCommand, { readonly brand
 }
 ```
 
-A label that names no field of its command, outcome or error schema fails to compile, and the error says to add the field to the schema or remove the label. A schema without labels needs no `InstrumentationBrand` declaration.
+A label that names no field of its command, outcome or error schema fails to compile, and the error says to add the field to the schema or remove the label. A command's attribute keys must be lowercase and dot-separated, such as `app.inventory.sku`. An outcome or error without labels needs no `InstrumentationBrand` declaration.
 
 A list answer records no labelled fields, so `Workflow.make` refuses a `decision` list whose event classes declare them: move the label to the command, or return one summary variant. The compiler refuses it where the list schema's type shows the event classes. Where a wider type hides them, `Workflow.make` throws the same message when it runs. The same class keeps its labels in a decision that answers with one variant.
 
@@ -204,9 +210,16 @@ class Backordered
   readonly [Reservation] = Reservation
 }
 
+class ReserveStock extends Schema.TaggedClass<ReserveStock, { readonly brand: unique symbol }>()('ReserveStock', {
+  requested: Schema.Int,
+  onHand: Schema.Int,
+}) {
+  static readonly [Workflow.InstrumentationBrand] = { requested: 'app.inventory.requested' } as const
+}
+
 const reserveStock = Workflow.make({
   name: 'inventory.reserve_stock',
-  command: Schema.Struct({ requested: Schema.Int, onHand: Schema.Int }),
+  command: ReserveStock,
   decision: Schema.Union([Reserved, Backordered]),
   error: Schema.Never,
   decide: ({ requested, onHand }) =>
@@ -255,7 +268,7 @@ This package replaces `@systemfsoftware/effect-cell-types`, which gets no furthe
 
 - `Workflow.make` now requires `name`; pass the dotted operation name.
 - Import `Workflow` from here. In an Effect call `yield* Workflow.decide(workflow, command)` instead of `workflow(command)` or `Effect.fromResult(workflow.decide(command))`. The workflow's `.decide(command)` remains the synchronous `Result` method for tests and library internals.
-- `static [Workflow.InstrumentationBrand]` remains the class-side field-to-attribute map, now checked at compile time against the fields of the command, outcome or error schema. A command without labels can be any schema.
+- `static [Workflow.InstrumentationBrand]` remains the class-side field-to-attribute map, now checked at compile time against the fields of the command, outcome or error schema. A command must be a class that declares it, as in `effect-cell-types`.
 - Recorded span keys changed:
   - `cell.command_tag` becomes `workflow.<name>.command_tag`;
   - `cell.member_tags` becomes `workflow.<name>.member_tags`;

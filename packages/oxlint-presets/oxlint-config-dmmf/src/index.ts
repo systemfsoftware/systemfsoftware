@@ -66,17 +66,19 @@ const stockRules: NonNullable<OxlintConfig['rules']> = {
   'no-var': 'error',
 }
 
-const schemaRulesKeyedOnFilename = {
-  '@systemfsoftware/oxlint-plugin-effect-schema/schema-declaration-location': 'off',
-  '@systemfsoftware/oxlint-plugin-effect-schema/schema-file-exports-schemas-only': 'off',
-  '@systemfsoftware/oxlint-plugin-effect-schema/schema-file-imports-pure-modules-only': 'off',
-} as const
-
 export const rules: NonNullable<OxlintConfig['rules']> = {
   ...stockRules,
   ...effectSchema.configs.recommended.rules,
-  ...schemaRulesKeyedOnFilename,
   ...dmmfWorkflow.configs.recommended.rules,
+}
+
+/** Rules about where a decision lives reach `src/` and tests only; an example or a type fixture may hold one inline. */
+const decisionFileRules: NonNullable<OxlintConfig['rules']> = {
+  '@systemfsoftware/oxlint-plugin-dmmf-workflow/make-file-location': 'off',
+  '@systemfsoftware/oxlint-plugin-dmmf-workflow/workflow-file-export-topology': 'off',
+  '@systemfsoftware/oxlint-plugin-dmmf-workflow/damp-workflow-stem': 'off',
+  '@systemfsoftware/oxlint-plugin-dmmf-workflow/workflow-file-make-presence': 'off',
+  '@systemfsoftware/oxlint-plugin-dmmf-workflow/decision-code-imports': 'off',
 }
 
 /** Every file of the package, `lib/` and `bin/` included, not only the `src/` and test files the overrides reach. */
@@ -84,15 +86,40 @@ export const packageRules: NonNullable<OxlintConfig['rules']> = {
   ...typeSafetyRules,
   '@systemfsoftware/oxlint-plugin-effect-platform/node-runtime-needs-engines': 'error',
   ...dmmfWorkflow.configs.recommended.rules,
+  ...decisionFileRules,
 }
 
-export const overrides: NonNullable<OxlintConfig['overrides']> = [
+const testFilePatterns = [
+  '**/*.test.ts',
+  '**/*.spec.ts',
+  '**/__tests__/**',
+  '**/tests/**',
+] as const
+
+const complexityOverrides: NonNullable<OxlintConfig['overrides']> = [
+  {
+    files: ['**/src/**'],
+    rules: { complexity: ['error', { max: 2, variant: 'modified' }] },
+  },
+  ...dmmfWorkflow.configs.recommended.overrides,
+  {
+    files: [...testFilePatterns],
+    rules: { complexity: 'off' },
+  },
+]
+
+const sourceAndTestOverrides: NonNullable<OxlintConfig['overrides']> = [
   {
     files: ['**/src/**', '**/*.test.ts'],
     rules: {
       ...rules,
     },
   },
+]
+
+export const overrides: NonNullable<OxlintConfig['overrides']> = [
+  ...sourceAndTestOverrides,
+  ...complexityOverrides,
 ]
 
 const dmmf: OxlintConfig = {

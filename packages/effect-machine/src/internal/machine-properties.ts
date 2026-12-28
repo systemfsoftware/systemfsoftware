@@ -16,7 +16,7 @@ import {
 } from 'effect'
 import { TestClock } from 'effect/testing'
 import { make, run, Service, wait, work } from '../Machine.js'
-import { make as makeWorkflow } from '../Workflow.js'
+import { InstrumentationBrand, make as makeWorkflow } from '../Workflow.js'
 
 const Answer = Schema.TaggedStruct('Answered', { value: Schema.String })
 const Done = Schema.TaggedStruct('Done', { value: Schema.String })
@@ -38,12 +38,18 @@ class Refused extends Schema.TaggedClass<Refused, { readonly brand: unique symbo
   readonly [AnswerTypeId] = AnswerTypeId
 }
 
+class JudgeAnswer extends Schema.TaggedClass<JudgeAnswer, { readonly brand: unique symbol }>()('JudgeAnswer', {
+  value: Schema.String,
+}) {
+  static readonly [InstrumentationBrand] = {} as const
+}
+
 const answerDecision = makeWorkflow({
   name: 'test.answer_decision',
-  command: Answer,
+  command: JudgeAnswer,
   decision: Schema.Union([Accepted, Refused]),
   error: Schema.Never,
-  decide: (answer: typeof Answer.Type) =>
+  decide: (answer) =>
     Match.value(answer.value.length > 0).pipe(
       Match.when(true, () => Result.succeed(Accepted.make({ value: answer.value }))),
       Match.when(false, () => Result.succeed(Refused.make({}))),
@@ -65,7 +71,7 @@ const greeterMachine = make({
       run: () => Greeter.calls.greet(),
       answer: Answer,
       within: () => Duration.seconds(1),
-      decide: { workflow: answerDecision, command: (_state, answer) => answer },
+      decide: { workflow: answerDecision, command: (_state, answer) => JudgeAnswer.make({ value: answer.value }) },
       on: {
         Accepted: (_state, decision) => toDone(decision.value),
         Refused: () => toDone(''),

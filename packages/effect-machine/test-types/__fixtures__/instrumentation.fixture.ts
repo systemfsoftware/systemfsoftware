@@ -21,6 +21,15 @@ export class BadCommandLabel
   static readonly [Workflow.InstrumentationBrand] = { missing: 'app.test.command.missing' } as const
 }
 
+export class BadCommandKey
+  extends Schema.TaggedClass<BadCommandKey, { readonly brand: unique symbol }>()('BadCommandKey', {
+    quantity: Schema.Int,
+    note: Schema.String,
+  })
+{
+  static readonly [Workflow.InstrumentationBrand] = { quantity: 'Quantity' } as const
+}
+
 export class GoodOutcome extends Schema.TaggedClass<GoodOutcome, { readonly brand: unique symbol }>()('GoodOutcome', {
   quantity: Schema.Int,
 }) {
@@ -74,6 +83,9 @@ export const decideGoodCommand = (command: GoodCommand): Result.Result<GoodOutco
   )
 
 export const decideBadCommand = (command: BadCommandLabel): Result.Result<GoodOutcome, GoodRefusal> =>
+  Result.succeed(GoodOutcome.make({ quantity: command.quantity }))
+
+export const decideBadCommandKey = (command: BadCommandKey): Result.Result<GoodOutcome, GoodRefusal> =>
   Result.succeed(GoodOutcome.make({ quantity: command.quantity }))
 
 export const decideBadOutcome = (command: GoodCommand): Result.Result<BadOutcomeLabel | OtherOutcome, GoodRefusal> =>

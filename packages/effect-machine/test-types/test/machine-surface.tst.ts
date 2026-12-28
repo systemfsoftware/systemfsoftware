@@ -160,44 +160,50 @@ class CollisionErrorUndecodable
   })
 {}
 
+class Collide extends Schema.TaggedClass<Collide, { readonly brand: unique symbol }>()('Collide', {
+  value: Schema.String,
+}) {
+  static readonly [Workflow.InstrumentationBrand] = {} as const
+}
+
 const collideFailure = Workflow.make({
   name: 'test.collide_failure',
-  command: Answer,
+  command: Collide,
   decision: Schema.Union([CollisionOk, CollisionSourceFailed]),
   error: Schema.Never,
-  decide: (answer: AnswerType) => Result.succeed(CollisionSourceFailed.make({ value: answer.value })),
+  decide: (answer: Collide) => Result.succeed(CollisionSourceFailed.make({ value: answer.value })),
 })
 
 const collideUndecodable = Workflow.make({
   name: 'test.collide_undecodable',
-  command: Answer,
+  command: Collide,
   decision: Schema.Union([CollisionOk, CollisionUndecodable]),
   error: Schema.Never,
-  decide: (answer: AnswerType) => Result.succeed(CollisionUndecodable.make({ value: answer.value })),
+  decide: (answer: Collide) => Result.succeed(CollisionUndecodable.make({ value: answer.value })),
 })
 
 const collideTimedOut = Workflow.make({
   name: 'test.collide_timed_out',
-  command: Answer,
+  command: Collide,
   decision: Schema.Union([CollisionOk, CollisionTimedOut]),
   error: Schema.Never,
-  decide: (answer: AnswerType) => Result.succeed(CollisionTimedOut.make({ value: answer.value })),
+  decide: (answer: Collide) => Result.succeed(CollisionTimedOut.make({ value: answer.value })),
 })
 
 const collideErrorFailure = Workflow.make({
   name: 'test.collide_error_failure',
-  command: Answer,
+  command: Collide,
   decision: CollisionOk,
   error: CollisionErrorSourceFailed,
-  decide: (_answer: AnswerType) => Result.succeed(CollisionOk.make({})),
+  decide: (_answer: Collide) => Result.succeed(CollisionOk.make({})),
 })
 
 const collideErrorUndecodable = Workflow.make({
   name: 'test.collide_error_undecodable',
-  command: Answer,
+  command: Collide,
   decision: CollisionOk,
   error: CollisionErrorUndecodable,
-  decide: (_answer: AnswerType) => Result.succeed(CollisionOk.make({})),
+  decide: (_answer: Collide) => Result.succeed(CollisionOk.make({})),
 })
 
 const collisionOn = {
@@ -214,7 +220,7 @@ const collisionBase = {
   on: collisionOn,
 }
 
-const collisionCommand = (_state: typeof Asked.Type, answer: AnswerType) => answer
+const collisionCommand = (_state: typeof Asked.Type, answer: AnswerType) => Collide.make({ value: answer.value })
 
 const Ghost = Schema.TaggedStruct('Ghost', {})
 

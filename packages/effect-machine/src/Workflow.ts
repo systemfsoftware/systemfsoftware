@@ -11,7 +11,15 @@ import type { InstrumentationMap, WorkflowBrand } from './WorkflowBrand.js'
 export { InstrumentationBrand } from './WorkflowBrand.js'
 export type { InstrumentationMap, WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
 
-export type CommandSchema = Schema.Constraint & { readonly DecodingServices: never }
+/**
+ * What a workflow takes: a schema class with fields that declares its span labels.
+ */
+export type CommandSchema = Schema.Constraint & {
+  readonly fields: Schema.Struct.Fields
+  readonly Type: object
+  readonly DecodingServices: never
+  readonly [InstrumentationBrand]: InstrumentationMap
+}
 
 export type DecisionSchema = Schema.Constraint
 
@@ -29,7 +37,24 @@ type LabelledFieldRefusal<Field extends string> = {
   ]: never
 }
 
-type CommandFieldsGuard<Command> = [BadLabelledFields<Command>] extends [never] ? object
+/** An attribute key is lowercase and has at least two dot-separated segments. */
+type AttributeKeyIsOtel<Key extends string> = [Key] extends [Lowercase<Key>]
+  ? [Key] extends [`${string}.${string}`] ? true : false
+  : false
+
+type BadAttributeKeys<Schema> = Schema extends {
+  readonly [InstrumentationBrand]: infer Map extends InstrumentationMap
+} ? { [Field in keyof Map]: AttributeKeyIsOtel<Map[Field]> extends true ? never : Map[Field] }[keyof Map]
+  : never
+
+type AttributeKeyRefusal<Key extends string> = {
+  readonly [
+    K in Key as `"${K}" is not an OpenTelemetry attribute key; use lowercase dot-separated segments like "app.order.id"`
+  ]: never
+}
+
+type CommandFieldsGuard<Command> = [BadLabelledFields<Command>] extends [never]
+  ? [BadAttributeKeys<Command>] extends [never] ? object : AttributeKeyRefusal<BadAttributeKeys<Command>>
   : LabelledFieldRefusal<BadLabelledFields<Command>>
 
 type OutcomeVariants<Schema> = Schema extends

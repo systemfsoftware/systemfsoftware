@@ -43,7 +43,9 @@ export class PollCommand extends Schema.TaggedClass<PollCommand, { readonly bran
   traceId: Schema.String,
   value: Schema.String,
   echo: Schema.Boolean,
-}) {}
+}) {
+  static readonly [Workflow.InstrumentationBrand] = { traceId: 'app.test.trace_id' } as const
+}
 
 export const pollWorkflow = Workflow.make({
   name: 'test.poll_workflow',
