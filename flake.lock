@@ -928,11 +928,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798037881,
-        "narHash": "sha256-tFjwriA3vRx9WHYtzerIvYtkdk2fpAVPnjXpZbYhMRQ=",
+        "lastModified": 1798123857,
+        "narHash": "sha256-NejIyoxXLEaKfNYbXwyvxc62idkukpEQxF8o16UPALE=",
         "owner": "systemfsoftware",
         "repo": "stryker-js-effect",
-        "rev": "a9b548bea44623d66ae14b5e6db7e4d7e716cf5f",
+        "rev": "945402df4c108b8867dac08896022c071a33ddd9",
         "type": "github"
       },
       "original": {
