@@ -840,6 +840,10 @@
   dir: packages/effect-machine
   intents:
     - property-may-take-decide
+"@systemfsoftware/effect-machine@1.0.0-beta.0":
+  dir: packages/effect-machine
+  intents:
+    - strict-workflows-return
 "@systemfsoftware/effect-memfs@1.2.0":
   dir: packages/effect-memfs
   intents:
@@ -1708,6 +1712,10 @@
   dir: packages/oxlint-presets/oxlint-config-dmmf
   intents:
     - presets-allow-data-types
+"@systemfsoftware/oxlint-config-dmmf@7.0.0-beta.3":
+  dir: packages/oxlint-presets/oxlint-config-dmmf
+  intents:
+    - strict-workflows-return
 "@systemfsoftware/oxlint-config-recommended@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1740,6 +1748,10 @@
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
     - presets-allow-data-types
+"@systemfsoftware/oxlint-config-recommended@11.0.0-beta.4":
+  dir: packages/oxlint-presets/oxlint-config-recommended
+  intents:
+    - strict-workflows-return
 "@systemfsoftware/oxlint-config-recommended@2.0.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1924,6 +1936,10 @@
   intents:
     - decisions-may-branch
     - dmmf-workflow-description
+"@systemfsoftware/oxlint-plugin-dmmf-workflow@9.0.0-beta.2":
+  dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
+  intents:
+    - strict-workflows-return
 "@systemfsoftware/oxlint-plugin-effect-dmmf@2.0.0":
   dir: packages/oxlint-plugins/effect-dmmf
   intents:
@@ -2351,6 +2367,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
     - no-throw-in-property
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.5":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - workflow-property-draws-command
 "@systemfsoftware/oxlint-plugin-test-discipline@3.6.0":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
