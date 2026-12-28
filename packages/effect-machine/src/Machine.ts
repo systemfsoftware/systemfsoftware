@@ -1,9 +1,9 @@
+import type { PropertyOnly } from '@systemfsoftware/testing-brand'
 import { Context, Layer } from 'effect'
 import type { Duration, Effect, Schema } from 'effect'
 import { dual } from 'effect/Function'
 import { bridge } from './internal/vendor-bridge.js'
-import { WorkflowTypeId } from './WorkflowBrand.js'
-import type { WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
+import type { WorkflowBrand } from './WorkflowBrand.js'
 
 type TagRecord<Tag extends string> = Readonly<Record<'_tag', Tag>>
 
@@ -165,19 +165,9 @@ type HandlerReturn<Handler> = Handler extends (...args: never[]) => infer Next ?
 
 type NextOf<On> = { readonly [K in keyof On]: HandlerReturn<On[K]> }[keyof On]
 
-type AnyWorkflow = WorkflowBrand<Schema.Constraint, Schema.Constraint, Schema.Constraint> & {
-  readonly decide: (...args: never[]) => object
-}
+type AnyWorkflow = WorkflowBrand & PropertyOnly<(...args: never[]) => object>
 
-type WorkflowTypes<W> = W extends {
-  readonly decide: {
-    readonly [WorkflowTypeId]: WorkflowSchemas<
-      infer Command extends Schema.Constraint,
-      infer Decision extends Schema.Constraint,
-      infer Error extends Schema.Constraint
-    >
-  }
-} ? {
+type WorkflowTypes<W> = W extends WorkflowBrand<infer Command, infer Decision, infer Error> ? {
     readonly command: Command['Type']
     readonly decision: Decision['Type']
     readonly error: Error['Type']

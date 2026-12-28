@@ -8,7 +8,10 @@ export interface DecisionUseContext {
   readonly project: Project
   readonly model: ModuleModel
   readonly file: string
+  /** A file the runner collects. */
   readonly testFile: boolean
+  /** A test file, or a helper in a folder of tests. */
+  readonly testCode: boolean
   readonly effectMachinePackage: boolean
   readonly isDecisionDeclaration: (file: string, declaration: Node) => boolean
   readonly isDecisionBase: (origin: Origin) => boolean

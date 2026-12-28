@@ -166,7 +166,7 @@ Machine.run(machine, {
 
 ## Decisions
 
-`Workflow.make({ name, command, decision, error, decide })` returns a decision. `name` is required and names the operation's recorded attributes. The workflow's `.decide(command)` stays pure and synchronous, does no I/O and returns a `Result` for tests and library internals. In an Effect program, call `yield* Workflow.decide(workflow, command)` instead: it runs the same decision, keeps its success and error types with no service requirement, and records it on the operation's span. A `Machine.work` `decide: { workflow, command }` uses the same recording path.
+`Workflow.make({ name, command, decision, error, decide })` returns a decision. `name` is required and names the operation's recorded attributes. Nothing can call the decision itself. A property names it as its `subject` and is given the pure function: `it.prop(name, { of: [Command], subject: workflow }, (decide, [command]) => ...)`, with `@systemfsoftware/vitest`. In an Effect program, call `yield* Workflow.decide(workflow, command)`: it runs the decision, keeps its success and error types with no service requirement, and records it on the operation's span. A `Machine.work` `decide: { workflow, command }` uses the same recording path.
 
 A command, outcome or error class may declare labelled fields by mapping each field name to the attribute key it records:
 
@@ -254,7 +254,7 @@ Repeated calls to the same decision name in one operation are kept apart in orde
 This package replaces `@systemfsoftware/effect-cell-types`, which gets no further releases.
 
 - `Workflow.make` now requires `name`; pass the dotted operation name.
-- Import `Workflow` from here. In an Effect call `yield* Workflow.decide(workflow, command)` instead of `workflow(command)` or `Effect.fromResult(workflow.decide(command))`. The workflow's `.decide(command)` remains the synchronous `Result` method for tests and library internals.
+- Import `Workflow` from here. In an Effect call `yield* Workflow.decide(workflow, command)`. A workflow has no member to call. Test it with a property that names it as the `subject`, and test an operation by running the operation.
 - `static [Workflow.InstrumentationBrand]` remains the class-side field-to-attribute map, now checked at compile time against the fields of the command, outcome or error schema. A command without labels can be any schema.
 - Recorded span keys changed:
   - `cell.command_tag` becomes `workflow.<name>.command_tag`;

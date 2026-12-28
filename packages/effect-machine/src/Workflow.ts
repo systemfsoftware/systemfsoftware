@@ -1,3 +1,4 @@
+import { type PropertyOnly, propertyOnly } from '@systemfsoftware/testing-brand'
 import * as Effect from 'effect/Effect'
 import { dual } from 'effect/Function'
 import type { Result } from 'effect/Result'
@@ -6,7 +7,7 @@ import * as SchemaAST from 'effect/SchemaAST'
 import { brandMapOf, decideWithTrace, isRecord } from './internal/decision-trace.js'
 import type { LabelsByTag, ReflectedRecord } from './internal/decision-trace.js'
 import { InstrumentationBrand, WorkflowTypeId } from './WorkflowBrand.js'
-import type { InstrumentationMap, WorkflowBrand } from './WorkflowBrand.js'
+import type { InstrumentationMap, WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
 
 export { InstrumentationBrand } from './WorkflowBrand.js'
 export type { InstrumentationMap, WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
@@ -235,22 +236,22 @@ export type Inhabited<Decision, DecisionError> = [Decision] extends [never] ? Un
   : DecisionLaw<Decision, DecisionError> & ErrorLaw<DecisionError>
 
 export type Workflow<Command, Decision, DecisionError> = [Decision] extends [never] ? UninhabitedDecision
-  : {
-    readonly decide: (command: Command) => Result<Decision, DecisionError>
-  } & WorkflowBrand
+  : PropertyOnly<(command: Command) => Result<Decision, DecisionError>> & WorkflowBrand
 
 /**
- * What {@link make} publishes: the decision under `.decide`, branded with the schemas it was declared with.
+ * What {@link make} publishes: a decision nothing can call. An operation runs it with {@link decide}, `Machine.work`
+ * runs it in a machine, and a property that names it as its `subject` gets the function to call.
  */
 export interface MadeWorkflow<
   Command extends CommandSchema,
   Decision extends DecisionSchema,
   Error extends DecisionSchema,
-> extends WorkflowBrand<Command, Decision, Error> {
-  readonly decide:
+> extends
+  PropertyOnly<
     & ((command: Command['Type']) => Result<Decision['Type'], Error['Type']>)
-    & WorkflowBrand<Command, Decision, Error>['decide']
-}
+    & { readonly [WorkflowTypeId]: WorkflowSchemas<Command, Decision, Error> }
+  >
+{}
 
 export const make = <
   Command extends CommandSchema,
@@ -272,18 +273,16 @@ export const make = <
   const errorEvents = readEventsOf(name, error)
   refuseListLabels(decision, decisionEvents)
   const labels = { success: labelsByTagOf(name, decisionEvents), failure: labelsByTagOf(name, errorEvents) }
-  return {
-    decide: Object.assign((input: Command['Type']) => decide(input), {
-      [WorkflowTypeId]: { name, command, decision, error, labels },
-    }),
-  }
+  return propertyOnly(Object.assign((input: Command['Type']) => decide(input), {
+    [WorkflowTypeId]: { name, command, decision, error, labels },
+  }))
 }
 
 /**
  * Runs a pure decision inside an Effect and records its outcome and labelled
  * fields on the current operation span. The decision's own success and error
- * types are kept, and no service is required. `.decide(command)` remains pure
- * and synchronous for tests and library internals.
+ * types are kept, and no service is required. A test never calls it: a property
+ * names the workflow as its subject, and a test of the operation runs the operation.
  */
 export const decide: {
   <

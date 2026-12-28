@@ -11,7 +11,7 @@ import { handleMember } from './decision-member-checks.js'
 import { isDecisionConstructorCall, isDecisionValueOrigin } from './decision-origins.js'
 import { checkWorkflowDecideDestructuring, isDirectTopLevelConstInit } from './decision-policy.js'
 import { checkRenames } from './decision-renames.js'
-import { calleeText, EFFECT_MACHINE, TEST_FILE_PATTERN } from './decision-syntax.js'
+import { calleeText, EFFECT_MACHINE, TEST_FILE_PATTERN, TEST_FOLDER_PATTERN } from './decision-syntax.js'
 import { checkUnreadableDeclarator, checkUnreadableHops } from './decision-unreadable.js'
 
 export const makeDecisionContext = (
@@ -23,6 +23,7 @@ export const makeDecisionContext = (
 ): DecisionUseContext => {
   const file = project.relativeOf(model.file)
   const testFile = TEST_FILE_PATTERN.test(basename(model.file))
+  const testCode = testFile || TEST_FOLDER_PATTERN.test(file)
   const effectMachinePackage = project.resolver.packageNameOfFile(model.file) === EFFECT_MACHINE
   const parents = new WeakMap<Node, Node>()
 
@@ -63,6 +64,7 @@ export const makeDecisionContext = (
     model,
     file,
     testFile,
+    testCode,
     effectMachinePackage,
     isDecisionDeclaration,
     isDecisionBase,

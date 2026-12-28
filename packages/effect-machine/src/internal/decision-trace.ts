@@ -1,3 +1,4 @@
+import type { PropertyOnly } from '@systemfsoftware/testing-brand'
 import * as Effect from 'effect/Effect'
 import { dual } from 'effect/Function'
 import * as Option from 'effect/Option'
@@ -7,6 +8,7 @@ import type * as Schema from 'effect/Schema'
 import type { Span } from 'effect/Tracer'
 import { InstrumentationBrand, WorkflowTypeId } from '../WorkflowBrand.js'
 import type { InstrumentationMap } from '../WorkflowBrand.js'
+import { openWorkflow } from './open-workflow.js'
 
 /**
  * The labels each class of a decision or error schema declares, under the `_tag` its instances carry.
@@ -23,11 +25,9 @@ type WorkflowSummary = {
 }
 
 /** @internal */
-export interface TracedWorkflow<Command, Decision, Error> {
-  readonly decide: ((command: Command) => Result<Decision, Error>) & {
-    readonly [WorkflowTypeId]: WorkflowSummary
-  }
-}
+export type TracedWorkflow<Command, Decision, Error> = PropertyOnly<
+  ((command: Command) => Result<Decision, Error>) & { readonly [WorkflowTypeId]: WorkflowSummary }
+>
 
 /** @internal */
 export interface TracedDecider {
@@ -172,8 +172,8 @@ export const decideWithTrace: TracedDecider = dual(
     command: Command,
   ): Effect.Effect<Result<Decision, Error>> =>
     Effect.suspend(() => {
-      const schemas = workflow.decide[WorkflowTypeId]
-      const outcome = workflow.decide(command)
-      return Effect.as(annotateDecision(schemas, command, outcome), outcome)
+      const run = openWorkflow(workflow)
+      const outcome = run(command)
+      return Effect.as(annotateDecision(run[WorkflowTypeId], command, outcome), outcome)
     }),
 )

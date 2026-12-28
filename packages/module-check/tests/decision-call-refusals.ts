@@ -37,7 +37,7 @@ export const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
   'src/computed-decision.ts': {
     rule: 'opaque-hop',
     found: 'computed member access on decision `checkStock` cannot be checked',
-    fix: 'checkStock.decide(command)',
+    fix: 'Workflow.decide(checkStock, command)',
   },
   'src/computed-namespace.ts': {
     rule: 'opaque-hop',
@@ -155,6 +155,10 @@ export const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
     found: '`Workflow.decide` is called inside an unnamed `Effect.fn`',
     fix: "named `Effect.fn('<name>')`",
   },
+  'src/decide-in-a-test.test.mts': {
+    found: '`Workflow.decide` is used in test code',
+    fix: 'it.prop(name, { of: [Command], subject: decision }',
+  },
   // Holds no decision use: a re-export beside an export that names nothing of it.
   'src/decision-loop-right.ts': {
     rule: 'unrelated-exports',
@@ -171,6 +175,10 @@ export const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
   'src/dot-decide-call.ts': {
     found: 'decision `checkStock` is called as `checkStock.decide(command)`',
     fix: 'Workflow.decide(checkStock, command)',
+  },
+  'src/dot-decide-in-a-test.test.mts': {
+    found: 'decision `checkStock` is called as `checkStock.decide(command)`',
+    fix: 'it.prop(name, { of: [Command], subject: decision }',
   },
   'src/dynamic-import-hop.ts': {
     rule: 'opaque-hop',
@@ -286,6 +294,6 @@ export const EXPECTED_REFUSALS: Readonly<Record<string, ExpectedRefusal>> = {
   },
   'tests/decision.helper.ts': {
     found: 'decision `checkStock` is called as `checkStock.decide(command)`',
-    fix: 'move `checkStock.decide(command)` into a test file named `*.test.ts` or `*.spec.ts`',
+    fix: 'it.prop(name, { of: [Command], subject: decision }',
   },
 }

@@ -6,6 +6,9 @@ export const EFFECT_MACHINE = '@systemfsoftware/effect-machine'
 export const EFFECT = 'effect'
 export const TEST_FILE_PATTERN = /\.(?:test|spec)\.(?:ts|tsx|mts|cts)$/
 
+/** A folder that holds only test code, in a path relative to its package. */
+export const TEST_FOLDER_PATTERN = /(?:^|\/)(?:__tests__|__fixtures__|tests?)\//
+
 export const BOUNDARY_CONSTRUCTOR_MEMBERS: ReadonlySet<string> = new Set([
   'make',
   'layer',
@@ -162,6 +165,9 @@ export const argumentText = (expression: Expression): string => {
 
 export const directHopFix =
   'import the decision directly from the module that defines it, with no missing export, re-export cycle or computed member access'
+
+export const TEST_CODE_FIX =
+  'test the decision with a property that names it, `it.prop(name, { of: [Command], subject: decision }, (decide, [command]) => ...)`, or run the operation that uses it'
 
 export const allowedShapesFix = (name: string): string =>
   `write \`yield* Workflow.decide(${name}, command)\` directly in the generator body of a named \`Effect.fn('<name>')\`, or pass \`decide: { workflow: ${name}, command }\` in \`Machine.work\``

@@ -1,11 +1,4 @@
-import type {
-  ArrowFunctionExpression,
-  CallExpression,
-  Expression,
-  Function as OxcFunction,
-  MemberExpression,
-  Node,
-} from 'oxc-parser'
+import type { ArrowFunctionExpression, CallExpression, Expression, Function as OxcFunction, Node } from 'oxc-parser'
 import { memberNameOf, propertyKeyNameOf, staticStringValue } from '../ast.js'
 import type { Origin } from '../origin.js'
 import type { DecisionUseContext } from './decision-context.js'
@@ -15,7 +8,6 @@ import {
   EFFECT_MACHINE,
   isDecideFnOrigin,
   isEffectFnOrigin,
-  isEffectFromResultOrigin,
   isExpressionNode,
   isFunctionNode,
   isMachineWorkOrigin,
@@ -111,6 +103,7 @@ export const isPlainNamespaceMemberObject = (context: DecisionUseContext, node: 
 }
 
 export const allowedWorkflowDecideCall = (context: DecisionUseContext, call: CallExpression): boolean => {
+  if (context.testCode) return false
   if (call.arguments.length !== 2) return false
   if (call.arguments.some((argument) => argument.type === 'SpreadElement')) return false
   const top = context.climbParens(call)
@@ -121,40 +114,29 @@ export const allowedWorkflowDecideCall = (context: DecisionUseContext, call: Cal
   return namedEffectFnGeneratorOf(context, fn)
 }
 
-/** `it.prop(name, { subject: x.decide }, predicate)`: the runner calls the decision with the values it draws. */
-const isPropertySubject = (context: DecisionUseContext, member: MemberExpression): boolean => {
-  const top = context.climbParens(member)
-  const property = context.parentOf(top)
-  if (property?.type !== 'Property' || property.value !== top) return false
+const isLawConstructor = (callee: Node): boolean =>
+  callee.type === 'MemberExpression' && callee.object.type === 'MemberExpression' &&
+  memberNameOf(callee.object) === 'law'
+
+const isPropertyLane = (callee: Node): boolean =>
+  callee.type === 'MemberExpression' && (memberNameOf(callee) === 'prop' || isLawConstructor(callee))
+
+/** `it.prop(name, { subject: x }, predicate)`: the runner opens the decision and calls it with the values it draws. */
+const isPropertySubject = (context: DecisionUseContext, property: Node, value: Node): boolean => {
+  if (property.type !== 'Property' || property.value !== value) return false
   if (propertyKeyNameOf(property.key, property.computed) !== 'subject') return false
   const options = context.parentOf(property)
   if (options?.type !== 'ObjectExpression') return false
   const call = context.parentOf(options)
-  if (call?.type !== 'CallExpression' || call.arguments[1] !== options || call.arguments.length < 3) return false
-  return call.callee.type === 'MemberExpression' && memberNameOf(call.callee) === 'prop'
-}
-
-export const allowedDecideMemberCall = (context: DecisionUseContext, member: MemberExpression): boolean => {
-  if (member.computed) return false
-  if (memberNameOf(member) !== 'decide') return false
-  if (!context.testFile && !context.effectMachinePackage) return false
-  if (context.testFile && isPropertySubject(context, member)) return true
-  const call = context.callCalleeOf(member)
-  if (call === undefined) return false
-  if (call.arguments.length !== 1 || call.arguments[0]?.type === 'SpreadElement') return false
-  const wrapper = context.parentOf(context.climbParens(call))
-  if (
-    wrapper?.type === 'CallExpression' &&
-    wrapper.arguments.some((argument) => argument === context.climbParens(call)) &&
-    isEffectFromResultOrigin(context.model.originOfExpression(wrapper.callee))
-  ) return false
-  return true
+  if (call?.type !== 'CallExpression' || call.arguments[1] !== options) return false
+  return isPropertyLane(call.callee)
 }
 
 export const allowedDecisionPosition = (context: DecisionUseContext, node: Node): boolean => {
   const top = context.climbParens(node)
   const parent = context.parentOf(top)
   if (parent === undefined) return false
+  if (context.testCode && isPropertySubject(context, parent, top)) return true
   if (parent.type === 'CallExpression' && parent.arguments[0] === top) {
     return isDecideFnOrigin(context.model.originOfExpression(parent.callee))
   }

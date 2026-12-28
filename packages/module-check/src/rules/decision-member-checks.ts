@@ -4,13 +4,9 @@ import type { Origin } from '../origin.js'
 import type { DecisionUseContext } from './decision-context.js'
 import { describeBadDecideContext, describeDecisionRefusal, describeMemberRefusal } from './decision-messages.js'
 import { decisionNameOf } from './decision-origins.js'
+import { allowedDecisionPosition, allowedWorkflowDecideCall, isKnownDecisionExpression } from './decision-policy.js'
 import {
-  allowedDecideMemberCall,
-  allowedDecisionPosition,
-  allowedWorkflowDecideCall,
-  isKnownDecisionExpression,
-} from './decision-policy.js'
-import {
+  allowedShapesFix,
   argumentText,
   BOUNDARY_CONSTRUCTOR_MEMBERS,
   calleeText,
@@ -18,6 +14,7 @@ import {
   isDecideFnOrigin,
   isExternalUnresolved,
   opaqueDetail,
+  TEST_CODE_FIX,
 } from './decision-syntax.js'
 
 export const refuseDecisionValue = (context: DecisionUseContext, node: Node, origin: Origin): void => {
@@ -53,6 +50,15 @@ export const handleDecideReference = (context: DecisionUseContext, node: Node): 
     }
     return
   }
+  if (context.testCode) {
+    context.report(
+      node,
+      'decision-call',
+      '`Workflow.decide` is used in test code',
+      TEST_CODE_FIX,
+    )
+    return
+  }
   const refusal = describeBadDecideContext(context, node)
   context.report(
     node,
@@ -69,14 +75,13 @@ export const handleMember = (context: DecisionUseContext, member: MemberExpressi
   const objectIsDecision = context.isDecisionBase(objectOrigin)
 
   if (objectIsDecision) {
-    if (allowedDecideMemberCall(context, member)) return true
     const name = decisionNameOf(objectOrigin)
     if (memberName === null) {
       context.report(
         member,
         'opaque-hop',
         `computed member access on decision \`${name}\` cannot be checked`,
-        `access the decision by its plain member name, for example \`${name}.decide(command)\` in a test file`,
+        `a decision has no member to read; ${allowedShapesFix(name)}`,
       )
       return true
     }

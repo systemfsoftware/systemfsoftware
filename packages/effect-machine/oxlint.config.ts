@@ -24,6 +24,11 @@ export default defineConfig({
       },
     },
     {
+      // The one file that opens a closed workflow, which only a cast can do.
+      files: ['src/internal/open-workflow.ts'],
+      rules: { 'typescript/consistent-type-assertions': 'off' },
+    },
+    {
       files: ['src/internal/vendor-bridge.ts'],
       rules: {
         'no-restricted-imports': nodeBuiltinAndServerStateImports,

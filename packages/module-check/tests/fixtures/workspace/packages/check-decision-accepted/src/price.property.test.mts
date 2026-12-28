@@ -1,3 +1,5 @@
 import { priceOrder } from './price.workflow.js'
 
-export const outcome = priceOrder.decide({ requested: 2, onHand: 1 })
+declare const it: { readonly law: { readonly deterministic: (name: string, spec: object) => void } }
+
+it.law.deterministic('an order is priced the same way twice', { subject: priceOrder })

@@ -12,7 +12,7 @@ Never write a literal for a command field the decision reads: a pinned value is 
 
 Never commit `arbitrary: { seed }` in a property: a seed pins every run to one input sequence. Reproduce a failure with its replay token. Never set `runs` in a property spec: it overrides every tier the shared config sets.
 
-A decision over a small finite domain (booleans, literals, a few tags) gets no property (properties-state-what-the-contract-claims.md).
+A rule over a small finite domain (booleans, literals, a few tags) that is not a workflow gets no property (properties-state-what-the-contract-claims.md). A workflow always gets one: draw the whole domain, and take each expected answer from the requirement.
 
 A case with fixed values is an example test at the narrowest seam that observes the behavior (testing pack), never an `it.prop`. A failing generated law follows the schema-modelling pack's codecs-round-trip-unless-no-honest-inverse-exists.md.
 
@@ -20,7 +20,7 @@ A case with fixed values is an example test at the narrowest seam that observes 
 // WRONG: the drawn name never reaches the decision; mode, size, seed and runs are pinned
 it.prop(
   '∀u_AdmitUpload_→OversizedPastCap',
-  { of: [UploadName], subject: admitUpload.decide, runs: 100, arbitrary: { seed: 500_012 } },
+  { of: [UploadName], subject: admitUpload, runs: 100, arbitrary: { seed: 500_012 } },
   (subject, [name]) =>
     Result.getOrThrow(subject(new AdmitUpload({ name, mode: 'read-write', body: 'a'.repeat(CAP + 1) })))._tag ===
       'UploadRefused',

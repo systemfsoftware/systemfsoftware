@@ -9,6 +9,7 @@ import {
   isEffectFnOrigin,
   isEffectFromResultOrigin,
   isEffectMemberOrigin,
+  TEST_CODE_FIX,
 } from './decision-syntax.js'
 
 export const describeDecisionRefusal = (
@@ -124,9 +125,7 @@ export const describeMemberRefusal = (
     }
     return {
       found: `decision \`${name}\` is called as \`${calleeText(member)}(command)\``,
-      fix: `move \`${
-        calleeText(member)
-      }(command)\` into a test file named \`*.test.ts\` or \`*.spec.ts\`, or replace it with \`yield* Workflow.decide(${name}, command)\` directly in the generator body of a named \`Effect.fn('<name>')\``,
+      fix: context.testCode ? TEST_CODE_FIX : allowedShapesFix(name),
     }
   }
   if (memberName === 'decide' && parent?.type === 'VariableDeclarator' && parent.init === top) {

@@ -18,7 +18,7 @@ Created exclusively via `Workflow.make({ name, command, decision, error, decide 
 - `error`: An `S.TaggedError` variant, a union of tagged errors, or `Schema.Never` if the decision cannot fail.
 - `decide`: Total decision function ending in `Match.exhaustive` or `Match.orElse`.
 
-An operation runs it with `yield* Workflow.decide(workflow, command)`, which records the outcome on the operation's span. `workflow.decide(command)` stays pure and synchronous, for tests.
+An operation runs it with `yield* Workflow.decide(workflow, command)`, which records the outcome on the operation's span. Nothing else can call it: a test names the workflow as the `subject` of a property, which is given the pure function.
 
 _Gate:_ Typecheck and structural `@systemfsoftware/oxlint-plugin-dmmf-workflow` rules selected by the resolved `Workflow.make` constructor, never by a filename suffix.
 

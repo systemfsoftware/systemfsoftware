@@ -1,4 +1,5 @@
 import { Workflow } from '@systemfsoftware/effect-machine'
+import { type PropertyOnly, propertyOnly, PropertyOnlyTypeId } from '@systemfsoftware/testing-brand'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 import { describe, expect, it } from 'tstyche'
@@ -151,10 +152,13 @@ declare const decideLoneErrorEventsOverTagged: (
   command: TaggedCmd,
 ) => Result.Result<ReadonlyArray<DecisionError>, never>
 
+/** What a property is given for a workflow it names as its subject. */
+declare const runOf: <Run>(workflow: PropertyOnly<Run>) => Run
+
 describe('the workflow the constructor publishes', () => {
   it('Should_BrandTheWorkflow_When_TheCommandDecisionErrorSchemasAreDeclared', () => {
-    expect(acceptTaggedCommand.decide).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
-    expect(acceptTaggedCommand.decide(TaggedCmd.make({ value: 1 }))).type.toBe<
+    expect(runOf(acceptTaggedCommand)).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
+    expect(runOf(acceptTaggedCommand)(TaggedCmd.make({ value: 1 }))).type.toBe<
       Result.Result<DecisionOne | DecisionTwo, CommandRefused>
     >()
   })
@@ -421,12 +425,12 @@ describe('the channels the declared schemas pin', () => {
 
 describe('the command channel the widened decider keeps', () => {
   it('Should_KeepTheClassCommand_When_TheDeciderWidensItsParameter', () => {
-    expect(refuseWidenedCommand.decide).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
-    expect(refuseWidenedCommand.decide).type.not.toBeCallableWith({ _tag: 'AnotherCmd', value: 1 })
+    expect(runOf(refuseWidenedCommand)).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
+    expect(runOf(refuseWidenedCommand)).type.not.toBeCallableWith({ _tag: 'AnotherCmd', value: 1 })
   })
 
   it('Should_PublishTheWidenedDecision_When_TheCommandChannelStaysTheClass', () => {
-    expect(refuseWidenedCommand.decide(TaggedCmd.make({ value: 1 }))).type.toBe<
+    expect(runOf(refuseWidenedCommand)(TaggedCmd.make({ value: 1 }))).type.toBe<
       Result.Result<WidenedOne | WidenedTwo, CommandRefused>
     >()
   })
@@ -526,8 +530,14 @@ describe('the decision-shape markers as measured', () => {
 })
 
 describe('the branded decision object', () => {
+  it('Should_HoldNothingATestCanCall_When_OnlyAPropertyMayOpenIt', () => {
+    expect<Extract<keyof typeof acceptTaggedCommand, 'decide'>>().type.toBe<never>()
+    expect(acceptTaggedCommand[PropertyOnlyTypeId]).type.not.toBeCallableWith()
+    expect(acceptTaggedCommand[PropertyOnlyTypeId]).type.not.toBeCallableWith({})
+  })
+
   it('Should_SupportOnlyPropertyDecisionConsumers', () => {
-    expect(acceptTaggedCommand.decide).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
+    expect(runOf(acceptTaggedCommand)).type.toBeCallableWith(TaggedCmd.make({ value: 1 }))
     expect(acceptTaggedCommand).type.not.toBeAssignableTo<
       (command: TaggedCmd) => Result.Result<DecisionVariants, CommandRefused>
     >()
@@ -536,7 +546,7 @@ describe('the branded decision object', () => {
   it('Should_RefuseACopy_When_ItsDeciderIsReplaced', () => {
     const replaced = {
       ...acceptTaggedCommand,
-      decide: ({ value }: TaggedCmd) => Result.succeed(DecisionOne.make({ value })),
+      ...propertyOnly(({ value }: TaggedCmd) => Result.succeed(DecisionOne.make({ value }))),
     }
     expect(replaced).type.not.toBeAssignableTo<Workflow.Workflow<TaggedCmd, DecisionVariants, CommandRefused>>()
     expect(acceptTaggedCommand).type.toBeAssignableTo<
@@ -571,7 +581,7 @@ describe('the branded decision object', () => {
 
 describe('the decoded-command workflow the fixtures publish', () => {
   it('Should_BrandTheAdmissionWorkflow_When_TheDecisionAndErrorSchemasAreDeclared', () => {
-    expect(admitDecodedCommand.decide).type.toBeCallableWith(Decoded.make({ length: 4 }))
-    expect(admitDecodedCommand.decide).type.not.toBeCallableWith(TaggedCmd.make({ value: 0 }))
+    expect(runOf(admitDecodedCommand)).type.toBeCallableWith(Decoded.make({ length: 4 }))
+    expect(runOf(admitDecodedCommand)).type.not.toBeCallableWith(TaggedCmd.make({ value: 0 }))
   })
 })

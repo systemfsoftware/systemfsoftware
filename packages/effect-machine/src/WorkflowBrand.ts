@@ -1,3 +1,4 @@
+import type { PropertyOnly } from '@systemfsoftware/testing-brand'
 import type * as Schema from 'effect/Schema'
 
 export const WorkflowTypeId: unique symbol = Symbol('@systemfsoftware/effect-machine/Workflow')
@@ -25,12 +26,11 @@ export interface WorkflowSchemas<
 }
 
 /**
- * The brand sits on `decide` itself, so a copy with another function loses it.
+ * The brand sits on the decision function itself, and that function is closed: a workflow has no member that runs it.
+ * `Workflow.decide` and `Machine.work` run it in a program, and a property names the workflow as its subject.
  */
 export interface WorkflowBrand<
   Command extends Schema.Constraint = Schema.Constraint,
   Decision extends Schema.Constraint = Schema.Constraint,
   Error extends Schema.Constraint = Schema.Constraint,
-> {
-  readonly decide: { readonly [WorkflowTypeId]: WorkflowSchemas<Command, Decision, Error> }
-}
+> extends PropertyOnly<{ readonly [WorkflowTypeId]: WorkflowSchemas<Command, Decision, Error> }> {}

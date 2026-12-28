@@ -1,3 +1,3 @@
-import { settleOrder } from '@fixture/decision-barrel'
+import { runOrder } from '../src/order.operation.js'
 
-export const outcome = settleOrder.decide({ quantity: 1, onHand: 1 })
+export const outcome = runOrder({ requested: 1, onHand: 1 })
