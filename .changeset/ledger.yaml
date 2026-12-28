@@ -2347,6 +2347,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
     - property-subject-takes-decide
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.4":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - no-throw-in-property
 "@systemfsoftware/oxlint-plugin-test-discipline@3.6.0":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
