@@ -6,7 +6,6 @@ export const Options = S.Struct({
 
 export type Options = S.Schema.Type<typeof Options>
 
-export const INTEGRATION_TEST_BASENAME = /\.integration\.test\.tsx?$/u
 export const GHERKIN_PACKAGE = '@systemfsoftware/effect-gherkin-spec' as const
 
 export const meta = {

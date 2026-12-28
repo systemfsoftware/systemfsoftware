@@ -1,8 +1,10 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { meta } from './workerd-feature-live.config.js'
+import { Option, Schema as S } from 'effect'
+import { directoriesOf } from './path.js'
+import { meta, Options } from './workerd-feature-live.config.js'
 
-export type MessageIds = 'notLive'
+export type MessageIds = 'notLive' | 'configurationError'
 
 const GHERKIN = '@systemfsoftware/effect-gherkin-spec'
 
@@ -42,6 +44,20 @@ const builderMethodsAfter = (feature: ESTree.CallExpression): ReadonlyArray<stri
 export const workerdFeatureLive = defineRule({
   meta,
   create(context: Context) {
+    const decoded = S.decodeUnknownOption(Options)(context.options[0] ?? {})
+    const lane = Option.match(decoded, {
+      onNone: () => undefined,
+      onSome: (options) => options.lane,
+    })
+    const laneFolder = lane?.trim().replace(/^\/+|\/+$/g, '')
+    if (laneFolder === undefined || laneFolder === '') {
+      return {
+        Program(node: ESTree.Program) {
+          context.report({ node, messageId: 'configurationError' })
+        },
+      }
+    }
+    if (!directoriesOf(context.filename).includes(laneFolder)) return {}
     const makeFeatureNames = new Set<string>()
     const featureNames = new Set<string>()
     const namespaceNames = new Set<string>()
@@ -70,7 +86,9 @@ export const workerdFeatureLive = defineRule({
       CallExpression(node: ESTree.CallExpression) {
         if (!createsFeature(node)) return
         const methods = builderMethodsAfter(node)
-        if (methods.includes('body') && !methods.includes('live')) context.report({ node, messageId: 'notLive' })
+        if (methods.includes('body') && !methods.includes('live')) {
+          context.report({ node, messageId: 'notLive', data: { lane: laneFolder } })
+        }
       },
     }
   },

@@ -1,5 +1,7 @@
 export const TEST_BASENAME = /\.(?:test|spec)\.[cm]?tsx?$/
 
+export const INTEGRATION_TEST_BASENAME = /\.integration\.test\.tsx?$/u
+
 export const TYPE_TEST_BASENAME = /\.tst\.[cm]?tsx?$/
 
 /**

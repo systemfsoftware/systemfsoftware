@@ -17,6 +17,21 @@ ruleTester.run('unit-test-no-io', unitTestNoIo, {
     { name: 'an Effect service interface', filename, code: `import * as FileSystem from 'effect/FileSystem'` },
     { name: 'a Node module that computes', filename, code: `import { createHmac } from 'node:crypto'` },
     { name: 'a package whose name only starts like one', filename, code: `import { x } from 'pg-types-like'` },
+    {
+      name: 'a test outside src',
+      filename: '/repo/pkg/tests/checkout.test.ts',
+      code: `import { readFileSync } from 'node:fs'`,
+    },
+    {
+      name: 'an integration test under src',
+      filename: '/repo/x/src/__tests__/settle.integration.test.ts',
+      code: `import { readFileSync } from 'node:fs'`,
+    },
+    {
+      name: 'a source file under src',
+      filename: '/repo/x/src/settle.ts',
+      code: `import { readFileSync } from 'node:fs'`,
+    },
     { name: 'a type', filename, code: `import type { Pool } from 'pg'` },
     { name: 'only types, each marked', filename, code: `import { type Pool, type Client } from 'pg'` },
     {

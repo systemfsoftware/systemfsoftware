@@ -31,7 +31,7 @@ export const meta = {
   type: 'problem',
   docs: {
     description:
-      'A unit test imports no module that does I/O. The extraIoModules option names any additional packages that perform I/O for the repository that enables the rule.',
+      'A unit test under `src/` that is not an `*.integration.test.ts` or `*.integration.test.tsx` file imports no module that does I/O. The extraIoModules option names any additional packages that perform I/O for the repository that enables the rule.',
   },
   schema: [S.toJsonSchemaDocument(Options).schema],
   messages: {

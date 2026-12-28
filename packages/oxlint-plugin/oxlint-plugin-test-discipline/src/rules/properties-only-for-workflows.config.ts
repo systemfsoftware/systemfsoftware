@@ -2,7 +2,7 @@ export const meta = {
   type: 'problem',
   docs: {
     description:
-      'A workflow is tested by the properties in its `<stem>.workflow.property.test.ts` and by nothing else, and no other test file holds a property.',
+      'Judges any file it runs on (enable it on test files and files under `tests/`, `__tests__/` and `__fixtures__/`): a workflow is tested by the properties in its `<stem>.workflow.property.test.ts` and never by a `<stem>.workflow.test.ts`, and no other file holds an `it.prop` or `test.prop` call.',
   },
   schema: [],
   messages: {
