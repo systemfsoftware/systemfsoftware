@@ -1,5 +1,14 @@
 # @systemfsoftware/oxlint-config-cell-architecture
 
+## 8.0.0-beta.2
+
+### Patch Changes
+
+- Rebuilt against the updated shared TypeScript configuration inputs. No published API changes.
+
+- Updated dependencies:
+  - @systemfsoftware/oxlint-plugin-effect-platform@4.0.0-beta.0
+
 ## 8.0.0-beta.1
 
 ### Patch Changes

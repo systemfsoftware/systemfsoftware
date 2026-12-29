@@ -4,7 +4,7 @@
   "engines": {
     "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   },
-  "version": "2.4.0-beta.0",
+  "version": "2.4.0-beta.1",
   "author": "Ryan Lee <drdgvhbh@gmail.com>",
   "description": "Shared TypeScript base configs for the System F Software monorepo — 2026-tuned (es2024, esnext, full strict set) compiler-option presets every package extends.",
   "type": "module",
