@@ -2,7 +2,7 @@ import { presets as tsgoPresets } from '@effect/tsgo/oxlint-presets'
 import cellArchitectureConfig, { jsPlugins as cellJsPlugins } from '@systemfsoftware/oxlint-config-cell-architecture'
 import dmmfConfig, { jsPlugins as dmmfJsPlugins } from '@systemfsoftware/oxlint-config-dmmf'
 import { ignorePatterns } from '@systemfsoftware/oxlint-config-rule-authoring'
-import effectPlatform, { noNodeBuiltinImports } from '@systemfsoftware/oxlint-plugin-effect-platform'
+import effectPlatform from '@systemfsoftware/oxlint-plugin-effect-platform'
 import testDiscipline from '@systemfsoftware/oxlint-plugin-test-discipline'
 import type { OxlintConfig, OxlintOverride } from 'oxlint'
 
@@ -86,30 +86,8 @@ const serverStatePatterns: ImportPattern[] = [
 
 export const serverStateImports: PatternImportBan = ['error', { patterns: serverStatePatterns }]
 
-type ImportRuleValue = NonNullable<OxlintOverride['rules']>['no-restricted-imports']
-
-const bansByPattern = (value: ImportRuleValue): value is ['error', { readonly patterns: ImportPattern[] }] =>
-  Array.isArray(value) && typeof value[1] === 'object' && 'patterns' in value[1] && Array.isArray(value[1].patterns)
-
-const withServerState = (value: ImportRuleValue): PatternImportBan => {
-  if (value === 'off') return serverStateImports
-  if (bansByPattern(value)) return ['error', { ...value[1], patterns: [...value[1].patterns, ...serverStatePatterns] }]
-  throw new Error(
-    `no-restricted-imports value ${
-      JSON.stringify(value)
-    } is neither 'off' nor a patterns ban; compose the server-state ban with it by hand`,
-  )
-}
-
-export const nodeBuiltinAndServerStateImports: PatternImportBan = withServerState(noNodeBuiltinImports)
-
-const withServerStateOverride = (override: OxlintOverride): OxlintOverride =>
-  override.rules?.['no-restricted-imports'] === undefined
-    ? override
-    : {
-      ...override,
-      rules: { ...override.rules, 'no-restricted-imports': withServerState(override.rules['no-restricted-imports']) },
-    }
+/** The server-state ban; Node builtins are refused by the effect-platform plugin's `no-direct-node` rule. */
+export const nodeBuiltinAndServerStateImports: PatternImportBan = serverStateImports
 
 export const rules: NonNullable<OxlintConfig['rules']> = {
   ...testDiscipline.configs.recommended.rules,
@@ -186,12 +164,12 @@ export const libraryRules: NonNullable<OxlintConfig['rules']> = {
   'effecttsgo/any-unknown-in-error-context': 'error',
   'effecttsgo/global-date': 'error',
   'effecttsgo/global-timers': 'error',
-  'effecttsgo/node-builtin-import': 'error',
+  // The effect-platform plugin's no-direct-node rule reports every Node reach with the exact Effect replacement.
+  'effecttsgo/node-builtin-import': 'off',
 }
 
 export const entryRules: NonNullable<OxlintConfig['rules']> = {
   ...libraryRules,
-  'effecttsgo/node-builtin-import': 'off',
 }
 
 const observerOverrides: NonNullable<OxlintConfig['overrides']> = [
@@ -279,7 +257,7 @@ const recommendedConfig: OxlintConfig = {
     ...observerOverrides,
     { files: ['**/src/**'], rules: libraryRules },
     { files: [...entryFilePatterns], rules: entryRules },
-    ...effectPlatform.configs.recommended.overrides.map(withServerStateOverride),
+    ...effectPlatform.configs.recommended.overrides,
     fetchInComponentsOverride,
     ...storyScreenshotOverrides,
   ],
