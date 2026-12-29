@@ -117,7 +117,8 @@ export const mixesPropertyIntoAHarness = (lanes: Lanes): boolean =>
 
 /**
  * What a package is, declared once in its own lint config's `settings`:
- * `vitest-runner` for the packages that are the test framework itself. Every rule reads the same
+ * `vitest-runner` for the packages that are the test framework itself, `test-library` for a
+ * testing tool (a simulation kernel, a property engine, a spec runner). Every rule reads the same
  * declaration, so two rules can never disagree about it, and no rule takes a
  * role option (oxlint refuses one as a configuration error). The rule cannot
  * see how a package is wired, so it takes the declaration at its word; a
@@ -127,7 +128,7 @@ export const mixesPropertyIntoAHarness = (lanes: Lanes): boolean =>
  */
 export const SETTINGS_KEY = '@systemfsoftware/oxlint-plugin-test-discipline'
 
-const Role = S.Literals(['vitest-runner'])
+const Role = S.Literals(['vitest-runner', 'test-library'])
 
 const PluginSettings = S.Struct({
   [SETTINGS_KEY]: S.optional(S.Struct({ role: S.optional(Role) })),

@@ -9,7 +9,7 @@ import {
 import { MACHINE_IMPORT_NAME, walkNodes, WORKFLOW_SOURCE } from '@systemfsoftware/oxlint-make-boundary'
 import { isGlobalUse, variableOf } from './ReferenceClassification.js'
 import * as Config from './work-belongs-to-ports.config.js'
-import { isTestFile } from './workflow-match-exhaustive.config.js'
+import { isOutsideProductionScope } from './workflow-match-exhaustive.config.js'
 
 export type MessageIds = 'startedByHand' | 'workOutsideAService'
 
@@ -362,7 +362,7 @@ const destructuredPropertiesOf = (pattern: ESTree.Node): ReadonlyArray<PropertyN
 export const workBelongsToPorts = defineRule({
   meta: Config.meta,
   create(context: Context) {
-    if (isTestFile(context.filename)) return {}
+    if (isOutsideProductionScope(context)) return {}
     return {
       Program() {
         const parents = parentNodesIn(context)

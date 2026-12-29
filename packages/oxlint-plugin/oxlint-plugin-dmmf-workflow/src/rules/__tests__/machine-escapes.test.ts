@@ -151,8 +151,36 @@ app.runPromise()`,
       filename: '/repo/pkg/src/work.test.ts',
       code: `export const load = (url: string) => fetch(url)`,
     },
+    {
+      name: 'Should_Ignore_AHelperUnderTests',
+      filename: '/repo/pkg/tests/http-helper.ts',
+      code: `export const load = (url: string) => fetch(url)`,
+    },
+    {
+      name: 'Should_Ignore_AFileUnderFixtures',
+      filename: '/repo/pkg/__fixtures__/http-fixture.ts',
+      code: `export const load = (url: string) => fetch(url)`,
+    },
+    {
+      name: 'Should_Ignore_OutsideWork_When_ThePackageDeclaresTheTestLibraryRole',
+      filename: '/repo/pkg/src/kernel.ts',
+      settings: { '@systemfsoftware/oxlint-plugin-test-discipline': { role: 'test-library' } },
+      code: `export const load = (url: string) => fetch(url)`,
+    },
+    {
+      name: 'Should_Ignore_OutsideWork_When_ThePackageDeclaresTheVitestRunnerRole',
+      filename: '/repo/pkg/src/engine.ts',
+      settings: { '@systemfsoftware/oxlint-plugin-test-discipline': { role: 'vitest-runner' } },
+      code: `export const load = (url: string) => fetch(url)`,
+    },
   ],
   invalid: [
+    {
+      name: 'Should_Refuse_TheSameFetch_When_ThePackageDeclaresNoRole',
+      filename: '/repo/pkg/src/kernel.ts',
+      code: `export const load = (url: string) => fetch(url)`,
+      errors: [work('fetch')],
+    },
     {
       name: 'Should_Refuse_a01_AHandWrittenPollLoop_ThatIgnoresTheLibrary',
       code: `import { Effect } from 'effect'
