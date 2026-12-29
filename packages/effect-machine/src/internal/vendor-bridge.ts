@@ -1,9 +1,11 @@
 import { createEffectActor, createEffectLogic, join, send, setupEffect } from '@xstate/effect'
 import { Cause, Clock, Context, Duration, Effect, Exit, Fiber, Layer, Schema, Stream } from 'effect'
 import { isSuccess } from 'effect/Result'
+import * as Failure from '../Failure.js'
 import type { Call } from '../Machine.js'
 import { decideWithTrace } from './decision-trace.js'
 import type { TracedWorkflow } from './decision-trace.js'
+import { MachineDefect } from './MachineDefect.js'
 
 type TagRecord<Tag extends string> = Readonly<Record<'_tag', Tag>>
 type Tagged = TagRecord<string>
@@ -171,20 +173,23 @@ const serviceLayer = (tag: object, live: object): never => {
 
 const executeCall = (call: Widened): Effect.Effect<Tagged, Tagged, never> => {
   const meta = typeof call === 'object' && call !== null ? callMeta.get(call) : undefined
-  if (meta === undefined) return Effect.die(new TypeError('a machine work state must run one Machine.Service call'))
+  if (meta === undefined) {
+    return Failure.die(MachineDefect.make({ detail: 'a machine work state must run one Machine.Service call' }))
+  }
   return Effect.contextWith((context) => {
     const sealed = Context.get(context as never, meta.service as never) as never as object
     const live = serviceImplementations.get(sealed)
     if (live === undefined) {
-      return Effect.die(
-        new TypeError(
-          `the service value for method "${meta.method}" was not created by Machine.Service.layer; pass X.layer(live) to Machine.run`,
-        ),
+      return Failure.die(
+        MachineDefect.make({
+          detail:
+            `the service value for method "${meta.method}" was not created by Machine.Service.layer; pass X.layer(live) to Machine.run`,
+        }),
       )
     }
     const method = Reflect.get(live, meta.method) as never
     if (typeof method !== 'function') {
-      return Effect.die(new TypeError(`the service call method "${meta.method}" is missing`))
+      return Failure.die(MachineDefect.make({ detail: `the service call method "${meta.method}" is missing` }))
     }
     return Effect.suspend(() =>
       (method as never as (...args: ReadonlyArray<Widened>) => Effect.Effect<Tagged, Tagged, never>).apply(
@@ -202,15 +207,19 @@ type ParentActor = { readonly send?: (event: { readonly type: string }) => void 
 type ActorSelf = { readonly _parent?: ParentActor }
 
 const notifyWorkStarted = (self: ActorSelf): Effect.Effect<void> =>
-  Effect.sync(() => {
+  Effect.gen(function*() {
     const parent = self._parent
-    if (parent?.send === undefined) throw new TypeError('a machine work state has no parent actor')
+    if (parent?.send === undefined) {
+      return yield* Failure.die(MachineDefect.make({ detail: 'a machine work state has no parent actor' }))
+    }
     parent.send({ type: StartedEvent })
   })
 
 const runWork = (state: StateSpec, stateValue: Tagged, self: ActorSelf): Effect.Effect<Tagged, never, never> => {
   const work = state.work
-  if (work === undefined) return Effect.die(new TypeError('a wait state has no work to run'))
+  if (work === undefined) {
+    return Failure.die(MachineDefect.make({ detail: 'a wait state has no work to run' }))
+  }
   const answer = Schema.decodeUnknownEffect(work.answer) as never as (
     value: Tagged,
   ) => Effect.Effect<Tagged, { readonly message: string }, never>
@@ -277,7 +286,9 @@ const runMachine = <Input, Signal extends Tagged>(
   },
 ): Effect.Effect<never, never, never> => {
   const built = machines.get(machine)
-  if (built === undefined) return Effect.die(new TypeError('Machine.run requires a machine made by Machine.make'))
+  if (built === undefined) {
+    return Failure.die(MachineDefect.make({ detail: 'Machine.run requires a machine made by Machine.make' }))
+  }
   const { input, signals, layer } = options
   return Effect.flatMap(Clock.Clock, (clock) => {
     const go = (next: Tagged) => ({ target: next['_tag'], context: { now: next }, reenter: true })
@@ -370,7 +381,12 @@ const runMachine = <Input, Signal extends Tagged>(
         const streamFailure = Fiber.await(stream).pipe(
           Effect.flatMap((exit) => Exit.isSuccess(exit) ? Effect.never : Effect.failCause(exit.cause)),
         )
-        const outcome = yield* Effect.raceFirst(Effect.orDie(join(actor as never)), streamFailure)
+        const joined = Effect.matchEffect(join(actor as never), {
+          onFailure: (cause) =>
+            Failure.die(MachineDefect.make({ detail: 'the machine actor ended without an outcome', cause })),
+          onSuccess: (value) => Effect.succeed(value),
+        })
+        const outcome = yield* Effect.raceFirst(joined, streamFailure)
         yield* Fiber.interrupt(stream)
         const streamExit = yield* Fiber.await(stream)
         if (!Exit.isSuccess(streamExit) && !Cause.hasInterruptsOnly(streamExit.cause)) {

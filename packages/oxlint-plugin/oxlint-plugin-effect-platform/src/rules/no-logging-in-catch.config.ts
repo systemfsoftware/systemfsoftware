@@ -15,6 +15,9 @@ export const CATCH_METHODS: ReadonlySet<string> = new Set([
   'catchTag',
   'catchTags',
   'orElseSucceed',
+  'tapError',
+  'tapCause',
+  'onError',
 ])
 
 export const EFFECT_LOG_METHODS: ReadonlySet<string> = new Set([
@@ -39,7 +42,8 @@ export const CONSOLE_LOG_METHODS: ReadonlySet<string> = new Set([
 export const meta = {
   type: 'suggestion',
   docs: {
-    description: 'Prevents logging inside Effect catch blocks. Use Effect.tapError or logging outside catch instead.',
+    description:
+      'Prevents logging inside Effect catch blocks. Let the error travel; the reporter at the top writes it once.',
   },
   schema: [],
   messages: {
