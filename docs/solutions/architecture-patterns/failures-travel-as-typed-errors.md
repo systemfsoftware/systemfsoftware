@@ -8,7 +8,7 @@ track: knowledge
 applies_when:
   symptoms:
     - An ordinary failure is turned into a defect with Effect.die or Effect.orDie
-    - An answer is forced out of Option, Result, Exit or a synchronous Schema codec
+    - An answer is forced out of Option, Result or a synchronous Schema codec
     - A caught error or cause is dropped, logged, or replaced with a constant
   root_cause: The typed error channel is treated as an inconvenience at the call site instead of the path to the application's single reporter boundary
   resolution_type: invariant

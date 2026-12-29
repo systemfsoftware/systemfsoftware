@@ -14,7 +14,7 @@ export const DEFECT_EXPORTS: ReadonlySet<string> = new Set([
   'Exit/die',
 ])
 
-/** Effect exports that force an answer out of Option, Result, Exit or Schema. */
+/** Effect exports that force an answer out of Option, Result, UndefinedOr or Schema. */
 export const FORCED_ANSWER_EXPORTS: ReadonlySet<string> = new Set([
   'ByteSize/fromInputUnsafe',
   'Cron/parseUnsafe',
@@ -139,7 +139,7 @@ export const metaNoForcedAnswer = {
   type: 'problem',
   docs: {
     description:
-      "Forcing an answer out of Option, Result, Exit or Schema is refused: handle both cases, return a typed error, or build a fixed literal with the schema's make.",
+      "Forcing an answer out of Option, Result, UndefinedOr or Schema is refused: handle both cases, return a typed error, or build a fixed literal with the schema's make.",
   },
   schema: [],
   messages: {
