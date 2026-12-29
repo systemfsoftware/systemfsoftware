@@ -1,5 +1,11 @@
 # @systemfsoftware/tsdown-config
 
+## 0.2.5-beta.2
+
+### Patch Changes
+
+- Rebuilt against the updated shared TypeScript configuration inputs. No published API changes.
+
 ## 0.2.5-beta.1
 
 ### Patch Changes

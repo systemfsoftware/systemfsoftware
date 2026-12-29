@@ -1,5 +1,11 @@
 # @systemfsoftware/oxlint-plugin-cell-architecture
 
+## 8.0.0-beta.1
+
+### Patch Changes
+
+- Rebuilt against the updated shared TypeScript configuration inputs. No published API changes.
+
 ## 8.0.0-beta.0
 
 ### Major Changes
