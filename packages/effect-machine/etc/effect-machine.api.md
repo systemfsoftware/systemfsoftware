@@ -6,7 +6,7 @@
 
 // @public (undocumented)
 export namespace Failure {
-    export { Defect, bestEffort, bestEffortOr, die, encodeJson, wrap };
+    export { Defect, bestEffort, bestEffortOr, die, wrap };
 }
 
 // @public (undocumented)

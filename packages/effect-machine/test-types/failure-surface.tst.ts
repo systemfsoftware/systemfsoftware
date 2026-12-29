@@ -43,16 +43,6 @@ describe('Failure.die', () => {
   })
 })
 
-describe('Failure.encodeJson', () => {
-  it('Should_Accept_When_TheValueIsJson', () => {
-    expect(Failure.encodeJson({ detail: 'x', values: [1, true, null] })).type.toBe<string>()
-  })
-
-  it('Should_Refuse_When_TheValueIsNotJson', () => {
-    expect(Failure.encodeJson({ detail: new Date() })).type.toRaiseError()
-  })
-})
-
 describe('Failure.wrap', () => {
   it('Should_Accept_When_ThePortErrorHoldsTheCaughtFailureAsCause', () => {
     expect(Failure.wrap(Effect.fail('port failed'), (cause) => new PortError({ cause }))).type.not.toRaiseError()
