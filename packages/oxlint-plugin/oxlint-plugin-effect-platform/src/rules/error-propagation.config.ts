@@ -14,7 +14,6 @@ export const DEFECT_EXPORTS: ReadonlySet<string> = new Set([
   'Exit/die',
 ])
 
-/** Effect exports that force an answer out of Option, Result, UndefinedOr or Schema. */
 export const FORCED_ANSWER_EXPORTS: ReadonlySet<string> = new Set([
   'ByteSize/fromInputUnsafe',
   'Cron/parseUnsafe',
