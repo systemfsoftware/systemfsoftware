@@ -12,7 +12,7 @@ export const OUTSIDE_EXPECTED =
 export const OUTSIDE_ACTUAL =
   'a Workflow.make construction in a file that is not a single-segment <stem>.workflow.ts' as const
 export const OUTSIDE_FIX =
-  'move this construction into a <stem>.workflow.ts module and import the workflow from here; a workflow only a test uses belongs in tests/__fixtures__/<stem>.workflow.ts' as const
+  "move this construction into a <stem>.workflow.ts module and import the workflow from here; a workflow only a test uses belongs in an application folder's tests/__fixtures__/<stem>.workflow.ts" as const
 
 export const SECOND_EXPECTED = 'at most one Workflow.make construction per file' as const
 export const SECOND_ACTUAL = 'a second Workflow.make construction in the same file' as const

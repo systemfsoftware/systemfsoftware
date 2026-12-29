@@ -2,11 +2,7 @@ import { REACH_IN_ACTUAL, REACH_IN_EXPECTED, REACH_IN_FIX } from '../tests-impor
 import { testsImportPublicApi } from '../tests-import-public-api.js'
 import { createRuleTester } from './_tester.js'
 
-const ruleTester = createRuleTester('/repo')
-const options = [{ applications: ['pkg/'] }]
-
-const inApplication = <Row extends { readonly name: string }>(rows: readonly Row[]) =>
-  rows.map((row) => ({ options, ...row }))
+const ruleTester = createRuleTester()
 
 const reachIn = (name: string) => [{
   messageId: 'sourceReachIn' as const,
@@ -19,7 +15,7 @@ const reachIn = (name: string) => [{
 }]
 
 ruleTester.run('tests-import-public-api', testsImportPublicApi, {
-  valid: inApplication([
+  valid: [
     {
       name: 'Should_StaySilent_When_PackageNameIsImported',
       filename: '/repo/pkg/tests/a.integration.test.ts',
@@ -65,13 +61,8 @@ ruleTester.run('tests-import-public-api', testsImportPublicApi, {
       filename: '/repo/pkg/lib/helper.ts',
       code: `import { x } from '../src/mod.js'\n`,
     },
-    {
-      name: 'Should_StaySilent_When_TheTestIsOutsideTheApplicationFolders',
-      filename: '/repo/other/tests/a.integration.test.ts',
-      code: `import { x } from '../src/mod.js'\n`,
-    },
-  ]),
-  invalid: inApplication([
+  ],
+  invalid: [
     {
       name: 'Should_Report_When_TestImportsSrcMod',
       filename: '/repo/pkg/tests/a.integration.test.ts',
@@ -132,12 +123,5 @@ ruleTester.run('tests-import-public-api', testsImportPublicApi, {
       code: `const mod = await import('../src/mod.js')\n`,
       errors: reachIn('../src/mod.js'),
     },
-    {
-      name: 'Should_ReportAConfigurationError_When_ApplicationsIsMissing',
-      filename: '/repo/pkg/tests/a.integration.test.ts',
-      code: `import { x } from '../src/mod.js'\n`,
-      options: [],
-      errors: [{ messageId: 'configurationError' }],
-    },
-  ]),
+  ],
 })

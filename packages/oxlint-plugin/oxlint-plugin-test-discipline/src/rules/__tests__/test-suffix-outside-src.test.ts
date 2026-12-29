@@ -12,11 +12,7 @@ import {
 import { testSuffixOutsideSrc } from '../test-suffix-outside-src.js'
 import { createRuleTester } from './_tester.js'
 
-const ruleTester = createRuleTester('/repo')
-const options = [{ applications: ['pkg/'] }]
-
-const inApplication = <Row extends { readonly name: string }>(rows: readonly Row[]) =>
-  rows.map((row) => ({ options, ...row }))
+const ruleTester = createRuleTester()
 
 const GHERKIN = `import { it, layer, makeFeature } from '@systemfsoftware/effect-gherkin-spec'\n`
 const CONFORMANCE = `import { Conformance } from '@systemfsoftware/conformance-spec'\n`
@@ -48,7 +44,7 @@ const propertyOutsideSrc = (name: string) => ({
 })
 
 ruleTester.run('test-suffix-outside-src', testSuffixOutsideSrc, {
-  valid: inApplication([
+  valid: [
     {
       name: 'Should_Allow_IntegrationName_When_TheTestImportsOnlyTheGherkinHarness',
       code: GHERKIN,
@@ -112,13 +108,8 @@ ruleTester.run('test-suffix-outside-src', testSuffixOutsideSrc, {
       filename: '/repo/pkg/tests/x.integration.test.ts',
       settings: RUNNER_ROLE,
     },
-    {
-      name: 'Should_StaySilent_When_TheTestIsOutsideTheApplicationFolders',
-      code: FORK_ONLY,
-      filename: '/repo/other/tests/x.integration.test.ts',
-    },
-  ]),
-  invalid: inApplication([
+  ],
+  invalid: [
     {
       name: 'Should_NameTheTraceSuffix_When_ATraceTestIsNamedIntegration',
       code: `${TRACE}${GHERKIN}`,
@@ -249,12 +240,5 @@ ruleTester.run('test-suffix-outside-src', testSuffixOutsideSrc, {
       filename: '/repo/pkg/tests/x.e2e.spec.ts',
       errors: [laneMismatch('x.e2e.spec.ts', '.integration.test.ts')],
     },
-    {
-      name: 'Should_ReportAConfigurationError_When_ApplicationsIsMissing',
-      code: GHERKIN,
-      filename: '/repo/pkg/tests/x.integration.test.ts',
-      options: [],
-      errors: [{ messageId: 'configurationError' }],
-    },
-  ]),
+  ],
 })

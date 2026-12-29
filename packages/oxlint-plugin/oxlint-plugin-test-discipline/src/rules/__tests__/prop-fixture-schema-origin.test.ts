@@ -58,6 +58,16 @@ const Lit = S.TaggedStruct('Lit', { value: S.Finite })`
 const BAD_INLINE_UNION = `const Cons = S.suspend(() => S.Struct({ _tag: S.Literal('Cons'), tail: Chain }))
 const Chain = S.Union([Lit, Cons])`
 
+const ORDINARY_CALLS = [
+  `import { Schema as S } from 'effect'`,
+  `import { Order } from '../order.js'`,
+  `const raw = {}`,
+  'const decoded = S.decodeUnknown' + 'Sync(Order)(raw)',
+  `const same = S.toEquivalence(Order)`,
+  `const isOrder = S.is(Order)`,
+  `it.prop('law', { of: [Order] }, (s, [v]) => v !== null)`,
+].join('\n')
+
 ruleTester.run('prop-fixture-schema-origin', propFixtureSchemaOrigin, {
   valid: [
     {
@@ -142,6 +152,30 @@ export type Order = typeof OrderSchema`,
       code: `import { OrderSchema } from '../src/order.schema.js'`,
       filename: 'apps/shop/tests/order.test.ts',
     },
+    {
+      name: 'Should_StaySilent_When_OrdinarySchemaCallsAreNotPropertyDraws',
+      code: ORDINARY_CALLS,
+      filename: 'src/order/__tests__/order.test.ts',
+    },
+    {
+      name: 'Should_StaySilent_When_APropertyDrawsASchemaStraightFromAPackage',
+      code: `import { Schema as S } from 'effect'
+it.prop('law', { of: [S.Int] }, (s, [v]) => v === v)`,
+      filename: 'src/order/__tests__/order.test.ts',
+    },
+    {
+      name: 'Should_StaySilent_When_APropertyDrawsASchemaImportedFromPackageSource',
+      code: `import { Order } from '../order.js'
+it.prop('law', { of: [Order] }, (s, [v]) => v !== null)`,
+      filename: 'src/order/__tests__/order.test.ts',
+    },
+    {
+      name: 'Should_StaySilent_When_APropertyHasAWorkflowSubject',
+      code: `import { Schema as S } from 'effect'
+import { settle } from './settle.workflow.js'
+it.prop('law', { of: [S.Struct({ id: S.String })], subject: settle.decide }, (s, [v]) => true)`,
+      filename: 'src/settle.workflow.property.test.ts',
+    },
   ],
   invalid: [
     {
@@ -170,46 +204,50 @@ ${GUARD_END}`,
       code: `${IMPORTS}
 ${BAD_INLINE_UNION}`,
       filename: TEST_FILENAME,
-      errors: [declaredSchemaError, declaredSchemaError, declaredSchemaError],
+      errors: [{ messageId: 'handRolledRecursiveFixture', data: EXPECTED_DATA }],
     },
     {
-      name: 'Should_Report_When_ATestFileDeclaresASchema',
+      name: 'Should_Report_When_APropertyDrawsAnInlineSchema',
       code: `import { Schema as S } from 'effect'
-const Order = S.Struct({ id: S.String })`,
+it.prop('law', { of: [S.Struct({ id: S.String })] }, (s, [v]) => true)`,
       filename: 'src/order/__tests__/order.test.ts',
       errors: [declaredSchemaError],
     },
     {
-      name: 'Should_Report_When_ATestFileDerivesASchema',
+      name: 'Should_Report_When_APropertyDrawsALocalConst',
       code: `import { Schema as S } from 'effect'
-const Bounded = S.Int.pipe(S.filter(() => true))`,
+const Local = S.Struct({ id: S.String })
+it.prop('law', { of: [Local] }, (s, [v]) => true)`,
       filename: 'src/order/__tests__/order.test.ts',
       errors: [declaredSchemaError],
     },
     {
-      name: 'Should_Report_When_ATestImportsASchemaFromATestFixturePath',
-      code: `import { OrderSchema } from './__fixtures__/order.schema.js'`,
+      name: 'Should_Report_When_APropertyDrawsALocalClass',
+      code: `import { Schema as S } from 'effect'
+class Draw extends S.Class('Draw')({ id: S.String }) {}
+it.prop('law', { of: [Draw] }, (s, [v]) => true)`,
+      filename: 'src/order/__tests__/order.test.ts',
+      errors: [declaredSchemaError],
+    },
+    {
+      name: 'Should_Report_When_APropertyDrawsASchemalessFixtureName',
+      code: `import { order } from './__fixtures__/order.js'
+it.prop('law', { of: [order] }, (s, [v]) => true)`,
       filename: 'src/order/__tests__/order.test.ts',
       errors: [testPathSchemaError],
     },
     {
-      name: 'Should_Report_When_AnApplicationTestImportsASchemaFromItsFixtures',
-      code: `import { OrderSchema } from './__fixtures__/order.schema.js'`,
-      filename: 'apps/shop/tests/order.test.ts',
+      name: 'Should_Report_When_APropertyDrawsANamespaceFromAFixture',
+      code: `import * as Drawn from './__fixtures__/draws.js'
+it.prop('law', { of: [Drawn.order] }, (s, [v]) => true)`,
+      filename: 'src/order/__tests__/order.test.ts',
       errors: [testPathSchemaError],
     },
     {
-      name: 'Should_Report_When_AnApplicationTestImportsASchemaNamedBindingFromATestPath',
-      code: `import { OrderSchema } from './fixtures.js'`,
-      filename: 'apps/shop/tests/order.test.ts',
-      errors: [testPathSchemaError],
-    },
-    {
-      name: 'Should_Report_When_AnInSourceTestImportsASchemaFromATestPath',
-      code: `${GUARD}
-const { OrderSchema } = await import('./__fixtures__/order.schema.js')
-${GUARD_END}`,
-      filename: FILENAME,
+      name: 'Should_Report_When_APropertyDrawsFromATestFolderOutsideSrc',
+      code: `import { order } from '../../../test/order.js'
+it.prop('law', { of: [order] }, (s, [v]) => true)`,
+      filename: 'src/order/__tests__/order.test.ts',
       errors: [testPathSchemaError],
     },
   ],

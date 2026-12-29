@@ -1,4 +1,3 @@
-import { configurationErrorMessage, OptionsSchema } from './applications.js'
 import type { Lane } from './lane.js'
 import { MESSAGE } from './path.config.js'
 
@@ -51,13 +50,12 @@ export const meta = {
   type: 'problem',
   docs: {
     description:
-      "In an application folder named by the required applications option, a test file outside src/ is named for the lanes its imports select: the dotted segment before .test.ts is integration (the Gherkin harness), conformance, differential or trace, and when a file imports a harness besides the Gherkin one it takes that harness's word; a file importing several of the conformance, differential and trace harnesses may take any of their words. In a package whose lint settings declare the vitest-runner role, a test importing a Vitest runner module and no harness is in the runner lane and is named *.runner.test.ts. Every Gherkin Feature in an application folder is an integration test, named `*.integration.test.ts`, whether or not its imports reach this repository's code. A test whose imports select no lane, or only the property lane, is reported. Files outside src/ and outside the application folders are not judged. The name triggers no requirement; the imports do.",
+      "Outside src/, a test file is named for the lanes its imports select: the dotted segment before .test.ts is integration (the Gherkin harness), conformance, differential or trace, and when a file imports a harness besides the Gherkin one it takes that harness's word; a file importing several of the conformance, differential and trace harnesses may take any of their words. In a package whose lint settings declare the vitest-runner role, a test importing a Vitest runner module and no harness is in the runner lane and is named *.runner.test.ts. Every Gherkin Feature under `tests/` is an integration test, named `*.integration.test.ts`, whether or not its imports reach this repository's code. A test whose imports select no lane, or only the property lane, is reported. The name triggers no requirement; the imports do.",
   },
-  schema: [OptionsSchema],
+  schema: [],
   messages: {
     laneMismatch: MESSAGE,
     noLane: MESSAGE,
     propertyOutsideSrc: MESSAGE,
-    configurationError: configurationErrorMessage('test-suffix-outside-src'),
   },
 } as const

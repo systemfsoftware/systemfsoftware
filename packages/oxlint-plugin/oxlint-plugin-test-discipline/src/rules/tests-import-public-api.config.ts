@@ -1,4 +1,3 @@
-import { configurationErrorMessage, OptionsSchema } from './applications.js'
 import { MESSAGE } from './path.config.js'
 
 export const REACH_IN_EXPECTED = 'a package name or subpath, or a sibling helper under the test tree'
@@ -9,12 +8,10 @@ export const REACH_IN_FIX =
 export const meta = {
   type: 'problem',
   docs: {
-    description:
-      'Forbid a test in an application folder named by the required applications option from relative-importing src or climbing into an internal folder. Files outside the application folders are not judged.',
+    description: 'Forbid package-level tests from relative-importing src or climbing into an internal folder',
   },
-  schema: [OptionsSchema],
+  schema: [],
   messages: {
     sourceReachIn: MESSAGE,
-    configurationError: configurationErrorMessage('tests-import-public-api'),
   },
 } as const

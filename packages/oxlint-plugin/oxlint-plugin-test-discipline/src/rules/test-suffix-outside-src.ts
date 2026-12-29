@@ -1,6 +1,5 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { applicationScopeOf, reportConfigurationError } from './applications.js'
 import { isInRunnerLane, type Lanes, lanesOf } from './lane.js'
 import { basenameOf, isTestFile, isUnderSrc } from './path.js'
 import {
@@ -19,7 +18,7 @@ import {
   suffixOf,
 } from './test-suffix-outside-src.config.js'
 
-export type MessageIds = 'laneMismatch' | 'noLane' | 'propertyOutsideSrc' | 'configurationError'
+export type MessageIds = 'laneMismatch' | 'noLane' | 'propertyOutsideSrc'
 
 /** The lane word: the dotted segment immediately before `.test.ts`; earlier segments name the subject. */
 const LANE_WORD = /\.([^.]+)\.test\.ts$/
@@ -39,11 +38,9 @@ const nameableLanes = (lanes: Lanes, runner: boolean): ReadonlyArray<NamedLane> 
 export const testSuffixOutsideSrc = defineRule({
   meta,
   create(context: Context) {
-    const scope = applicationScopeOf(context)
-    if (scope === undefined) return reportConfigurationError(context)
     const filename = context.filename
     const basename = basenameOf(filename)
-    if (isUnderSrc(filename) || !isTestFile(basename) || !scope.contains(filename)) return {}
+    if (isUnderSrc(filename) || !isTestFile(basename)) return {}
     return {
       Program(node: ESTree.Program) {
         const lanes = lanesOf(context)
