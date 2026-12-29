@@ -1,4 +1,5 @@
 import * as Cause from 'effect/Cause'
+import * as Data from 'effect/Data'
 import * as Effect from 'effect/Effect'
 import * as ErrorReporter from 'effect/ErrorReporter'
 import { dual } from 'effect/Function'
@@ -74,8 +75,9 @@ export function die(
 
 /**
  * Wraps a typed failure at a port in the port's own error, which must hold the
- * caught failure in its `cause` field. Interruptions pass through untouched
- * and defects stay defects.
+ * caught failure in its `cause` field. A port wraps once; inner layers let the
+ * failure travel unchanged instead of wrapping it again. Interruptions pass
+ * through untouched and defects stay defects.
  */
 export const wrap: {
   <A, E, R, E2 extends { readonly cause: Top }>(
@@ -93,22 +95,40 @@ export const wrap: {
   ): Effect.Effect<A, E2, R> => Effect.mapError(operation, toError),
 )
 
-const bestEffortWarning = (cause: Top): Error =>
-  Object.assign(new Error('best-effort operation failed', { cause }), {
-    [ErrorReporter.severity]: 'Warn' as const,
-  })
+const isReportableObject = (value: Top): value is object => typeof value === 'object' && value !== null
+
+const attributesOf = (cause: Top): Readonly<Record<string, Top>> =>
+  isReportableObject(cause) ? ErrorReporter.getAttributes(cause) : {}
+
+class BestEffortWarning extends Data.TaggedError('@systemfsoftware/effect-machine/Failure/BestEffortWarning')<{
+  readonly operation: string
+  readonly cause: Top
+}> {
+  override readonly [ErrorReporter.severity] = 'Warn' as const
+  override message = `best-effort operation failed: ${this.operation}`
+  override readonly [ErrorReporter.attributes] = {
+    ...attributesOf(this.cause),
+    operation: this.operation,
+  }
+  override readonly [ErrorReporter.ignore] = ErrorReporter.isIgnored(this.cause)
+}
+
+const reportBestEffort = (operation: string, error: Top): Effect.Effect<void> =>
+  new BestEffortWarning({ operation, cause: error }).pipe(Cause.fail, ErrorReporter.report)
 
 /**
  * Lets a typed failure of work whose loss is acceptable be reported at `Warn`
- * and continues. Interruptions pass and defects stay defects.
+ * and continues. The operation name is required so the report says what was
+ * lost; it is kept in the message and in the report's `operation` attribute.
+ * Attributes already on the failure are kept, the severity becomes `Warn`, and
+ * an ignored failure stays ignored. Interruptions pass and defects stay defects.
  */
-export const bestEffort = <A, E, R>(
-  operation: Effect.Effect<A, E, R>,
-): Effect.Effect<void, never, R> =>
-  Effect.matchEffect(operation, {
-    onSuccess: () => Effect.void,
-    onFailure: (error) => ErrorReporter.report(Cause.fail(bestEffortWarning(error))),
-  })
+export const bestEffort =
+  (operation: string) => <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<void, never, R> =>
+    Effect.matchEffect(effect, {
+      onSuccess: () => Effect.void,
+      onFailure: (error) => reportBestEffort(operation, error),
+    })
 
 /**
  * JSON text for a value already proven to be JSON: `Schema.Json` or a plain
@@ -121,13 +141,13 @@ export const encodeJson = (value: Schema.Json): string => jsonText(value)
  * Like `bestEffort`, but answers a typed failure with `fallback`.
  */
 export const bestEffortOr: {
-  <A, E, R>(operation: Effect.Effect<A, E, R>, fallback: A): Effect.Effect<A, never, R>
-  <A>(fallback: A): <E, R>(operation: Effect.Effect<A, E, R>) => Effect.Effect<A, never, R>
+  <A, E, R>(effect: Effect.Effect<A, E, R>, operation: string, fallback: A): Effect.Effect<A, never, R>
+  <A>(operation: string, fallback: A): <E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, never, R>
 } = dual(
-  2,
-  <A, E, R>(operation: Effect.Effect<A, E, R>, fallback: A): Effect.Effect<A, never, R> =>
-    Effect.matchEffect(operation, {
+  3,
+  <A, E, R>(effect: Effect.Effect<A, E, R>, operation: string, fallback: A): Effect.Effect<A, never, R> =>
+    Effect.matchEffect(effect, {
       onSuccess: (value) => Effect.succeed(value),
-      onFailure: (error) => ErrorReporter.report(Cause.fail(bestEffortWarning(error))).pipe(Effect.as(fallback)),
+      onFailure: (error) => reportBestEffort(operation, error).pipe(Effect.as(fallback)),
     }),
 )
