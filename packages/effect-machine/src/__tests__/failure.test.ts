@@ -34,8 +34,13 @@ describe('Failure', (it) => {
       onSuccess: () => null,
     })
 
-    yield* expect(defectFromExit).toBe(defect)
-    yield* expect(ErrorReporter.getSeverity(defect)).toBe('Fatal')
+    yield* expect({
+      keepsDefect: defectFromExit === defect,
+      severity: ErrorReporter.getSeverity(defect),
+    }).toEqual({
+      keepsDefect: true,
+      severity: 'Fatal',
+    })
   })
 
   it('Should_RenderTheDeclaredDefectTagAndMessage_When_TheCauseIsPretty', function*({ expect }) {
@@ -46,8 +51,13 @@ describe('Failure', (it) => {
       onSuccess: () => '',
     })
 
-    yield* expect(text).toContain('ImpossibleState')
-    yield* expect(text).toContain('settled without an outcome')
+    yield* expect({
+      namesTheTag: text.includes('ImpossibleState'),
+      namesTheMessage: text.includes('settled without an outcome'),
+    }).toEqual({
+      namesTheTag: true,
+      namesTheMessage: true,
+    })
   })
 
   it('Should_WrapATypedFailureInAPortError_When_ThePortErrorHoldsTheCause', function*({ expect }) {
@@ -85,8 +95,13 @@ describe('Failure', (it) => {
       onSuccess: () => 'success',
     })
 
-    yield* expect(interruptedKind).toBe('interrupt')
-    yield* expect(diedKind).toBe('die')
+    yield* expect({
+      interruptedKind,
+      diedKind,
+    }).toEqual({
+      interruptedKind: 'interrupt',
+      diedKind: 'die',
+    })
   })
 
   it('Should_ReportABestEffortFailureOnceAtWarn_When_TheFailureHasAttributes', function*({ expect }) {
@@ -101,15 +116,25 @@ describe('Failure', (it) => {
     )
     const error = reportedError(reports)
 
-    yield* expect(result).toBeUndefined()
-    yield* expect(reports.severities).toEqual(['Warn'])
-    yield* expect(reports.errors.length).toEqual(1)
-    yield* expect(error.message).toContain('refresh the cache')
-    yield* expect(error.cause).toBe(original)
-    yield* expect(ErrorReporter.getSeverity(error)).toBe('Warn')
-    yield* expect(ErrorReporter.getAttributes(error)).toEqual({
-      cache: 'local',
-      operation: 'refresh the cache',
+    yield* expect({
+      returnedUndefined: result === undefined,
+      severities: reports.severities,
+      reportCount: reports.errors.length,
+      messageNamesOperation: error.message.includes('refresh the cache'),
+      keepsCause: error.cause === original,
+      severity: ErrorReporter.getSeverity(error),
+      attributes: ErrorReporter.getAttributes(error),
+    }).toEqual({
+      returnedUndefined: true,
+      severities: ['Warn'],
+      reportCount: 1,
+      messageNamesOperation: true,
+      keepsCause: true,
+      severity: 'Warn',
+      attributes: {
+        cache: 'local',
+        operation: 'refresh the cache',
+      },
     })
   })
 
@@ -122,11 +147,19 @@ describe('Failure', (it) => {
     )
     const error = reportedError(reports)
 
-    yield* expect(result).toBe('fallback')
-    yield* expect(reports.severities).toEqual(['Warn'])
-    yield* expect(reports.errors.length).toEqual(1)
-    yield* expect(error.message).toContain('send telemetry')
-    yield* expect(ErrorReporter.getAttributes(error)).toMatchObject({ operation: 'send telemetry' })
+    yield* expect({
+      result,
+      severities: reports.severities,
+      reportCount: reports.errors.length,
+      messageNamesOperation: error.message.includes('send telemetry'),
+      attributes: ErrorReporter.getAttributes(error),
+    }).toMatchObject({
+      result: 'fallback',
+      severities: ['Warn'],
+      reportCount: 1,
+      messageNamesOperation: true,
+      attributes: { operation: 'send telemetry' },
+    })
   })
 
   it('Should_KeepAnIgnoredFailureIgnored_When_BestEffortFails', function*({ expect }) {
@@ -139,9 +172,15 @@ describe('Failure', (it) => {
       Effect.provide(reports.reporter),
     )
 
-    yield* expect(result).toBeUndefined()
-    yield* expect(reports.severities).toEqual([])
-    yield* expect(reports.errors).toEqual([])
+    yield* expect({
+      returnedUndefined: result === undefined,
+      severities: reports.severities,
+      errors: reports.errors,
+    }).toEqual({
+      returnedUndefined: true,
+      severities: [],
+      errors: [],
+    })
   })
 
   it('Should_PassInterruptionThroughBestEffort_When_TheWorkIsInterrupted', function*({ expect }) {
@@ -161,8 +200,14 @@ describe('Failure', (it) => {
       onSuccess: () => 'success',
     })
 
-    yield* expect(interruptedKind).toBe('interrupt')
-    yield* expect(reports.severities).toEqual([])
-    yield* expect(reports.errors).toEqual([])
+    yield* expect({
+      interruptedKind,
+      severities: reports.severities,
+      errors: reports.errors,
+    }).toEqual({
+      interruptedKind: 'interrupt',
+      severities: [],
+      errors: [],
+    })
   })
 })
