@@ -67,6 +67,10 @@ The role is a trust point: the linter cannot verify that a package actually is t
 
 `@systemfsoftware/oxlint-config-recommended` loads this plugin in `jsPlugins` and spreads `configs.recommended` into its default `rules` at `error`, so every rule above that is not marked opt-in fires in every package that extends the preset.
 
+## Requirements
+
+Install the `@effect/tsgo` and `oxlint` versions that `@systemfsoftware/oxlint-config-recommended` lists as peer dependencies. With other versions `oxc-parser` can fail to start; lint then stops with that error instead of judging files it could not parse.
+
 ## `no-inline-suppression`
 
 The package also ships a `no-inline-suppression` bin. It fails when a scanned file has a comment that opens with any of these, in line and block comments alike:
