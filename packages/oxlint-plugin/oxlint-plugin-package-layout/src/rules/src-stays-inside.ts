@@ -1,3 +1,5 @@
+/// <reference types="node" />
+
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
 import { Option, Schema as S } from 'effect'
