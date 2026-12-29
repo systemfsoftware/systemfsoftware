@@ -23,7 +23,6 @@ const _default: {
         'prop-generated-law-duplicate': Rule;
         'prop-arbitrary-schema-origin': Rule;
         'prop-fixture-schema-origin': Rule;
-        'in-source-test-prop-only': Rule;
         'in-source-test-targets-private': Rule;
         'no-test-file-in-src': Rule;
         'src-property-test-cell': Rule;
@@ -32,7 +31,6 @@ const _default: {
         'behaviour-exercises-use-case': Rule;
         'behaviour-one-feature-per-file': Rule;
         'no-pseudo-gherkin-unit-tests': Rule;
-        'tests-dir-helpers-in-fixtures': Rule;
         'vitest-from-systemfsoftware-vitest': Rule;
         'no-io-module-in-source-test': Rule;
         'tracing-test-requires-trace-suite': Rule;
@@ -44,12 +42,12 @@ const _default: {
         'workflow-property-draws-command': Rule;
         'ban-raw-span-name-emit': Rule;
         'trace-test-requires-taxonomy': Rule;
-        'unit-test-home': Rule;
         'unit-test-no-io': Rule;
         'properties-only-for-workflows': Rule;
         'no-product-fakes': Rule;
         'workerd-feature-live': Rule;
         'no-integration-test-in-library': Rule;
+        'no-test-folder-in-library': Rule;
     };
     configs: {
         recommended: {

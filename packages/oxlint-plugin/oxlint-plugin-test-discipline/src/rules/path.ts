@@ -1,5 +1,6 @@
 import { Array as A, Schema as S } from 'effect'
-import { TEST_BASENAME, TEST_TREE_DIRS } from './path.config.js'
+import { relative, resolve, sep } from 'node:path'
+import { TEST_BASENAME, TEST_DIR, TEST_TREE_DIRS } from './path.config.js'
 
 const PathSegments = S.NonEmptyArray(S.String)
 
@@ -22,6 +23,25 @@ export const isInTestsImportScope = (filename: string): boolean => {
 
 export const isInConfiguredTestDir = (filename: string, dirs: readonly string[]): boolean =>
   directoriesOf(filename).some((segment) => dirs.includes(segment))
+
+/** Walks a path relative to `cwd` for a directory named in `names`; `test/` under `src/` is a module name. */
+export const testFolderInPath = (
+  path: string,
+  cwd: string,
+  names: ReadonlySet<string>,
+): string | undefined => {
+  const relativePath = relative(cwd, resolve(cwd, path)).split(sep).join('/')
+  let sawSrc = false
+  for (const segment of relativePath.split('/').slice(0, -1)) {
+    if (segment === 'src') {
+      sawSrc = true
+      continue
+    }
+    if (segment === TEST_DIR && sawSrc) continue
+    if (names.has(segment)) return segment
+  }
+  return undefined
+}
 
 export const isTestFile = (basename: string): boolean => TEST_BASENAME.test(basename)
 

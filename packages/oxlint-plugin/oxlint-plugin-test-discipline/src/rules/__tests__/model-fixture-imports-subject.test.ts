@@ -20,7 +20,7 @@ const relativeEscapeError = (source: string) => ({
   messageId: 'relativeEscape' as const,
   data: {
     name: 'a *.model.ts fixture that climbs out of the tests tree',
-    expected: 'a relative import that stays inside the tests tree — a sibling fixture under tests/__fixtures__/',
+    expected: 'a relative import that stays inside the tests tree — a sibling fixture beside the model',
     actual: `a relative import of ${source}, resolving outside the tests tree`,
     fix:
       'import the sibling fixture with ./<name>.js, or move the model; a model that reaches src/ is the implementation checking itself',

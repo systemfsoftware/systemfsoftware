@@ -1,52 +1,24 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Option, Schema as S } from 'effect'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { applicationScopeOf, reportConfigurationError } from './applications.js'
 import { isTypeOnly } from './lane.js'
-import { GHERKIN_PACKAGE, meta, Options } from './no-integration-test-in-library.config.js'
+import { GHERKIN_PACKAGE, meta } from './no-integration-test-in-library.config.js'
 import { INTEGRATION_TEST_BASENAME } from './path.config.js'
 import { basenameOf, isTestFile } from './path.js'
 
 export type MessageIds = 'integrationTestInLibrary' | 'configurationError'
 
-const normalizedPath = (path: string): string => path.replace(/\\/g, '/')
-
-const applicationRoots = (cwd: string, applications: readonly string[]): readonly string[] =>
-  applications
-    .filter((folder) => folder.trim() !== '')
-    .map((folder) => resolve(cwd, normalizedPath(folder)))
-
-const isUnderApplication = (filename: string, cwd: string, roots: readonly string[]): boolean => {
-  const path = resolve(cwd, normalizedPath(filename))
-  return roots.some((root) => {
-    const rel = relative(root, path)
-    return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
-  })
-}
-
 export const noIntegrationTestInLibrary = defineRule({
   meta,
   create(context: Context) {
-    const decoded = S.decodeUnknownOption(Options)(context.options[0] ?? {})
-    const applications = Option.match(decoded, {
-      onNone: () => undefined,
-      onSome: (options) => options.applications,
-    })
-    if (applications === undefined) {
-      return {
-        Program(node: ESTree.Program) {
-          context.report({ node, messageId: 'configurationError' })
-        },
-      }
-    }
+    const scope = applicationScopeOf(context)
+    if (scope === undefined) return reportConfigurationError(context)
 
     const filename = context.filename
     const name = basenameOf(filename)
-    const roots = applicationRoots(context.cwd, applications)
-    const outsideApplications = !isUnderApplication(filename, context.cwd, roots)
+    const outsideApplications = !scope.contains(filename)
     const namedIntegration = INTEGRATION_TEST_BASENAME.test(name)
     const testFile = isTestFile(name)
-    const applicationsLabel = applications.length === 0 ? 'none' : applications.join(', ')
     let reported = false
 
     const reportOnce = (node: ESTree.Node): void => {
@@ -55,7 +27,7 @@ export const noIntegrationTestInLibrary = defineRule({
       context.report({
         node,
         messageId: 'integrationTestInLibrary',
-        data: { name, applications: applicationsLabel },
+        data: { name, applications: scope.label },
       })
     }
 
