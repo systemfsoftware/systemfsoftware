@@ -45,7 +45,7 @@ const fixOf = (path: string): AnswerFix => {
       : 'Schema.encodeUnknownEffect(<Schema>)(value)'
     return {
       typedCall:
-        `let SchemaError travel: use Failure.encodeJson(value) for a value already typed as Schema.Json, or ${call} for a schema with a refinement or transform`,
+        `let SchemaError travel: use Formatter.formatJson(value) for JSON text, or ${call} for a schema with a refinement or transform`,
     }
   }
   return { typedCall: 'handle both cases with match(...) or convert to Effect and let the caller handle it' }
