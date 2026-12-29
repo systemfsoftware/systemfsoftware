@@ -1,9 +1,13 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
 import { Option, Schema as S } from 'effect'
+import type { Lanes } from './lane.js'
 import { isPropertyFile, lanesOf } from './lane.js'
 import {
   type Detail,
+  hasLaneWordBeforeTest,
+  isPlainUnitTestBasename,
+  laneTestInSrcDetail,
   meta,
   notAPropertyDetail,
   Options,
@@ -20,48 +24,100 @@ import {
 } from './path.config.js'
 import { basenameOf, isInConfiguredTestDir, isTestFile, isUnderSrc } from './path.js'
 
-export type MessageIds = 'testFileInSrc' | 'schemaTestInSrc' | 'propertyTestOutsideTestsDir'
+export type MessageIds = 'testFileInSrc' | 'laneTestInSrc' | 'schemaTestInSrc' | 'propertyTestOutsideTestsDir'
 
-const report = (
-  context: Context,
-  messageId: MessageIds,
-  basename: string,
-  detail: Detail,
-): { Program(node: ESTree.Program): void } => ({
-  Program(node: ESTree.Program) {
-    context.report({ node, messageId, data: { name: basename, ...detail } })
-  },
-})
+interface Verdict {
+  readonly messageId: MessageIds
+  readonly detail: Detail
+}
+
+interface FileState {
+  readonly basename: string
+  readonly lanes: Lanes
+  readonly colocated: boolean
+  readonly dir: string
+}
+
+const NON_UNIT_LANES = ['behaviour', 'conformance', 'differential', 'trace'] as const
+
+const selectsNonUnitLane = (lanes: Lanes): boolean => NON_UNIT_LANES.some((lane) => lanes.has(lane))
+
+const sanctionedDirsOf = (context: Context): readonly string[] =>
+  Option.match(S.decodeUnknownOption(Options)(context.options[0] ?? {}), {
+    onNone: () => [NESTED_TEST_DIR] as const,
+    onSome: (options) => options.sanctionedDirs,
+  })
+
+const isScopedTest = (filename: string, basename: string): boolean => isUnderSrc(filename) && isTestFile(basename)
+
+const firstSanctionedDir = (dirs: readonly string[]): string => dirs[0] ?? NESTED_TEST_DIR
+
+const isJudgedFile = (filename: string, basename: string): boolean =>
+  isScopedTest(filename, basename) && basename !== SCHEMA_LAWS_BASENAME
+
+const isLaneTest = (input: FileState): boolean =>
+  hasLaneWordBeforeTest(input.basename) || selectsNonUnitLane(input.lanes)
+
+const laneVerdictOf = (input: FileState): Verdict | undefined =>
+  isLaneTest(input) ? { messageId: 'laneTestInSrc', detail: laneTestInSrcDetail(input.dir) } : undefined
+
+const schemaVerdictOf = (input: FileState): Verdict | undefined =>
+  input.basename.endsWith(SCHEMA_SUFFIX)
+    ? { messageId: 'schemaTestInSrc', detail: SCHEMA_TEST_DETAIL }
+    : undefined
+
+const isSanctionedPropertyName = (input: FileState): boolean =>
+  WORKFLOW_TEST_BASENAME.test(input.basename) && input.colocated
+
+const propertyContentVerdictOf = (input: FileState): Verdict | undefined =>
+  isPropertyFile(input.lanes) ? undefined : { messageId: 'testFileInSrc', detail: notAPropertyDetail(input.dir) }
+
+const propertyVerdictOf = (input: FileState): Verdict | undefined =>
+  isSanctionedPropertyName(input)
+    ? propertyContentVerdictOf(input)
+    : { messageId: 'propertyTestOutsideTestsDir', detail: propertyTestLocationDetail(input.dir) }
+
+const isAllowedPlainUnit = (input: FileState): boolean => input.colocated && isPlainUnitTestBasename(input.basename)
+
+const unitVerdictOf = (input: FileState): Verdict | undefined =>
+  isAllowedPlainUnit(input) ? undefined : { messageId: 'testFileInSrc', detail: testFileInSrcDetail(input.dir) }
+
+const nonLaneVerdictOf = (input: FileState): Verdict | undefined =>
+  input.basename.endsWith(PROPERTY_SUFFIX) ? propertyVerdictOf(input) : unitVerdictOf(input)
+
+const afterSchemaVerdictOf = (input: FileState): Verdict | undefined => {
+  const schema = schemaVerdictOf(input)
+  if (schema !== undefined) return schema
+  return nonLaneVerdictOf(input)
+}
+
+const verdictOf = (input: FileState): Verdict | undefined => {
+  const lane = laneVerdictOf(input)
+  if (lane !== undefined) return lane
+  return afterSchemaVerdictOf(input)
+}
 
 export const noTestFileInSrc = defineRule({
   meta,
   create(context: Context) {
-    const sanctionedDirs = Option.match(S.decodeUnknownOption(Options)(context.options[0] ?? {}), {
-      onNone: () => [NESTED_TEST_DIR] as const,
-      onSome: (options) => options.sanctionedDirs,
-    })
     const basename = basenameOf(context.filename)
-    if (!isUnderSrc(context.filename)) return {}
-    if (!isTestFile(basename)) return {}
-    if (basename === SCHEMA_LAWS_BASENAME) return {}
-    const dir = sanctionedDirs[0]
-    const isSchemaTest = basename.endsWith(SCHEMA_SUFFIX)
-    const isPropertyTest = basename.endsWith(PROPERTY_SUFFIX)
-    const colocated = isInConfiguredTestDir(context.filename, sanctionedDirs)
-    if (isSchemaTest) return report(context, 'schemaTestInSrc', basename, SCHEMA_TEST_DETAIL)
-    if (!isPropertyTest) {
-      if (colocated) return {}
-      return report(context, 'testFileInSrc', basename, testFileInSrcDetail(dir))
+    if (!isJudgedFile(context.filename, basename)) return {}
+    const sanctionedDirs = sanctionedDirsOf(context)
+    const baseState = {
+      basename,
+      colocated: isInConfiguredTestDir(context.filename, sanctionedDirs),
+      dir: firstSanctionedDir(sanctionedDirs),
     }
-    if (WORKFLOW_TEST_BASENAME.test(basename) && colocated) {
-      return {
-        Program(node: ESTree.Program) {
-          // A sanctioned name earns its place only when the file is a property test.
-          if (isPropertyFile(lanesOf(context))) return
-          context.report({ node, messageId: 'testFileInSrc', data: { name: basename, ...notAPropertyDetail(dir) } })
-        },
-      }
+    return {
+      Program(node: ESTree.Program) {
+        const verdict = verdictOf({ ...baseState, lanes: lanesOf(context) })
+        if (verdict === undefined) return
+        context.report({
+          node,
+          messageId: verdict.messageId,
+          data: { name: basename, ...verdict.detail },
+        })
+      },
     }
-    return report(context, 'propertyTestOutsideTestsDir', basename, propertyTestLocationDetail(dir))
   },
 })
