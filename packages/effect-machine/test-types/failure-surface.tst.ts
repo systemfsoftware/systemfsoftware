@@ -3,9 +3,7 @@ import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { describe, expect, it } from 'tstyche'
 
-class ImpossibleState extends Failure.Defect('ImpossibleState', {
-  detail: S.String,
-}) {}
+class ImpossibleState extends Failure.Defect('ImpossibleState', {}) {}
 
 class BoundaryError extends S.TaggedError<BoundaryError, { readonly brand: unique symbol }>()('BoundaryError', {
   cause: S.Unknown,
@@ -21,7 +19,7 @@ class PortError extends S.TaggedError<PortError, { readonly brand: unique symbol
 
 describe('Failure.die', () => {
   it('Should_Accept_When_TheDefectIsDeclaredWithDefect', () => {
-    expect(Failure.die(ImpossibleState.make({ detail: 'settled without an outcome' }))).type.not.toRaiseError()
+    expect(Failure.die(ImpossibleState.make({ message: 'settled without an outcome' }))).type.not.toRaiseError()
   })
 
   it('Should_Refuse_When_TheDefectIsAString', () => {

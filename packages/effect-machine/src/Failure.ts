@@ -15,12 +15,16 @@ type Top<A = unknown> = A
  */
 export interface Defect {
   readonly [DefectBrand]: true
+  readonly message: string
   readonly [ErrorReporter.severity]: 'Fatal'
 }
 
 type DefectStruct<Tag extends string, Fields extends Schema.Struct.Fields> = Schema.TaggedStruct<
   Tag,
-  Fields & { readonly [ErrorReporter.severity]: Schema.tag<'Fatal'> }
+  Fields & {
+    readonly message: Schema.String
+    readonly [ErrorReporter.severity]: Schema.tag<'Fatal'>
+  }
 >
 
 type DefectClass<Tag extends string, Fields extends Schema.Struct.Fields> = Schema.Class<
@@ -33,7 +37,8 @@ type DefectClass<Tag extends string, Fields extends Schema.Struct.Fields> = Sche
  * Declares a defect class for `Failure.die`.
  *
  * @example
- * class ImpossibleState extends Failure.Defect('ImpossibleState', { detail: Schema.String }) {}
+ * class ImpossibleState extends Failure.Defect('ImpossibleState', {}) {}
+ * const defect = ImpossibleState.make({ message: 'settled without an outcome' })
  */
 export const Defect: {
   <Tag extends string, const Fields extends Schema.Struct.Fields>(
@@ -49,11 +54,12 @@ export const Defect: {
     tag: Tag,
     fields: Fields,
   ): DefectClass<Tag, Fields> => {
-    const fieldsWithSeverity = {
+    const fieldsWithMessage = {
       ...fields,
+      message: Schema.String,
       [ErrorReporter.severity]: Schema.tag('Fatal'),
     }
-    return Schema.TaggedError<Defect, Defect>()(tag, fieldsWithSeverity)
+    return Schema.TaggedError<Defect, Defect>()(tag, fieldsWithMessage)
   },
 )
 
