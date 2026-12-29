@@ -2,7 +2,8 @@ import type { Declaration, Expression, ModuleExportName, Program } from '@oxc-pr
 import { Option, Schema as S } from 'effect'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { parseSync } from 'oxc-parser'
+
+import { parseSource } from './parser.js'
 
 export type ExportOrigin =
   | { readonly _tag: 'Declared'; readonly file: string; readonly name: string }
@@ -187,14 +188,16 @@ type Statement = Program['body'][number]
 const nameOf = (node: ModuleExportName): string => node.type === 'Literal' ? String(node.value) : node.name
 
 const programOf = memo((file: string): readonly Statement[] | undefined => {
+  let sourceText: string
   try {
-    const parsed = parseSync(file, readFileSync(file, 'utf8'))
-    if (parsed.errors.length > 0) return undefined
-    const body: readonly Statement[] = parsed.program.body
-    return body
+    sourceText = readFileSync(file, 'utf8')
   } catch {
     return undefined
   }
+  const parsed = parseSource(file, sourceText)
+  if (parsed.errors.length > 0) return undefined
+  const body: readonly Statement[] = parsed.program.body
+  return body
 })
 
 type LocalBinding =
