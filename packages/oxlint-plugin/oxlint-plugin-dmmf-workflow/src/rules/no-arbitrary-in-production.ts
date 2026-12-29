@@ -232,6 +232,30 @@ const annotationObjectOf = (
   return null
 }
 
+type AnnotationProperty = Extract<ESTree.ObjectExpression['properties'][number], { type: 'Property' }>
+
+const annotationPropertiesOf = (
+  object: ESTree.ObjectExpression,
+  getScope: GetScope,
+  hops: number,
+  seen: Set<ESTree.ObjectExpression>,
+): readonly AnnotationProperty[] => {
+  if (seen.has(object)) return []
+  seen.add(object)
+  const properties: AnnotationProperty[] = []
+  for (const property of object.properties) {
+    if (property.type === 'Property') {
+      properties.push(property)
+    } else if (property.type === 'SpreadElement') {
+      const spread = annotationObjectOf(property.argument, getScope, hops)
+      if (spread !== null) {
+        properties.push(...annotationPropertiesOf(spread, getScope, hops, seen))
+      }
+    }
+  }
+  return properties
+}
+
 export const noArbitraryInProduction = defineRule({
   meta,
   create(context: Context) {
@@ -239,6 +263,7 @@ export const noArbitraryInProduction = defineRule({
     const getScope: GetScope = context.sourceCode.getScope
     const reportedImportKeys = new Set<string>()
     const reportedModuleSources = new Set<string>()
+    const reportedAnnotationProperties = new Set<ESTree.Node>()
 
     const reportImport = (node: ESTree.Node, name: string, form: string): void => {
       context.report({
@@ -333,10 +358,11 @@ export const noArbitraryInProduction = defineRule({
         if (argument === undefined || argument.type === 'SpreadElement') return
         const object = annotationObjectOf(argument, getScope, 0)
         if (object === null) return
-        for (const property of object.properties) {
-          if (property.type !== 'Property') continue
+        for (const property of annotationPropertiesOf(object, getScope, 0, new Set())) {
+          if (reportedAnnotationProperties.has(property)) continue
           const key = propertyKeyName(property)
           if (key === null || !ANNOTATION_KEYS.includes(key)) continue
+          reportedAnnotationProperties.add(property)
           context.report({
             node: property,
             messageId: 'arbitraryAnnotation',

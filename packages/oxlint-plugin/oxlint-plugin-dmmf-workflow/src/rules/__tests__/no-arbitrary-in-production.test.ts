@@ -109,6 +109,13 @@ export const draw = (Schema: { readonly toArbitrary: () => unknown }) => Schema.
       filename: FILENAME,
     },
     {
+      name: 'Should_Pass_When_TheAnnotationSpreadsAnObjectWithoutAGenerator',
+      code: `import * as S from 'effect/Schema'
+const meta = { description: 'an id', toCodecJson: () => S.String }
+export const Id = S.String.annotate({ ...meta, identifier: 'Id' })`,
+      filename: FILENAME,
+    },
+    {
       name: 'Should_Pass_When_TheGeneratorImportsAreTypeOnly',
       code: `import type { Arbitrary } from 'effect/Arbitrary'
 import type * as fc from 'fast-check'
@@ -176,6 +183,15 @@ export const Shared = S.String.annotate({ toArbitrary: () => 'legacy' })`,
       code: `import * as S from 'effect/Schema'
 const annotations = { toCodecArbitrary: () => 'id' }
 export const Id = S.String.annotate(annotations)`,
+      filename: FILENAME,
+      errors: [annotationError('toCodecArbitrary')],
+    },
+    {
+      name: 'Should_Report_When_AnnotationsSpreadAConstantWithAGenerator',
+      code: `import * as S from 'effect/Schema'
+const arbMeta = { toCodecArbitrary: () => 'id' }
+export const A = S.String.annotate({ ...arbMeta })
+export const B = S.String.annotate({ ...arbMeta })`,
       filename: FILENAME,
       errors: [annotationError('toCodecArbitrary')],
     },
