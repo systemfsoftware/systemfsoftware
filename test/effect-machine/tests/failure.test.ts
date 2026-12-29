@@ -68,11 +68,14 @@ describe('Failure', () => {
     if (Exit.isFailure(died)) expect(Cause.hasDies(died.cause)).toBe(true)
   })
 
-  it('reports a best-effort failure once at Warn with the original as cause', async () => {
-    const original = new Error('cache write failed')
+  it('reports a best-effort failure once at Warn with its operation and kept attributes', async () => {
+    const original = Object.assign(new Error('cache write failed'), {
+      [ErrorReporter.severity]: 'Error' as const,
+      [ErrorReporter.attributes]: { cache: 'local' },
+    })
     const reports = collectReports()
     const result = await Effect.runPromise(
-      Failure.bestEffort(Effect.fail(original)).pipe(Effect.provide(reports.reporter)),
+      Failure.bestEffort('refresh the cache')(Effect.fail(original)).pipe(Effect.provide(reports.reporter)),
     )
     const reason = reports.causes[0]?.reasons.find(Cause.isFailReason)
 
@@ -80,25 +83,54 @@ describe('Failure', () => {
     expect(reports.severities).toEqual(['Warn'])
     expect(reports.causes).toHaveLength(1)
     expect(reason?.error).toBeInstanceOf(Error)
-    if (reason !== undefined && reason.error instanceof Error) expect(reason.error.cause).toBe(original)
+    if (reason !== undefined && reason.error instanceof Error) {
+      expect(reason.error.message).toContain('refresh the cache')
+      expect(reason.error.cause).toBe(original)
+      expect(ErrorReporter.getSeverity(reason.error)).toBe('Warn')
+      expect(ErrorReporter.getAttributes(reason.error)).toEqual({
+        cache: 'local',
+        operation: 'refresh the cache',
+      })
+    }
   })
 
   it('returns the fallback and reports a best-effort failure once at Warn', async () => {
     const original = new Error('telemetry send failed')
     const reports = collectReports()
     const result = await Effect.runPromise(
-      Failure.bestEffortOr(Effect.fail(original), 'fallback').pipe(Effect.provide(reports.reporter)),
+      Failure.bestEffortOr('send telemetry', 'fallback')(Effect.fail(original)).pipe(
+        Effect.provide(reports.reporter),
+      ),
     )
+    const reason = reports.causes[0]?.reasons.find(Cause.isFailReason)
 
     expect(result).toBe('fallback')
     expect(reports.severities).toEqual(['Warn'])
     expect(reports.causes).toHaveLength(1)
+    if (reason !== undefined && reason.error instanceof Error) {
+      expect(reason.error.message).toContain('send telemetry')
+      expect(ErrorReporter.getAttributes(reason.error)).toMatchObject({ operation: 'send telemetry' })
+    }
+  })
+
+  it('keeps an ignored failure ignored in best effort', async () => {
+    const original = Object.assign(new Error('cache write failed'), {
+      [ErrorReporter.ignore]: true as const,
+    })
+    const reports = collectReports()
+    const result = await Effect.runPromise(
+      Failure.bestEffort('refresh the cache')(Effect.fail(original)).pipe(Effect.provide(reports.reporter)),
+    )
+
+    expect(result).toBeUndefined()
+    expect(reports.severities).toEqual([])
+    expect(reports.causes).toEqual([])
   })
 
   it('passes interruption through best effort without reporting', async () => {
     const reports = collectReports()
     const exit = await Effect.runPromiseExit(
-      Failure.bestEffort(Effect.interrupt).pipe(Effect.provide(reports.reporter)),
+      Failure.bestEffort('refresh the cache')(Effect.interrupt).pipe(Effect.provide(reports.reporter)),
     )
 
     expect(Exit.isFailure(exit)).toBe(true)
