@@ -1837,6 +1837,10 @@
   dir: packages/oxlint-plugin/make-boundary
   intents:
     - make-boundary-constructor-set
+"@systemfsoftware/oxlint-plugin-alchemy@0.1.0-beta.1":
+  dir: packages/oxlint-plugin/oxlint-plugin-alchemy
+  intents:
+    - alchemy-plugin
 "@systemfsoftware/oxlint-plugin-cell-architecture@1.1.0":
   dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
   intents:
@@ -1972,6 +1976,11 @@
   dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
   intents:
     - tsconfig-input-refresh
+"@systemfsoftware/oxlint-plugin-dmmf-workflow@9.0.0-beta.4":
+  dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
+  intents:
+    - dmmf-workflow-test-folder-message
+    - no-arbitrary-in-production
 "@systemfsoftware/oxlint-plugin-effect-dmmf@2.0.0":
   dir: packages/oxlint-plugins/effect-dmmf
   intents:
@@ -2291,6 +2300,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-effect-workflow
   intents:
     - stryker-version-bump
+"@systemfsoftware/oxlint-plugin-package-layout@0.1.0-beta.1":
+  dir: packages/oxlint-plugin/oxlint-plugin-package-layout
+  intents:
+    - package-layout-plugin
 "@systemfsoftware/oxlint-plugin-property-testing@1.2.0":
   dir: packages/oxlint-plugins/property-testing
   intents:
@@ -2415,6 +2428,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
     - tsconfig-input-refresh
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.8":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - library-has-no-test-folder
 "@systemfsoftware/oxlint-plugin-test-discipline@3.6.0":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
