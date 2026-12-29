@@ -151,7 +151,50 @@ export const variableOfBinding = (identifier: ESTree.Node, getScope: GetScope): 
   return null
 }
 
+const bindingDeclaratorOf = (node: ESTree.Node): ESTree.VariableDeclarator | null => {
+  let current = node
+  for (;;) {
+    const parent = current.parent
+    if (parent === null) return null
+    if (parent.type === 'VariableDeclarator') return parent.id === current ? parent : null
+    if (parent.type === 'Property') {
+      if (parent.value !== current && !(parent.shorthand && parent.key === current)) return null
+      current = parent
+      continue
+    }
+    if (parent.type === 'AssignmentPattern') {
+      if (parent.left !== current) return null
+      current = parent
+      continue
+    }
+    if (parent.type === 'RestElement') {
+      if (parent.argument !== current) return null
+      current = parent
+      continue
+    }
+    if (parent.type === 'ArrayPattern') {
+      if (!parent.elements.some((element) => element === current)) return null
+      current = parent
+      continue
+    }
+    if (parent.type === 'ObjectPattern') {
+      if (!parent.properties.some((property) => property === current)) return null
+      current = parent
+      continue
+    }
+    return null
+  }
+}
+
+const isReferencedBinding = (node: ESTree.Node, getScope: GetScope): boolean => {
+  if (bindingDeclaratorOf(node) === null) return false
+  const variable = variableOfBinding(node, getScope)
+  if (variable === null) return false
+  return variable.references.some((reference) => reference.identifier !== node)
+}
+
 export const isReferencedAlias = (node: ESTree.Node, getScope: GetScope): boolean => {
+  if (isReferencedBinding(node, getScope)) return true
   const parent = node.parent
   if (parent === null || parent.type !== 'VariableDeclarator' || parent.init !== node) return false
   if (parent.id.type !== 'Identifier') return false
@@ -276,6 +319,7 @@ export const callbackAnswersWithConstant = (
   const bindingNames = bindingNamesOf(bindings)
   return returnExpressionsOf(fn).some((expression) => {
     const value = unwrapExpression(expression)
+    if (originPathOf(value, getScope) === 'Effect/void') return true
     if (value.type !== 'CallExpression') return false
     const origin = originPathOf(value.callee, getScope)
     if (origin === 'Effect/void') return true

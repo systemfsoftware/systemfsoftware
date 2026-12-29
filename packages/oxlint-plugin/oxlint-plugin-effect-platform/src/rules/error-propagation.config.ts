@@ -115,13 +115,13 @@ export const ERROR_LINE_QUESTION =
   'can this failure happen while our own code has no bug (network, storage, stored data, input, configuration, a missing binding)?' as const
 
 export const UNDECLARED_DEFECT_MESSAGE =
-  'Found {{found}}. Ask: {{question}} If yes, return it as a typed error with Effect.fail(new <BoundaryError>({ cause })) or Failure.wrap(...). If no, the invariant is broken: call Failure.die(new <DefectClass>({ ... })).' as const
+  "Found {{found}}. Ask: {{question}} If yes, return it as a typed error with Effect.fail(new <BoundaryError>({ cause })) or Failure.wrap(...). If no, the invariant is broken: call Failure.die(new <DefectClass>({ message: '...' }))." as const
 
 export const FORCED_ANSWER_MESSAGE =
-  "Found {{found}}. Ask: {{question}} If yes, {{typedCall}}. If no, a fixed literal of our own at module level is built with the schema's make: {{literalCall}}. Call Failure.die(new <DefectClass>({ ... })) only for a broken invariant." as const
+  "Found {{found}}. Ask: {{question}} If yes, {{typedCall}}. If no, a fixed literal of our own at module level is built with the schema's make: {{literalCall}}. Call Failure.die(new <DefectClass>({ message: '...' })) only for a broken invariant." as const
 
 export const LOST_CAUSE_MESSAGE =
-  'Found {{found}}. Ask: {{question}} If yes, {{typedCall}}. If no, call Failure.die(new <DefectClass>({ ... })).' as const
+  "Found {{found}}. Ask: {{question}} If yes, {{typedCall}}. If no, call Failure.die(new <DefectClass>({ message: '...' }))." as const
 
 export const metaNoUndeclaredDefect = {
   type: 'problem',

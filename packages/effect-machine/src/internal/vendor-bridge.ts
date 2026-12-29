@@ -174,7 +174,7 @@ const serviceLayer = (tag: object, live: object): never => {
 const executeCall = (call: Widened): Effect.Effect<Tagged, Tagged, never> => {
   const meta = typeof call === 'object' && call !== null ? callMeta.get(call) : undefined
   if (meta === undefined) {
-    return Failure.die(MachineDefect.make({ detail: 'a machine work state must run one Machine.Service call' }))
+    return Failure.die(MachineDefect.make({ message: 'a machine work state must run one Machine.Service call' }))
   }
   return Effect.contextWith((context) => {
     const sealed = Context.get(context as never, meta.service as never) as never as object
@@ -182,14 +182,14 @@ const executeCall = (call: Widened): Effect.Effect<Tagged, Tagged, never> => {
     if (live === undefined) {
       return Failure.die(
         MachineDefect.make({
-          detail:
+          message:
             `the service value for method "${meta.method}" was not created by Machine.Service.layer; pass X.layer(live) to Machine.run`,
         }),
       )
     }
     const method = Reflect.get(live, meta.method) as never
     if (typeof method !== 'function') {
-      return Failure.die(MachineDefect.make({ detail: `the service call method "${meta.method}" is missing` }))
+      return Failure.die(MachineDefect.make({ message: `the service call method "${meta.method}" is missing` }))
     }
     return Effect.suspend(() =>
       (method as never as (...args: ReadonlyArray<Widened>) => Effect.Effect<Tagged, Tagged, never>).apply(
@@ -210,7 +210,7 @@ const notifyWorkStarted = (self: ActorSelf): Effect.Effect<void> =>
   Effect.gen(function*() {
     const parent = self._parent
     if (parent?.send === undefined) {
-      return yield* Failure.die(MachineDefect.make({ detail: 'a machine work state has no parent actor' }))
+      return yield* Failure.die(MachineDefect.make({ message: 'a machine work state has no parent actor' }))
     }
     parent.send({ type: StartedEvent })
   })
@@ -218,7 +218,7 @@ const notifyWorkStarted = (self: ActorSelf): Effect.Effect<void> =>
 const runWork = (state: StateSpec, stateValue: Tagged, self: ActorSelf): Effect.Effect<Tagged, never, never> => {
   const work = state.work
   if (work === undefined) {
-    return Failure.die(MachineDefect.make({ detail: 'a wait state has no work to run' }))
+    return Failure.die(MachineDefect.make({ message: 'a wait state has no work to run' }))
   }
   const answer = Schema.decodeUnknownEffect(work.answer) as never as (
     value: Tagged,
@@ -287,7 +287,7 @@ const runMachine = <Input, Signal extends Tagged>(
 ): Effect.Effect<never, never, never> => {
   const built = machines.get(machine)
   if (built === undefined) {
-    return Failure.die(MachineDefect.make({ detail: 'Machine.run requires a machine made by Machine.make' }))
+    return Failure.die(MachineDefect.make({ message: 'Machine.run requires a machine made by Machine.make' }))
   }
   const { input, signals, layer } = options
   return Effect.flatMap(Clock.Clock, (clock) => {
@@ -383,7 +383,7 @@ const runMachine = <Input, Signal extends Tagged>(
         )
         const joined = Effect.matchEffect(join(actor as never), {
           onFailure: (cause) =>
-            Failure.die(MachineDefect.make({ detail: 'the machine actor ended without an outcome', cause })),
+            Failure.die(MachineDefect.make({ message: 'the machine actor ended without an outcome', cause })),
           onSuccess: (value) => Effect.succeed(value),
         })
         const outcome = yield* Effect.raceFirst(joined, streamFailure)

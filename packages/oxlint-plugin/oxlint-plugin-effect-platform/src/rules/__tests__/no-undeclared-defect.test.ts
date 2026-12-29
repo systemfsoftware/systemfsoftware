@@ -1,6 +1,7 @@
 import { RuleTester } from 'oxlint/plugins-dev'
 import * as vitest from 'vitest'
 
+import { ERROR_LINE_QUESTION } from '../error-propagation.config.js'
 import { noUndeclaredDefect } from '../no-undeclared-defect.js'
 
 RuleTester.it = vitest.it
@@ -15,7 +16,10 @@ const ruleTester = new RuleTester({
   },
 })
 
-const error = (found: string) => ({ messageId: 'undeclaredDefect', data: { found } })
+const error = (found: string) => ({
+  messageId: 'undeclaredDefect',
+  data: { found, question: ERROR_LINE_QUESTION },
+})
 
 ruleTester.run('no-undeclared-defect', noUndeclaredDefect, {
   valid: [
@@ -23,9 +27,8 @@ ruleTester.run('no-undeclared-defect', noUndeclaredDefect, {
       name: 'Should_Pass_When_UsingFailureDie',
       code: `
         import { Failure } from '@systemfsoftware/effect-machine'
-        import * as S from 'effect/Schema'
-        class ImpossibleState extends Failure.Defect('ImpossibleState', { detail: S.String }) {}
-        const program = Failure.die(new ImpossibleState({ detail: 'settled without an outcome' }))
+        class ImpossibleState extends Failure.Defect('ImpossibleState', {}) {}
+        const program = Failure.die(ImpossibleState.make({ message: 'settled without an outcome' }))
       `,
     },
     {
@@ -123,6 +126,14 @@ ruleTester.run('no-undeclared-defect', noUndeclaredDefect, {
         import * as Effect from 'effect/Effect'
         const { die } = Effect
         const program = die('broken')
+      `,
+      errors: [error('Effect.die')],
+    },
+    {
+      name: 'Should_Report_When_ADestructuredDieIsNeverUsed',
+      code: `
+        import * as Effect from 'effect/Effect'
+        const { die } = Effect
       `,
       errors: [error('Effect.die')],
     },

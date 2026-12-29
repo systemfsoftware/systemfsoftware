@@ -1,6 +1,7 @@
 import { RuleTester } from 'oxlint/plugins-dev'
 import * as vitest from 'vitest'
 
+import { ERROR_LINE_QUESTION } from '../error-propagation.config.js'
 import { noForcedAnswer } from '../no-forced-answer.js'
 
 RuleTester.it = vitest.it
@@ -25,7 +26,24 @@ const schemaCode = (name: string): string =>
 
 const schemaFound = (name: string): string => `Schema.${name}`
 
-const error = (found: string) => ({ messageId: 'forcedAnswer', data: { found } })
+const OPTION_TYPED_CALL =
+  'let the typed error travel: use Effect.fromOption(option) or Option.match(option, { onSome, onNone })'
+const RESULT_TYPED_CALL =
+  'let the typed error travel: use Effect.fromResult(result) or Result.match(result, { onSuccess, onFailure })'
+const UNDEFINED_TYPED_CALL =
+  'let the typed error travel: use Option.fromNullishOr(value) and handle both cases with Option.match'
+const DECODE_SYNC_TYPED_CALL = 'let SchemaError travel: use Schema.decodeEffect(<Schema>)(input)'
+const DECODE_UNKNOWN_SYNC_TYPED_CALL = 'let SchemaError travel: use Schema.decodeUnknownEffect(<Schema>)(input)'
+const ENCODE_SYNC_TYPED_CALL =
+  'let SchemaError travel: use Formatter.formatJson(value) for JSON text, or Schema.encodeEffect(<Schema>)(value) for a schema with a refinement or transform'
+const ENCODE_UNKNOWN_SYNC_TYPED_CALL =
+  'let SchemaError travel: use Formatter.formatJson(value) for JSON text, or Schema.encodeUnknownEffect(<Schema>)(value) for a schema with a refinement or transform'
+const LITERAL_CALL = '<Schema>.make({ ... })'
+
+const error = (found: string, typedCall: string) => ({
+  messageId: 'forcedAnswer',
+  data: { found, question: ERROR_LINE_QUESTION, typedCall, literalCall: LITERAL_CALL },
+})
 
 ruleTester.run('no-forced-answer', noForcedAnswer, {
   valid: [
@@ -109,7 +127,7 @@ ruleTester.run('no-forced-answer', noForcedAnswer, {
         import { Option } from 'effect'
         const answer = Option.getOrThrow(Option.some(1))
       `,
-      errors: [error('Option.getOrThrow')],
+      errors: [error('Option.getOrThrow', OPTION_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingOptionGetOrThrowWith',
@@ -117,7 +135,7 @@ ruleTester.run('no-forced-answer', noForcedAnswer, {
         import { Option } from 'effect'
         const answer = Option.getOrThrowWith(Option.some(1), () => 'missing')
       `,
-      errors: [error('Option.getOrThrowWith')],
+      errors: [error('Option.getOrThrowWith', OPTION_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingAnAliasedGetOrThrow',
@@ -125,7 +143,7 @@ ruleTester.run('no-forced-answer', noForcedAnswer, {
         import { Option as O } from 'effect'
         const answer = O.getOrThrow(O.some(1))
       `,
-      errors: [error('Option.getOrThrow')],
+      errors: [error('Option.getOrThrow', OPTION_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingANamespaceGetOrThrow',
@@ -133,7 +151,7 @@ ruleTester.run('no-forced-answer', noForcedAnswer, {
         import * as O from 'effect/Option'
         const answer = O.getOrThrow(O.some(1))
       `,
-      errors: [error('Option.getOrThrow')],
+      errors: [error('Option.getOrThrow', OPTION_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingADestructuredGetOrThrow',
@@ -142,7 +160,15 @@ ruleTester.run('no-forced-answer', noForcedAnswer, {
         const { getOrThrow } = Option
         const answer = getOrThrow(Option.some(1))
       `,
-      errors: [error('Option.getOrThrow')],
+      errors: [error('Option.getOrThrow', OPTION_TYPED_CALL)],
+    },
+    {
+      name: 'Should_Report_When_ADestructuredGetOrThrowIsNeverUsed',
+      code: `
+        import * as Option from 'effect/Option'
+        const { getOrThrow } = Option
+      `,
+      errors: [error('Option.getOrThrow', OPTION_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_PipingGetOrThrow',
@@ -150,7 +176,7 @@ ruleTester.run('no-forced-answer', noForcedAnswer, {
         import { Option } from 'effect'
         const answer = Option.some(1).pipe(Option.getOrThrow)
       `,
-      errors: [error('Option.getOrThrow')],
+      errors: [error('Option.getOrThrow', OPTION_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingResultGetOrThrow',
@@ -158,7 +184,7 @@ ruleTester.run('no-forced-answer', noForcedAnswer, {
         import { Result } from 'effect'
         const answer = Result.getOrThrow(Result.succeed(1))
       `,
-      errors: [error('Result.getOrThrow')],
+      errors: [error('Result.getOrThrow', RESULT_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingUndefinedOrGetOrThrow',
@@ -166,27 +192,27 @@ ruleTester.run('no-forced-answer', noForcedAnswer, {
         import { UndefinedOr } from 'effect'
         const answer = UndefinedOr.getOrThrow(UndefinedOr.fromNullish(1))
       `,
-      errors: [error('UndefinedOr.getOrThrow')],
+      errors: [error('UndefinedOr.getOrThrow', UNDEFINED_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingSchemaDecodeSync',
       code: schemaCode(DECODE_SYNC),
-      errors: [error(schemaFound(DECODE_SYNC))],
+      errors: [error(schemaFound(DECODE_SYNC), DECODE_SYNC_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingSchemaDecodeUnknownSync',
       code: schemaCode(DECODE_UNKNOWN_SYNC),
-      errors: [error(schemaFound(DECODE_UNKNOWN_SYNC))],
+      errors: [error(schemaFound(DECODE_UNKNOWN_SYNC), DECODE_UNKNOWN_SYNC_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingSchemaEncodeSync',
       code: schemaCode(ENCODE_SYNC),
-      errors: [error(schemaFound(ENCODE_SYNC))],
+      errors: [error(schemaFound(ENCODE_SYNC), ENCODE_SYNC_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingSchemaEncodeUnknownSync',
       code: schemaCode(ENCODE_UNKNOWN_SYNC),
-      errors: [error(schemaFound(ENCODE_UNKNOWN_SYNC))],
+      errors: [error(schemaFound(ENCODE_UNKNOWN_SYNC), ENCODE_UNKNOWN_SYNC_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_AScriptForcesAnAnswer',
@@ -195,7 +221,7 @@ ruleTester.run('no-forced-answer', noForcedAnswer, {
         import { Option } from 'effect'
         const answer = Option.getOrThrow(Option.some(1))
       `,
-      errors: [error('Option.getOrThrow')],
+      errors: [error('Option.getOrThrow', OPTION_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_AConfigForcesAnAnswer',
@@ -204,7 +230,7 @@ ruleTester.run('no-forced-answer', noForcedAnswer, {
         import { Option } from 'effect'
         const answer = Option.getOrThrow(Option.some(1))
       `,
-      errors: [error('Option.getOrThrow')],
+      errors: [error('Option.getOrThrow', OPTION_TYPED_CALL)],
     },
   ],
 })

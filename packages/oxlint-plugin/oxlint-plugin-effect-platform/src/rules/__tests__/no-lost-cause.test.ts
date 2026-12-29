@@ -1,6 +1,7 @@
 import { RuleTester } from 'oxlint/plugins-dev'
 import * as vitest from 'vitest'
 
+import { ERROR_LINE_QUESTION } from '../error-propagation.config.js'
 import { noLostCause } from '../no-lost-cause.js'
 
 RuleTester.it = vitest.it
@@ -15,7 +16,19 @@ const ruleTester = new RuleTester({
   },
 })
 
-const error = (found: string) => ({ messageId: 'lostCause', data: { found } })
+const CALLBACK_TYPED_CALL =
+  `keep the cause with Failure.wrap(operation, (error) => new <PortError>({ cause: error })), use Failure.bestEffort('operation')(effect) or Failure.bestEffortOr('operation', fallback)(effect) for acceptable loss, or decide one named error with Effect.catchTag("NamedError", (error) => ...)`
+const IGNORE_TYPED_CALL =
+  "use Failure.bestEffort('operation')(effect) for acceptable loss, or Failure.wrap(operation, (error) => new <PortError>({ cause: error })) to keep the cause"
+const OR_ELSE_TYPED_CALL =
+  "use Failure.bestEffortOr('operation', fallback)(effect) for acceptable loss, or Failure.wrap(operation, (error) => new <PortError>({ cause: error })) to keep the cause"
+const OPTION_TYPED_CALL =
+  "report the failure with Effect.tapError((error) => ErrorReporter.report(Cause.fail(error))) before Effect.option, or use Failure.bestEffort('operation')(effect) for acceptable loss"
+
+const error = (found: string, typedCall: string) => ({
+  messageId: 'lostCause',
+  data: { found, question: ERROR_LINE_QUESTION, typedCall },
+})
 
 ruleTester.run('no-lost-cause', noLostCause, {
   valid: [
@@ -131,7 +144,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
           Effect.catchCause(() => Effect.succeed(0)),
         )
       `,
-      errors: [error('Effect.catchCause callback has no parameter')],
+      errors: [error('Effect.catchCause callback has no parameter', CALLBACK_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_CatchDefectHasNoParameter',
@@ -141,7 +154,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
           Effect.catchDefect(() => Effect.succeed(0)),
         )
       `,
-      errors: [error('Effect.catchDefect callback has no parameter')],
+      errors: [error('Effect.catchDefect callback has no parameter', CALLBACK_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_CatchHasNoParameter',
@@ -151,7 +164,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
           Effect.catch(() => Effect.succeed(0)),
         )
       `,
-      errors: [error('Effect.catch callback has no parameter')],
+      errors: [error('Effect.catch callback has no parameter', CALLBACK_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_MapErrorHasNoParameter',
@@ -161,7 +174,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
           Effect.mapError(() => new Error('port failed')),
         )
       `,
-      errors: [error('Effect.mapError callback has no parameter')],
+      errors: [error('Effect.mapError callback has no parameter', CALLBACK_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_TapErrorNeverUsesItsParameter',
@@ -171,7 +184,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
           Effect.tapError((error) => Effect.void),
         )
       `,
-      errors: [error('Effect.tapError callback never uses its parameter')],
+      errors: [error('Effect.tapError callback never uses its parameter', CALLBACK_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_CatchNeverUsesItsParameter',
@@ -181,7 +194,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
           Effect.catch((error) => Effect.succeed(0)),
         )
       `,
-      errors: [error('Effect.catch callback never uses its parameter')],
+      errors: [error('Effect.catch callback never uses its parameter', CALLBACK_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_CatchAnswersWithAConstant',
@@ -194,7 +207,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
           }),
         )
       `,
-      errors: [error('Effect.catch callback answers with a constant')],
+      errors: [error('Effect.catch callback answers with a constant', CALLBACK_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_CatchAnswersWithVoid',
@@ -207,7 +220,20 @@ ruleTester.run('no-lost-cause', noLostCause, {
           }),
         )
       `,
-      errors: [error('Effect.catchCause callback answers with a constant')],
+      errors: [error('Effect.catchCause callback answers with a constant', CALLBACK_TYPED_CALL)],
+    },
+    {
+      name: 'Should_Report_When_CatchAnswersWithVoidAfterAnUnusedConstant',
+      code: `
+        import { Effect } from 'effect'
+        const program = Effect.fail('bad').pipe(
+          Effect.catchCause((cause) => {
+            const unused = cause
+            return Effect.void
+          }),
+        )
+      `,
+      errors: [error('Effect.catchCause callback answers with a constant', CALLBACK_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingEffectIgnore',
@@ -215,7 +241,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
         import { Effect } from 'effect'
         const program = Effect.ignore(Effect.fail('bad'))
       `,
-      errors: [error('Effect.ignore')],
+      errors: [error('Effect.ignore', IGNORE_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingEffectIgnoreCause',
@@ -223,7 +249,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
         import { Effect } from 'effect'
         const program = Effect.ignoreCause(Effect.fail('bad'))
       `,
-      errors: [error('Effect.ignoreCause')],
+      errors: [error('Effect.ignoreCause', IGNORE_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_PipingEffectIgnore',
@@ -231,7 +257,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
         import { Effect } from 'effect'
         const program = Effect.fail('bad').pipe(Effect.ignore)
       `,
-      errors: [error('Effect.ignore')],
+      errors: [error('Effect.ignore', IGNORE_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingOrElseSucceed',
@@ -239,7 +265,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
         import { Effect } from 'effect'
         const program = Effect.orElseSucceed(Effect.fail('bad'), 0)
       `,
-      errors: [error('Effect.orElseSucceed')],
+      errors: [error('Effect.orElseSucceed', OR_ELSE_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_PipingOrElseSucceed',
@@ -247,7 +273,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
         import { Effect } from 'effect'
         const program = Effect.fail('bad').pipe(Effect.orElseSucceed(0))
       `,
-      errors: [error('Effect.orElseSucceed')],
+      errors: [error('Effect.orElseSucceed', OR_ELSE_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_UsingOptionWithoutReporting',
@@ -255,7 +281,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
         import { Effect } from 'effect'
         const program = Effect.option(Effect.fail('bad'))
       `,
-      errors: [error('Effect.option')],
+      errors: [error('Effect.option', OPTION_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_PipingOptionWithoutReporting',
@@ -263,7 +289,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
         import { Effect } from 'effect'
         const program = Effect.fail('bad').pipe(Effect.option)
       `,
-      errors: [error('Effect.option')],
+      errors: [error('Effect.option', OPTION_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_AScriptLosesTheCause',
@@ -272,7 +298,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
         import { Effect } from 'effect'
         const program = Effect.ignore(Effect.fail('bad'))
       `,
-      errors: [error('Effect.ignore')],
+      errors: [error('Effect.ignore', IGNORE_TYPED_CALL)],
     },
     {
       name: 'Should_Report_When_AConfigLosesTheCause',
@@ -281,7 +307,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
         import { Effect } from 'effect'
         const program = Effect.ignore(Effect.fail('bad'))
       `,
-      errors: [error('Effect.ignore')],
+      errors: [error('Effect.ignore', IGNORE_TYPED_CALL)],
     },
   ],
 })

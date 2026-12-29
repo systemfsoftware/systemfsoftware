@@ -11,7 +11,7 @@ type SpanValue = string | number | boolean | bigint | symbol | object | null | u
 const currentSpan = Effect.currentSpan.pipe(
   Effect.catchTag(
     'NoSuchElementError',
-    () => Failure.die(MachineDefect.make({ detail: 'there is no current span in a recorded operation' })),
+    () => Failure.die(MachineDefect.make({ message: 'there is no current span in a recorded operation' })),
   ),
 )
 
