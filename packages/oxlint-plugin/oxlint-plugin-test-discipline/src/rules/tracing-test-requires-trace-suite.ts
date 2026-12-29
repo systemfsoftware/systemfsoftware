@@ -1,6 +1,13 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { basenameOf, directoriesOf, isInTestsImportScope, isTestFile, isUnderSrc } from './path.js'
+import {
+  basenameOf,
+  directoriesOf,
+  isInTestsImportScope,
+  isPlainUnitTestBasename,
+  isTestFile,
+  isUnderSrc,
+} from './path.js'
 import {
   meta,
   SPAN_WIRE_NAMES,
@@ -71,11 +78,14 @@ export const tracingTestRequiresTraceSuite = defineRule({
   meta,
   create(context: Context) {
     const filename = context.filename
-    if (TRACE_SUITE_BASENAME.test(basenameOf(filename))) return {}
-    const testScope = isInTestsImportScope(filename) || isTestFile(basenameOf(filename)) ||
+    const basename = basenameOf(filename)
+    if (TRACE_SUITE_BASENAME.test(basename)) return {}
+    const testScope = isInTestsImportScope(filename) || isTestFile(basename) ||
       directoriesOf(filename).some((segment) => TEST_SUPPORT_DIRS.has(segment))
-    const inSource = !testScope && isUnderSrc(filename)
+    const underSrc = isUnderSrc(filename)
+    const inSource = !testScope && underSrc
     if (!testScope && !inSource) return {}
+    const wireNamesDemandTraceSuite = testScope && !(underSrc && isPlainUnitTestBasename(basename))
 
     const fileKind = testScope ? 'a test that is not a trace suite' : 'an in-source `import.meta.vitest` block'
     const report = (node: ESTree.Node, specifier: string, actual: string) =>
@@ -101,15 +111,14 @@ export const tracingTestRequiresTraceSuite = defineRule({
       if (!applies) return
       if (isTelemetrySpecifier(specifier)) {
         report(node, specifier, `this file imports '${specifier}', which builds or exports spans`)
-      } else if (specifier === TRACE_SPEC_SPECIFIER && isTestFile(basenameOf(filename))) {
+      } else if (specifier === TRACE_SPEC_SPECIFIER && isTestFile(basename)) {
         report(node, specifier, 'a trace contract is written under a suffix that is not `.trace.test.ts`')
       }
     }
 
     const wireNamesSeen = new Set<string>()
-    const judgeWireName = (node: ESTree.Node & { readonly parent: ESTree.Node | null }, name: string) => {
-      if (!SPAN_WIRE_NAMES.includes(name) || wireNamesSeen.has(name)) return
-      if (!testScope && !insideGuard(node)) return
+    const judgeWireName = (node: ESTree.Node, name: string) => {
+      if (!wireNamesDemandTraceSuite || !SPAN_WIRE_NAMES.includes(name) || wireNamesSeen.has(name)) return
       wireNamesSeen.add(name)
       report(node, name, `this file reads '${name}', which only exported spans carry`)
     }

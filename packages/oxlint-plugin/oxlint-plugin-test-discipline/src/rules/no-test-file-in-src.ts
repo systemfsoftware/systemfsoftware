@@ -5,8 +5,6 @@ import type { Lanes } from './lane.js'
 import { isPropertyFile, lanesOf } from './lane.js'
 import {
   type Detail,
-  hasLaneWordBeforeTest,
-  isPlainUnitTestBasename,
   laneTestInSrcDetail,
   meta,
   notAPropertyDetail,
@@ -22,7 +20,14 @@ import {
   SCHEMA_SUFFIX,
   WORKFLOW_TEST_BASENAME,
 } from './path.config.js'
-import { basenameOf, isInConfiguredTestDir, isTestFile, isUnderSrc } from './path.js'
+import {
+  basenameOf,
+  hasLaneWordBeforeTest,
+  isInConfiguredTestDir,
+  isPlainUnitTestBasename,
+  isTestFile,
+  isUnderSrc,
+} from './path.js'
 
 export type MessageIds = 'testFileInSrc' | 'laneTestInSrc' | 'schemaTestInSrc' | 'propertyTestOutsideTestsDir'
 

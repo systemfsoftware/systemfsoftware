@@ -1,6 +1,5 @@
 import { Effect, Schema as S } from 'effect'
 import { MESSAGE, NESTED_TEST_DIR } from './path.config.js'
-import { LANE_WORDS } from './test-suffix-outside-src.config.js'
 
 export const Options = S.Struct({
   sanctionedDirs: S.NonEmptyArray(S.String).pipe(
@@ -15,23 +14,6 @@ export interface Detail {
   readonly actual: string
   readonly fix: string
 }
-
-/** The outside-src lane words plus `e2e`: a test under `src/` may never be named for one. */
-const REFUSED_LANE_WORDS: ReadonlySet<string> = new Set([...Object.values(LANE_WORDS), 'e2e'])
-
-const LANE_WORD_BEFORE_TEST = /^(?:.*\.)?([^.]+)\.test\.[^./]+$/u
-
-const PLAIN_UNIT_TEST_BASENAME = /^(?:.*\.)?([^.]+)\.test\.tsx?$/u
-
-/** Whether the segment immediately before `.test` is a lane word. */
-export const hasLaneWordBeforeTest = (basename: string): boolean => {
-  const word = LANE_WORD_BEFORE_TEST.exec(basename)?.[1]
-  return word !== undefined && REFUSED_LANE_WORDS.has(word)
-}
-
-/** `<stem>.test.ts` or `<stem>.test.tsx` with no lane word before `.test`. */
-export const isPlainUnitTestBasename = (basename: string): boolean =>
-  PLAIN_UNIT_TEST_BASENAME.test(basename) && !hasLaneWordBeforeTest(basename)
 
 export const testFileInSrcDetail = (dir: string): Detail => ({
   expected:
