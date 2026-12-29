@@ -7,7 +7,7 @@ export const RAW_FAST_CHECK_EXPECTED =
   'the harness owns fast-check — pass an fc.Arbitrary to the harness, never call fc.assert/fc.check directly' as const
 export const RAW_FAST_CHECK_ACTUAL = 'bypasses the differential harness oracle' as const
 export const RAW_FAST_CHECK_FIX =
-  'build the arbitrary in tests/__fixtures__ and hand it to Differential.compare(...).on(arb) or Metamorphic.on(...).relation(...).on(arb)' as const
+  'derive the arbitrary from the schema the source declares and hand it to Differential.compare(...).on(arb) or Metamorphic.on(...).relation(...).on(arb)' as const
 
 export const meta = {
   type: 'problem',

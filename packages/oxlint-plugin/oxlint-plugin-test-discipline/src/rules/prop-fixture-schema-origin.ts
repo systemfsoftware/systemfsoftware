@@ -1,10 +1,26 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { ACTUAL, EXPECTED, FIX, meta, VIOLATION_NAME } from './prop-fixture-schema-origin.config.js'
+import { dirname, resolve } from 'node:path'
+import { basenameOf, isTestFile, testFolderInPath } from './path.js'
+import { isPropCallee } from './prop-call.js'
+import {
+  ACTUAL,
+  EXPECTED,
+  FIX,
+  meta,
+  TEST_DECLARED_SCHEMA_ACTUAL,
+  TEST_DECLARED_SCHEMA_EXPECTED,
+  TEST_DECLARED_SCHEMA_FIX,
+  TEST_DECLARED_SCHEMA_NAME,
+  TEST_PATH_SCHEMA_ACTUAL,
+  TEST_PATH_SCHEMA_EXPECTED,
+  TEST_PATH_SCHEMA_FIX,
+  TEST_PATH_SCHEMA_NAME,
+  VIOLATION_NAME,
+} from './prop-fixture-schema-origin.config.js'
+import { definitionOf, type GetScope, propOptionOf, unwrap } from './prop-options.js'
 
-export type MessageIds = 'handRolledRecursiveFixture'
-
-type GetScope = (node: ESTree.Node) => unknown
+export type MessageIds = 'handRolledRecursiveFixture' | 'testDeclaredSchema' | 'testPathSchemaImport'
 
 interface ScopeLike {
   readonly upper: ScopeLike | null
@@ -225,17 +241,113 @@ const isNamedBuilderOrigin = (union: ESTree.CallExpression, getScope: GetScope):
   return false
 }
 
+const TEST_PATH_FOLDERS: ReadonlySet<string> = new Set(['tests', 'test', '__tests__', '__fixtures__'])
+const WORKFLOW_MODULE = /\.workflow(?:\.[cm]?[jt]sx?)?$/
+const WORKFLOW_PROPERTY_FILE = /\.workflow\.property\.test\.[cm]?tsx?$/
+
+const normalizedPath = (path: string): string => path.replace(/\\/g, '/')
+
+/** A resolved path crosses a test folder relative to `cwd`, or names a test file. */
+const isTestPath = (filename: string, specifier: string, cwd: string): boolean => {
+  if (!specifier.startsWith('.') && !specifier.startsWith('/')) return false
+  const target = resolve(dirname(resolve(cwd, filename)), specifier)
+  if (isTestFile(basenameOf(normalizedPath(target)))) return true
+  return testFolderInPath(target, cwd, TEST_PATH_FOLDERS) !== undefined
+}
+
+const rootIdentifierOf = (node: ESTree.Node): ESTree.Node | undefined => {
+  const current = unwrap(node)
+  if (current.type === 'Identifier') return current
+  if (current.type === 'MemberExpression') return rootIdentifierOf(current.object)
+  return undefined
+}
+
+type DrawOrigin = 'package' | 'declared' | 'testPath'
+
+const drawOriginOf = (element: ESTree.Node, getScope: GetScope, filename: string, cwd: string): DrawOrigin => {
+  const node = unwrap(element)
+  if (node.type !== 'Identifier' && node.type !== 'MemberExpression') return 'declared'
+  const root = rootIdentifierOf(node)
+  if (root === undefined) return 'declared'
+  const definition = definitionOf(root, getScope)
+  if (definition?.type !== 'ImportBinding') return 'declared'
+  const declaration = definition.parent
+  if (declaration?.type !== 'ImportDeclaration') return 'declared'
+  return isTestPath(filename, declaration.source.value, cwd) ? 'testPath' : 'package'
+}
+
+const hasWorkflowSubject = (call: ESTree.CallExpression, getScope: GetScope): boolean => {
+  const read = propOptionOf(call, 'subject', getScope)
+  if (read._tag !== 'Found') return false
+  const root = rootIdentifierOf(read.node)
+  if (root === undefined) return false
+  const definition = definitionOf(root, getScope)
+  if (definition?.type !== 'ImportBinding') return false
+  const declaration = definition.parent
+  return declaration?.type === 'ImportDeclaration' && WORKFLOW_MODULE.test(declaration.source.value)
+}
+
+const reportDraw = (context: Context, element: ESTree.Node, origin: Exclude<DrawOrigin, 'package'>): void => {
+  if (origin === 'testPath') {
+    context.report({
+      node: element,
+      messageId: 'testPathSchemaImport',
+      data: {
+        name: TEST_PATH_SCHEMA_NAME,
+        expected: TEST_PATH_SCHEMA_EXPECTED,
+        actual: TEST_PATH_SCHEMA_ACTUAL,
+        fix: TEST_PATH_SCHEMA_FIX,
+      },
+    })
+    return
+  }
+  context.report({
+    node: element,
+    messageId: 'testDeclaredSchema',
+    data: {
+      name: TEST_DECLARED_SCHEMA_NAME,
+      expected: TEST_DECLARED_SCHEMA_EXPECTED,
+      actual: TEST_DECLARED_SCHEMA_ACTUAL,
+      fix: TEST_DECLARED_SCHEMA_FIX,
+    },
+  })
+}
+
+const checkPropertyDraws = (
+  call: ESTree.CallExpression,
+  context: Context,
+  getScope: GetScope,
+  filename: string,
+): void => {
+  if (WORKFLOW_PROPERTY_FILE.test(basenameOf(filename)) || hasWorkflowSubject(call, getScope)) return
+  const read = propOptionOf(call, 'of', getScope)
+  if (read._tag !== 'Found') return
+  const list = unwrap(read.node)
+  if (list.type !== 'ArrayExpression') return
+  for (const element of list.elements) {
+    if (element === null || element.type === 'SpreadElement') continue
+    const origin = drawOriginOf(element, getScope, filename, context.cwd)
+    if (origin === 'package') continue
+    reportDraw(context, element, origin)
+  }
+}
+
 export const propFixtureSchemaOrigin = defineRule({
   meta,
   create(context: Context) {
     const getScope: GetScope = context.sourceCode.getScope
+    const filename = context.filename
+    const testFile = isTestFile(basenameOf(filename))
+
     return {
       CallExpression(node: ESTree.CallExpression) {
+        if (testFile && isPropCallee(node.callee)) checkPropertyDraws(node, context, getScope, filename)
+
         const { callee } = node
         if (callee.type !== 'MemberExpression' || callee.computed) return
         if (callee.property.type !== 'Identifier' || callee.property.name !== 'Union') return
         if (callee.object.type !== 'Identifier') return
-        if (!isTestScope(node, context.filename)) return
+        if (!isTestScope(node, filename)) return
         if (!isRecursiveUnion(node, getScope)) return
         const annotate = annotateCallOf(node)
         if (annotate !== undefined && declaresGenerationIntent(annotate)) return

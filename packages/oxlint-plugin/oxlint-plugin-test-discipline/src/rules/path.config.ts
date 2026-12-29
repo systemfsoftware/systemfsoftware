@@ -10,6 +10,11 @@ export const TYPE_TEST_BASENAME = /\.tst\.[cm]?tsx?$/
  */
 export const NESTED_TEST_DIR = '__tests__' as const
 export const TEST_TREE_DIRS: ReadonlySet<string> = new Set(['tests', NESTED_TEST_DIR])
+export const FIXTURES_DIR = '__fixtures__' as const
+export const TEST_DIR = 'test' as const
+
+/** Folders a library holds none of; `test/` under `src/` may be a module name. */
+export const TEST_FOLDER_DIRS: ReadonlySet<string> = new Set(['tests', TEST_DIR, FIXTURES_DIR])
 
 export const PROPERTY_SUFFIX = '.property.test.ts' as const
 

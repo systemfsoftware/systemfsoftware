@@ -88,6 +88,41 @@ ruleTester.run('no-test-file-in-src', noTestFileInSrc, {
       code: `import * as fc from 'fast-check'\nexport const arb = fc.integer()`,
       filename: '/repo/pkg/src/__tests__/confirm-order.workflow.property.test.ts',
     },
+    {
+      name: 'Should_Allow_PlainUnitTest_When_InsideTestsDir',
+      code: SCENARIO,
+      filename: '/repo/pkg/src/__tests__/a.test.ts',
+    },
+    {
+      name: 'Should_Allow_PlainUnitTest_When_InsideNestedTestsDir',
+      code: SCENARIO,
+      filename: '/repo/pkg/src/order/__tests__/confirm-order.test.ts',
+    },
+    {
+      name: 'Should_Allow_WorkflowUnitTest_When_InsideTestsDir',
+      code: SCENARIO,
+      filename: '/repo/pkg/src/order/__tests__/confirm-order.workflow.test.ts',
+    },
+    {
+      name: 'Should_Allow_ColocatedUnitTest_When_InsideTestsDir',
+      code: SCENARIO,
+      filename: '/repo/pkg/src/__tests__/backoff.kernel.test.ts',
+    },
+    {
+      name: 'Should_Allow_PlainUnitTest_When_ItCarriesAnMtsExtension',
+      code: SCENARIO,
+      filename: '/repo/pkg/src/order/__tests__/confirm-order.workflow.test.mts',
+    },
+    {
+      name: 'Should_Allow_InSourceUnitTest_When_TestingAPrivateFunction',
+      code: `function helper(x: number): number { return x + 1 }
+export const publicFn = (x: number): number => helper(x)
+if (import.meta.vitest) {
+  const { it, expect } = await import('@systemfsoftware/vitest')
+  it('adds one', () => { expect(helper(1)).toBe(2) })
+}`,
+      filename: '/repo/pkg/src/order/confirm-order.ts',
+    },
   ],
   invalid: [
     {
@@ -151,12 +186,6 @@ ruleTester.run('no-test-file-in-src', noTestFileInSrc, {
       errors: unsanctioned('a.test.ts'),
     },
     {
-      name: 'Should_Report_TestInSrcTestsDir_When_StillUnderSrc',
-      code: '',
-      filename: '/repo/pkg/src/__tests__/a.test.ts',
-      errors: unsanctioned('a.test.ts'),
-    },
-    {
       name: 'Should_Report_PropertyTestInSrc_When_BesideItsSource',
       code: '',
       filename: '/repo/pkg/src/confirm-order.workflow.property.test.ts',
@@ -167,24 +196,6 @@ ruleTester.run('no-test-file-in-src', noTestFileInSrc, {
       code: '',
       filename: '/repo/pkg/src/order/confirm-order.workflow.property.test.ts',
       errors: propertyLocation('confirm-order.workflow.property.test.ts'),
-    },
-    {
-      name: 'Should_Report_When_WorkflowCarriesColocatedCharacterizationTest',
-      code: '',
-      filename: '/repo/pkg/src/order/__tests__/confirm-order.workflow.test.ts',
-      errors: unsanctioned('confirm-order.workflow.test.ts'),
-    },
-    {
-      name: 'Should_Report_When_KernelCarriesColocatedCharacterizationTest',
-      code: '',
-      filename: '/repo/pkg/src/__tests__/backoff.kernel.test.ts',
-      errors: unsanctioned('backoff.kernel.test.ts'),
-    },
-    {
-      name: 'Should_Report_When_ColocatedTestCarriesMtsExtension',
-      code: '',
-      filename: '/repo/pkg/src/order/__tests__/confirm-order.workflow.test.mts',
-      errors: unsanctioned('confirm-order.workflow.test.mts'),
     },
     {
       name: 'Should_Report_When_WorkflowPropertyTestStemCarriesExtraPeriod',
@@ -204,18 +215,6 @@ ruleTester.run('no-test-file-in-src', noTestFileInSrc, {
       code: '',
       filename: '/repo/pkg/src/order/__test__/place-order.workflow.property.test.ts',
       errors: propertyLocation('place-order.workflow.property.test.ts'),
-    },
-    {
-      name: 'Should_Report_When_ColocatedTestNamesNoCell',
-      code: '',
-      filename: '/repo/pkg/src/order/__tests__/helpers.test.ts',
-      errors: unsanctioned('helpers.test.ts'),
-    },
-    {
-      name: 'Should_Report_When_ColocatedTestNamesAShellCell',
-      code: '',
-      filename: '/repo/pkg/src/order/__tests__/confirm-order.executor.test.ts',
-      errors: unsanctioned('confirm-order.executor.test.ts'),
     },
   ],
 })

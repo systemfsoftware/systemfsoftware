@@ -48,7 +48,7 @@ Place Cell arrow-law coverage in `tests/*.integration.test.ts` as deterministic-
 1. One `Feature(...)` per file (`behaviour-one-feature-per-file`) driven through `makeFeature` from `@systemfsoftware/effect-gherkin-spec` (`behaviour-test-requires-gherkin`), reaching the public surface through its published import (`tests-import-public-api`).
 2. Express each universal as a fixed diverse input batch inside the `When` step — empty, boundary lengths, long repetition, unicode, whitespace, zero-padded — asserting the law for every element in the `Then` step. The scenario "Generated commands keep the identity as both-sided identity" over the ten-input `ids` batch is the template.
 3. Keep a single-example scenario beside the batch (the echo scenario beside the identity batch) so the law reads as pinned example plus universal, not as a sampled generator.
-4. Shared workflow fixtures live in the integration feature's `__fixtures__` directory (`tests-dir-helpers-in-fixtures`), as the package's own feature fixtures do.
+4. Shared workflow fixtures live in the integration feature's `__fixtures__` directory in its application folder, as the package's own feature fixtures do.
 
 ## When to Apply
 

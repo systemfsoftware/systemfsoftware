@@ -5,7 +5,6 @@ import { behaviourTestRequiresGherkin } from './rules/behaviour-test-requires-gh
 import { conformanceTestRequiresHarness } from './rules/conformance-test-requires-harness.js'
 import { dampTestNaming } from './rules/damp-test-naming.js'
 import { differentialTestRequiresHarness } from './rules/differential-test-requires-harness.js'
-import { inSourceTestPropOnly } from './rules/in-source-test-prop-only.js'
 import { inSourceTestTargetsPrivate } from './rules/in-source-test-targets-private.js'
 import { modelFixtureImportsSubject } from './rules/model-fixture-imports-subject.js'
 import { noAssertInProperty } from './rules/no-assert-in-property.js'
@@ -17,6 +16,7 @@ import { noProductFakes } from './rules/no-product-fakes.js'
 import { noPseudoGherkinUnitTests } from './rules/no-pseudo-gherkin-unit-tests.js'
 import { noSilentReturn } from './rules/no-silent-return.js'
 import { noTestFileInSrc } from './rules/no-test-file-in-src.js'
+import { noTestFolderInLibrary } from './rules/no-test-folder-in-library.js'
 import { noThrowInProperty } from './rules/no-throw-in-property.js'
 import { pbtNaming } from './rules/pbt-naming.js'
 import { propArbitrarySchemaOrigin } from './rules/prop-arbitrary-schema-origin.js'
@@ -26,11 +26,9 @@ import { propertiesOnlyForWorkflows } from './rules/properties-only-for-workflow
 import { propertyFilePurity } from './rules/property-file-purity.js'
 import { srcPropertyTestCell } from './rules/src-property-test-cell.js'
 import { testSuffixOutsideSrc } from './rules/test-suffix-outside-src.js'
-import { testsDirHelpersInFixtures } from './rules/tests-dir-helpers-in-fixtures.js'
 import { testsImportPublicApi } from './rules/tests-import-public-api.js'
 import { traceTestRequiresTaxonomy } from './rules/trace-test-requires-taxonomy.js'
 import { tracingTestRequiresTraceSuite } from './rules/tracing-test-requires-trace-suite.js'
-import { unitTestHome } from './rules/unit-test-home.js'
 import { unitTestNoIo } from './rules/unit-test-no-io.js'
 import { vitestFromSystemfsoftwareVitest } from './rules/vitest-from-systemfsoftware-vitest.js'
 import { workerdFeatureLive } from './rules/workerd-feature-live.js'
@@ -53,7 +51,6 @@ const recommendedRules = {
   [rule('prop-arbitrary-schema-origin')]: 'error',
   [rule('prop-fixture-schema-origin')]: 'error',
   [rule('prop-generated-law-duplicate')]: 'error',
-  [rule('in-source-test-prop-only')]: 'error',
   [rule('in-source-test-targets-private')]: 'error',
   [rule('no-test-file-in-src')]: 'error',
   [rule('src-property-test-cell')]: 'error',
@@ -61,7 +58,6 @@ const recommendedRules = {
   [rule('behaviour-test-requires-gherkin')]: 'error',
   [rule('behaviour-exercises-use-case')]: 'error',
   [rule('behaviour-one-feature-per-file')]: 'error',
-  [rule('tests-dir-helpers-in-fixtures')]: 'error',
   [rule('vitest-from-systemfsoftware-vitest')]: 'error',
   [rule('no-io-module-in-source-test')]: 'error',
   [rule('tracing-test-requires-trace-suite')]: 'error',
@@ -92,7 +88,6 @@ export default {
     'prop-generated-law-duplicate': propGeneratedLawDuplicate,
     'prop-arbitrary-schema-origin': propArbitrarySchemaOrigin,
     'prop-fixture-schema-origin': propFixtureSchemaOrigin,
-    'in-source-test-prop-only': inSourceTestPropOnly,
     'in-source-test-targets-private': inSourceTestTargetsPrivate,
     'no-test-file-in-src': noTestFileInSrc,
     'src-property-test-cell': srcPropertyTestCell,
@@ -101,7 +96,6 @@ export default {
     'behaviour-exercises-use-case': behaviourExercisesUseCase,
     'behaviour-one-feature-per-file': behaviourOneFeaturePerFile,
     'no-pseudo-gherkin-unit-tests': noPseudoGherkinUnitTests,
-    'tests-dir-helpers-in-fixtures': testsDirHelpersInFixtures,
     'vitest-from-systemfsoftware-vitest': vitestFromSystemfsoftwareVitest,
     'no-io-module-in-source-test': noIoModuleInSourceTest,
     'tracing-test-requires-trace-suite': tracingTestRequiresTraceSuite,
@@ -113,12 +107,12 @@ export default {
     'workflow-property-draws-command': workflowPropertyDrawsCommand,
     'ban-raw-span-name-emit': banRawSpanNameEmit,
     'trace-test-requires-taxonomy': traceTestRequiresTaxonomy,
-    'unit-test-home': unitTestHome,
     'unit-test-no-io': unitTestNoIo,
     'properties-only-for-workflows': propertiesOnlyForWorkflows,
     'no-product-fakes': noProductFakes,
     'workerd-feature-live': workerdFeatureLive,
     'no-integration-test-in-library': noIntegrationTestInLibrary,
+    'no-test-folder-in-library': noTestFolderInLibrary,
   },
   configs: {
     recommended: {

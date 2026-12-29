@@ -2,7 +2,7 @@ export const meta = {
   type: 'problem',
   docs: {
     description:
-      'Judges any file it runs on (enable it on source and test files under `src/`, `test/` and `tests/` and on `vitest.config.*` files): refuses `vi.mock`, `vi.doMock`, `vi.fn`, `vi.spyOn`, `vi.stubGlobal` and `sb.mock` calls, imports of `msw`, `jsdom` or `happy-dom`, and a `jsdom` or `happy-dom` environment in a Vitest config.',
+      'Judges any file it runs on (enable it on source and test files under `src/`, `__tests__/` and an application folder and on `vitest.config.*` files): refuses `vi.mock`, `vi.doMock`, `vi.fn`, `vi.spyOn`, `vi.stubGlobal` and `sb.mock` calls, imports of `msw`, `jsdom` or `happy-dom`, and a `jsdom` or `happy-dom` environment in a Vitest config.',
   },
   schema: [],
   messages: {
