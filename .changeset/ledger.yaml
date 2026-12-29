@@ -848,6 +848,10 @@
   dir: packages/effect-machine
   intents:
     - tsconfig-input-refresh
+"@systemfsoftware/effect-machine@1.0.0-beta.2":
+  dir: packages/effect-machine
+  intents:
+    - failure-module
 "@systemfsoftware/effect-memfs@1.2.0":
   dir: packages/effect-memfs
   intents:
@@ -1792,6 +1796,10 @@
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
     - refuse-lane-tests-in-src
+"@systemfsoftware/oxlint-config-recommended@11.0.0-beta.8":
+  dir: packages/oxlint-presets/oxlint-config-recommended
+  intents:
+    - errors-travel-up
 "@systemfsoftware/oxlint-config-recommended@2.0.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -2163,6 +2171,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
   intents:
     - no-direct-node
+"@systemfsoftware/oxlint-plugin-effect-platform@4.0.0-beta.1":
+  dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
+  intents:
+    - errors-travel-up
 "@systemfsoftware/oxlint-plugin-effect-schema@2.0.0":
   dir: packages/oxlint-plugins/effect-schema
   intents:

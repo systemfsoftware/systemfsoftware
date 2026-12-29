@@ -1,5 +1,11 @@
 # @systemfsoftware/effect-machine
 
+## 1.0.0-beta.2
+
+### Minor Changes
+
+- Add `Failure` for failures that travel as typed errors and invariants that die as fatal defects: declare a defect with `Failure.Defect`, raise it with `Failure.die`, wrap a port failure with its cause through `Failure.wrap`, and let acceptable work report once at Warn with its step name through `Failure.bestEffort('operation')(effect)` or `Failure.bestEffortOr('operation', fallback)(effect)`.
+
 ## 1.0.0-beta.1
 
 ### Patch Changes
