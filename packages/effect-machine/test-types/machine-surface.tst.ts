@@ -122,7 +122,9 @@ const CollisionId: unique symbol = Symbol.for(
 )
 type CollisionId = typeof CollisionId
 
-class CollisionOk extends Schema.TaggedClass<CollisionOk, { readonly brand: unique symbol }>()('CollisionOk', {}) {
+class CollisionOk extends Schema.TaggedClass<CollisionOk, { readonly brand: unique symbol }>()('CollisionOk', {
+  value: Schema.String,
+}) {
   readonly [CollisionId] = CollisionId
 }
 
@@ -193,7 +195,7 @@ const collideErrorFailure = Workflow.make({
   command: Collide,
   decision: CollisionOk,
   error: CollisionErrorSourceFailed,
-  decide: (_answer: Collide) => Result.succeed(CollisionOk.make({})),
+  decide: (_answer: Collide) => Result.succeed(CollisionOk.make({ value: 'ok' })),
 })
 
 const collideErrorUndecodable = Workflow.make({
@@ -201,7 +203,7 @@ const collideErrorUndecodable = Workflow.make({
   command: Collide,
   decision: CollisionOk,
   error: CollisionErrorUndecodable,
-  decide: (_answer: Collide) => Result.succeed(CollisionOk.make({})),
+  decide: (_answer: Collide) => Result.succeed(CollisionOk.make({ value: 'ok' })),
 })
 
 const collisionOn = {

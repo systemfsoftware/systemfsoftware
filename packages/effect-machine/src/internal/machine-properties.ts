@@ -34,7 +34,9 @@ class Accepted extends Schema.TaggedClass<Accepted, { readonly brand: unique sym
   readonly [AnswerTypeId] = AnswerTypeId
 }
 
-class Refused extends Schema.TaggedClass<Refused, { readonly brand: unique symbol }>()('Refused', {}) {
+class Refused extends Schema.TaggedClass<Refused, { readonly brand: unique symbol }>()('Refused', {
+  reason: Schema.String,
+}) {
   readonly [AnswerTypeId] = AnswerTypeId
 }
 
@@ -50,7 +52,7 @@ const answerDecision = makeWorkflow({
   decide: (answer) =>
     Match.value(answer.value.length > 0).pipe(
       Match.when(true, () => Result.succeed(Accepted.make({ value: answer.value }))),
-      Match.when(false, () => Result.succeed(Refused.make({}))),
+      Match.when(false, () => Result.succeed(Refused.make({ reason: 'empty answer' }))),
       Match.exhaustive,
     ),
 })
@@ -135,16 +137,17 @@ const countMachine = make({
   },
 })
 
-const Sig = Schema.TaggedStruct('Sig', {})
+const Sig = Schema.TaggedStruct('Sig', { beats: Schema.Int })
+const Restarting = Schema.TaggedStruct('Restarting', { seen: Schema.Int })
 const restartMachine = make({
   outcomes: [Expired],
-  start: (_input: undefined) => Waiting.make({}),
+  start: (_input: undefined) => Restarting.make({ seen: 0 }),
   states: {
-    Waiting: wait(Waiting, {
+    Restarting: wait(Restarting, {
       signals: [Sig],
       within: () => Duration.millis(100),
       on: {
-        Sig: () => Waiting.make({}),
+        Sig: (state, sig) => Restarting.make({ seen: state.seen + sig.beats }),
         TimedOut: (_state, fact) => Expired.make({ at: fact.at }),
       },
     }),
@@ -310,20 +313,20 @@ if (import.meta.vitest !== void 0) {
   it.effect.prop(
     '∀d_Run_=DeadlineRestarts',
     {
-      of: [Schema.Literals([1, 2, 5, 10, 20])],
+      of: [Schema.Literals([1, 2, 5, 10, 20]), Schema.Int],
       subject: run,
       cover: {
         short: [(delay) => delay === 1, 0.05],
         long: [(delay) => delay === 20, 0.05],
       },
     },
-    (runMachine, [delay]) =>
+    (runMachine, [delay, beats]) =>
       Effect.gen(function*() {
         const startedAt = yield* Clock.currentTimeMillis
         const outcome = yield* runMachine(restartMachine, {
           input: undefined,
           signals: Stream.fromEffect(
-            TestClock.adjust(Duration.millis(delay)).pipe(Effect.as(Sig.make({}))),
+            TestClock.adjust(Duration.millis(delay)).pipe(Effect.as(Sig.make({ beats }))),
           ),
           layer: Layer.empty,
         })
