@@ -176,6 +176,13 @@ import { settle } from './settle.workflow.js'
 it.prop('law', { of: [S.Struct({ id: S.String })], subject: settle.decide }, (s, [v]) => true)`,
       filename: 'src/settle.workflow.property.test.ts',
     },
+    {
+      name: 'Should_StaySilent_When_ASourceImportLivesInACheckoutUnderTests',
+      cwd: '/home/me/tests/repo',
+      code: `import { Order } from '../order.js'
+it.prop('law', { of: [Order] }, (s, [v]) => v !== null)`,
+      filename: '/home/me/tests/repo/packages/lib/src/order/__tests__/order.test.ts',
+    },
   ],
   invalid: [
     {
@@ -248,6 +255,14 @@ it.prop('law', { of: [Drawn.order] }, (s, [v]) => true)`,
       code: `import { order } from '../../../test/order.js'
 it.prop('law', { of: [order] }, (s, [v]) => true)`,
       filename: 'src/order/__tests__/order.test.ts',
+      errors: [testPathSchemaError],
+    },
+    {
+      name: 'Should_Report_When_ATestFolderImportLivesInACheckoutUnderSrc',
+      cwd: '/home/me/src/repo',
+      code: `import { order } from '../test/order.js'
+it.prop('law', { of: [order] }, (s, [v]) => true)`,
+      filename: '/home/me/src/repo/packages/lib/__tests__/order.test.ts',
       errors: [testPathSchemaError],
     },
   ],

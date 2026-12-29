@@ -1,7 +1,7 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { posix } from 'node:path'
-import { basenameOf, isTestFile } from './path.js'
+import { dirname, resolve } from 'node:path'
+import { basenameOf, isTestFile, testFolderInPath } from './path.js'
 import { isPropCallee } from './prop-call.js'
 import {
   ACTUAL,
@@ -241,31 +241,18 @@ const isNamedBuilderOrigin = (union: ESTree.CallExpression, getScope: GetScope):
   return false
 }
 
-const TEST_PATH_SEGMENTS: ReadonlySet<string> = new Set(['tests', '__tests__', '__fixtures__'])
+const TEST_PATH_FOLDERS: ReadonlySet<string> = new Set(['tests', 'test', '__tests__', '__fixtures__'])
 const WORKFLOW_MODULE = /\.workflow(?:\.[cm]?[jt]sx?)?$/
 const WORKFLOW_PROPERTY_FILE = /\.workflow\.property\.test\.[cm]?tsx?$/
 
 const normalizedPath = (path: string): string => path.replace(/\\/g, '/')
 
-/** A resolved path crosses `tests/`, `__tests__/`, `__fixtures__/`, `test/` outside src, or names a test file. */
-const isTestPath = (filename: string, specifier: string): boolean => {
+/** A resolved path crosses a test folder relative to `cwd`, or names a test file. */
+const isTestPath = (filename: string, specifier: string, cwd: string): boolean => {
   if (!specifier.startsWith('.') && !specifier.startsWith('/')) return false
-  const resolved = specifier.startsWith('/')
-    ? posix.normalize(normalizedPath(specifier))
-    : posix.normalize(posix.join(posix.dirname(normalizedPath(filename)), normalizedPath(specifier)))
-  const segments = resolved.split('/')
-  const name = segments[segments.length - 1] ?? ''
-  if (isTestFile(name)) return true
-  let sawSrc = false
-  for (const segment of segments.slice(0, -1)) {
-    if (segment === 'src') {
-      sawSrc = true
-      continue
-    }
-    if (TEST_PATH_SEGMENTS.has(segment)) return true
-    if (segment === 'test' && !sawSrc) return true
-  }
-  return false
+  const target = resolve(dirname(resolve(cwd, filename)), specifier)
+  if (isTestFile(basenameOf(normalizedPath(target)))) return true
+  return testFolderInPath(target, cwd, TEST_PATH_FOLDERS) !== undefined
 }
 
 const rootIdentifierOf = (node: ESTree.Node): ESTree.Node | undefined => {
@@ -277,7 +264,7 @@ const rootIdentifierOf = (node: ESTree.Node): ESTree.Node | undefined => {
 
 type DrawOrigin = 'package' | 'declared' | 'testPath'
 
-const drawOriginOf = (element: ESTree.Node, getScope: GetScope, filename: string): DrawOrigin => {
+const drawOriginOf = (element: ESTree.Node, getScope: GetScope, filename: string, cwd: string): DrawOrigin => {
   const node = unwrap(element)
   if (node.type !== 'Identifier' && node.type !== 'MemberExpression') return 'declared'
   const root = rootIdentifierOf(node)
@@ -286,7 +273,7 @@ const drawOriginOf = (element: ESTree.Node, getScope: GetScope, filename: string
   if (definition?.type !== 'ImportBinding') return 'declared'
   const declaration = definition.parent
   if (declaration?.type !== 'ImportDeclaration') return 'declared'
-  return isTestPath(filename, declaration.source.value) ? 'testPath' : 'package'
+  return isTestPath(filename, declaration.source.value, cwd) ? 'testPath' : 'package'
 }
 
 const hasWorkflowSubject = (call: ESTree.CallExpression, getScope: GetScope): boolean => {
@@ -339,7 +326,7 @@ const checkPropertyDraws = (
   if (list.type !== 'ArrayExpression') return
   for (const element of list.elements) {
     if (element === null || element.type === 'SpreadElement') continue
-    const origin = drawOriginOf(element, getScope, filename)
+    const origin = drawOriginOf(element, getScope, filename, context.cwd)
     if (origin === 'package') continue
     reportDraw(context, element, origin)
   }
