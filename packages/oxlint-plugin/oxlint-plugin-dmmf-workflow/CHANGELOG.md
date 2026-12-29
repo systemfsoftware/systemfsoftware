@@ -1,5 +1,15 @@
 # @systemfsoftware/oxlint-plugin-dmmf-workflow
 
+## 9.0.0-beta.4
+
+### Major Changes
+
+- The plugin now ships `no-arbitrary-in-production`, enabled in `configs.recommended`: production source may not carry a `toCodecArbitrary` or `toArbitrary` schema annotation, nor import or use `effect/Arbitrary`, `Schema.toArbitrary`, `fast-check` or `effect/testing/FastCheck`. Test files and in-source `import.meta.vitest` blocks are out of scope, and a package whose own purpose is generating values turns the rule off in its own config. Each message names the replacement: a schema check with a real limit, a property's `matchingFields`, `arbitrary: { size }`, or decoding the raw value before the decision.
+
+### Patch Changes
+
+- The `make-file-location` fix names an application folder's `tests/__fixtures__/` for a workflow only a test uses, instead of a library's `tests/__fixtures__/`.
+
 ## 9.0.0-beta.3
 
 ### Patch Changes
