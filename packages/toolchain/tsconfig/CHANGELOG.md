@@ -1,5 +1,11 @@
 # @systemfsoftware/tsconfig
 
+## 2.4.0-beta.2
+
+### Patch Changes
+
+- Move the test suites of the packages into private test packages under `test/`. Published exports and source files are unchanged; the packed manifest no longer declares a `test` script or test-only development dependencies.
+
 ## 2.4.0-beta.1
 
 ### Minor Changes
