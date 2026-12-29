@@ -39,20 +39,13 @@ const Charged = Schema.TaggedStruct('Charged', { receipt: Schema.String })
 const Declined = Schema.TaggedStruct('Declined', {})
 const ChargeAnswer = Schema.Union([Charged, Declined])
 
-const ChargeDecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/example/ChargeDecision')
-type ChargeDecisionTypeId = typeof ChargeDecisionTypeId
-
 class ChargeAccepted extends Schema.TaggedClass<ChargeAccepted, { readonly brand: unique symbol }>()('ChargeAccepted', {
   receipt: Schema.String,
-}) {
-  readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
-}
+}) {}
 
-class ChargeRefused
-  extends Schema.TaggedClass<ChargeRefused, { readonly brand: unique symbol }>()('ChargeRefused', {})
-{
-  readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
-}
+class ChargeDeclined
+  extends Schema.TaggedError<ChargeDeclined, { readonly brand: unique symbol }>()('ChargeDeclined', {})
+{}
 
 class JudgeCharge extends Schema.TaggedClass<JudgeCharge, { readonly brand: unique symbol }>()('JudgeCharge', {
   answer: ChargeAnswer,
@@ -61,12 +54,12 @@ class JudgeCharge extends Schema.TaggedClass<JudgeCharge, { readonly brand: uniq
 const chargeDecision = Workflow.make({
   name: 'payments.charge',
   command: JudgeCharge,
-  decision: Schema.Union([ChargeAccepted, ChargeRefused]),
-  error: Schema.Never,
+  decision: ChargeAccepted,
+  error: ChargeDeclined,
   decide: ({ answer }) =>
     Match.value(answer).pipe(
       Match.tag('Charged', ({ receipt }) => Result.succeed(ChargeAccepted.make({ receipt }))),
-      Match.tag('Declined', () => Result.succeed(ChargeRefused.make({}))),
+      Match.tag('Declined', () => Result.fail(ChargeDeclined.make({}))),
       Match.exhaustive,
     ),
 })
@@ -93,7 +86,7 @@ const payOrderMachine = Machine.make({
       },
       on: {
         ChargeAccepted: (_state, decision) => Paid.make({ receipt: decision.receipt }),
-        ChargeRefused: () => Unpaid.make({ reason: 'declined' }),
+        ChargeDeclined: () => Unpaid.make({ reason: 'declined' }),
         Undecodable: () => Unpaid.make({ reason: 'unreadable' }),
         TimedOut: () => Unpaid.make({ reason: 'late' }),
       },
@@ -193,21 +186,15 @@ A list answer records no labelled fields, so `Workflow.make` refuses a `decision
 
 Labels come from the schemas a workflow is declared with, never from the returned value. `make` reads every class in `decision` and `error`, and an outcome records the labels of the class that shares its `_tag`, so a copy of an instance keeps them. `make` throws for a class it cannot read, labelled or not (a schema made with `Schema.declare`, a class behind `Schema.suspend`, or one rebuilt by `.annotate` or `.check`), and for two classes that share a `_tag` in one schema. Put the class itself in the schema. `Schema.Never` holds no class and is always accepted.
 
-A decision's outcomes are tagged classes that share one family symbol:
+A decision's outcomes are tagged classes. An exclusive choice with `Schema.Never` as its error requires both outcomes to carry fields of their own:
 
 ```typescript
-const Reservation: unique symbol = Symbol.for('shop/Reservation')
-
 class Reserved
   extends Schema.TaggedClass<Reserved, { readonly brand: unique symbol }>()('Reserved', { quantity: Schema.Int })
-{
-  readonly [Reservation] = Reservation
-}
+{}
 class Backordered
   extends Schema.TaggedClass<Backordered, { readonly brand: unique symbol }>()('Backordered', { short: Schema.Int })
-{
-  readonly [Reservation] = Reservation
-}
+{}
 
 class ReserveStock extends Schema.TaggedClass<ReserveStock, { readonly brand: unique symbol }>()('ReserveStock', {
   requested: Schema.Int,
@@ -236,7 +223,8 @@ const reserveStock = Workflow.make({
 | ---------------------------------------------------------------- | ------------------------- |
 | a `decision` of `Schema.Boolean`, or an outcome without a `_tag` | `UntaggedDecision`        |
 | one outcome and `error: Schema.Never`                            | `SingleVariantDecision`   |
-| outcome classes without a shared family symbol                   | `UnsharedTypeId`          |
+| two empty outcomes and `error: Schema.Never`                     | `TwoEmptyOutcomes`        |
+| two outcomes with one empty and `error: Schema.Never`            | `OneEmptyOutcome`         |
 | an outcome that is a `Schema.TaggedError`                        | `ErrorClassDecision`      |
 | an error without a `_tag`                                        | `UntaggedError`           |
 | a `decision` of `Schema.Never`                                   | `UninhabitedDecision`     |

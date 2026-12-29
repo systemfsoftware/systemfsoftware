@@ -3,9 +3,6 @@ import { Match } from 'effect'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 
-const Family: unique symbol = Symbol.for('@systemfsoftware/effect-machine/test-types/Instrumentation/Family')
-type Family = typeof Family
-
 export class GoodCommand extends Schema.TaggedClass<GoodCommand, { readonly brand: unique symbol }>()('GoodCommand', {
   quantity: Schema.Int,
   note: Schema.String,
@@ -33,7 +30,6 @@ export class BadCommandKey
 export class GoodOutcome extends Schema.TaggedClass<GoodOutcome, { readonly brand: unique symbol }>()('GoodOutcome', {
   quantity: Schema.Int,
 }) {
-  readonly [Family] = Family
   static readonly [Workflow.InstrumentationBrand] = { quantity: 'app.test.outcome.quantity' } as const
 }
 
@@ -41,9 +37,7 @@ export class OtherOutcome
   extends Schema.TaggedClass<OtherOutcome, { readonly brand: unique symbol }>()('OtherOutcome', {
     reason: Schema.String,
   })
-{
-  readonly [Family] = Family
-}
+{}
 
 export const GoodDecision = Schema.Union([GoodOutcome, OtherOutcome])
 
@@ -52,7 +46,6 @@ export class BadOutcomeLabel
     quantity: Schema.Int,
   })
 {
-  readonly [Family] = Family
   static readonly [Workflow.InstrumentationBrand] = { missing: 'app.test.outcome.missing' } as const
 }
 

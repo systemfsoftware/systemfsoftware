@@ -26,6 +26,42 @@ import { refuseWidenedCommand, WidenedOne, WidenedTwo } from './samples/refuse-w
 type Top<A = unknown> = A
 type DecisionVariants = DecisionOne | DecisionTwo
 
+class EmptyA extends Schema.TaggedClass<EmptyA, { readonly brand: unique symbol }>()('EmptyA', {}) {}
+class EmptyB extends Schema.TaggedClass<EmptyB, { readonly brand: unique symbol }>()('EmptyB', {}) {}
+class CarriesAmount extends Schema.TaggedClass<CarriesAmount, { readonly brand: unique symbol }>()('CarriesAmount', {
+  amount: Schema.Int,
+}) {}
+
+const TwoEmpties = Schema.Union([EmptyA, EmptyB])
+const OneEmpty = Schema.Union([EmptyA, CarriesAmount])
+const ThreeOutcomes = Schema.Union([EmptyA, EmptyB, CarriesAmount])
+
+const StructA = Schema.TaggedStruct('StructA', { n: Schema.Int })
+const StructB = Schema.TaggedStruct('StructB', { s: Schema.String })
+const StructPair = Schema.Union([StructA, StructB])
+
+interface BrandOnlyEmpty {
+  readonly _tag: 'BrandOnlyEmpty'
+  readonly [OutcomeSymbolBrand]: symbol
+}
+declare const OutcomeSymbolBrand: unique symbol
+
+interface BrandOnlyFilled {
+  readonly _tag: 'BrandOnlyFilled'
+  readonly value: number
+}
+
+declare const decideTwoEmpties: (command: TaggedCmd) => Result.Result<Schema.Schema.Type<typeof TwoEmpties>, never>
+declare const decideOneEmpty: (command: TaggedCmd) => Result.Result<Schema.Schema.Type<typeof OneEmpty>, never>
+declare const decideThree: (command: TaggedCmd) => Result.Result<Schema.Schema.Type<typeof ThreeOutcomes>, never>
+declare const decideTwoEmptiesFailing: (
+  command: TaggedCmd,
+) => Result.Result<Schema.Schema.Type<typeof TwoEmpties>, DecisionError>
+declare const decideStructPair: (command: TaggedCmd) => Result.Result<Schema.Schema.Type<typeof StructPair>, never>
+declare const decideEmptyListPair: (
+  command: TaggedCmd,
+) => Result.Result<ReadonlyArray<Schema.Schema.Type<typeof TwoEmpties>>, never>
+
 interface UntaggedMember {
   readonly value: number
 }
@@ -36,29 +72,6 @@ interface WideTagMember {
 }
 
 type IndexedMember = Readonly<Record<string, 'Fail'>>
-
-interface UnbrandedOne {
-  readonly _tag: 'UnbrandedOne'
-  readonly one: number
-}
-
-interface UnbrandedTwo {
-  readonly _tag: 'UnbrandedTwo'
-  readonly two: string
-}
-
-declare const FamilyOne: unique symbol
-declare const FamilyTwo: unique symbol
-
-interface SplitOne {
-  readonly _tag: 'SplitOne'
-  readonly [FamilyOne]: typeof FamilyOne
-}
-
-interface SplitTwo {
-  readonly _tag: 'SplitTwo'
-  readonly [FamilyTwo]: typeof FamilyTwo
-}
 
 interface EncodingCommand extends Schema.Constraint {
   readonly fields: { readonly value: typeof Schema.Int }
@@ -87,28 +100,6 @@ declare const unbrandedDecision: {
   readonly decide: (command: TaggedCmd) => Result.Result<DecisionVariants, CommandRefused>
 }
 
-declare const NarrowSlotBrandTypeId: unique symbol
-
-interface NarrowSlotOne {
-  readonly _tag: 'NarrowSlotOne'
-  readonly [NarrowSlotBrandTypeId]: typeof NarrowSlotBrandTypeId
-}
-
-interface NarrowSlotTwo {
-  readonly _tag: 'NarrowSlotTwo'
-  readonly [NarrowSlotBrandTypeId]: typeof NarrowSlotBrandTypeId
-}
-
-interface WidenedSlotOne {
-  readonly _tag: 'WidenedSlotOne'
-  readonly [FamilyOne]: symbol
-}
-
-interface WidenedSlotTwo {
-  readonly _tag: 'WidenedSlotTwo'
-  readonly [FamilyOne]: symbol
-}
-
 declare const decideOverTagged: (command: TaggedCmd) => Result.Result<DecisionVariants, CommandRefused>
 declare const decideOverValue: (
   command: { readonly value: number },
@@ -124,13 +115,6 @@ declare const decideBooleanOverTagged: (command: TaggedCmd) => Result.Result<boo
 declare const decideUntaggedVariantOverTagged: (
   command: TaggedCmd,
 ) => Result.Result<DecisionOne | UntaggedMember, CommandRefused>
-declare const decideUnbrandedOverTagged: (
-  command: TaggedCmd,
-) => Result.Result<UnbrandedOne | UnbrandedTwo, CommandRefused>
-declare const decideSplitOverTagged: (command: TaggedCmd) => Result.Result<SplitOne | SplitTwo, CommandRefused>
-declare const decideNarrowSlotOverTagged: (
-  command: TaggedCmd,
-) => Result.Result<NarrowSlotOne | NarrowSlotTwo, CommandRefused>
 declare const decideSingleEventOverTagged: (command: TaggedCmd) => Result.Result<ReadonlyArray<DecisionOne>, never>
 declare const decideUntaggedEventsOverTagged: (
   command: TaggedCmd,
@@ -300,34 +284,76 @@ describe('the exclusive decision law the constructor enforces', () => {
       decide: decideErrorClassOverTaggedNever,
     })
   })
+})
 
-  it('Should_RefuseAnUnbrandedUnion_When_NoSharedTypeIdBindsIt', () => {
+describe('the empty-outcome decision law the constructor enforces', () => {
+  it('Should_RefuseTwoEmptyOutcomes_When_ErrorIsNever', () => {
+    expect<Workflow.Inhabited<Schema.Schema.Type<typeof TwoEmpties>, never>>().type.toBe<Workflow.TwoEmptyOutcomes>()
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
-      name: 'test.tagged_workflow',
+      name: 'test.empty_pair',
       command: TaggedCmd,
-      decision: Decision,
-      error: CommandRefused,
-      decide: decideUnbrandedOverTagged,
+      decision: TwoEmpties,
+      error: Schema.Never,
+      decide: decideTwoEmpties,
     })
   })
 
-  it('Should_RefuseDivergentTypeIds_When_TheVariantsCarrySeparateFamilies', () => {
+  it('Should_RefuseOneEmptyOutcome_When_ErrorIsNever', () => {
+    expect<Workflow.Inhabited<Schema.Schema.Type<typeof OneEmpty>, never>>().type.toBe<Workflow.OneEmptyOutcome>()
     expect<typeof Workflow.make>().type.not.toBeCallableWith({
-      name: 'test.tagged_workflow',
+      name: 'test.one_empty',
       command: TaggedCmd,
-      decision: Decision,
-      error: CommandRefused,
-      decide: decideSplitOverTagged,
+      decision: OneEmpty,
+      error: Schema.Never,
+      decide: decideOneEmpty,
     })
   })
 
-  it('Should_RefuseTheNarrowSlotBrand_When_TheSlotKeepsTheUniqueSymbol', () => {
-    expect<typeof Workflow.make>().type.not.toBeCallableWith({
-      name: 'test.tagged_workflow',
+  it('Should_IgnoreSymbolKeys_When_CountingOwnFields', () => {
+    expect<Workflow.Inhabited<BrandOnlyEmpty | BrandOnlyFilled, never>>().type.toBe<Workflow.OneEmptyOutcome>()
+  })
+
+  it('Should_AcceptAListOfTaggedEvents_When_TheEventUnionHasEmptyMembers', () => {
+    expect<Workflow.Inhabited<ReadonlyArray<Schema.Schema.Type<typeof TwoEmpties>>, never>>().type.toBe<Top>()
+    expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.empty_list_pair',
       command: TaggedCmd,
-      decision: Decision,
-      error: CommandRefused,
-      decide: decideNarrowSlotOverTagged,
+      decision: Schema.Array(TwoEmpties),
+      error: Schema.Never,
+      decide: decideEmptyListPair,
+    })
+  })
+
+  it('Should_AcceptThreeOutcomes_When_TwoOfThemAreEmpty', () => {
+    expect<Workflow.Inhabited<Schema.Schema.Type<typeof ThreeOutcomes>, never>>().type.toBe<Top>()
+    expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.three_outcomes',
+      command: TaggedCmd,
+      decision: ThreeOutcomes,
+      error: Schema.Never,
+      decide: decideThree,
+    })
+  })
+
+  it('Should_AcceptTwoEmptyOutcomes_When_TheErrorChannelIsTyped', () => {
+    expect<Workflow.Inhabited<Schema.Schema.Type<typeof TwoEmpties>, DecisionError>>().type.toBe<Top>()
+    expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.typed_error_pair',
+      command: TaggedCmd,
+      decision: TwoEmpties,
+      error: DecisionError,
+      decide: decideTwoEmptiesFailing,
+    })
+  })
+
+  it('Should_AcceptUnbrandedStructs_When_TwoVariantsCarryFields', () => {
+    expect<Workflow.Inhabited<Schema.Schema.Type<typeof StructPair>, never>>().type.toBe<Top>()
+    expect<typeof Workflow.make>().type.toBeCallableWith({
+      name: 'test.struct_pair',
+      command: TaggedCmd,
+      decision: StructPair,
+      error: Schema.Never,
+      decide: decideStructPair,
     })
   })
 })
@@ -343,7 +369,7 @@ describe('the event-list decision law the constructor enforces', () => {
     })
   })
 
-  it('Should_AcceptAnEventList_When_TheElementsShareOneTypeId', () => {
+  it('Should_AcceptAnEventList_When_TheElementsAreRealVariants', () => {
     expect<typeof Workflow.make>().type.toBeCallableWith({
       name: 'test.tagged_workflow',
       command: TaggedCmd,
@@ -361,12 +387,6 @@ describe('the event-list decision law the constructor enforces', () => {
       error: Schema.Never,
       decide: decideUntaggedEventsOverTagged,
     })
-  })
-
-  it('Should_RefuseAnEventList_When_TheElementsCarryDivergentTypeIds', () => {
-    expect<Workflow.Inhabited<ReadonlyArray<SplitOne | SplitTwo>, never>>().type.toBe<
-      Workflow.UnsharedTypeId
-    >()
   })
 
   it('Should_RefuseAnErrorClassEvent_When_TheElementUnionCarriesOne', () => {
@@ -460,33 +480,13 @@ describe('the command channel the widened decider keeps', () => {
 })
 
 describe('the decision-shape markers as measured', () => {
-  it('Should_RefuseTheMarker_When_TheUnionSharesNoProperty', () => {
-    expect<Workflow.Inhabited<UnbrandedOne | UnbrandedTwo, CommandRefused>>().type.toBe<
-      Workflow.UnsharedTypeId
-    >()
-  })
-
-  it('Should_RefuseTheMarker_When_TwoFamiliesCarryDivergentTypeIds', () => {
-    expect<Workflow.Inhabited<SplitOne | SplitTwo, CommandRefused>>().type.toBe<Workflow.UnsharedTypeId>()
-  })
-
-  it('Should_RefuseTheMarker_When_AnInterfaceCarriesTheNarrowSlotBrand', () => {
-    expect<Workflow.Inhabited<NarrowSlotOne | NarrowSlotTwo, CommandRefused>>().type.toBe<
-      Workflow.UnsharedTypeId
-    >()
-  })
-
-  it('Should_AcceptTheMarker_When_TheClassFamilyCarriesTheWidenedSlot', () => {
-    expect<Workflow.Inhabited<WidenedSlotOne | WidenedSlotTwo, CommandRefused>>().type.toBe<Top>()
-  })
-
-  it('Should_AcceptTheMarker_When_TheGenuineTaggedClassFamilyCarriesTheFieldInitializerBrand', () => {
+  it('Should_AcceptTheMarker_When_TheGenuineTaggedClassVariantsAreDeclared', () => {
     expect<Workflow.Inhabited<DecisionVariants, CommandRefused>>().type.toBe<Top>()
   })
 
   it('Should_RefuseTheMarker_When_TheDecisionCarriesAnUntaggedVariant', () => {
     expect<Workflow.Inhabited<DecisionOne | UntaggedMember, CommandRefused>>().type.toBe<
-      Workflow.UntaggedDecision & Workflow.UnsharedTypeId
+      Workflow.UntaggedDecision
     >()
   })
 
@@ -508,13 +508,7 @@ describe('the decision-shape markers as measured', () => {
 
   it('Should_RefuseTheMarker_When_TheEventListCarriesAnUntaggedElement', () => {
     expect<Workflow.Inhabited<ReadonlyArray<UntaggedMember>, never>>().type.toBe<
-      Workflow.UntaggedDecision & Workflow.UnsharedTypeId
-    >()
-  })
-
-  it('Should_RefuseTheMarker_When_TheEventListCarriesDivergentTypeIds', () => {
-    expect<Workflow.Inhabited<ReadonlyArray<SplitOne | SplitTwo>, never>>().type.toBe<
-      Workflow.UnsharedTypeId
+      Workflow.UntaggedDecision
     >()
   })
 
@@ -534,10 +528,10 @@ describe('the decision-shape markers as measured', () => {
 
   it('Should_RefuseTheMarker_When_AVariantTagIsNotALiteral', () => {
     expect<Workflow.Inhabited<DecisionOne | WideTagMember, CommandRefused>>().type.toBe<
-      Workflow.UntaggedDecision & Workflow.UnsharedTypeId
+      Workflow.UntaggedDecision
     >()
     expect<Workflow.Inhabited<DecisionOne | IndexedMember, CommandRefused>>().type.toBe<
-      Workflow.UntaggedDecision & Workflow.UnsharedTypeId
+      Workflow.UntaggedDecision
     >()
   })
 

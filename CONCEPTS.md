@@ -14,7 +14,7 @@ Created exclusively via `Workflow.make({ name, command, decision, error, decide 
 
 - `name`: The name its recorded attribute keys carry.
 - `command`: The input Schema, either a plain schema or a schema class. A class may label fields for the trace with `[Workflow.InstrumentationBrand]`.
-- `decision`: A schema declaring either an exclusive choice of tagged variants or a list of events (`Schema.Array(EventUnion)`). Exclusive variants share a family identity.
+- `decision`: A schema declaring either an exclusive choice of tagged variants or a list of events (`Schema.Array(EventUnion)`). An exclusive choice of two outcomes with no error gives each outcome fields of its own.
 - `error`: An `S.TaggedError` variant, a union of tagged errors, or `Schema.Never` if the decision cannot fail.
 - `decide`: Total decision function ending in `Match.exhaustive` or `Match.orElse`.
 
@@ -33,12 +33,6 @@ _Gate:_ Type tests in `packages/effect-machine/test-types/`, runtime tests on th
 A branch on domain data outside a pure decision: in a `Machine.Service` layer, in a state's work, or in the Effect that starts a machine. It belongs in the `Workflow` decision. A pure predicate that a decision calls is not a Domain Guard.
 
 _Gate:_ `review`; `work-belongs-to-ports` keeps outside work and waiting inside a `Machine.Service` layer and refuses `Effect.run*`.
-
-### Decision Family Brand
-
-A shared symbol key carried by every variant of one exclusive decision family. The identity grants no filename or discovery semantics.
-
-_Gate:_ `Workflow.make` rejects exclusive outcomes that do not share the family identity.
 
 ### Grain Table
 

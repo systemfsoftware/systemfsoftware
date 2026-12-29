@@ -16,7 +16,7 @@ export namespace Machine {
 
 // @public (undocumented)
 export namespace Workflow {
-    export { CommandSchema, DecisionSchema, ErrorClassDecision, Inhabited, InstrumentationBrand, InstrumentationMap, MadeWorkflow, SingleVariantDecision, UninhabitedDecision, UnsharedTypeId, UntaggedDecision, UntaggedError, Workflow, WorkflowBrand, WorkflowSchemas, decide, make };
+    export { CommandSchema, DecisionSchema, ErrorClassDecision, Inhabited, InstrumentationBrand, InstrumentationMap, MadeWorkflow, OneEmptyOutcome, SingleVariantDecision, TwoEmptyOutcomes, UninhabitedDecision, UntaggedDecision, UntaggedError, Workflow, WorkflowBrand, WorkflowSchemas, decide, make };
 }
 
 // (No @packageDocumentation comment for this package)

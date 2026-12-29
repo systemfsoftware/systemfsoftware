@@ -198,9 +198,14 @@ export interface ErrorClassDecision {
     'a decision variant is an S.TaggedError, an error class on the success channel; declare it as an S.TaggedClass outcome or move it to the error schema'
 }
 
-export interface UnsharedTypeId {
-  readonly __WORKFLOW_DECISION_VARIANTS_DO_NOT_SHARE_A_TYPE_ID__:
-    'the decision variants must share one TypeId — a Symbol.for family brand on each variant class'
+export interface TwoEmptyOutcomes {
+  readonly __WORKFLOW_DECISION_OUTCOMES_ARE_TWO_EMPTY_TAGS__:
+    'two empty outcomes are a boolean: write a function that returns a boolean'
+}
+
+export interface OneEmptyOutcome {
+  readonly __WORKFLOW_DECISION_ONE_OUTCOME_IS_EMPTY__:
+    'one empty outcome of two is an Option: write a function that returns an Option'
 }
 
 type Top<A = unknown> = A
@@ -212,18 +217,6 @@ type HasLiteralTag<Member> = '_tag' extends keyof Member
   : false
 
 type TaggedMembers<D> = D extends D ? HasLiteralTag<D> : never
-
-type MutuallyAssignable<A, B> = [A] extends [B] ? [B] extends [A] ? true : false : false
-
-type BrandSlotIsTheGeneralSymbol<D, K extends PropertyKey> = D extends D
-  ? K extends keyof D ? MutuallyAssignable<D[K], symbol> : false
-  : never
-
-type SharedTypeId<D> = [
-  {
-    [K in keyof D]: [K] extends [symbol] ? ([BrandSlotIsTheGeneralSymbol<D, K>] extends [true] ? K : never) : never
-  }[keyof D],
-] extends [never] ? UnsharedTypeId : Top
 
 /**
  * A member with no `_tag` is not dispatchable. `TaggedMembers` widens to the boolean literal
@@ -245,13 +238,32 @@ type ErrorLaw<E> = false extends TaggedMembers<E> ? UntaggedError : Top
 
 type ExclusiveOutcomes<D, E> = AtLeastTwoDistinct<D | E> extends false ? SingleVariantDecision : Top
 
+type OwnFields<M> = Exclude<keyof M, '_tag' | 'brand' | symbol>
+
+type HasThreeMembers<D, U = D, V = D, W = D> = U extends U
+  ? V extends V ? W extends W ? [U] extends [V] ? false : [U] extends [W] ? false : [V] extends [W] ? false : true
+    : never
+  : never
+  : never
+
+type EmptyMembers<D> = D extends D ? [OwnFields<D>] extends [never] ? D : never : never
+
+type EmptyOutcomesLaw<D, E> = [E] extends [never] ? false extends TaggedMembers<D> ? Top
+  : true extends ErrorClassMembers<D> ? Top
+  : false extends AtLeastTwoDistinct<D> ? Top
+  : true extends HasThreeMembers<D> ? Top
+  : [EmptyMembers<D>] extends [never] ? Top
+  : [Exclude<D, EmptyMembers<D>>] extends [never] ? TwoEmptyOutcomes
+  : OneEmptyOutcome
+  : Top
+
 type ExclusiveDecisionLaw<D, E> =
   & ExclusiveOutcomes<D, E>
   & TaggedVariants<D>
-  & SharedTypeId<D>
   & NoErrorClassDecision<D>
+  & EmptyOutcomesLaw<D, E>
 
-type EventListLaw<Element> = TaggedVariants<Element> & SharedTypeId<Element> & NoErrorClassDecision<Element>
+type EventListLaw<Element> = TaggedVariants<Element> & NoErrorClassDecision<Element>
 
 type DecisionLaw<D, E> = [D] extends [ReadonlyArray<infer Element>] ? EventListLaw<Element>
   : ExclusiveDecisionLaw<D, E>
