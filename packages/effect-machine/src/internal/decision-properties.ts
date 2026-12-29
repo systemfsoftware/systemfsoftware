@@ -1,12 +1,19 @@
 /// <reference types="vitest/importMeta" />
 import { Cause, Duration, Effect, Exit, Match, MutableRef, Option, Result, Schema, Stream } from 'effect'
 import type { Span } from 'effect/Tracer'
+import * as Failure from '../Failure.js'
 import { make as makeMachine, run as runMachine, Service, work } from '../Machine.js'
 import { decide as decideWorkflow, InstrumentationBrand, make as makeWorkflow } from '../Workflow.js'
+import { MachineDefect } from './MachineDefect.js'
 
 type SpanValue = string | number | boolean | bigint | symbol | object | null | undefined
 
-const currentSpan = Effect.orDie(Effect.currentSpan)
+const currentSpan = Effect.currentSpan.pipe(
+  Effect.catchTag(
+    'NoSuchElementError',
+    () => Failure.die(MachineDefect.make({ message: 'there is no current span in a recorded operation' })),
+  ),
+)
 
 const snapshotOf = (span: Span) => ({
   name: span.name,
@@ -471,7 +478,7 @@ const runStockMachine = (sku: string, quantity: number) =>
     const layer = StockService.layer({
       readStock: (value) =>
         Effect.gen(function*() {
-          const span = yield* Effect.option(Effect.currentSpan)
+          const span = yield* Effect.currentSpan.pipe(Effect.catchNoSuchElement)
           if (Option.isSome(span)) workSpan = span.value
           return StockAnswer.make({ onHand: value.length })
         }),

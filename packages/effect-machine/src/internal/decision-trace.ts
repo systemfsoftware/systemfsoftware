@@ -145,7 +145,7 @@ const annotateDecision = <Command, Decision, Error>(
   outcome: Result<Decision, Error>,
 ): Effect.Effect<void> =>
   Effect.gen(function*() {
-    const span = yield* Effect.currentSpan.pipe(Effect.option)
+    const span = yield* Effect.currentSpan.pipe(Effect.catchNoSuchElement)
     if (Option.isNone(span)) return
     const ordinal = nextOrdinal(span.value, schemas.name)
     if (ordinal > MAX_RECORDED_RUNS) {

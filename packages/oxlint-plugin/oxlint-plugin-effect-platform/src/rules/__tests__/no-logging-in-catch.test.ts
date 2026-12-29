@@ -33,13 +33,13 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
       `,
     },
 
-    // --- Correct: Using tapError instead of logging in catch ---
+    // --- Correct: Non-logging work in tapError ---
     {
-      name: 'Should_Pass_When_UsingTapErrorBeforeCatchAll',
+      name: 'Should_Pass_When_UsingTapErrorWithoutLogging',
       code: `
         import { Effect } from 'effect'
         Effect.succeed(1).pipe(
-          Effect.tapError((e) => Effect.logError(e)),
+          Effect.tapError((e) => Effect.succeed(e.message)),
           Effect.catch(() => Effect.succeed(0))
         )
       `,
@@ -699,10 +699,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -721,10 +720,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -743,10 +741,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.logError',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.logError inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -765,10 +762,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.logWarning',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.logWarning inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -787,10 +783,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.logDebug',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.logDebug inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -809,10 +804,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.logInfo',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.logInfo inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -831,10 +825,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.logTrace',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.logTrace inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -853,10 +846,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catchTag',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catchTag',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -875,10 +867,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catchCause',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catchCause',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -897,10 +888,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catchFilter',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catchFilter',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -919,10 +909,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catchCauseFilter',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catchCauseFilter',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -944,10 +933,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catchIf',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catchIf',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -966,10 +954,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -991,10 +978,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1016,10 +1002,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'orElseSucceed',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside orElseSucceed',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1041,10 +1026,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'console.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'console.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1066,10 +1050,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'console.error',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'console.error inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1091,10 +1074,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'console.warn',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'console.warn inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1116,10 +1098,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'console.info',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'console.info inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1141,10 +1122,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'console.debug',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'console.debug inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1166,10 +1146,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1188,10 +1167,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'E.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'E.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1215,10 +1193,10 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
           data: {
             name: 'console.log',
             catchMethod: 'catch',
-            expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+            expected: 'let it travel; the reporter at the top writes it once',
             actual: 'console.log inside catch',
             fix:
-              'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+              'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
           },
         },
         {
@@ -1226,10 +1204,10 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
           data: {
             name: 'console.error',
             catchMethod: 'catch',
-            expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+            expected: 'let it travel; the reporter at the top writes it once',
             actual: 'console.error inside catch',
             fix:
-              'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+              'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
           },
         },
       ],
@@ -1252,10 +1230,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.logError',
           catchMethod: 'catchTag',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.logError inside catchTag',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1274,10 +1251,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1296,10 +1272,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.logError',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.logError inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1318,10 +1293,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1343,10 +1317,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'console.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'console.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1365,10 +1338,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1388,10 +1360,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1411,10 +1382,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1434,10 +1404,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1459,10 +1428,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'console.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'console.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1481,10 +1449,9 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'E.log',
           catchMethod: 'catch',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'E.log inside catch',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
@@ -1503,10 +1470,69 @@ ruleTester.run('no-logging-in-catch', noLoggingInCatch, {
         data: {
           name: 'Effect.log',
           catchMethod: 'catchTag',
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: 'Effect.log inside catchTag',
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
+        },
+      }],
+    },
+
+    {
+      name: 'Should_Report_When_LoggingInTapError',
+      code: `
+        import { Effect } from 'effect'
+        Effect.succeed(1).pipe(
+          Effect.tapError((error) => Effect.logError(error))
+        )
+      `,
+      errors: [{
+        messageId: 'noLoggingInCatch',
+        data: {
+          name: 'Effect.logError',
+          catchMethod: 'tapError',
+          expected: 'let it travel; the reporter at the top writes it once',
+          actual: 'Effect.logError inside tapError',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
+        },
+      }],
+    },
+
+    {
+      name: 'Should_Report_When_LoggingInTapCause',
+      code: `
+        import { Effect } from 'effect'
+        Effect.succeed(1).pipe(
+          Effect.tapCause((cause) => Effect.logWarning(cause))
+        )
+      `,
+      errors: [{
+        messageId: 'noLoggingInCatch',
+        data: {
+          name: 'Effect.logWarning',
+          catchMethod: 'tapCause',
+          expected: 'let it travel; the reporter at the top writes it once',
+          actual: 'Effect.logWarning inside tapCause',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
+        },
+      }],
+    },
+
+    {
+      name: 'Should_Report_When_LoggingInOnError',
+      code: `
+        import { Effect } from 'effect'
+        Effect.succeed(1).pipe(
+          Effect.onError((cause) => Effect.logError(cause))
+        )
+      `,
+      errors: [{
+        messageId: 'noLoggingInCatch',
+        data: {
+          name: 'Effect.logError',
+          catchMethod: 'onError',
+          expected: 'let it travel; the reporter at the top writes it once',
+          actual: 'Effect.logError inside onError',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       }],
     },
