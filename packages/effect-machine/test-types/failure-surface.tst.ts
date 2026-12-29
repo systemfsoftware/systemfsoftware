@@ -7,21 +7,21 @@ class ImpossibleState extends Failure.Defect('ImpossibleState', {
   detail: S.String,
 }) {}
 
-class BoundaryError extends S.TaggedError<BoundaryError>()('BoundaryError', {
+class BoundaryError extends S.TaggedError<BoundaryError, { readonly brand: unique symbol }>()('BoundaryError', {
   cause: S.Unknown,
 }) {}
 
-class NoCauseError extends S.TaggedError<NoCauseError>()('NoCauseError', {
+class NoCauseError extends S.TaggedError<NoCauseError, { readonly brand: unique symbol }>()('NoCauseError', {
   detail: S.String,
 }) {}
 
-class PortError extends S.TaggedError<PortError>()('PortError', {
+class PortError extends S.TaggedError<PortError, { readonly brand: unique symbol }>()('PortError', {
   cause: S.Unknown,
 }) {}
 
 describe('Failure.die', () => {
   it('Should_Accept_When_TheDefectIsDeclaredWithDefect', () => {
-    expect(Failure.die(new ImpossibleState({ detail: 'settled without an outcome' }))).type.not.toRaiseError()
+    expect(Failure.die(ImpossibleState.make({ detail: 'settled without an outcome' }))).type.not.toRaiseError()
   })
 
   it('Should_Refuse_When_TheDefectIsAString', () => {
@@ -37,7 +37,7 @@ describe('Failure.die', () => {
   })
 
   it('Should_Refuse_When_TheDefectIsABoundaryError', () => {
-    expect(Failure.die(new BoundaryError({ cause: 'not an invariant' }))).type.toRaiseError(
+    expect(Failure.die(BoundaryError.make({ cause: 'not an invariant' }))).type.toRaiseError(
       /this failure can happen without a bug: return it as a typed error/,
     )
   })
@@ -45,11 +45,11 @@ describe('Failure.die', () => {
 
 describe('Failure.wrap', () => {
   it('Should_Accept_When_ThePortErrorHoldsTheCaughtFailureAsCause', () => {
-    expect(Failure.wrap(Effect.fail('port failed'), (cause) => new PortError({ cause }))).type.not.toRaiseError()
+    expect(Failure.wrap(Effect.fail('port failed'), (cause) => PortError.make({ cause }))).type.not.toRaiseError()
   })
 
   it('Should_Refuse_When_ThePortErrorHasNoCauseField', () => {
-    expect(Failure.wrap(Effect.fail('port failed'), (cause) => new NoCauseError({ detail: `${cause}` }))).type
+    expect(Failure.wrap(Effect.fail('port failed'), () => NoCauseError.make({ detail: 'cause omitted' }))).type
       .toRaiseError(/cause/)
   })
 })
