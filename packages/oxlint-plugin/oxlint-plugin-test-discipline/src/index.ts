@@ -18,6 +18,7 @@ import { noSilentReturn } from './rules/no-silent-return.js'
 import { noTestFileInSrc } from './rules/no-test-file-in-src.js'
 import { noTestFolderInLibrary } from './rules/no-test-folder-in-library.js'
 import { noThrowInProperty } from './rules/no-throw-in-property.js'
+import { oneCheckPerState } from './rules/one-check-per-state.js'
 import { pbtNaming } from './rules/pbt-naming.js'
 import { propArbitrarySchemaOrigin } from './rules/prop-arbitrary-schema-origin.js'
 import { propFixtureSchemaOrigin } from './rules/prop-fixture-schema-origin.js'
@@ -70,6 +71,7 @@ const recommendedRules = {
   [rule('trace-test-requires-taxonomy')]: 'error',
   [rule('workflow-property-subject')]: 'error',
   [rule('workflow-property-draws-command')]: 'error',
+  [rule('one-check-per-state')]: 'error',
 } as const
 
 export default {
@@ -113,6 +115,7 @@ export default {
     'workerd-feature-live': workerdFeatureLive,
     'no-integration-test-in-library': noIntegrationTestInLibrary,
     'no-test-folder-in-library': noTestFolderInLibrary,
+    'one-check-per-state': oneCheckPerState,
   },
   configs: {
     recommended: {
