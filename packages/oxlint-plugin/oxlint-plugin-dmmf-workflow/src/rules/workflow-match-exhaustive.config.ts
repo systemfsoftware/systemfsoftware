@@ -16,13 +16,10 @@ export const MISSING_EXHAUSTIVE_MESSAGE =
 
 export const EMPTY_VISITOR = {} as const
 
-/** Test files, test fixtures and type-test probes are outside the production regime. */
+/** Test files exercise decisions as fixtures; the regime binds production code. */
 export const TEST_FILE_PATTERN = /\.(test|spec|property\.test|tst)\.[cm]?tsx?$/u
 
-const TEST_DIRECTORY_PATTERN = /(^|[\\/])(__tests__|__fixtures__|test-types)([\\/]|$)/u
-
-export const isTestFile = (filename: string): boolean =>
-  TEST_FILE_PATTERN.test(filename) || TEST_DIRECTORY_PATTERN.test(filename)
+export const isTestFile = (filename: string): boolean => TEST_FILE_PATTERN.test(filename)
 
 export const isIdentifier = (n: ESTree.Node): n is IdentifierNode => n.type === 'Identifier'
 

@@ -72,7 +72,13 @@ Test files are exempt from the last four.
 
 `work-belongs-to-ports` also finds a `fetch` reached through `globalThis`, `global`, `window` or `self`, an alias, destructuring, or an import from a package. A helper counts as part of a layer only while nothing outside the layer can reach it: export the helper, or call it from anywhere else, and its `fetch` is reported.
 
-No rule reads a filename: each finds a decision or a machine by the call that takes it.
+### Schemas
+
+| Rule                         | Refuses                                                                                                                                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-arbitrary-in-production` | A `toCodecArbitrary` or `toArbitrary` annotation on a production schema, and any import or use of `effect/Arbitrary`, `Schema.toArbitrary`, `fast-check` or `effect/testing/FastCheck` outside tests |
+
+No rule reads a filename to find a decision or a machine: each finds one by the call that takes it. `no-arbitrary-in-production` reads the path only to leave tests alone.
 
 ## FAQ
 

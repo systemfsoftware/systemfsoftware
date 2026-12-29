@@ -50,8 +50,8 @@ const rule = (name: string): string => `${PLUGIN_NAME}/${name}`
  * - `no-arbitrary-in-production` - production source carries no hand-written
  *   schema generator: no `toCodecArbitrary` / `toArbitrary` annotation, and no
  *   import or use of `effect/Arbitrary`, `Schema.toArbitrary`, `fast-check` or
- *   `effect/testing/FastCheck`. Test files, fixtures, type tests and in-source
- *   `import.meta.vitest` blocks stay out of scope.
+ *   `effect/testing/FastCheck`. Test files and in-source `import.meta.vitest`
+ *   blocks stay out of scope.
  *
  * The next five hold a decision to its own `<stem>.workflow.ts` file:
  *

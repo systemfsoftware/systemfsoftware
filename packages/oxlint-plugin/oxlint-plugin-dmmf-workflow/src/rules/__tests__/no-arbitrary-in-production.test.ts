@@ -124,21 +124,6 @@ export type Run = fc.Arbitrary<unknown>`,
       filename: '/repo/pkg/src/command.test.ts',
     },
     {
-      name: 'Should_Ignore_When_TheFileIsInTheTestsDirectory',
-      code: BANNED_SOURCE,
-      filename: '/repo/pkg/src/__tests__/helper.ts',
-    },
-    {
-      name: 'Should_Ignore_When_TheFileIsAFixture',
-      code: BANNED_SOURCE,
-      filename: '/repo/pkg/tests/__fixtures__/command.ts',
-    },
-    {
-      name: 'Should_Ignore_When_TheFileIsATypeTest',
-      code: BANNED_SOURCE,
-      filename: '/repo/pkg/test-types/Command.tst.ts',
-    },
-    {
       name: 'Should_Ignore_When_TheAnnotationSitsInAnInSourceTestBlock',
       code: `import * as S from 'effect/Schema'
 export const Id = S.String.check(S.isPattern(/^a$/))
