@@ -12,7 +12,13 @@ import {
   requireVerdict,
 } from './no-direct-node.config.js'
 import type { CryptoGlobalMember, Verdict } from './no-direct-node.config.js'
-import { isGlobalReference, isIdentifierNode, variableOfReference } from './scope.js'
+import {
+  isBindingIdentifier,
+  isGlobalReference,
+  isIdentifierNode,
+  variableHasUse,
+  variableOfReference,
+} from './scope.js'
 import type { GetScope, IdentifierNode, VariableLike } from './scope.js'
 
 export type MessageIds = 'directNode'
@@ -228,6 +234,14 @@ export const noDirectNode = defineRule({
       Identifier(node: IdentifierNode) {
         const reference = resolveNodeReference(node, getScope, 0)
         if (reference?.kind !== 'cryptoMember') return
+        const bindingVariable = variableOfReference(node, getScope)
+        if (
+          bindingVariable !== null &&
+          isBindingIdentifier(node, bindingVariable) &&
+          variableHasUse(node, bindingVariable)
+        ) {
+          return
+        }
         const parent = node.parent ?? null
         if (
           reference.member === 'subtle' &&

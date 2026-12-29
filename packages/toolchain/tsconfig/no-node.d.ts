@@ -12,59 +12,163 @@ declare function require(
 declare module 'node:crypto' {
   const useInstead: {
     readonly fix:
-      'Node is not reachable from source. For hashing use Digest.Digest from "effect/crypto/Digest", for HMAC use Mac.Mac from "effect/crypto/Mac", and for randomness use SecureRandom.SecureRandom from "effect/crypto/SecureRandom"; provide the matching NodeCrypto.layer* from "@effect/platform-node" once, in a platform file.'
+      'use `Digest.Digest` from "effect/crypto/Digest", `Mac.Mac` from "effect/crypto/Mac", `Signature.Signature` from "effect/crypto/Signature", `KeyAgreement.KeyAgreement` from "effect/crypto/KeyAgreement", `Kdf.Kdf` from "effect/crypto/Kdf", `Aead.Aead` from "effect/crypto/Aead", `Cipher.Cipher` from "effect/crypto/Cipher", and `SecureRandom.SecureRandom` from "effect/crypto/SecureRandom"; encode hex and base64 with `Hex` and `Base64` from "effect/encoding"; provide the matching `NodeCrypto.layer*` from "@effect/platform-node" once, in the platform file'
   }
   export default useInstead
-  const hashFix: {
+  const digestFix: {
     readonly fix:
-      'Hash: use const digest = yield* Digest.Digest from "effect/crypto/Digest", then yield* digest.digestHex(Digest.sha256, bytes); provide NodeCrypto.layerDigest from "@effect/platform-node" once, in a platform file.'
+      '`const digest = yield* Digest.Digest` from "effect/crypto/Digest", then `yield* digest.digestHex(Digest.sha256, bytes)`; provide `NodeCrypto.layerDigest` from "@effect/platform-node" once, in the platform file'
   }
-  export const createHash: typeof hashFix
-  const hmacFix: {
+  const macFix: {
     readonly fix:
-      'HMAC: use const mac = yield* Mac.Mac from "effect/crypto/Mac", then generateKey(Mac.hmacSha256) and sign(key, bytes) or verify(key, tag, bytes); provide NodeCrypto.layerMac from "@effect/platform-node" once, in a platform file.'
+      '`const mac = yield* Mac.Mac` from "effect/crypto/Mac"; `const key = yield* Mac.key(Mac.hmacSha256, secretBytes)` for an existing secret (or `yield* mac.generateKey(Mac.hmacSha256)` for a new key); then `yield* mac.sign(key, bytes)` or `yield* mac.verify(key, tag, bytes)`; provide `NodeCrypto.layerMac` from "@effect/platform-node" once, in the platform file'
   }
-  export const createHmac: typeof hmacFix
+  const timingSafeFix: {
+    readonly fix: 'use `Mac.timingSafeEqual(a, b)` from "effect/crypto/Mac"'
+  }
   const randomBytesFix: {
     readonly fix:
-      'Random bytes: use const random = yield* SecureRandom.SecureRandom from "effect/crypto/SecureRandom", then random.randomBytes(size); encode with Hex or Base64 from "effect/encoding"; provide NodeCrypto.layerSecureRandom from "@effect/platform-node" once, in a platform file.'
+      '`const random = yield* SecureRandom.SecureRandom` from "effect/crypto/SecureRandom", then `yield* random.randomBytes(size)`; encode with `Hex.encode` or `Base64.encode` from "effect/encoding"; provide `NodeCrypto.layerSecureRandom` from "@effect/platform-node" once, in the platform file'
   }
-  export const randomBytes: typeof randomBytesFix
-  const randomUuidFix: {
+  const randomFillFix: {
     readonly fix:
-      'UUID: use const random = yield* SecureRandom.SecureRandom from "effect/crypto/SecureRandom", then random.uuidV4(); provide NodeCrypto.layerSecureRandom from "@effect/platform-node" once, in a platform file.'
+      '`const random = yield* SecureRandom.SecureRandom` from "effect/crypto/SecureRandom", then `yield* random.randomBytes(view.byteLength)` and copy into `view`; provide `NodeCrypto.layerSecureRandom` from "@effect/platform-node" once, in the platform file'
   }
-  export const randomUUID: typeof randomUuidFix
-  const getRandomValuesFix: {
+  const randomIntFix: {
     readonly fix:
-      'Random values: use const random = yield* SecureRandom.SecureRandom from "effect/crypto/SecureRandom", then random.randomBytes(view.byteLength) and copy into view; provide NodeCrypto.layerSecureRandom from "@effect/platform-node" once, in a platform file.'
+      '`const random = yield* SecureRandom.SecureRandom` from "effect/crypto/SecureRandom", then `yield* random.intBetween(min, max)`; provide `NodeCrypto.layerSecureRandom` from "@effect/platform-node" once, in the platform file'
   }
-  export const getRandomValues: typeof getRandomValuesFix
-  const keyDerivationFix: {
+  const uuidFix: {
     readonly fix:
-      'Key derivation: use Crypto from "effect/crypto" or isolate node:crypto key derivation in a platform file listed in the platformFiles option.'
+      '`const random = yield* SecureRandom.SecureRandom` from "effect/crypto/SecureRandom", then `yield* random.uuidV4()`; provide `NodeCrypto.layerSecureRandom` from "@effect/platform-node" once, in the platform file'
   }
-  export const pbkdf2: typeof keyDerivationFix
-  export const pbkdf2Sync: typeof keyDerivationFix
-  export const scrypt: typeof keyDerivationFix
-  export const scryptSync: typeof keyDerivationFix
+  const uuidV7Fix: {
+    readonly fix:
+      '`const random = yield* SecureRandom.SecureRandom` from "effect/crypto/SecureRandom", then `yield* random.uuidV7()`; provide `NodeCrypto.layerSecureRandom` from "@effect/platform-node" once, in the platform file'
+  }
+  const kdfPbkdf2Fix: {
+    readonly fix:
+      '`const kdf = yield* Kdf.Kdf` from "effect/crypto/Kdf", then `yield* kdf.derive(Kdf.pbkdf2Sha256, secret, { salt, length })`; provide `NodeCrypto.layerKdf` from "@effect/platform-node" once, in the platform file'
+  }
+  const kdfScryptFix: {
+    readonly fix:
+      'Effect 4 has no scrypt; for new hashes use `const kdf = yield* Kdf.Kdf` from "effect/crypto/Kdf" with `yield* kdf.derive(Kdf.argon2id(), secret, { salt, length })`, and isolate stored scrypt hashes in a platform file; provide `NodeCrypto.layerKdf` from "@effect/platform-node" once, in the platform file'
+  }
+  const kdfArgon2Fix: {
+    readonly fix:
+      '`const kdf = yield* Kdf.Kdf` from "effect/crypto/Kdf", then `yield* kdf.derive(Kdf.argon2id(), secret, { salt, length })`; provide `NodeCrypto.layerKdf` from "@effect/platform-node" once, in the platform file'
+  }
+  const kdfHkdfFix: {
+    readonly fix:
+      '`const kdf = yield* Kdf.Kdf` from "effect/crypto/Kdf", then `yield* kdf.derive(Kdf.hkdfSha256, secret, { salt, info, length })`; provide `NodeCrypto.layerKdf` from "@effect/platform-node" once, in the platform file'
+  }
+  const signatureFix: {
+    readonly fix:
+      '`const signature = yield* Signature.Signature` from "effect/crypto/Signature", then `yield* signature.sign(privateKey, data)` or `yield* signature.verify(publicKey, tag, data)` with an algorithm such as `Signature.ed25519`; provide `NodeCrypto.layerSignature` from "@effect/platform-node" once, in the platform file'
+  }
   const keyPairFix: {
     readonly fix:
-      'Key pairs: use Crypto from "effect/crypto" or isolate node:crypto key generation in a platform file listed in the platformFiles option.'
+      '`const signature = yield* Signature.Signature` from "effect/crypto/Signature" with `yield* signature.generateKeyPair(Signature.ed25519)`, or `const keyAgreement = yield* KeyAgreement.KeyAgreement` from "effect/crypto/KeyAgreement" with `yield* keyAgreement.generateKeyPair(KeyAgreement.x25519)`; provide `NodeCrypto.layerSignature` or `NodeCrypto.layerKeyAgreement` from "@effect/platform-node" once, in the platform file'
   }
+  const keyAgreementFix: {
+    readonly fix:
+      '`const keyAgreement = yield* KeyAgreement.KeyAgreement` from "effect/crypto/KeyAgreement", then `yield* keyAgreement.deriveSharedSecret(privateKey, publicKey)` with `KeyAgreement.x25519` or an ECDH curve such as `KeyAgreement.ecdhP256`; provide `NodeCrypto.layerKeyAgreement` from "@effect/platform-node" once, in the platform file'
+  }
+  const aeadCipherFix: {
+    readonly fix:
+      '`const aead = yield* Aead.Aead` from "effect/crypto/Aead" with `Aead.aes256Gcm` and `yield* aead.encrypt(key, bytes, { nonce })` / `decrypt`, or `const cipher = yield* Cipher.Cipher` from "effect/crypto/Cipher" with `Cipher.aes256Ctr` or `Cipher.aes256Cbc` and `yield* cipher.encrypt(key, bytes, { iv })` / `decrypt`; provide `NodeCrypto.layerAead` or `NodeCrypto.layerCipher` from "@effect/platform-node" once, in the platform file'
+  }
+  const secretKeyFix: {
+    readonly fix:
+      '`const key = yield* Mac.key(Mac.hmacSha256, bytes)` from "effect/crypto/Mac", `yield* Aead.key(Aead.aes256Gcm, bytes)` from "effect/crypto/Aead", or `yield* Cipher.key(Cipher.aes256Cbc, bytes)` from "effect/crypto/Cipher"; provide the matching `NodeCrypto.layer*` from "@effect/platform-node" once, in the platform file'
+  }
+  const keyFormatFix: {
+    readonly fix:
+      '`const key = yield* KeyFormat.decodePrivate(KeyFormat.pkcs8, Signature.ed25519, bytes)` or `KeyFormat.decodePublic(KeyFormat.spki, Signature.ed25519, bytes)` from "effect/crypto/KeyFormat" (and `KeyFormat.decodeSecret` for symmetric keys); provide `NodeCrypto.layerSignature` from "@effect/platform-node" once, in the platform file'
+  }
+  const keyWrapFix: {
+    readonly fix:
+      'Effect 4 has no raw RSA encryption/decryption API; `KeyWrap.KeyWrap` from "effect/crypto/KeyWrap" with `KeyWrap.rsaOaepSha256` wraps keys via `wrap`/`unwrap`; isolate raw RSA encryption in a platform file and provide `NodeCrypto.layerKeyWrap` from "@effect/platform-node" once, in the platform file'
+  }
+  const generateKeyFix: {
+    readonly fix:
+      '`const aead = yield* Aead.Aead` and `yield* aead.generateKey(Aead.aes256Gcm)` (or `Cipher.Cipher.generateKey`, `Mac.Mac.generateKey`, or `KeyWrap.KeyWrap.generateKey`) from "effect/crypto"; provide the matching `NodeCrypto.layer*` from "@effect/platform-node" once, in the platform file'
+  }
+  const noReplacementFix: {
+    readonly fix:
+      "Effect 4 has no replacement for this node:crypto export; isolate it in a platform file and add that file's repo-relative path to this rule's `platformFiles` option"
+  }
+  export const argon2: typeof kdfArgon2Fix
+  export const argon2Sync: typeof kdfArgon2Fix
+  export const Certificate: typeof noReplacementFix
+  export const checkPrime: typeof noReplacementFix
+  export const checkPrimeSync: typeof noReplacementFix
+  export const Cipheriv: typeof aeadCipherFix
+  export const createCipheriv: typeof aeadCipherFix
+  export const createDecipheriv: typeof aeadCipherFix
+  export const createDiffieHellman: typeof keyAgreementFix
+  export const createDiffieHellmanGroup: typeof keyAgreementFix
+  export const createECDH: typeof keyAgreementFix
+  export const createHash: typeof digestFix
+  export const createHmac: typeof macFix
+  export const createPrivateKey: typeof keyFormatFix
+  export const createPublicKey: typeof keyFormatFix
+  export const createSecretKey: typeof secretKeyFix
+  export const createSign: typeof signatureFix
+  export const createVerify: typeof signatureFix
+  export const Decipheriv: typeof aeadCipherFix
+  export const decapsulate: typeof noReplacementFix
+  export const DiffieHellman: typeof keyAgreementFix
+  export const DiffieHellmanGroup: typeof keyAgreementFix
+  export const diffieHellman: typeof keyAgreementFix
+  export const ECDH: typeof keyAgreementFix
+  export const encapsulate: typeof noReplacementFix
+  export const fips: typeof noReplacementFix
+  export const generateKey: typeof generateKeyFix
   export const generateKeyPair: typeof keyPairFix
   export const generateKeyPairSync: typeof keyPairFix
-  const signFix: {
-    readonly fix:
-      'Signing: use Digest.Digest from "effect/crypto/Digest" or Mac.Mac from "effect/crypto/Mac", or isolate node:crypto signing in a platform file listed in the platformFiles option.'
-  }
-  export const sign: typeof signFix
-  export const verify: typeof signFix
-  const webcryptoFix: {
-    readonly fix:
-      'WebCrypto: use Digest.Digest from "effect/crypto/Digest", Mac.Mac from "effect/crypto/Mac", and SecureRandom.SecureRandom from "effect/crypto/SecureRandom"; provide the matching NodeCrypto.layer* from "@effect/platform-node" once, in a platform file.'
-  }
-  export const webcrypto: typeof webcryptoFix
+  export const generateKeySync: typeof generateKeyFix
+  export const generatePrime: typeof noReplacementFix
+  export const generatePrimeSync: typeof noReplacementFix
+  export const getCipherInfo: typeof noReplacementFix
+  export const getCiphers: typeof noReplacementFix
+  export const getCurves: typeof noReplacementFix
+  export const getDiffieHellman: typeof keyAgreementFix
+  export const getFips: typeof noReplacementFix
+  export const getHashes: typeof noReplacementFix
+  export const getRandomValues: typeof randomFillFix
+  export const hash: typeof digestFix
+  export const Hash: typeof digestFix
+  export const hkdf: typeof kdfHkdfFix
+  export const hkdfSync: typeof kdfHkdfFix
+  export const Hmac: typeof macFix
+  export const KeyObject: typeof keyFormatFix
+  export const pbkdf2: typeof kdfPbkdf2Fix
+  export const pbkdf2Sync: typeof kdfPbkdf2Fix
+  export const privateDecrypt: typeof keyWrapFix
+  export const privateEncrypt: typeof keyWrapFix
+  export const pseudoRandomBytes: typeof randomBytesFix
+  export const publicDecrypt: typeof keyWrapFix
+  export const publicEncrypt: typeof keyWrapFix
+  export const randomBytes: typeof randomBytesFix
+  export const randomFill: typeof randomFillFix
+  export const randomFillSync: typeof randomFillFix
+  export const randomInt: typeof randomIntFix
+  export const randomUUID: typeof uuidFix
+  export const randomUUIDv7: typeof uuidV7Fix
+  export const scrypt: typeof kdfScryptFix
+  export const scryptSync: typeof kdfScryptFix
+  export const secureHeapUsed: typeof noReplacementFix
+  export const setEngine: typeof noReplacementFix
+  export const setFips: typeof noReplacementFix
+  export const Sign: typeof signatureFix
+  export const sign: typeof signatureFix
+  export const subtle: typeof useInstead
+  export const timingSafeEqual: typeof timingSafeFix
+  export const Verify: typeof signatureFix
+  export const verify: typeof signatureFix
+  export const webcrypto: typeof useInstead
+  export const X509Certificate: typeof noReplacementFix
 }
 
 declare module 'node:fs' {
@@ -339,61 +443,8 @@ declare module 'node:stream/promises' {
 }
 
 declare module 'crypto' {
-  const useInstead: {
-    readonly fix:
-      'Node is not reachable from source. For hashing use Digest.Digest from "effect/crypto/Digest", for HMAC use Mac.Mac from "effect/crypto/Mac", and for randomness use SecureRandom.SecureRandom from "effect/crypto/SecureRandom"; provide the matching NodeCrypto.layer* from "@effect/platform-node" once, in a platform file.'
-  }
-  export default useInstead
-  const hashFix: {
-    readonly fix:
-      'Hash: use const digest = yield* Digest.Digest from "effect/crypto/Digest", then yield* digest.digestHex(Digest.sha256, bytes); provide NodeCrypto.layerDigest from "@effect/platform-node" once, in a platform file.'
-  }
-  export const createHash: typeof hashFix
-  const hmacFix: {
-    readonly fix:
-      'HMAC: use const mac = yield* Mac.Mac from "effect/crypto/Mac", then generateKey(Mac.hmacSha256) and sign(key, bytes) or verify(key, tag, bytes); provide NodeCrypto.layerMac from "@effect/platform-node" once, in a platform file.'
-  }
-  export const createHmac: typeof hmacFix
-  const randomBytesFix: {
-    readonly fix:
-      'Random bytes: use const random = yield* SecureRandom.SecureRandom from "effect/crypto/SecureRandom", then random.randomBytes(size); encode with Hex or Base64 from "effect/encoding"; provide NodeCrypto.layerSecureRandom from "@effect/platform-node" once, in a platform file.'
-  }
-  export const randomBytes: typeof randomBytesFix
-  const randomUuidFix: {
-    readonly fix:
-      'UUID: use const random = yield* SecureRandom.SecureRandom from "effect/crypto/SecureRandom", then random.uuidV4(); provide NodeCrypto.layerSecureRandom from "@effect/platform-node" once, in a platform file.'
-  }
-  export const randomUUID: typeof randomUuidFix
-  const getRandomValuesFix: {
-    readonly fix:
-      'Random values: use const random = yield* SecureRandom.SecureRandom from "effect/crypto/SecureRandom", then random.randomBytes(view.byteLength) and copy into view; provide NodeCrypto.layerSecureRandom from "@effect/platform-node" once, in a platform file.'
-  }
-  export const getRandomValues: typeof getRandomValuesFix
-  const keyDerivationFix: {
-    readonly fix:
-      'Key derivation: use Crypto from "effect/crypto" or isolate node:crypto key derivation in a platform file listed in the platformFiles option.'
-  }
-  export const pbkdf2: typeof keyDerivationFix
-  export const pbkdf2Sync: typeof keyDerivationFix
-  export const scrypt: typeof keyDerivationFix
-  export const scryptSync: typeof keyDerivationFix
-  const keyPairFix: {
-    readonly fix:
-      'Key pairs: use Crypto from "effect/crypto" or isolate node:crypto key generation in a platform file listed in the platformFiles option.'
-  }
-  export const generateKeyPair: typeof keyPairFix
-  export const generateKeyPairSync: typeof keyPairFix
-  const signFix: {
-    readonly fix:
-      'Signing: use Digest.Digest from "effect/crypto/Digest" or Mac.Mac from "effect/crypto/Mac", or isolate node:crypto signing in a platform file listed in the platformFiles option.'
-  }
-  export const sign: typeof signFix
-  export const verify: typeof signFix
-  const webcryptoFix: {
-    readonly fix:
-      'WebCrypto: use Digest.Digest from "effect/crypto/Digest", Mac.Mac from "effect/crypto/Mac", and SecureRandom.SecureRandom from "effect/crypto/SecureRandom"; provide the matching NodeCrypto.layer* from "@effect/platform-node" once, in a platform file.'
-  }
-  export const webcrypto: typeof webcryptoFix
+  export * from 'node:crypto'
+  export { default } from 'node:crypto'
 }
 
 declare module 'fs' {

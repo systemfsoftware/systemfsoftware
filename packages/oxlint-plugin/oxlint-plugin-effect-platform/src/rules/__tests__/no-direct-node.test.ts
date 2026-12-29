@@ -32,7 +32,22 @@ const GUIDANCE = {
   mac: {
     expected: 'HMAC signing and verification through the Mac service',
     fix:
-      '`const mac = yield* Mac.Mac` from "effect/crypto/Mac"; `const key = yield* mac.generateKey(Mac.hmacSha256)`; then `yield* mac.sign(key, bytes)` or `yield* mac.verify(key, tag, bytes)`; provide `NodeCrypto.layerMac` from "@effect/platform-node" once, in the platform file',
+      '`const mac = yield* Mac.Mac` from "effect/crypto/Mac"; `const key = yield* Mac.key(Mac.hmacSha256, secretBytes)` for an existing secret (or `yield* mac.generateKey(Mac.hmacSha256)` for a new key); then `yield* mac.sign(key, bytes)` or `yield* mac.verify(key, tag, bytes)`; provide `NodeCrypto.layerMac` from "@effect/platform-node" once, in the platform file',
+  },
+  kdfPbkdf2: {
+    expected: 'key derivation through the Kdf service',
+    fix:
+      '`const kdf = yield* Kdf.Kdf` from "effect/crypto/Kdf", then `yield* kdf.derive(Kdf.pbkdf2Sha256, secret, { salt, length })`; provide `NodeCrypto.layerKdf` from "@effect/platform-node" once, in the platform file',
+  },
+  signature: {
+    expected: 'digital signing and verification through the Signature service',
+    fix:
+      '`const signature = yield* Signature.Signature` from "effect/crypto/Signature", then `yield* signature.sign(privateKey, data)` or `yield* signature.verify(publicKey, tag, data)` with an algorithm such as `Signature.ed25519`; provide `NodeCrypto.layerSignature` from "@effect/platform-node" once, in the platform file',
+  },
+  aeadCipher: {
+    expected: 'authenticated encryption through the Aead service, or unauthenticated AES-CTR/CBC through Cipher',
+    fix:
+      '`const aead = yield* Aead.Aead` from "effect/crypto/Aead" with `Aead.aes256Gcm` and `yield* aead.encrypt(key, bytes, { nonce })` / `decrypt`, or `const cipher = yield* Cipher.Cipher` from "effect/crypto/Cipher" with `Cipher.aes256Ctr` or `Cipher.aes256Cbc` and `yield* cipher.encrypt(key, bytes, { iv })` / `decrypt`; provide `NodeCrypto.layerAead` or `NodeCrypto.layerCipher` from "@effect/platform-node" once, in the platform file',
   },
   randomBytes: {
     expected: 'cryptographically secure random bytes through the SecureRandom service',
@@ -51,15 +66,15 @@ const GUIDANCE = {
   },
   crypto: {
     expected:
-      'hashing through the Digest service, HMAC through the Mac service, randomness through the SecureRandom service, and other crypto through the effect/crypto services',
+      'crypto through the Effect crypto services: Digest, Mac, Signature, KeyAgreement, Kdf, Aead, Cipher, and SecureRandom',
     fix:
-      'use `const digest = yield* Digest.Digest` from "effect/crypto/Digest" with `yield* digest.digestHex(Digest.sha256, bytes)`, `const mac = yield* Mac.Mac` from "effect/crypto/Mac", `const random = yield* SecureRandom.SecureRandom` from "effect/crypto/SecureRandom", and the other `effect/crypto` services; encode hex and base64 with `Hex` and `Base64` from "effect/encoding"; provide the matching `NodeCrypto.layer*` from "@effect/platform-node" once, in the platform file',
+      'use `Digest.Digest` from "effect/crypto/Digest", `Mac.Mac` from "effect/crypto/Mac", `Signature.Signature` from "effect/crypto/Signature", `KeyAgreement.KeyAgreement` from "effect/crypto/KeyAgreement", `Kdf.Kdf` from "effect/crypto/Kdf", `Aead.Aead` from "effect/crypto/Aead", `Cipher.Cipher` from "effect/crypto/Cipher", and `SecureRandom.SecureRandom` from "effect/crypto/SecureRandom"; encode hex and base64 with `Hex` and `Base64` from "effect/encoding"; provide the matching `NodeCrypto.layer*` from "@effect/platform-node" once, in the platform file',
   },
   subtle: {
     expected:
-      'hashing through the Digest service, HMAC through the Mac service, randomness through the SecureRandom service, and other crypto through the effect/crypto services',
+      'crypto through the Effect crypto services: Digest, Mac, Signature, KeyAgreement, Kdf, Aead, Cipher, and SecureRandom',
     fix:
-      'use `const digest = yield* Digest.Digest` from "effect/crypto/Digest" with `yield* digest.digestHex(Digest.sha256, bytes)`, `const mac = yield* Mac.Mac` from "effect/crypto/Mac", `const random = yield* SecureRandom.SecureRandom` from "effect/crypto/SecureRandom", and the other `effect/crypto` services; provide the matching `NodeCrypto.layer*` from "@effect/platform-node" once, in the platform file',
+      'use `Digest.Digest` from "effect/crypto/Digest", `Mac.Mac` from "effect/crypto/Mac", `Signature.Signature` from "effect/crypto/Signature", `KeyAgreement.KeyAgreement` from "effect/crypto/KeyAgreement", `Kdf.Kdf` from "effect/crypto/Kdf", `Aead.Aead` from "effect/crypto/Aead", `Cipher.Cipher` from "effect/crypto/Cipher", and `SecureRandom.SecureRandom` from "effect/crypto/SecureRandom"; encode hex and base64 with `Hex` and `Base64` from "effect/encoding"; provide the matching `NodeCrypto.layer*` from "@effect/platform-node" once, in the platform file',
   },
   fileSystem: {
     expected: 'file system access through the FileSystem service',
@@ -189,6 +204,38 @@ const IMPORT_CASES = [
     'static import',
     "'node:crypto'",
     GUIDANCE.digest,
+    'node',
+  ],
+  [
+    'Should_Report_When_StaticImportNamesCreateHmac',
+    "import { createHmac } from 'node:crypto'",
+    'static import',
+    "'node:crypto'",
+    GUIDANCE.mac,
+    'node',
+  ],
+  [
+    'Should_Report_When_StaticImportNamesPbkdf2Sync',
+    "import { pbkdf2Sync } from 'node:crypto'",
+    'static import',
+    "'node:crypto'",
+    GUIDANCE.kdfPbkdf2,
+    'node',
+  ],
+  [
+    'Should_Report_When_StaticImportNamesSign',
+    "import { sign } from 'node:crypto'",
+    'static import',
+    "'node:crypto'",
+    GUIDANCE.signature,
+    'node',
+  ],
+  [
+    'Should_Report_When_StaticImportNamesCreateCipheriv',
+    "import { createCipheriv } from 'node:crypto'",
+    'static import',
+    "'node:crypto'",
+    GUIDANCE.aeadCipher,
     'node',
   ],
   [
@@ -569,6 +616,27 @@ ruleTester.run('no-direct-node', noDirectNode, {
       filename: PROD,
       errors: [cryptoRefusal(written, guidance)],
     })),
+    {
+      name: 'Should_Report_When_CryptoSubtleIsDestructuredAndNeverUsed',
+      code: 'const { subtle } = crypto',
+      filename: PROD,
+      errors: [cryptoRefusal('subtle', GUIDANCE.subtle)],
+    },
+    {
+      name: 'Should_Report_When_CryptoRandomUUIDIsDestructuredAndNeverUsed',
+      code: 'const { randomUUID } = crypto',
+      filename: PROD,
+      errors: [cryptoRefusal('randomUUID', GUIDANCE.randomUuid)],
+    },
+    {
+      name: 'Should_Report_OncePerUse_When_CryptoRandomUUIDIsDestructuredAndUsedTwice',
+      code: 'const { randomUUID } = crypto\nrandomUUID()\nrandomUUID()',
+      filename: PROD,
+      errors: [
+        cryptoRefusal('randomUUID', GUIDANCE.randomUuid),
+        cryptoRefusal('randomUUID', GUIDANCE.randomUuid),
+      ],
+    },
     {
       name: 'Should_Report_When_TheNodeImportIsInATestFile',
       code: "import { createHash } from 'node:crypto'",

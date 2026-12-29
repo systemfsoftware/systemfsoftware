@@ -11,6 +11,8 @@ export interface DefinitionLike {
 
 export interface VariableLike {
   readonly defs: readonly DefinitionLike[]
+  readonly identifiers: readonly ESTree.Node[]
+  readonly references: readonly ScopeReference[]
 }
 
 export interface ScopeReference {
@@ -40,6 +42,12 @@ const referenceOf = (identifier: IdentifierNode, getScope: GetScope): ScopeRefer
 
 export const variableOfReference = (identifier: IdentifierNode, getScope: GetScope): VariableLike | null =>
   referenceOf(identifier, getScope)?.resolved ?? null
+
+export const isBindingIdentifier = (identifier: IdentifierNode, variable: VariableLike): boolean =>
+  variable.identifiers.includes(identifier)
+
+export const variableHasUse = (identifier: IdentifierNode, variable: VariableLike): boolean =>
+  variable.references.some((reference) => reference.identifier !== identifier)
 
 /**
  * A reference the scope chain cannot resolve declares no binding in this module,
