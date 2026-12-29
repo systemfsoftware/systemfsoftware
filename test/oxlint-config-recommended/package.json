@@ -1,6 +1,9 @@
 {
   "name": "@systemfsoftware/oxlint-config-recommended-tests",
   "private": true,
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
   "version": "0.0.0",
   "type": "module",
   "scripts": {
