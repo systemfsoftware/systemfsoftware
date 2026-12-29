@@ -97,10 +97,20 @@ export const workerEntryHasHandler = defineRule({
     }
 
     const declaresEventHandlerMethod = (node: ClassNode): boolean =>
-      node.body.body.some((member) =>
-        member.type === 'MethodDefinition' && member.kind === 'method' && member.key.type === 'Identifier' &&
-        EVENT_HANDLERS.has(member.key.name)
-      )
+      node.body.body.some((member) => {
+        if (member.type !== 'MethodDefinition' || member.kind !== 'method') return false
+        if (member.computed && member.key.type === 'Identifier') return true
+        if (!member.computed && member.key.type === 'Identifier') return EVENT_HANDLERS.has(member.key.name)
+        if (member.key.type === 'Literal' && typeof member.key.value === 'string') {
+          return EVENT_HANDLERS.has(member.key.value)
+        }
+        if (member.key.type === 'TemplateLiteral' && member.key.expressions.length === 0) {
+          const quasi = member.key.quasis[0]
+          const name = quasi === undefined ? null : quasi.value.cooked ?? quasi.value.raw
+          return name !== null && EVENT_HANDLERS.has(name)
+        }
+        return false
+      })
 
     const reportWorkerEntryWithoutHandler = (node: ESTree.Node, cls: ClassNode, fallbackName: string): void => {
       context.report({

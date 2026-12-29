@@ -65,6 +65,34 @@ createRuleTester().run('worker-entry-has-handler', workerEntryHasHandler, {
         `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\nimport { Base } from './base.js'\n\nexport class Catalog extends WorkerEntrypoint {\n  ping(): string {\n    return 'pong'\n  }\n}\n\nexport default class Other extends Base {}\n`,
     },
     {
+      name: 'Should_Pass_When_FetchHandlerUsesComputedStringLiteral',
+      filename: '/repo/apps/demo/src/worker.ts',
+      options,
+      code:
+        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class EventsWorker extends WorkerEntrypoint {\n  ['fetch'](): Response {\n    return new Response('ok')\n  }\n}\n`,
+    },
+    {
+      name: 'Should_Pass_When_FetchHandlerUsesStringLiteral',
+      filename: '/repo/apps/demo/src/worker.ts',
+      options,
+      code:
+        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class EventsWorker extends WorkerEntrypoint {\n  'fetch'(): Response {\n    return new Response('ok')\n  }\n}\n`,
+    },
+    {
+      name: 'Should_Pass_When_FetchHandlerUsesTemplateLiteral',
+      filename: '/repo/apps/demo/src/worker.ts',
+      options,
+      code:
+        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class EventsWorker extends WorkerEntrypoint {\n  [\`fetch\`](): Response {\n    return new Response('ok')\n  }\n}\n`,
+    },
+    {
+      name: 'Should_Pass_When_ComputedIdentifierMethodIsUnknown',
+      filename: '/repo/apps/demo/src/worker.ts',
+      options,
+      code:
+        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nconst handler = 'fetch'\n\nexport default class EventsWorker extends WorkerEntrypoint {\n  [handler](): Response {\n    return new Response('ok')\n  }\n}\n`,
+    },
+    {
       name: 'Should_Pass_When_StringAndTypeImport',
       filename: '/repo/apps/demo/src/worker.ts',
       options,
