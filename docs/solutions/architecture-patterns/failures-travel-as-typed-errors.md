@@ -24,6 +24,8 @@ A failure that can happen while our own code has no bug — a network or storage
 
 The second wrong assumption is that a catch site must do something visible with the failure. Dropping the cause with `Effect.ignore` or a no-parameter catch, swallowing a failure into a fallback, or logging inside the catch all destroy the chain the top reporter needs and duplicate the report. The correct move at an internal layer is to let the typed error travel unchanged; wrap it once at a port with its original cause; report it explicitly at `Warn` only for work whose loss is acceptable; or branch on one known named error with `catchTag`.
 
+The third wrong assumption is: "the function names I remember are the functions this version exports". A rule list or a review finding can then name a function that the installed module does not export, so the check silently never matches and a reviewer approves an imagined guard.
+
 ## How to spot it
 
 Ask the line before choosing a shape:
@@ -33,13 +35,15 @@ Ask the line before choosing a shape:
 > - **Yes:** return it as a typed error and let it travel.
 > - **No:** the invariant is broken. Raise it with `Failure.die(new <DefectClass>({ message: '...' }))`.
 
+A rule list or a review finding that names a function without reading the installed module is making the third assumption.
+
 Shapes that violate the line are visible in review and in lint:
 
 | Refused shape                                                                                                                                                     | Allowed shape                                                                                                                                                                                                                           |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Effect.die`, `Effect.orDie`, `Effect.orDieWith` and their siblings in Effect modules                                                                             | `Failure.die(new InvariantBroken({ message: '...' }))` for a broken invariant; otherwise `Effect.fail(new BoundaryError({ cause }))`                                                                                                    |
+| `Effect.die`, `Effect.orDie` and their siblings in Effect modules                                                                                                 | `Failure.die(new InvariantBroken({ message: '...' }))` for a broken invariant; otherwise `Effect.fail(new BoundaryError({ cause }))`                                                                                                    |
 | `throw` in a function that is or returns an Effect                                                                                                                | Return the typed error with `Effect.fail`, or raise the invariant with `Failure.die`                                                                                                                                                    |
-| `Option.getOrThrow`, `Result.getOrThrow`, `Exit.getOrThrow`, `getOrThrowWith`                                                                                     | `Option.match`, `Result.match`, `Effect.fromOption`, `Effect.fromResult`                                                                                                                                                                |
+| `Option.getOrThrow`, `Result.getOrThrow`, `getOrThrowWith`                                                                                                        | `Option.match`, `Result.match`, `Effect.fromOption`, `Effect.fromResult`                                                                                                                                                                |
 | `Schema.decodeSync`, `Schema.encodeSync`, `Schema.decodeUnknownSync`, `Schema.encodeUnknownSync`                                                                  | `Schema.decodeUnknownEffect`, `Schema.encodeEffect`; `Formatter.formatJson` for JSON text; `<Schema>.make(...)` for a fixed literal of our own                                                                                          |
 | A `catchCause`, `catchDefect`, `catch`, `mapError`, `tapError` or sibling callback with no parameter or an unused parameter; a catch that answers with a constant | `Failure.wrap(operation, (cause) => new PortError({ cause }))`; `Failure.bestEffort('refresh the cache')(operation)`; `Failure.bestEffortOr('refresh the cache', fallback)(operation)`; `Effect.catchTag('NamedError', (error) => ...)` |
 | `Effect.ignore`, `Effect.orElseSucceed`, or `Effect.option` on a failure nobody reports                                                                           | `Failure.bestEffort('refresh the cache')(operation)`, `Failure.bestEffortOr('refresh the cache', fallback)(operation)`, or report before narrowing with `Effect.tapError`                                                               |
@@ -62,3 +66,4 @@ A test file, fixture, or story is outside these propagation rules. A script and 
 - A type on the port-wrapping helper that refuses an error class without a `cause` field, so a wrapped failure cannot silently lose its origin.
 - The one question of the line, placed in the refusal message next to the exact call for each answer, so a reviewer or agent fixes the site in one step instead of inventing another crash path.
 - A refusal of every forced-answer and swallowed-cause shape at error on a clean tree, with test files, fixtures, and stories exempt and scripts and build configuration in scope.
+- A check that reads the installed `effect` module and verifies every entry of `DEFECT_EXPORTS`, `FORCED_ANSWER_EXPORTS`, `LOST_CAUSE_CALLBACK_EXPORTS`, and `LOST_CAUSE_SWALLOW_EXPORTS` exists, reporting an empty missing list.
