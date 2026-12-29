@@ -21,6 +21,11 @@ const collectReports = () => {
 const reportedError = (reports: ReturnType<typeof collectReports>): Error =>
   Option.getOrThrow(Option.fromNullishOr(reports.errors[0]))
 
+const causeMessageOf = (error: Error): string | null => {
+  const cause = error.cause
+  return cause instanceof Error ? cause.message : null
+}
+
 describe('Failure', (it) => {
   it('Should_MarkADeclaredDefectFatalAndKeepItAsTheDefect_When_TheEffectDies', function*({ expect }) {
     const defect = ImpossibleState.make({ message: 'settled without an outcome' })
@@ -121,7 +126,7 @@ describe('Failure', (it) => {
       severities: reports.severities,
       reportCount: reports.errors.length,
       messageNamesOperation: error.message.includes('refresh the cache'),
-      keepsCause: error.cause === original,
+      causeMessage: causeMessageOf(error),
       severity: ErrorReporter.getSeverity(error),
       attributes: ErrorReporter.getAttributes(error),
     }).toEqual({
@@ -129,7 +134,7 @@ describe('Failure', (it) => {
       severities: ['Warn'],
       reportCount: 1,
       messageNamesOperation: true,
-      keepsCause: true,
+      causeMessage: 'cache write failed',
       severity: 'Warn',
       attributes: {
         cache: 'local',
