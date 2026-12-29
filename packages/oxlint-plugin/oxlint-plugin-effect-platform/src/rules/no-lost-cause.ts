@@ -24,7 +24,7 @@ import {
 const originLabel = (path: string): string => path.replaceAll('/', '.')
 
 const callbackTypedCall =
-  'keep the cause with Failure.wrap(operation, (error) => new <PortError>({ cause: error })), use Failure.bestEffort(operation) or Failure.bestEffortOr(operation, fallback) for acceptable loss, or decide one named error with Effect.catchTag("NamedError", (error) => ...)'
+  "keep the cause with Failure.wrap(operation, (error) => new <PortError>({ cause: error })), use Failure.bestEffort('operation')(effect) or Failure.bestEffortOr('operation', fallback)(effect) for acceptable loss, or decide one named error with Effect.catchTag(\"NamedError\", (error) => ...)"
 
 const memberNameOf = (node: ESTree.MemberExpression): string | null => {
   if (node.computed) {
@@ -46,9 +46,9 @@ const pipeCallOf = (node: ESTree.Node, getScope: GetScope): ESTree.CallExpressio
 
 const swallowTypedCall = (path: string): string => {
   if (path === 'Effect/ignore') {
-    return 'use Failure.bestEffort(operation) for acceptable loss, or Failure.wrap(operation, (error) => new <PortError>({ cause: error })) to keep the cause'
+    return "use Failure.bestEffort('operation')(effect) for acceptable loss, or Failure.wrap(operation, (error) => new <PortError>({ cause: error })) to keep the cause"
   }
-  return 'use Failure.bestEffortOr(operation, fallback) for acceptable loss, or Failure.wrap(operation, (error) => new <PortError>({ cause: error })) to keep the cause'
+  return "use Failure.bestEffortOr('operation', fallback)(effect) for acceptable loss, or Failure.wrap(operation, (error) => new <PortError>({ cause: error })) to keep the cause"
 }
 
 export const noLostCause = defineRule({
@@ -87,7 +87,7 @@ export const noLostCause = defineRule({
       report(
         node,
         'Effect.option',
-        'report the failure with Effect.tapError((error) => ErrorReporter.report(Cause.fail(error))) before Effect.option, or use Failure.bestEffort(operation) for acceptable loss',
+        "report the failure with Effect.tapError((error) => ErrorReporter.report(Cause.fail(error))) before Effect.option, or use Failure.bestEffort('operation')(effect) for acceptable loss",
       )
     }
 
@@ -135,7 +135,7 @@ export const noLostCause = defineRule({
             report(
               node,
               'Effect.option',
-              'report the failure with Effect.tapError((error) => ErrorReporter.report(Cause.fail(error))) before Effect.option, or use Failure.bestEffort(operation) for acceptable loss',
+              "report the failure with Effect.tapError((error) => ErrorReporter.report(Cause.fail(error))) before Effect.option, or use Failure.bestEffort('operation')(effect) for acceptable loss",
             )
           }
         }

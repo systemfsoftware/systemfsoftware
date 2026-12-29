@@ -114,7 +114,7 @@ export const metaNoLostCause = {
   type: 'problem',
   docs: {
     description:
-      'Error callbacks must take and use the caught failure, and failures must not be swallowed without reporting: wrap with Failure.wrap, report with Failure.bestEffort, or decide a known error with Effect.catchTag.',
+      "Error callbacks must take and use the caught failure, and failures must not be swallowed without reporting: wrap with Failure.wrap, report with Failure.bestEffort('operation')(effect), or decide a known error with Effect.catchTag.",
   },
   schema: [],
   messages: {

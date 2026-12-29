@@ -87,7 +87,7 @@ ruleTester.run('no-lost-cause', noLostCause, {
       name: 'Should_Pass_When_BestEffortHandlesAcceptableLoss',
       code: `
         import { Failure } from '@systemfsoftware/effect-machine'
-        const program = Failure.bestEffort(Effect.fail('cache unavailable'))
+        const program = Failure.bestEffort('refresh the cache')(Effect.fail('cache unavailable'))
       `,
     },
     {
