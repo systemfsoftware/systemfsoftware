@@ -6,5 +6,5 @@
     "noEmit": true,
     "tsBuildInfoFile": "node_modules/.cache/tsconfig.node.tsbuildinfo"
   },
-  "include": ["vitest.config.ts"]
+  "include": ["oxlint.config.ts", "vitest.config.ts"]
 }

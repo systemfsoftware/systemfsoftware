@@ -53,8 +53,7 @@
   },
   "scripts": {
     "attw": "attw --pack .",
-    "test:types": "tstyche",
-    "typecheck": "tsc -b"
+    "test:types": "tstyche"
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",

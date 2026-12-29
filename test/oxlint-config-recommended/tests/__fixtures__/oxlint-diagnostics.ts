@@ -2,11 +2,9 @@ import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const PACKAGE = new URL('../../', import.meta.url)
-const LIBRARY = new URL('.', import.meta.resolve('@systemfsoftware/oxlint-config-recommended/package.json'))
 const OXLINT = fileURLToPath(new URL('node_modules/.bin/oxlint', PACKAGE))
 
-const fixtureRoot = (fixture: string): string =>
-  fileURLToPath(new URL(fixture, fixture.startsWith('outside-src-fixture/') ? LIBRARY : PACKAGE))
+const fixtureRoot = (fixture: string): string => fileURLToPath(new URL(fixture, PACKAGE))
 
 export interface OxlintRun {
   readonly fixture: string

@@ -1009,15 +1009,24 @@ importers:
       '@systemfsoftware/module-check':
         specifier: workspace:^
         version: link:../../packages/module-check
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-rule-authoring
       '@systemfsoftware/tsconfig':
         specifier: workspace:^
         version: link:../../packages/toolchain/tsconfig
+      '@systemfsoftware/vitest-config':
+        specifier: ^0.3.0
+        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
       fast-check:
         specifier: ^5.0.1
         version: 5.0.1
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.93.0(oxlint-tsgolint@7.0.2007)
       tsdown:
         specifier: 'catalog:'
         version: 0.23.8(oxc-resolver@11.21.2)(tsrs@7.1.0)(tsx@4.23.13)(typescript@7.1.2)(unrun@0.2.39)
@@ -1036,12 +1045,21 @@ importers:
       '@systemfsoftware/oxlint-config-cell-architecture':
         specifier: workspace:^
         version: link:../../packages/oxlint-presets/oxlint-config-cell-architecture
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-rule-authoring
       '@systemfsoftware/tsconfig':
         specifier: workspace:^
         version: link:../../packages/toolchain/tsconfig
+      '@systemfsoftware/vitest-config':
+        specifier: ^0.3.0
+        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.93.0(oxlint-tsgolint@7.0.2007)
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -1057,12 +1075,24 @@ importers:
       '@systemfsoftware/oxlint-config-dmmf':
         specifier: workspace:^
         version: link:../../packages/oxlint-presets/oxlint-config-dmmf
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-rule-authoring
       '@systemfsoftware/tsconfig':
         specifier: workspace:^
         version: link:../../packages/toolchain/tsconfig
+      '@systemfsoftware/vitest-config':
+        specifier: ^0.3.0
+        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.93.0(oxlint-tsgolint@7.0.2007)
+      oxlint-tsgolint:
+        specifier: catalog:oxlint
+        version: 7.0.2007
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -1078,12 +1108,18 @@ importers:
       '@systemfsoftware/oxlint-config-recommended':
         specifier: workspace:^
         version: link:../../packages/oxlint-presets/oxlint-config-recommended
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-rule-authoring
       '@systemfsoftware/oxlint-plugin-effect-platform':
         specifier: workspace:^
         version: link:../../packages/oxlint-plugin/oxlint-plugin-effect-platform
       '@systemfsoftware/tsconfig':
         specifier: workspace:^
         version: link:../../packages/toolchain/tsconfig
+      '@systemfsoftware/vitest-config':
+        specifier: ^0.3.0
+        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -1093,6 +1129,9 @@ importers:
       oxlint:
         specifier: catalog:oxlint
         version: 1.93.0(oxlint-tsgolint@7.0.2007)
+      oxlint-tsgolint:
+        specifier: catalog:oxlint
+        version: 7.0.2007
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -1108,12 +1147,21 @@ importers:
       '@effect/tsgo':
         specifier: 'catalog:'
         version: 0.70.0
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-rule-authoring
       '@systemfsoftware/tsconfig':
         specifier: workspace:^
         version: link:../../packages/toolchain/tsconfig
+      '@systemfsoftware/vitest-config':
+        specifier: ^0.3.0
+        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.93.0(oxlint-tsgolint@7.0.2007)
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -1129,15 +1177,24 @@ importers:
       '@microsoft/api-extractor':
         specifier: 'catalog:'
         version: 7.60.2(@types/node@26.6.12)
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-rule-authoring
       '@systemfsoftware/tsconfig':
         specifier: workspace:^
         version: link:../../packages/toolchain/tsconfig
       '@systemfsoftware/tsdown-config':
         specifier: workspace:^
         version: link:../../packages/toolchain/tsdown-config
+      '@systemfsoftware/vitest-config':
+        specifier: ^0.3.0
+        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.93.0(oxlint-tsgolint@7.0.2007)
       tsdown:
         specifier: 'catalog:'
         version: 0.23.8(oxc-resolver@11.21.2)(tsrs@7.1.0)(tsx@4.23.13)(typescript@7.1.2)(unrun@0.2.39)

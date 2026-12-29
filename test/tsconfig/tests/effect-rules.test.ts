@@ -79,7 +79,9 @@ const shippedRules = (): ReadonlyArray<string> => {
 }
 
 const severities = (preset: string): Readonly<Record<string, string>> => {
-  const parsed = parseJsonc(readFileSync(import.meta.resolve(`@systemfsoftware/tsconfig/${preset}`), 'utf8')) as {
+  const parsed = parseJsonc(
+    readFileSync(new URL(import.meta.resolve(`@systemfsoftware/tsconfig/${preset}`)), 'utf8'),
+  ) as {
     readonly compilerOptions: {
       readonly plugins: ReadonlyArray<{ readonly diagnosticSeverity: Record<string, string> }>
     }
