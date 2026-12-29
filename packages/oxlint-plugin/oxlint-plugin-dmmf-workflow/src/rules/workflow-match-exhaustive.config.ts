@@ -1,5 +1,5 @@
-import type { ESTree } from '@oxlint/plugins'
-import { Schema as S } from 'effect'
+import type { Context, ESTree } from '@oxlint/plugins'
+import { Option, Schema as S } from 'effect'
 
 type IdentifierNode = ESTree.Node & { type: 'Identifier'; name: string }
 
@@ -16,10 +16,28 @@ export const MISSING_EXHAUSTIVE_MESSAGE =
 
 export const EMPTY_VISITOR = {} as const
 
-/** Test files exercise decisions as fixtures; the regime binds production code. */
-export const TEST_FILE_PATTERN = /\.(test|spec|property\.test|tst)\.[cm]?tsx?$/u
+/** Test files and folders exercise decisions as fixtures; the regime binds production code. */
+export const TEST_FILE_PATTERN = /(?:^|\/)(?:tests|__fixtures__)\/|\.(test|spec|property\.test|tst)\.[cm]?tsx?$/u
 
 export const isTestFile = (filename: string): boolean => TEST_FILE_PATTERN.test(filename)
+
+const TEST_DISCIPLINE_SETTINGS_KEY = '@systemfsoftware/oxlint-plugin-test-discipline'
+
+const PluginSettings = S.Struct({
+  [TEST_DISCIPLINE_SETTINGS_KEY]: S.optional(S.Struct({
+    role: S.optional(S.Literals(['vitest-runner', 'test-library'])),
+  })),
+})
+
+/** A package declaring itself the runner or a testing tool runs effects and draws values by design. */
+export const isTestLibraryPackage = (context: Context): boolean =>
+  Option.exists(
+    S.decodeUnknownOption(PluginSettings)(context.settings),
+    (settings) => settings[TEST_DISCIPLINE_SETTINGS_KEY]?.role !== undefined,
+  )
+
+export const isOutsideProductionScope = (context: Context): boolean =>
+  isTestFile(context.filename) || isTestLibraryPackage(context)
 
 export const isIdentifier = (n: ESTree.Node): n is IdentifierNode => n.type === 'Identifier'
 

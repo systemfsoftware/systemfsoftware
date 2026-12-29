@@ -20,7 +20,7 @@ import {
   USE_EXPECTED,
   USE_FIX,
 } from './no-arbitrary-in-production.config.js'
-import { isTestFile } from './workflow-match-exhaustive.config.js'
+import { isOutsideProductionScope } from './workflow-match-exhaustive.config.js'
 
 export type MessageIds = 'arbitraryAnnotation' | 'arbitraryImport' | 'arbitraryUse'
 
@@ -317,7 +317,7 @@ const annotationPropertiesOf = (
 export const noArbitraryInProduction = defineRule({
   meta,
   create(context: Context) {
-    if (isTestFile(context.filename)) return {}
+    if (isOutsideProductionScope(context)) return {}
     const getScope: GetScope = context.sourceCode.getScope
     const reportedImportKeys = new Set<string>()
     const reportedModuleSources = new Set<string>()
