@@ -109,6 +109,16 @@ export const draw = (Schema: { readonly toArbitrary: () => unknown }) => Schema.
       filename: FILENAME,
     },
     {
+      name: 'Should_Pass_When_ALocalObjectWithItsOwnAnnotateIsCalled',
+      code: `const builder = {
+  annotate(meta: Record<string, unknown>) {
+    return meta
+  },
+}
+export const result = builder.annotate({ toCodecArbitrary: () => 'id' })`,
+      filename: FILENAME,
+    },
+    {
       name: 'Should_Pass_When_TheAnnotationSpreadsAnObjectWithoutAGenerator',
       code: `import * as S from 'effect/Schema'
 const meta = { description: 'an id', toCodecJson: () => S.String }
@@ -183,6 +193,21 @@ export const Shared = S.String.annotate({ toArbitrary: () => 'legacy' })`,
       code: `import * as S from 'effect/Schema'
 const annotations = { toCodecArbitrary: () => 'id' }
 export const Id = S.String.annotate(annotations)`,
+      filename: FILENAME,
+      errors: [annotationError('toCodecArbitrary')],
+    },
+    {
+      name: 'Should_Report_When_TheAnnotatedSchemaIsImportedFromAnotherFile',
+      code: `import { Id } from './id.schema.js'
+export const Annotated = Id.annotate({ toCodecArbitrary: () => 'id' })`,
+      filename: FILENAME,
+      errors: [annotationError('toCodecArbitrary')],
+    },
+    {
+      name: 'Should_Report_When_TheAnnotatedSchemaIsALocalConstantBuiltFromSchema',
+      code: `import * as S from 'effect/Schema'
+const Id = S.String.check(S.isPattern(/^[a-z]+$/))
+export const Annotated = Id.annotate({ toCodecArbitrary: () => 'id' })`,
       filename: FILENAME,
       errors: [annotationError('toCodecArbitrary')],
     },

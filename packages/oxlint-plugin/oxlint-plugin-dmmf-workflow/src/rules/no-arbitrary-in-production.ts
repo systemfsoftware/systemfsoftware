@@ -194,13 +194,71 @@ const schemaMemberOf = (origin: ImportOrigin): string | null => {
   return null
 }
 
+type ReceiverKind = 'schema' | 'notSchema' | 'unresolved'
+
+const PLAIN_NON_SCHEMA_NODES: Readonly<Record<string, true>> = {
+  ObjectExpression: true,
+  NewExpression: true,
+  ArrayExpression: true,
+  Literal: true,
+  FunctionExpression: true,
+  ArrowFunctionExpression: true,
+  ClassExpression: true,
+}
+
+const receiverRootOf = (raw: ESTree.Node): ESTree.Node => {
+  let current = expressionInner(raw)
+  for (let hop = 0; hop < MAX_ALIAS_HOPS; hop += 1) {
+    if (current.type === 'MemberExpression') {
+      current = expressionInner(current.object)
+      continue
+    }
+    if (current.type === 'CallExpression') {
+      const callee = expressionInner(current.callee)
+      if (callee.type === 'MemberExpression') {
+        current = expressionInner(callee.object)
+        continue
+      }
+    }
+    return current
+  }
+  return current
+}
+
+const receiverKindOf = (
+  raw: ESTree.Node,
+  getScope: GetScope,
+  hops: number,
+): ReceiverKind => {
+  if (hops > MAX_ALIAS_HOPS) return 'unresolved'
+  const root = receiverRootOf(raw)
+  if (PLAIN_NON_SCHEMA_NODES[root.type] === true) return 'notSchema'
+  const origin = resolveImportOrigin(root, getScope)
+  if (origin !== null) return 'schema'
+  if (root.type !== 'Identifier') return 'unresolved'
+  const variable = localVariable(root.name, getScope, root)
+  if (variable === null) return 'unresolved'
+  for (const def of variable.defs) {
+    const declarator = def.node
+    if (declarator.type !== 'VariableDeclarator') continue
+    const declaration: ESTree.Node & { readonly init?: ESTree.Node | null } = declarator
+    const init = declaration.init
+    if (init === null || init === undefined) continue
+    return receiverKindOf(init, getScope, hops + 1)
+  }
+  return 'unresolved'
+}
+
 const annotationArgumentIndex = (
   call: ESTree.CallExpression,
   getScope: GetScope,
 ): number | null => {
   const callee = call.callee
   const methodName = staticMemberName(callee)
-  if (methodName !== null && ANNOTATE_MEMBERS.has(methodName)) return 0
+  if (methodName !== null && ANNOTATE_MEMBERS.has(methodName)) {
+    if (callee.type !== 'MemberExpression') return null
+    return receiverKindOf(callee.object, getScope, 0) === 'notSchema' ? null : 0
+  }
   const origin = resolveImportOrigin(callee, getScope)
   if (origin === null) return null
   const member = schemaMemberOf(origin)
