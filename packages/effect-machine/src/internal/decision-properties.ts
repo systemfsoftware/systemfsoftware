@@ -142,15 +142,6 @@ class LineHeld extends Schema.TaggedClass<LineHeld, { readonly brand: unique sym
   readonly [StockFamily] = StockFamily
 }
 
-const holdLines = makeWorkflow({
-  name: 'inventory.hold_lines',
-  command: ReserveStockCommand,
-  decision: Schema.Array(LineHeld),
-  error: Schema.Never,
-  decide: (command: ReserveCommand) =>
-    Result.succeed(Array.from({ length: command.quantity }, () => LineHeld.make({ sku: command.sku }))),
-})
-
 const FieldName = Schema.String.pipe(Schema.check(Schema.isPattern(/^f[a-z]{0,6}$/)))
 
 // A list event whose one field has a drawn name, so a refusal has to name the field that was drawn.
@@ -330,15 +321,6 @@ const repeatedKeys = (name: string, count: number): ReadonlyArray<string> => [
   ...count > 8 ? [`workflow.${name}.omitted`] : [],
 ]
 
-const listAnswer = (decide: typeof decideWorkflow, command: ReserveCommand) =>
-  Effect.withSpan(
-    Effect.gen(function*() {
-      const events = yield* decide(holdLines, command)
-      return { events, span: snapshotOf(yield* currentSpan) }
-    }),
-    'list.operation',
-  )
-
 const refusedThenReserved = (decide: typeof decideWorkflow, first: ReserveCommand, second: ReserveCommand) =>
   Effect.withSpan(
     Effect.gen(function*() {
@@ -496,6 +478,24 @@ const runStockMachine = (sku: string, quantity: number) =>
 
 if (import.meta.vitest !== void 0) {
   const { it } = await import('@systemfsoftware/vitest')
+
+  const holdLines = makeWorkflow({
+    name: 'inventory.hold_lines',
+    command: ReserveStockCommand,
+    decision: Schema.Array(LineHeld),
+    error: Schema.Never,
+    decide: (command: ReserveCommand) =>
+      Result.succeed(Array.from({ length: command.quantity }, () => LineHeld.make({ sku: command.sku }))),
+  })
+
+  const listAnswer = (decide: typeof decideWorkflow, command: ReserveCommand) =>
+    Effect.withSpan(
+      Effect.gen(function*() {
+        const events = yield* decide(holdLines, command)
+        return { events, span: snapshotOf(yield* currentSpan) }
+      }),
+      'list.operation',
+    )
 
   it.effect.prop(
     '∀q_PlainOperation_=Recorded',

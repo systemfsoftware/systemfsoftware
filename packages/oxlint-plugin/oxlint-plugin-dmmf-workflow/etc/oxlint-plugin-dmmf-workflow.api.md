@@ -28,6 +28,7 @@ const _default: {
         'machine-built-is-run': Rule;
         'no-layer-any': Rule;
         'no-arbitrary-in-production': Rule;
+        'workflow-decides-something': Rule;
     };
     configs: {
         recommended: {

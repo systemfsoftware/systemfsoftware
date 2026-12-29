@@ -42,43 +42,11 @@ class JudgeAnswer extends Schema.TaggedClass<JudgeAnswer, { readonly brand: uniq
   value: Schema.String,
 }) {}
 
-const answerDecision = makeWorkflow({
-  name: 'test.answer_decision',
-  command: JudgeAnswer,
-  decision: Schema.Union([Accepted, Refused]),
-  error: Schema.Never,
-  decide: (answer) =>
-    Match.value(answer.value.length > 0).pipe(
-      Match.when(true, () => Result.succeed(Accepted.make({ value: answer.value }))),
-      Match.when(false, () => Result.succeed(Refused.make({}))),
-      Match.exhaustive,
-    ),
-})
-
 class Greeter extends Service<Greeter, {
   readonly greet: () => Effect.Effect<typeof Answer.Type, never>
 }>()('@systemfsoftware/effect-machine/tests/Greeter') {}
 
 const toDone = (value: string) => Done.make({ value })
-
-const greeterMachine = make({
-  outcomes: [Done],
-  start: (_input: undefined) => Asking.make({}),
-  states: {
-    Asking: work(Asking, {
-      run: () => Greeter.calls.greet(),
-      answer: Answer,
-      within: () => Duration.seconds(1),
-      decide: { workflow: answerDecision, command: (_state, answer) => JudgeAnswer.make({ value: answer.value }) },
-      on: {
-        Accepted: (_state, decision) => toDone(decision.value),
-        Refused: () => toDone(''),
-        Undecodable: () => toDone(''),
-        TimedOut: () => toDone(''),
-      },
-    }),
-  },
-})
 
 const failureText = <A>(exit: Exit.Exit<A>) =>
   Exit.match(exit, { onSuccess: () => '', onFailure: (cause) => String(Cause.squash(cause)) })
@@ -178,6 +146,38 @@ const infiniteMachine = make({
 
 if (import.meta.vitest !== void 0) {
   const { it } = await import('@systemfsoftware/vitest')
+
+  const answerDecision = makeWorkflow({
+    name: 'test.answer_decision',
+    command: JudgeAnswer,
+    decision: Schema.Union([Accepted, Refused]),
+    error: Schema.Never,
+    decide: (answer) =>
+      Match.value(answer.value.length > 0).pipe(
+        Match.when(true, () => Result.succeed(Accepted.make({ value: answer.value }))),
+        Match.when(false, () => Result.succeed(Refused.make({}))),
+        Match.exhaustive,
+      ),
+  })
+
+  const greeterMachine = make({
+    outcomes: [Done],
+    start: (_input: undefined) => Asking.make({}),
+    states: {
+      Asking: work(Asking, {
+        run: () => Greeter.calls.greet(),
+        answer: Answer,
+        within: () => Duration.seconds(1),
+        decide: { workflow: answerDecision, command: (_state, answer) => JudgeAnswer.make({ value: answer.value }) },
+        on: {
+          Accepted: (_state, decision) => toDone(decision.value),
+          Refused: () => toDone(''),
+          Undecodable: () => toDone(''),
+          TimedOut: () => toDone(''),
+        },
+      }),
+    },
+  })
 
   it.effect.prop(
     '∀p_Run_=ReceiverBound',
@@ -310,7 +310,7 @@ if (import.meta.vitest !== void 0) {
   it.effect.prop(
     '∀d_Run_=DeadlineRestarts',
     {
-      of: [Schema.Literals([1, 2, 5, 10, 20])],
+      of: [Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 20 })))],
       subject: run,
       cover: {
         short: [(delay) => delay === 1, 0.05],

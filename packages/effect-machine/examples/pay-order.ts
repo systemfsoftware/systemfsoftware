@@ -20,13 +20,11 @@ class ChargeAccepted extends Schema.TaggedClass<ChargeAccepted, { readonly brand
   readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
 }
 
-class ChargeRefused
-  extends Schema.TaggedClass<ChargeRefused, { readonly brand: unique symbol }>()('ChargeRefused', {})
+class ChargeDeclined
+  extends Schema.TaggedError<ChargeDeclined, { readonly brand: unique symbol }>()('ChargeDeclined', {})
 {
   readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
 }
-
-const ChargeDecision = Schema.Union([ChargeAccepted, ChargeRefused])
 
 class JudgeCharge extends Schema.TaggedClass<JudgeCharge, { readonly brand: unique symbol }>()('JudgeCharge', {
   answer: ChargeAnswer,
@@ -35,12 +33,12 @@ class JudgeCharge extends Schema.TaggedClass<JudgeCharge, { readonly brand: uniq
 const chargeDecision = Workflow.make({
   name: 'payments.charge',
   command: JudgeCharge,
-  decision: ChargeDecision,
-  error: Schema.Never,
+  decision: ChargeAccepted,
+  error: ChargeDeclined,
   decide: ({ answer }) =>
     Match.value(answer).pipe(
       Match.tag('Charged', ({ receipt }) => Result.succeed(ChargeAccepted.make({ receipt }))),
-      Match.tag('Declined', () => Result.succeed(ChargeRefused.make({}))),
+      Match.tag('Declined', () => Result.fail(ChargeDeclined.make({}))),
       Match.exhaustive,
     ),
 })
@@ -67,7 +65,7 @@ const payOrderMachine = Machine.make({
       },
       on: {
         ChargeAccepted: (_state, decision) => Paid.make({ receipt: decision.receipt }),
-        ChargeRefused: () => Unpaid.make({ reason: 'declined' }),
+        ChargeDeclined: () => Unpaid.make({ reason: 'declined' }),
         Undecodable: () => Unpaid.make({ reason: 'unreadable' }),
         TimedOut: () => Unpaid.make({ reason: 'late' }),
       },

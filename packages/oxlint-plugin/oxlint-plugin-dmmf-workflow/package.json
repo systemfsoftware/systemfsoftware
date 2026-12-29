@@ -52,6 +52,7 @@
   "dependencies": {
     "@oxc-project/types": "catalog:",
     "@oxlint/plugins": "catalog:oxlint",
+    "oxc-parser": "catalog:",
     "@pnpm/logger": "catalog:",
     "@pnpm/workspace.projects-reader": "catalog:",
     "@pnpm/workspace.root-finder": "catalog:",

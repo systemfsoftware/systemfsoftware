@@ -10,6 +10,7 @@ import { makeFileLocation } from './rules/make-file-location.js'
 import { noArbitraryInProduction } from './rules/no-arbitrary-in-production.js'
 import { noLayerAny } from './rules/no-layer-any.js'
 import { workBelongsToPorts } from './rules/work-belongs-to-ports.js'
+import { workflowDecidesSomething } from './rules/workflow-decides-something.js'
 import { workflowFileExportTopology } from './rules/workflow-file-export-topology.js'
 import { workflowFileMakePresence } from './rules/workflow-file-make-presence.js'
 import { workflowMatchExhaustive } from './rules/workflow-match-exhaustive.js'
@@ -52,6 +53,9 @@ const rule = (name: string): string => `${PLUGIN_NAME}/${name}`
  *   import or use of `effect/Arbitrary`, `Schema.toArbitrary`, `fast-check` or
  *   `effect/testing/FastCheck`. Test files and in-source `import.meta.vitest`
  *   blocks stay out of scope.
+ * - `workflow-decides-something` - a `Workflow.make` whose `error` is `Schema.Never`
+ *   and whose decision has one outcome, two empty outcomes or one empty outcome
+ *   of two: plain function, boolean predicate or `Option` instead.
  *
  * The next five hold a decision to its own `<stem>.workflow.ts` file:
  *
@@ -79,6 +83,7 @@ const recommendedRules = {
   [rule('machine-built-is-run')]: 'error',
   [rule('no-layer-any')]: 'error',
   [rule('no-arbitrary-in-production')]: 'error',
+  [rule('workflow-decides-something')]: 'error',
 } as const
 
 const workflowComplexity: readonly OxlintOverride[] = [
@@ -108,6 +113,7 @@ export default {
     'machine-built-is-run': machineBuiltIsRun,
     'no-layer-any': noLayerAny,
     'no-arbitrary-in-production': noArbitraryInProduction,
+    'workflow-decides-something': workflowDecidesSomething,
   },
   configs: {
     recommended: {
