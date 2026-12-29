@@ -844,6 +844,10 @@
   dir: packages/effect-machine
   intents:
     - strict-workflows-return
+"@systemfsoftware/effect-machine@1.0.0-beta.1":
+  dir: packages/effect-machine
+  intents:
+    - tsconfig-input-refresh
 "@systemfsoftware/effect-memfs@1.2.0":
   dir: packages/effect-memfs
   intents:
@@ -1632,6 +1636,10 @@
   dir: omp/plugins/omp-typescript-discipline
   intents:
     - rebuilt-with-new-tsconfig
+"@systemfsoftware/omp-typescript-discipline@1.1.4-beta.1":
+  dir: omp/plugins/omp-typescript-discipline
+  intents:
+    - tsconfig-input-refresh
 "@systemfsoftware/oxlint-config-cell-architecture@1.0.0":
   dir: packages/oxlint-presets/oxlint-config-cell-architecture
   intents:
@@ -1674,6 +1682,10 @@
   dir: packages/oxlint-presets/oxlint-config-cell-architecture
   intents:
     - rebuilt-with-new-tsconfig
+"@systemfsoftware/oxlint-config-cell-architecture@8.0.0-beta.2":
+  dir: packages/oxlint-presets/oxlint-config-cell-architecture
+  intents:
+    - tsconfig-input-refresh
 "@systemfsoftware/oxlint-config-dmmf@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-dmmf
   intents:
@@ -1716,6 +1728,10 @@
   dir: packages/oxlint-presets/oxlint-config-dmmf
   intents:
     - strict-workflows-return
+"@systemfsoftware/oxlint-config-dmmf@7.0.0-beta.4":
+  dir: packages/oxlint-presets/oxlint-config-dmmf
+  intents:
+    - tsconfig-input-refresh
 "@systemfsoftware/oxlint-config-recommended@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1752,6 +1768,10 @@
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
     - strict-workflows-return
+"@systemfsoftware/oxlint-config-recommended@11.0.0-beta.5":
+  dir: packages/oxlint-presets/oxlint-config-recommended
+  intents:
+    - no-direct-node
 "@systemfsoftware/oxlint-config-recommended@2.0.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1804,6 +1824,10 @@
   dir: packages/oxlint-presets/oxlint-config-rule-authoring
   intents:
     - rebuilt-with-new-tsconfig
+"@systemfsoftware/oxlint-config-rule-authoring@3.0.7-beta.2":
+  dir: packages/oxlint-presets/oxlint-config-rule-authoring
+  intents:
+    - tsconfig-input-refresh
 "@systemfsoftware/oxlint-config@0.1.0":
   dir: packages/oxlint-plugin/oxlint-config
   intents:
@@ -1855,6 +1879,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
   intents:
     - no-filename-rules
+"@systemfsoftware/oxlint-plugin-cell-architecture@8.0.0-beta.1":
+  dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
+  intents:
+    - tsconfig-input-refresh
 "@systemfsoftware/oxlint-plugin-cell-vocabulary@1.1.0":
   dir: packages/oxlint-plugins/cell-vocabulary
   intents:
@@ -1940,6 +1968,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
   intents:
     - strict-workflows-return
+"@systemfsoftware/oxlint-plugin-dmmf-workflow@9.0.0-beta.3":
+  dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
+  intents:
+    - tsconfig-input-refresh
 "@systemfsoftware/oxlint-plugin-effect-dmmf@2.0.0":
   dir: packages/oxlint-plugins/effect-dmmf
   intents:
@@ -2098,6 +2130,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
   intents:
     - rebuilt-with-new-tsconfig
+"@systemfsoftware/oxlint-plugin-effect-platform@4.0.0-beta.0":
+  dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
+  intents:
+    - no-direct-node
 "@systemfsoftware/oxlint-plugin-effect-schema@2.0.0":
   dir: packages/oxlint-plugins/effect-schema
   intents:
@@ -2375,6 +2411,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
     - test-discipline-general-rules
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.7":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - tsconfig-input-refresh
 "@systemfsoftware/oxlint-plugin-test-discipline@3.6.0":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
@@ -3634,6 +3674,10 @@
   dir: packages/toolchain/tsconfig
   intents:
     - error-tags-are-short-names
+"@systemfsoftware/tsconfig@2.4.0-beta.1":
+  dir: packages/toolchain/tsconfig
+  intents:
+    - no-node-tsconfig
 "@systemfsoftware/tsdown-config@0.2.5-beta.0":
   dir: packages/toolchain/tsdown-config
   intents:
@@ -3643,6 +3687,10 @@
   dir: packages/toolchain/tsdown-config
   intents:
     - rebuilt-with-new-tsconfig
+"@systemfsoftware/tsdown-config@0.2.5-beta.2":
+  dir: packages/toolchain/tsdown-config
+  intents:
+    - tsconfig-input-refresh
 "@systemfsoftware/vitest-config@0.1.0":
   dir: packages/toolchain/vitest-config
   intents:

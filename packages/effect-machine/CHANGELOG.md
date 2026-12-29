@@ -1,5 +1,11 @@
 # @systemfsoftware/effect-machine
 
+## 1.0.0-beta.1
+
+### Patch Changes
+
+- Rebuilt against the updated shared TypeScript configuration inputs. No published API changes.
+
 ## 1.0.0-beta.0
 
 ### Major Changes

@@ -1,5 +1,11 @@
 # @systemfsoftware/oxlint-plugin-test-discipline
 
+## 11.0.0-beta.7
+
+### Patch Changes
+
+- Rebuilt against the updated shared TypeScript configuration inputs. No published API changes.
+
 ## 11.0.0-beta.6
 
 ### Minor Changes
