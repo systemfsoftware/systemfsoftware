@@ -25,20 +25,13 @@ const Expired = Schema.TaggedStruct('Expired', { at: Schema.Finite })
 const Waiting = Schema.TaggedStruct('Waiting', {})
 const Asking = Schema.TaggedStruct('Asking', {})
 
-const AnswerTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/tests/AnswerDecision')
-type AnswerTypeId = typeof AnswerTypeId
-
 class Accepted extends Schema.TaggedClass<Accepted, { readonly brand: unique symbol }>()('Accepted', {
   value: Schema.String,
-}) {
-  readonly [AnswerTypeId] = AnswerTypeId
-}
+}) {}
 
 class Refused extends Schema.TaggedClass<Refused, { readonly brand: unique symbol }>()('Refused', {
   reason: Schema.String,
-}) {
-  readonly [AnswerTypeId] = AnswerTypeId
-}
+}) {}
 
 class JudgeAnswer extends Schema.TaggedClass<JudgeAnswer, { readonly brand: unique symbol }>()('JudgeAnswer', {
   value: Schema.String,
@@ -137,17 +130,16 @@ const countMachine = make({
   },
 })
 
-const Sig = Schema.TaggedStruct('Sig', { beats: Schema.Int })
-const Restarting = Schema.TaggedStruct('Restarting', { seen: Schema.Int })
+const Sig = Schema.TaggedStruct('Sig', {})
 const restartMachine = make({
   outcomes: [Expired],
-  start: (_input: undefined) => Restarting.make({ seen: 0 }),
+  start: (_input: undefined) => Waiting.make({}),
   states: {
-    Restarting: wait(Restarting, {
+    Waiting: wait(Waiting, {
       signals: [Sig],
       within: () => Duration.millis(100),
       on: {
-        Sig: (state, sig) => Restarting.make({ seen: state.seen + sig.beats }),
+        Sig: () => Waiting.make({}),
         TimedOut: (_state, fact) => Expired.make({ at: fact.at }),
       },
     }),
@@ -310,29 +302,22 @@ if (import.meta.vitest !== void 0) {
       ),
   )
 
-  it.effect.prop(
-    '∀d_Run_=DeadlineRestarts',
-    {
-      of: [Schema.Literals([1, 2, 5, 10, 20]), Schema.Int],
-      subject: run,
-      cover: {
-        short: [(delay) => delay === 1, 0.05],
-        long: [(delay) => delay === 20, 0.05],
-      },
-    },
-    (runMachine, [delay, beats]) =>
+  it('Should_RestartTheDeadlineOnSignal_When_SignalArrivesBeforeFiveDelays', function*({ expect }) {
+    const delays = [1, 2, 5, 10, 20]
+    const runs = yield* Effect.forEach(delays, (delay) =>
       Effect.gen(function*() {
         const startedAt = yield* Clock.currentTimeMillis
-        const outcome = yield* runMachine(restartMachine, {
+        const outcome = yield* run(restartMachine, {
           input: undefined,
           signals: Stream.fromEffect(
-            TestClock.adjust(Duration.millis(delay)).pipe(Effect.as(Sig.make({ beats }))),
+            TestClock.adjust(Duration.millis(delay)).pipe(Effect.as(Sig.make({}))),
           ),
           layer: Layer.empty,
         })
-        return outcome.at === startedAt + delay + 100
-      }),
-  )
+        return { actual: outcome.at, expected: startedAt + delay + 100 }
+      }))
+    yield* expect(runs.map(({ actual }) => actual)).toEqual(runs.map(({ expected }) => expected))
+  })
 
   it.effect.prop(
     '∀w_Run_=InfiniteDeadlineNamesState',

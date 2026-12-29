@@ -9,26 +9,17 @@ export class Decoded extends S.Class<Decoded, { readonly brand: unique symbol }>
   static readonly [Workflow.InstrumentationBrand] = { length: 'app.test.length' } as const
 }
 
-const DecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/test-types/InterpreterDecide')
-type DecisionTypeId = typeof DecisionTypeId
-
 export class Admitted extends S.TaggedClass<Admitted, { readonly brand: unique symbol }>()('Admitted', {
   length: S.Finite,
-}) {
-  readonly [DecisionTypeId] = DecisionTypeId
-}
+}) {}
 
 export class Rejected extends S.TaggedClass<Rejected, { readonly brand: unique symbol }>()('Rejected', {
   why: S.String,
-}) {
-  readonly [DecisionTypeId] = DecisionTypeId
-}
+}) {}
 
 export class Malformed extends S.TaggedError<Malformed, { readonly brand: unique symbol }>()('Malformed', {
   length: S.Int,
-}) {
-  readonly [DecisionTypeId] = DecisionTypeId
-}
+}) {}
 
 export class InfraCrashError
   extends S.TaggedError<InfraCrashError, { readonly brand: unique symbol }>()('InfraCrashError', {

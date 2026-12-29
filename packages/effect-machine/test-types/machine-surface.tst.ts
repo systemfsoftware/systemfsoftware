@@ -117,38 +117,25 @@ const fakeWorkflow = {
 
 const Vague = Schema.Struct({ _tag: Schema.String })
 
-const CollisionId: unique symbol = Symbol.for(
-  '@systemfsoftware/effect-machine/test-types/test/machine-surface.tst/Collision',
-)
-type CollisionId = typeof CollisionId
-
 class CollisionOk extends Schema.TaggedClass<CollisionOk, { readonly brand: unique symbol }>()('CollisionOk', {
   value: Schema.String,
-}) {
-  readonly [CollisionId] = CollisionId
-}
+}) {}
 
 class CollisionSourceFailed
   extends Schema.TaggedClass<CollisionSourceFailed, { readonly brand: unique symbol }>()('SourceFailed', {
     value: Schema.String,
   })
-{
-  readonly [CollisionId] = CollisionId
-}
+{}
 
 class CollisionUndecodable
   extends Schema.TaggedClass<CollisionUndecodable, { readonly brand: unique symbol }>()('Undecodable', {
     value: Schema.String,
   })
-{
-  readonly [CollisionId] = CollisionId
-}
+{}
 
 class CollisionTimedOut extends Schema.TaggedClass<CollisionTimedOut, { readonly brand: unique symbol }>()('TimedOut', {
   value: Schema.String,
-}) {
-  readonly [CollisionId] = CollisionId
-}
+}) {}
 
 class CollisionErrorSourceFailed
   extends Schema.TaggedError<CollisionErrorSourceFailed, { readonly brand: unique symbol }>()('SourceFailed', {

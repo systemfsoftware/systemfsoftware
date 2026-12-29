@@ -5,9 +5,6 @@ import * as S from 'effect/Schema'
 
 import { CommandRefused } from './Command.fixture.js'
 
-const DecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/test-types/Decision')
-type DecisionTypeId = typeof DecisionTypeId
-
 export class TaggedCmd extends S.TaggedClass<TaggedCmd, { readonly brand: unique symbol }>()('TaggedCmd', {
   value: S.Int,
 }) {
@@ -16,15 +13,11 @@ export class TaggedCmd extends S.TaggedClass<TaggedCmd, { readonly brand: unique
 
 export class DecisionOne extends S.TaggedClass<DecisionOne, { readonly brand: unique symbol }>()('DecisionOne', {
   value: S.Int,
-}) {
-  readonly [DecisionTypeId] = DecisionTypeId
-}
+}) {}
 
 export class DecisionTwo extends S.TaggedClass<DecisionTwo, { readonly brand: unique symbol }>()('DecisionTwo', {
   reason: S.String,
-}) {
-  readonly [DecisionTypeId] = DecisionTypeId
-}
+}) {}
 
 export const Decision = S.Union([DecisionOne, DecisionTwo])
 
