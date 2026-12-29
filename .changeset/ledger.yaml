@@ -1788,6 +1788,10 @@
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
     - libraries-without-test-folders
+"@systemfsoftware/oxlint-config-recommended@11.0.0-beta.7":
+  dir: packages/oxlint-presets/oxlint-config-recommended
+  intents:
+    - refuse-lane-tests-in-src
 "@systemfsoftware/oxlint-config-recommended@2.0.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -2420,6 +2424,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
     - test-helper-advice
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.10":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - refuse-lane-tests-in-src
 "@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.2":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
