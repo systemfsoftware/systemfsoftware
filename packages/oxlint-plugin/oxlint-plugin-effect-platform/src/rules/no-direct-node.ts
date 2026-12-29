@@ -3,16 +3,15 @@ import type { Context, ESTree } from '@oxlint/plugins'
 import { Effect, Schema as S } from 'effect'
 
 import {
-  cryptoSubtleVerdict,
+  cryptoGlobalMemberVerdict,
   getBuiltinModuleVerdict,
   importVerdict,
-  isFixtureFile,
   isPlatformFile,
   meta,
   Options,
   requireVerdict,
 } from './no-direct-node.config.js'
-import type { Verdict } from './no-direct-node.config.js'
+import type { CryptoGlobalMember, Verdict } from './no-direct-node.config.js'
 import { isGlobalReference, isIdentifierNode, variableOfReference } from './scope.js'
 import type { GetScope, IdentifierNode, VariableLike } from './scope.js'
 
@@ -22,6 +21,7 @@ type NodeReference =
   | { readonly kind: 'process' }
   | { readonly kind: 'global' }
   | { readonly kind: 'crypto' }
+  | { readonly kind: 'cryptoMember'; readonly member: CryptoGlobalMember }
   | { readonly kind: 'require' }
   | { readonly kind: 'getBuiltinModule' }
 
@@ -44,10 +44,17 @@ const memberKeyOf = (member: ESTree.MemberExpression): string | null => {
   return member.property.type === 'Identifier' ? member.property.name : null
 }
 
+const cryptoGlobalMemberOf = (key: string): CryptoGlobalMember | null =>
+  key === 'subtle' || key === 'randomUUID' || key === 'getRandomValues' ? key : null
+
 const projectReference = (base: NodeReference | null, key: string): NodeReference | null => {
   if (base === null) return null
   if (base.kind === 'global' && key === 'process') return { kind: 'process' }
   if (base.kind === 'global' && key === 'crypto') return { kind: 'crypto' }
+  if (base.kind === 'crypto') {
+    const member = cryptoGlobalMemberOf(key)
+    if (member !== null) return { kind: 'cryptoMember', member }
+  }
   if (base.kind === 'process' && key === 'getBuiltinModule') return { kind: 'getBuiltinModule' }
   return null
 }
@@ -141,7 +148,6 @@ const exportSpecifierMember = (node: ESTree.ExportNamedDeclaration): string | nu
 export const noDirectNode = defineRule({
   meta,
   create(context: Context) {
-    if (isFixtureFile(context.filename)) return {}
     const options = decodeOptions(context.options[0] ?? {})
     if (isPlatformFile(context.filename, options.platformFiles)) return {}
     const getScope: GetScope = context.sourceCode.getScope
@@ -219,6 +225,24 @@ export const noDirectNode = defineRule({
     }
 
     return {
+      Identifier(node: IdentifierNode) {
+        const reference = resolveNodeReference(node, getScope, 0)
+        if (reference?.kind !== 'cryptoMember') return
+        const parent = node.parent ?? null
+        if (
+          reference.member === 'subtle' &&
+          parent !== null &&
+          parent.type === 'MemberExpression' &&
+          parent.object === node
+        ) {
+          const member = memberKeyOf(parent)
+          if (member !== null) {
+            report(cryptoGlobalMemberVerdict(sourceCode.getText(parent), reference.member, member), parent)
+            return
+          }
+        }
+        report(cryptoGlobalMemberVerdict(sourceCode.getText(node), reference.member, null), node)
+      },
       ImportDeclaration(node: ESTree.ImportDeclaration) {
         reportImport(node, node.source, 'static import', importSpecifierMember(node))
       },
@@ -242,18 +266,23 @@ export const noDirectNode = defineRule({
       },
 
       MemberExpression(node: ESTree.MemberExpression) {
-        if (memberKeyOf(node) !== 'subtle') return
+        const key = memberKeyOf(node)
+        if (key === null) return
         if (!isCryptoReference(node.object)) return
+        const member = cryptoGlobalMemberOf(key)
+        if (member === null) return
         const written = sourceCode.getText(node)
-        const parent = node.parent ?? null
-        if (parent !== null && parent.type === 'MemberExpression' && parent.object === node) {
-          const member = memberKeyOf(parent)
-          if (member !== null) {
-            report(cryptoSubtleVerdict(sourceCode.getText(parent), member), node)
-            return
+        if (member === 'subtle') {
+          const parent = node.parent ?? null
+          if (parent !== null && parent.type === 'MemberExpression' && parent.object === node) {
+            const nested = memberKeyOf(parent)
+            if (nested !== null) {
+              report(cryptoGlobalMemberVerdict(sourceCode.getText(parent), member, nested), node)
+              return
+            }
           }
         }
-        report(cryptoSubtleVerdict(written, null), node)
+        report(cryptoGlobalMemberVerdict(written, member, null), node)
       },
     }
   },

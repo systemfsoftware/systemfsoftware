@@ -1,3 +1,7 @@
+// Global `crypto` is not redeclared here: a base preset with `lib: ["dom"]` already
+// declares `var crypto: Crypto` and its members, so a second declaration conflicts
+// and interface merging cannot replace their types. The lint rule refuses
+// crypto.subtle, crypto.randomUUID, and crypto.getRandomValues with the fix.
 declare var process:
   'Node is not reachable from source. Hash: const digest = yield* Digest.Digest from "effect/crypto/Digest", then yield* digest.digestHex(Digest.sha256, bytes); provide NodeCrypto.layerDigest from "@effect/platform-node" once, in the platform file.'
 declare function require(

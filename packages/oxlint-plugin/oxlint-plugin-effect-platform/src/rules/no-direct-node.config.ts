@@ -33,6 +33,9 @@ const SECURE_RANDOM_FIX =
 const UUID_FIX =
   '`const random = yield* SecureRandom.SecureRandom` from "effect/crypto/SecureRandom", then `yield* random.uuidV4()`; provide `NodeCrypto.layerSecureRandom` from "@effect/platform-node" once, in the platform file'
 
+const GET_RANDOM_VALUES_FIX =
+  '`const random = yield* SecureRandom.SecureRandom` from "effect/crypto/SecureRandom", then `yield* random.randomBytes(view.byteLength)` and copy into `view`; provide `NodeCrypto.layerSecureRandom` from "@effect/platform-node" once, in the platform file'
+
 const FILE_SYSTEM_GUIDANCE: Guidance = {
   expected: 'file system access through the FileSystem service',
   fix:
@@ -56,20 +59,32 @@ export const DIGEST_GUIDANCE: Guidance = {
   fix: DIGEST_FIX,
 }
 
+const MAC_GUIDANCE: Guidance = {
+  expected: 'HMAC signing and verification through the Mac service',
+  fix: MAC_FIX,
+}
+
+const RANDOM_BYTES_GUIDANCE: Guidance = {
+  expected: 'cryptographically secure random bytes through the SecureRandom service',
+  fix: SECURE_RANDOM_FIX,
+}
+
+const GET_RANDOM_VALUES_GUIDANCE: Guidance = {
+  expected: 'cryptographically secure random bytes through the SecureRandom service',
+  fix: GET_RANDOM_VALUES_FIX,
+}
+
+const RANDOM_UUID_GUIDANCE: Guidance = {
+  expected: 'a UUID through the SecureRandom service',
+  fix: UUID_FIX,
+}
+
 export const CRYPTO_MEMBER_GUIDANCE: Readonly<Record<string, Guidance>> = {
   createHash: DIGEST_GUIDANCE,
-  createHmac: {
-    expected: 'HMAC signing and verification through the Mac service',
-    fix: MAC_FIX,
-  },
-  randomBytes: {
-    expected: 'cryptographically secure random bytes through the SecureRandom service',
-    fix: SECURE_RANDOM_FIX,
-  },
-  randomUUID: {
-    expected: 'a UUID through the SecureRandom service',
-    fix: UUID_FIX,
-  },
+  createHmac: MAC_GUIDANCE,
+  getRandomValues: GET_RANDOM_VALUES_GUIDANCE,
+  randomBytes: RANDOM_BYTES_GUIDANCE,
+  randomUUID: RANDOM_UUID_GUIDANCE,
 }
 
 export const CRYPTO_MODULE_GUIDANCE: Guidance = {
@@ -163,10 +178,6 @@ export const LIBRARY_GUIDANCE: ReadonlyArray<readonly [string, Guidance]> = [
     fix: 'use `import * as Stream from "effect/Stream"`',
   }],
 ]
-
-export const FIXTURE_PATH = /(^|\/)(?:__fixtures__|fixtures|testResources)\//u
-
-export const isFixtureFile = (filename: string): boolean => FIXTURE_PATH.test(filename.replaceAll('\\', '/'))
 
 export const isPlatformFile = (filename: string, platformFiles: readonly string[]): boolean => {
   const candidate = filename.replaceAll('\\', '/')
@@ -283,18 +294,31 @@ export const getBuiltinModuleVerdict = (
   }
 }
 
-export const cryptoSubtleVerdict = (written: string, member: string | null): Verdict => ({
-  name: `\`${written}\``,
-  expected: member === 'digest' ? DIGEST_GUIDANCE.expected : CRYPTO_SUBTLE_GUIDANCE.expected,
-  actual: `\`${written}\` reaches WebCrypto directly`,
-  fix: member === 'digest' ? DIGEST_GUIDANCE.fix : CRYPTO_SUBTLE_GUIDANCE.fix,
-})
+export type CryptoGlobalMember = 'subtle' | 'randomUUID' | 'getRandomValues'
+
+export const cryptoGlobalMemberVerdict = (
+  written: string,
+  member: CryptoGlobalMember,
+  nestedMember: string | null,
+): Verdict => {
+  const guidance = member === 'subtle'
+    ? (nestedMember === 'digest' ? DIGEST_GUIDANCE : CRYPTO_SUBTLE_GUIDANCE)
+    : member === 'randomUUID'
+    ? RANDOM_UUID_GUIDANCE
+    : GET_RANDOM_VALUES_GUIDANCE
+  return {
+    name: `\`${written}\``,
+    expected: guidance.expected,
+    actual: `\`${written}\` reaches WebCrypto directly`,
+    fix: guidance.fix,
+  }
+}
 
 export const meta = {
   type: 'problem',
   docs: {
     description:
-      "Production source that reaches a Node builtin or a library that repeats Effect is refused through every door: a static import, re-export, dynamic import, require, process.getBuiltinModule (directly, through globalThis.process, an alias, or a destructured binding), or crypto.subtle. A local binding that shares a global name is not refused. Every message names the exact Effect replacement, and a platform file is allowed only when its path is listed in the rule's `platformFiles` option. Fixture directories are outside the rule.",
+      "Production source that reaches a Node builtin or a library that repeats Effect is refused through every door: a static import, re-export, dynamic import, require, process.getBuiltinModule (directly, through globalThis.process, an alias, or a destructured binding), or a crypto member (subtle, randomUUID, getRandomValues). A local binding that shares a global name is not refused. Every message names the exact Effect replacement, and a platform file is allowed only when its path is listed in the rule's `platformFiles` option. The recommended preset selects the folders outside the rule.",
   },
   schema: [S.toJsonSchemaDocument(Options).schema],
   messages: {
