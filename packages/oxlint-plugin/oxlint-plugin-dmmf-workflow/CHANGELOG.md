@@ -1,5 +1,11 @@
 # @systemfsoftware/oxlint-plugin-dmmf-workflow
 
+## 9.0.0-beta.3
+
+### Patch Changes
+
+- Rebuilt against the updated shared TypeScript configuration inputs. No published API changes.
+
 ## 9.0.0-beta.2
 
 ### Major Changes

@@ -1,5 +1,14 @@
 # @systemfsoftware/oxlint-config-dmmf
 
+## 7.0.0-beta.4
+
+### Patch Changes
+
+- Rebuilt against the updated shared TypeScript configuration inputs. No published API changes.
+
+- Updated dependencies:
+  - @systemfsoftware/oxlint-plugin-effect-platform@4.0.0-beta.0
+
 ## 7.0.0-beta.3
 
 ### Major Changes
