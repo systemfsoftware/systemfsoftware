@@ -21,8 +21,7 @@
   "include": [
     "src",
     "oxlint.config.ts",
-    "tsdown.config.ts",
-    "vitest.config.ts"
+    "tsdown.config.ts"
   ],
   "exclude": [
     "src/**/__tests__/**",

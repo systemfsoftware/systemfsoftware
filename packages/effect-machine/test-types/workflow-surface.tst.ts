@@ -3,13 +3,7 @@ import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 import { describe, expect, it } from 'tstyche'
 
-import {
-  acceptTaggedCommand,
-  Decision,
-  DecisionOne,
-  DecisionTwo,
-  TaggedCmd,
-} from './__fixtures__/accept-tagged-command.js'
+import { acceptTaggedCommand, Decision, DecisionOne, DecisionTwo, TaggedCmd } from './samples/accept-tagged-command.js'
 import {
   AdmissionDecision,
   admitDecodedCommand,
@@ -17,8 +11,8 @@ import {
   Decoded,
   Malformed,
   Rejected,
-} from './__fixtures__/admit-decoded-command.js'
-import { CommandRefused, StructCmd, UntaggedEventList } from './__fixtures__/Command.fixture.js'
+} from './samples/admit-decoded-command.js'
+import { CommandRefused, StructCmd, UntaggedEventList } from './samples/Command.fixture.js'
 import {
   DecisionError,
   ErrorClassDecision,
@@ -26,8 +20,8 @@ import {
   LoneDecision,
   LoneErrorEventList,
   SingleEventList,
-} from './__fixtures__/Decision.fixture.js'
-import { refuseWidenedCommand, WidenedOne, WidenedTwo } from './__fixtures__/refuse-widened-command.js'
+} from './samples/Decision.fixture.js'
+import { refuseWidenedCommand, WidenedOne, WidenedTwo } from './samples/refuse-widened-command.js'
 
 type Top<A = unknown> = A
 type DecisionVariants = DecisionOne | DecisionTwo

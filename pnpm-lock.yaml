@@ -194,9 +194,6 @@ catalogs:
     '@types/node':
       specifier: ^26.6.12
       version: 26.6.12
-    '@vitest/browser-playwright':
-      specifier: ^5.1.2
-      version: 5.1.2
     '@vitest/coverage-v8':
       specifier: ^5.1.2
       version: 5.1.2
@@ -206,9 +203,6 @@ catalogs:
     oxc-parser:
       specifier: ^0.161.0
       version: 0.161.0
-    playwright:
-      specifier: ^1.65.2
-      version: 1.66.1
     rimraf:
       specifier: ^6.1.4
       version: 6.1.4
@@ -367,15 +361,9 @@ importers:
       '@systemfsoftware/tsdown-config':
         specifier: workspace:^
         version: link:../toolchain/tsdown-config
-      '@systemfsoftware/vitest-config':
-        specifier: ^0.3.0
-        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
-      fast-check:
-        specifier: ^5.0.1
-        version: 5.0.1
       oxlint:
         specifier: catalog:oxlint
         version: 1.93.0(oxlint-tsgolint@7.0.2007)
@@ -388,12 +376,6 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
-      vite:
-        specifier: ^8.4.1
-        version: 8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
 
   packages/oxlint-plugin/import-origin:
     dependencies:
@@ -847,9 +829,6 @@ importers:
       '@systemfsoftware/tsdown-config':
         specifier: workspace:^
         version: link:../../toolchain/tsdown-config
-      '@systemfsoftware/vitest-config':
-        specifier: ^0.3.0
-        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -865,9 +844,6 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
 
   packages/oxlint-presets/oxlint-config-dmmf:
     dependencies:
@@ -899,9 +875,6 @@ importers:
       '@systemfsoftware/tsdown-config':
         specifier: workspace:^
         version: link:../../toolchain/tsdown-config
-      '@systemfsoftware/vitest-config':
-        specifier: ^0.3.0
-        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -917,9 +890,6 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
 
   packages/oxlint-presets/oxlint-config-recommended:
     dependencies:
@@ -957,21 +927,12 @@ importers:
       '@systemfsoftware/tsdown-config':
         specifier: workspace:^
         version: link:../../toolchain/tsdown-config
-      '@systemfsoftware/vitest-config':
-        specifier: ^0.3.0
-        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
-      '@vitest/browser-playwright':
-        specifier: 'catalog:'
-        version: 5.1.2(playwright@1.66.1)(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
-      playwright:
-        specifier: 'catalog:'
-        version: 1.66.1
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -981,9 +942,6 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
 
   packages/oxlint-presets/oxlint-config-rule-authoring:
     dependencies:
@@ -1027,12 +985,6 @@ importers:
       tstyche:
         specifier: 'catalog:'
         version: 8.0.0(typescript@7.1.2)
-      vite:
-        specifier: ^8.4.1
-        version: 8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
 
   packages/toolchain/tsdown-config:
     devDependencies:
@@ -1045,15 +997,213 @@ importers:
       '@systemfsoftware/tsconfig':
         specifier: workspace:^
         version: link:../tsconfig
-      '@systemfsoftware/vitest-config':
-        specifier: ^0.3.0
-        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
       tsdown:
         specifier: 'catalog:'
         version: 0.23.8(oxc-resolver@11.21.2)(tsrs@7.1.0)(tsx@4.23.13)(typescript@7.1.2)(unrun@0.2.39)
+
+  test/module-check:
+    devDependencies:
+      '@systemfsoftware/module-check':
+        specifier: workspace:^
+        version: link:../../packages/module-check
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-rule-authoring
+      '@systemfsoftware/tsconfig':
+        specifier: workspace:^
+        version: link:../../packages/toolchain/tsconfig
+      '@systemfsoftware/vitest-config':
+        specifier: ^0.3.0
+        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      fast-check:
+        specifier: ^5.0.1
+        version: 5.0.1
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.93.0(oxlint-tsgolint@7.0.2007)
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.8(oxc-resolver@11.21.2)(tsrs@7.1.0)(tsx@4.23.13)(typescript@7.1.2)(unrun@0.2.39)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
+
+  test/oxlint-config-cell-architecture:
+    devDependencies:
+      '@systemfsoftware/oxlint-config-cell-architecture':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-cell-architecture
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-rule-authoring
+      '@systemfsoftware/tsconfig':
+        specifier: workspace:^
+        version: link:../../packages/toolchain/tsconfig
+      '@systemfsoftware/vitest-config':
+        specifier: ^0.3.0
+        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.93.0(oxlint-tsgolint@7.0.2007)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
+
+  test/oxlint-config-dmmf:
+    devDependencies:
+      '@systemfsoftware/oxlint-config-dmmf':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-dmmf
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-rule-authoring
+      '@systemfsoftware/tsconfig':
+        specifier: workspace:^
+        version: link:../../packages/toolchain/tsconfig
+      '@systemfsoftware/vitest-config':
+        specifier: ^0.3.0
+        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.93.0(oxlint-tsgolint@7.0.2007)
+      oxlint-tsgolint:
+        specifier: catalog:oxlint
+        version: 7.0.2007
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
+
+  test/oxlint-config-recommended:
+    devDependencies:
+      '@systemfsoftware/oxlint-config-recommended':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-recommended
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-rule-authoring
+      '@systemfsoftware/oxlint-plugin-effect-platform':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-plugin/oxlint-plugin-effect-platform
+      '@systemfsoftware/tsconfig':
+        specifier: workspace:^
+        version: link:../../packages/toolchain/tsconfig
+      '@systemfsoftware/vitest-config':
+        specifier: ^0.3.0
+        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.2
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.93.0(oxlint-tsgolint@7.0.2007)
+      oxlint-tsgolint:
+        specifier: catalog:oxlint
+        version: 7.0.2007
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
+
+  test/tsconfig:
+    devDependencies:
+      '@effect/tsgo':
+        specifier: 'catalog:'
+        version: 0.70.0
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-rule-authoring
+      '@systemfsoftware/tsconfig':
+        specifier: workspace:^
+        version: link:../../packages/toolchain/tsconfig
+      '@systemfsoftware/vitest-config':
+        specifier: ^0.3.0
+        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.93.0(oxlint-tsgolint@7.0.2007)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
+
+  test/tsdown-config:
+    devDependencies:
+      '@microsoft/api-extractor':
+        specifier: 'catalog:'
+        version: 7.60.2(@types/node@26.6.12)
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: workspace:^
+        version: link:../../packages/oxlint-presets/oxlint-config-rule-authoring
+      '@systemfsoftware/tsconfig':
+        specifier: workspace:^
+        version: link:../../packages/toolchain/tsconfig
+      '@systemfsoftware/tsdown-config':
+        specifier: workspace:^
+        version: link:../../packages/toolchain/tsdown-config
+      '@systemfsoftware/vitest-config':
+        specifier: ^0.3.0
+        version: 0.3.1(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.93.0(oxlint-tsgolint@7.0.2007)
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.8(oxc-resolver@11.21.2)(tsrs@7.1.0)(tsx@4.23.13)(typescript@7.1.2)(unrun@0.2.39)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
@@ -3955,7 +4105,8 @@ snapshots:
 
   '@bcoe/v8-coverage@1.0.2': {}
 
-  '@blazediff/core@1.10.0': {}
+  '@blazediff/core@1.10.0':
+    optional: true
 
   '@bramus/specificity@2.4.2':
     dependencies:
@@ -4836,7 +4987,8 @@ snapshots:
     dependencies:
       yaml: 2.9.1
 
-  '@polka/url@1.0.0-next.29': {}
+  '@polka/url@1.0.0-next.29':
+    optional: true
 
   '@quansync/fs@1.0.0':
     dependencies:
@@ -5190,6 +5342,7 @@ snapshots:
       - msw
       - utf-8-validate
       - vite
+    optional: true
 
   '@vitest/browser@5.1.2(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
@@ -5208,6 +5361,7 @@ snapshots:
       - msw
       - utf-8-validate
       - vite
+    optional: true
 
   '@vitest/coverage-v8@5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)':
     dependencies:
@@ -5241,6 +5395,7 @@ snapshots:
   '@vitest/pretty-format@5.1.2':
     dependencies:
       tinyrainbow: 3.2.0
+    optional: true
 
   '@vitest/spy@5.1.2': {}
 
@@ -5253,12 +5408,14 @@ snapshots:
       sirv: 3.0.2
       tinyrainbow: 3.2.0
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.13)(yaml@2.9.1))
+    optional: true
 
   '@vitest/utils@5.1.2':
     dependencies:
       '@vitest/pretty-format': 5.1.2
       convert-source-map: 2.0.0
       tinyrainbow: 3.2.0
+    optional: true
 
   '@yuku-toolchain/darwin-arm64@0.29.0':
     optional: true
@@ -5388,7 +5545,8 @@ snapshots:
       '@simple-libs/stream-utils': 2.0.0
       argue-cli: 3.1.0
 
-  convert-source-map@2.0.0: {}
+  convert-source-map@2.0.0:
+    optional: true
 
   cosmiconfig@9.0.2(typescript@7.1.2):
     dependencies:
@@ -5522,7 +5680,8 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.7
 
-  fflate@0.8.3: {}
+  fflate@0.8.3:
+    optional: true
 
   figures@6.1.0:
     dependencies:
@@ -5532,7 +5691,8 @@ snapshots:
     dependencies:
       to-regex-range: 5.0.1
 
-  flatted@3.4.4: {}
+  flatted@3.4.4:
+    optional: true
 
   fs-extra@11.3.5:
     dependencies:
@@ -5777,7 +5937,8 @@ snapshots:
 
   minipass@7.1.3: {}
 
-  mrmime@2.0.1: {}
+  mrmime@2.0.1:
+    optional: true
 
   nanoid@3.3.20: {}
 
@@ -5923,7 +6084,8 @@ snapshots:
       lru-cache: 11.5.3
       minipass: 7.1.3
 
-  pathe@2.0.3: {}
+  pathe@2.0.3:
+    optional: true
 
   picocolors@1.1.1: {}
 
@@ -5931,13 +6093,16 @@ snapshots:
 
   picomatch@4.0.7: {}
 
-  playwright-core@1.66.1: {}
+  playwright-core@1.66.1:
+    optional: true
 
   playwright@1.66.1:
     dependencies:
       playwright-core: 1.66.1
+    optional: true
 
-  pngjs@7.0.0: {}
+  pngjs@7.0.0:
+    optional: true
 
   postcss@8.5.34:
     dependencies:
@@ -6086,6 +6251,7 @@ snapshots:
       '@polka/url': 1.0.0-next.29
       mrmime: 2.0.1
       totalist: 3.0.1
+    optional: true
 
   sort-keys@6.0.1:
     dependencies:
@@ -6163,7 +6329,8 @@ snapshots:
     dependencies:
       is-number: 7.0.0
 
-  totalist@3.0.1: {}
+  totalist@3.0.1:
+    optional: true
 
   tough-cookie@6.0.2:
     dependencies:

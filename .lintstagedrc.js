@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 
 const NOT_OUR_SOURCE = ['/repos/']
-const NOT_LINT_SOURCE = [...NOT_OUR_SOURCE, '/test/', '.test.ts']
+const NOT_LINT_SOURCE = [...NOT_OUR_SOURCE, '/test/', '.test.ts', '.tst.ts']
 
 const ROOT = process.cwd()
 const DPRINT = 'dprint'
