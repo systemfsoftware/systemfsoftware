@@ -1,9 +1,11 @@
 # @systemfsoftware/effect-machine
 
-Two tools for Effect programs:
+Three tools for Effect programs:
 
 - **`Workflow`** is a pure decision: decoded data in, one of a closed set of outcomes or a typed error out.
 - **`Machine`** is for programs that wait on outside work, a signal or a deadline. A state decides what happens next, and the outside work runs through services that are available only inside a machine.
+
+- **`Failure`** keeps failures in the type. `Failure.wrap` puts a port's failure, with its cause, into the port's own error; `Failure.bestEffort('step')` reports work that may be lost at `Warn` and goes on; `Failure.die` takes only a declared `Failure.Defect`, for a broken promise of your own code.
 
 A program that only reads, decides and writes needs no machine. Write it as a plain Effect that calls a `Workflow`.
 
