@@ -1,5 +1,11 @@
 # @systemfsoftware/oxlint-config-rule-authoring
 
+## 3.0.7-beta.2
+
+### Patch Changes
+
+- Rebuilt against the updated shared TypeScript configuration inputs. No published API changes.
+
 ## 3.0.7-beta.1
 
 ### Patch Changes
