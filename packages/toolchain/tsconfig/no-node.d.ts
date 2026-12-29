@@ -36,23 +36,26 @@ declare module 'node:child_process' {
 }
 
 declare module 'node:url' {
-  const useInstead: 'URLs: global URL and URLSearchParams, or Path.fromFileUrl and Path.toFileUrl from "effect/Path".'
+  const useInstead:
+    'URLs: global URL and URLSearchParams, or const path = yield* Path.Path from "effect/Path" and yield* path.fromFileUrl(url) or yield* path.toFileUrl(path).'
   export = useInstead
 }
 
 declare module 'node:timers' {
-  const useInstead: 'Timers: Effect.sleep and Schedule from "effect", and Clock from "effect/Clock".'
+  const useInstead:
+    'Timers: use Effect.sleep(Duration.millis(ms)) and Effect.repeat(effect, Schedule.spaced(Duration.millis(ms))) from "effect", with Duration from "effect/Duration" and Schedule from "effect/Schedule"; read time through Clock.currentTimeMillis from "effect/Clock".'
   export = useInstead
 }
 
 declare module 'node:timers/promises' {
-  const useInstead: 'Timers: Effect.sleep and Schedule from "effect", and Clock from "effect/Clock".'
+  const useInstead:
+    'Timers: use Effect.sleep(Duration.millis(ms)) and Effect.repeat(effect, Schedule.spaced(Duration.millis(ms))) from "effect", with Duration from "effect/Duration" and Schedule from "effect/Schedule"; read time through Clock.currentTimeMillis from "effect/Clock".'
   export = useInstead
 }
 
 declare module 'node:os' {
   const useInstead:
-    'Node is not reachable from source. Effect 4 has no node:os replacement; isolate it in a platform file and add that file to the lint rule platformFiles option.'
+    'Node is not reachable from source. Effect 4 has no node:os replacement; read environment values through Config.String from "effect/Config", or isolate it in a platform file and add that file to the lint rule platformFiles option.'
   export = useInstead
 }
 
@@ -74,7 +77,7 @@ declare module 'node:console' {
 
 declare module 'node:process' {
   const useInstead:
-    'Node is not reachable from source. Process capabilities: Stdio.Stdio from "effect/Stdio", Config from "effect/Config", Clock from "effect/Clock"; isolate the rest in a platform file.'
+    'Node is not reachable from source. Process capabilities: Stdio.Stdio from "effect/Stdio", Config.String from "effect/Config", Clock.currentTimeMillis from "effect/Clock"; isolate the rest in a platform file.'
   export = useInstead
 }
 
@@ -119,23 +122,26 @@ declare module 'child_process' {
 }
 
 declare module 'url' {
-  const useInstead: 'URLs: global URL and URLSearchParams, or Path.fromFileUrl and Path.toFileUrl from "effect/Path".'
+  const useInstead:
+    'URLs: global URL and URLSearchParams, or const path = yield* Path.Path from "effect/Path" and yield* path.fromFileUrl(url) or yield* path.toFileUrl(path).'
   export = useInstead
 }
 
 declare module 'timers' {
-  const useInstead: 'Timers: Effect.sleep and Schedule from "effect", and Clock from "effect/Clock".'
+  const useInstead:
+    'Timers: use Effect.sleep(Duration.millis(ms)) and Effect.repeat(effect, Schedule.spaced(Duration.millis(ms))) from "effect", with Duration from "effect/Duration" and Schedule from "effect/Schedule"; read time through Clock.currentTimeMillis from "effect/Clock".'
   export = useInstead
 }
 
 declare module 'timers/promises' {
-  const useInstead: 'Timers: Effect.sleep and Schedule from "effect", and Clock from "effect/Clock".'
+  const useInstead:
+    'Timers: use Effect.sleep(Duration.millis(ms)) and Effect.repeat(effect, Schedule.spaced(Duration.millis(ms))) from "effect", with Duration from "effect/Duration" and Schedule from "effect/Schedule"; read time through Clock.currentTimeMillis from "effect/Clock".'
   export = useInstead
 }
 
 declare module 'os' {
   const useInstead:
-    'Node is not reachable from source. Effect 4 has no node:os replacement; isolate it in a platform file and add that file to the lint rule platformFiles option.'
+    'Node is not reachable from source. Effect 4 has no node:os replacement; read environment values through Config.String from "effect/Config", or isolate it in a platform file and add that file to the lint rule platformFiles option.'
   export = useInstead
 }
 
@@ -157,7 +163,7 @@ declare module 'console' {
 
 declare module 'process' {
   const useInstead:
-    'Node is not reachable from source. Process capabilities: Stdio.Stdio from "effect/Stdio", Config from "effect/Config", Clock from "effect/Clock"; isolate the rest in a platform file.'
+    'Node is not reachable from source. Process capabilities: Stdio.Stdio from "effect/Stdio", Config.String from "effect/Config", Clock.currentTimeMillis from "effect/Clock"; isolate the rest in a platform file.'
   export = useInstead
 }
 

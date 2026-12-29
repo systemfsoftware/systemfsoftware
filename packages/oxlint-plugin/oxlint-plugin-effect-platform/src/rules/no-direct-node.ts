@@ -13,31 +13,10 @@ import {
   requireVerdict,
 } from './no-direct-node.config.js'
 import type { Verdict } from './no-direct-node.config.js'
+import { isGlobalReference, isIdentifierNode, variableOfReference } from './scope.js'
+import type { GetScope, IdentifierNode, VariableLike } from './scope.js'
 
 export type MessageIds = 'directNode'
-
-/** The scope-lookup closure (`context.sourceCode.getScope`). */
-type GetScope = (node: ESTree.Node) => unknown
-
-type IdentifierNode = ESTree.Node & { readonly type: 'Identifier'; readonly name: string }
-
-interface ScopeReference {
-  readonly identifier: ESTree.Node
-  readonly resolved: VariableLike | null
-}
-
-interface DefinitionLike {
-  readonly node: ESTree.Node
-}
-
-interface VariableLike {
-  readonly defs: readonly DefinitionLike[]
-}
-
-interface ScopeLike {
-  readonly upper: ScopeLike | null
-  readonly references: readonly ScopeReference[]
-}
 
 type NodeReference =
   | { readonly kind: 'process' }
@@ -47,11 +26,6 @@ type NodeReference =
   | { readonly kind: 'getBuiltinModule' }
 
 const MAX_ALIAS_HOPS = 8
-
-const isScopeLike = (value: unknown): value is ScopeLike =>
-  typeof value === 'object' && value !== null && 'references' in value && 'upper' in value
-
-const isIdentifierNode = (node: ESTree.Node): node is IdentifierNode => node.type === 'Identifier'
 
 const decodeOptions = (input: unknown): S.Schema.Type<typeof Options> =>
   Effect.runSync(Effect.orDie(S.decodeUnknownEffect(Options)(input)))
@@ -68,30 +42,6 @@ const staticStringOf = (node: ESTree.Node): string | null => {
 const memberKeyOf = (member: ESTree.MemberExpression): string | null => {
   if (member.computed === true) return staticStringOf(member.property)
   return member.property.type === 'Identifier' ? member.property.name : null
-}
-
-const hasNoDeclaration = (variable: VariableLike): boolean => variable.defs.length === 0
-
-const isGlobalReference = (identifier: IdentifierNode, getScope: GetScope): boolean => {
-  const scopeValue: unknown = getScope(identifier)
-  if (!isScopeLike(scopeValue)) return true
-  for (let scope: ScopeLike | null = scopeValue; scope !== null; scope = scope.upper) {
-    const found = scope.references.find((reference) => reference.identifier === identifier)
-    if (found !== undefined) {
-      return found.resolved === null || hasNoDeclaration(found.resolved)
-    }
-  }
-  return true
-}
-
-const variableOfReference = (identifier: IdentifierNode, getScope: GetScope): VariableLike | null => {
-  const scopeValue: unknown = getScope(identifier)
-  if (!isScopeLike(scopeValue)) return null
-  for (let scope: ScopeLike | null = scopeValue; scope !== null; scope = scope.upper) {
-    const found = scope.references.find((reference) => reference.identifier === identifier)
-    if (found !== undefined) return found.resolved
-  }
-  return null
 }
 
 const projectReference = (base: NodeReference | null, key: string): NodeReference | null => {

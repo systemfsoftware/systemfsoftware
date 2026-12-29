@@ -112,7 +112,7 @@ export const NODE_MODULE_GUIDANCE: Readonly<Record<string, Guidance>> = {
   os: {
     expected: 'no direct node:os access; Effect 4 has no replacement for node:os',
     fix:
-      'isolate `node:os` in a platform file and add that file\'s repo-relative path to this rule\'s `platformFiles` option; read environment values through `Config` from "effect/Config"',
+      'read environment values through `Config.String` from "effect/Config"; for anything else isolate `node:os` in a platform file and add that file\'s repo-relative path to this rule\'s `platformFiles` option',
   },
   path: PATH_GUIDANCE,
   'path/posix': PATH_GUIDANCE,
@@ -120,7 +120,7 @@ export const NODE_MODULE_GUIDANCE: Readonly<Record<string, Guidance>> = {
   process: {
     expected: 'process capabilities through Effect services',
     fix:
-      'use `Stdio.Stdio` from "effect/Stdio" for arguments and standard I/O, `Config` from "effect/Config" for environment, and `Clock` from "effect/Clock" for time; isolate any remaining Node process call in a platform file and add that file to this rule\'s `platformFiles` option',
+      'use `Stdio.Stdio` from "effect/Stdio" for arguments and standard I/O, `Config.String` from "effect/Config" for environment, and `Clock.currentTimeMillis` from "effect/Clock" for time; isolate any remaining Node process call in a platform file and add that file to this rule\'s `platformFiles` option',
   },
   stream: {
     expected: 'streams through the Stream module or Web Streams',
