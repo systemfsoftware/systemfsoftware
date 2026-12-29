@@ -1,5 +1,15 @@
 # @systemfsoftware/oxlint-plugin-test-discipline
 
+## 11.0.0-beta.11
+
+### Major Changes
+
+- `one-check-per-state` joins `configs.recommended` at `error`: in tests from `@systemfsoftware/vitest` it refuses a second yielded check in one statement list without a non-check yield between them. It also refuses a check inside a loop body or `forEach`/`map` callback with no non-check yield in that body, and the message points to one combined assertion or `it.each`. Tests from other runners and property or removed lanes stay untouched.
+
+### Patch Changes
+
+- `work-belongs-to-ports` and `no-arbitrary-in-production` no longer report on files inside a `tests/` or `__fixtures__/` folder, and skip a package whose lint `settings` declare `role: 'test-library'` (a testing tool such as a simulation kernel, property engine or spec runner) or the existing `'vitest-runner'` under `'@systemfsoftware/oxlint-plugin-test-discipline'`. Both rules still report the same code in `src/` of a package with no declared testing role.
+
 ## 11.0.0-beta.10
 
 ### Major Changes
