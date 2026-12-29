@@ -1,9 +1,9 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
 import { Option, Schema as S } from 'effect'
-import { ENTRY_CLASS, ENTRY_MODULE, meta, Options } from './worker-declared-by-alchemy.config.js'
+import { ENTRY_CLASS, ENTRY_MODULE, meta, Options } from './worker-entry-has-handler.config.js'
 
-export type MessageIds = 'handWrittenEntry' | 'configurationError'
+export type MessageIds = 'workerEntryWithoutHandler' | 'configurationError'
 
 type ClassNode = ESTree.Class
 
@@ -58,7 +58,7 @@ const baseTextOf = (node: ClassNode): string => {
 const nameOfClass = (node: ClassNode, fallback: string): string =>
   node.id !== null && node.id !== undefined ? node.id.name : fallback
 
-export const workerDeclaredByAlchemy = defineRule({
+export const workerEntryHasHandler = defineRule({
   meta,
   create(context: Context) {
     const decoded = S.decodeUnknownOption(Options)(context.options[0] ?? {})
@@ -96,16 +96,16 @@ export const workerDeclaredByAlchemy = defineRule({
         base.property.name === ENTRY_CLASS
     }
 
-    const registersEventHandler = (node: ClassNode): boolean =>
+    const declaresEventHandlerMethod = (node: ClassNode): boolean =>
       node.body.body.some((member) =>
         member.type === 'MethodDefinition' && member.kind === 'method' && member.key.type === 'Identifier' &&
         EVENT_HANDLERS.has(member.key.name)
       )
 
-    const reportHandWrittenEntry = (node: ESTree.Node, cls: ClassNode, fallbackName: string): void => {
+    const reportWorkerEntryWithoutHandler = (node: ESTree.Node, cls: ClassNode, fallbackName: string): void => {
       context.report({
         node,
-        messageId: 'handWrittenEntry',
+        messageId: 'workerEntryWithoutHandler',
         data: { name: nameOfClass(cls, fallbackName), base: baseTextOf(cls) },
       })
     }
@@ -132,8 +132,8 @@ export const workerDeclaredByAlchemy = defineRule({
       ExportDefaultDeclaration(node: ESTree.ExportDefaultDeclaration) {
         const declaration = node.declaration
         if (declaration.type === 'ClassDeclaration' || declaration.type === 'ClassExpression') {
-          if (extendsEntry(declaration) && !registersEventHandler(declaration)) {
-            reportHandWrittenEntry(node, declaration, 'the default export')
+          if (extendsEntry(declaration) && !declaresEventHandlerMethod(declaration)) {
+            reportWorkerEntryWithoutHandler(node, declaration, 'the default export')
           }
         } else if (declaration.type === 'Identifier') defaultNames.push(declaration.name)
       },
@@ -150,12 +150,12 @@ export const workerDeclaredByAlchemy = defineRule({
           const cls = declared.type === 'VariableDeclarator' ? declared.init : declared
           if (
             cls !== null && cls !== undefined && (cls.type === 'ClassDeclaration' || cls.type === 'ClassExpression') &&
-            extendsEntry(cls) && !registersEventHandler(cls)
+            extendsEntry(cls) && !declaresEventHandlerMethod(cls)
           ) {
             const fallback = declared.type === 'VariableDeclarator' && declared.id.type === 'Identifier'
               ? declared.id.name
               : 'the default export'
-            reportHandWrittenEntry(declared, cls, fallback)
+            reportWorkerEntryWithoutHandler(declared, cls, fallback)
           }
         }
       },

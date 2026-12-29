@@ -13,7 +13,7 @@ const _default: {
     };
     rules: {
         'run-file-default-stack': Rule;
-        'worker-declared-by-alchemy': Rule;
+        'worker-entry-has-handler': Rule;
     };
     configs: {
         recommended: {

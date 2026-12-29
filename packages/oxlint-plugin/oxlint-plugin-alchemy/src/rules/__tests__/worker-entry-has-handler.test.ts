@@ -1,4 +1,4 @@
-import { workerDeclaredByAlchemy } from '../worker-declared-by-alchemy.js'
+import { workerEntryHasHandler } from '../worker-entry-has-handler.js'
 import { createRuleTester } from './_tester.js'
 
 const WORKERD_MODULE = 'cloudflare:workers'
@@ -7,7 +7,7 @@ const options = [{
   allowedFiles: ['apps/worker-a/src/payload-worker.ts', 'apps/site/src/worker.ts'],
 }]
 
-createRuleTester().run('worker-declared-by-alchemy', workerDeclaredByAlchemy, {
+createRuleTester().run('worker-entry-has-handler', workerEntryHasHandler, {
   valid: [
     {
       name: 'Should_Pass_When_AlchemyWorker',
@@ -74,7 +74,7 @@ createRuleTester().run('worker-declared-by-alchemy', workerDeclaredByAlchemy, {
   ],
   invalid: [
     {
-      name: 'Should_Fail_When_ConfigurationIsMissing',
+      name: 'Should_Report_When_FoldersOptionIsMissing',
       filename: '/repo/apps/demo/src/worker.ts',
       code: `export default 1`,
       errors: [{ messageId: 'configurationError' }],
@@ -93,7 +93,7 @@ createRuleTester().run('worker-declared-by-alchemy', workerDeclaredByAlchemy, {
       code:
         `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class extends WorkerEntrypoint {\n  ping(): string {\n    return 'pong'\n  }\n}\n`,
       errors: [{
-        messageId: 'handWrittenEntry',
+        messageId: 'workerEntryWithoutHandler',
         data: { name: 'the default export', base: 'WorkerEntrypoint' },
       }],
     },
@@ -103,7 +103,7 @@ createRuleTester().run('worker-declared-by-alchemy', workerDeclaredByAlchemy, {
       options,
       code:
         `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nconst Demo = class extends WorkerEntrypoint {\n  hello(): string {\n    return 'hello'\n  }\n}\n\nexport default Demo\n`,
-      errors: [{ messageId: 'handWrittenEntry', data: { name: 'Demo', base: 'WorkerEntrypoint' } }],
+      errors: [{ messageId: 'workerEntryWithoutHandler', data: { name: 'Demo', base: 'WorkerEntrypoint' } }],
     },
     {
       name: 'Should_Fail_When_ClassThenDefault',
@@ -111,7 +111,7 @@ createRuleTester().run('worker-declared-by-alchemy', workerDeclaredByAlchemy, {
       options,
       code:
         `import { WorkerEntrypoint as Entry } from '${WORKERD_MODULE}'\n\nclass Demo extends Entry {\n  ping(): string {\n    return 'pong'\n  }\n}\n\nexport default Demo\n`,
-      errors: [{ messageId: 'handWrittenEntry', data: { name: 'Demo', base: 'Entry' } }],
+      errors: [{ messageId: 'workerEntryWithoutHandler', data: { name: 'Demo', base: 'Entry' } }],
     },
     {
       name: 'Should_Fail_When_DefaultClass',
@@ -119,7 +119,15 @@ createRuleTester().run('worker-declared-by-alchemy', workerDeclaredByAlchemy, {
       options,
       code:
         `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class OrdersWorker extends WorkerEntrypoint {\n  build(): Promise<string> {\n    return Promise.resolve('built')\n  }\n}\n`,
-      errors: [{ messageId: 'handWrittenEntry', data: { name: 'OrdersWorker', base: 'WorkerEntrypoint' } }],
+      errors: [{ messageId: 'workerEntryWithoutHandler', data: { name: 'OrdersWorker', base: 'WorkerEntrypoint' } }],
+    },
+    {
+      name: 'Should_Fail_When_FetchIsAClassField',
+      filename: '/repo/apps/worker-a/src/worker.ts',
+      options,
+      code:
+        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class OrdersWorker extends WorkerEntrypoint {\n  fetch = async () => new Response('ok')\n}\n`,
+      errors: [{ messageId: 'workerEntryWithoutHandler', data: { name: 'OrdersWorker', base: 'WorkerEntrypoint' } }],
     },
     {
       name: 'Should_Fail_When_ExportAsDefault',
@@ -127,7 +135,7 @@ createRuleTester().run('worker-declared-by-alchemy', workerDeclaredByAlchemy, {
       options,
       code:
         `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nclass Demo extends WorkerEntrypoint {\n  ping(): string {\n    return 'pong'\n  }\n}\n\nexport { Demo as default }\n`,
-      errors: [{ messageId: 'handWrittenEntry', data: { name: 'Demo', base: 'WorkerEntrypoint' } }],
+      errors: [{ messageId: 'workerEntryWithoutHandler', data: { name: 'Demo', base: 'WorkerEntrypoint' } }],
     },
     {
       name: 'Should_Fail_When_MultilineImportTrailingCode',
@@ -135,7 +143,7 @@ createRuleTester().run('worker-declared-by-alchemy', workerDeclaredByAlchemy, {
       options,
       code:
         `import {\n  DurableObject,\n  WorkerEntrypoint,\n} from '${WORKERD_MODULE}'\n\nclass Demo extends WorkerEntrypoint {\n  ping(): string {\n    return 'pong'\n  }\n}\n\nexport default Demo\n\nexport class Room extends DurableObject {}\n`,
-      errors: [{ messageId: 'handWrittenEntry', data: { name: 'Demo', base: 'WorkerEntrypoint' } }],
+      errors: [{ messageId: 'workerEntryWithoutHandler', data: { name: 'Demo', base: 'WorkerEntrypoint' } }],
     },
     {
       name: 'Should_Fail_When_NamespaceImport',
@@ -144,7 +152,7 @@ createRuleTester().run('worker-declared-by-alchemy', workerDeclaredByAlchemy, {
       code:
         `import * as Workers from '${WORKERD_MODULE}'\n\nexport default class Demo extends Workers.WorkerEntrypoint {\n  ping(): string {\n    return 'pong'\n  }\n}\n`,
       errors: [{
-        messageId: 'handWrittenEntry',
+        messageId: 'workerEntryWithoutHandler',
         data: { name: 'Demo', base: 'Workers.WorkerEntrypoint' },
       }],
     },

@@ -1,5 +1,5 @@
 import { runFileDefaultStack } from './rules/run-file-default-stack.js'
-import { workerDeclaredByAlchemy } from './rules/worker-declared-by-alchemy.js'
+import { workerEntryHasHandler } from './rules/worker-entry-has-handler.js'
 
 const PLUGIN_NAME = '@systemfsoftware/oxlint-plugin-alchemy'
 
@@ -15,7 +15,7 @@ export default {
   },
   rules: {
     'run-file-default-stack': runFileDefaultStack,
-    'worker-declared-by-alchemy': workerDeclaredByAlchemy,
+    'worker-entry-has-handler': workerEntryHasHandler,
   },
   configs: {
     recommended: {

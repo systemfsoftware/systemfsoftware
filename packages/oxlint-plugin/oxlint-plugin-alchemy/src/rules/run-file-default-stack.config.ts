@@ -14,8 +14,6 @@ export const meta = {
   },
   schema: [S.toJsonSchemaDocument(Options).schema],
   messages: {
-    configurationError:
-      '`run-file-default-stack` received an invalid `stackPackage` option. Expected: a string naming the module whose `Stack` named import is accepted, or omitted (empty by default). Actual: `stackPackage` is not a string. Fix: set `stackPackage` to a string or remove the option.',
     namedExport:
       '`{{name}}` is forbidden. Expected: a `*.run.ts` file exports only its default `Stack(...)`. Actual: `{{name}}` is exported. Fix: remove the `export` keyword so the declaration stays private in this run file.',
     defaultNotStack:

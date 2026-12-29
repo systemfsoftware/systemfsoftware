@@ -1,11 +1,14 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Option, Schema as S } from 'effect'
+import { Effect, Schema as S } from 'effect'
 import { meta, Options } from './run-file-default-stack.config.js'
 
-export type MessageIds = 'namedExport' | 'defaultNotStack' | 'configurationError'
+export type MessageIds = 'namedExport' | 'defaultNotStack'
 
 const RUN_FILE = /\.run\.ts$/
+
+const decodeOptions = (input: unknown): S.Schema.Type<typeof Options> =>
+  Effect.runSync(Effect.orDie(S.decodeUnknownEffect(Options)(input)))
 
 const nameOf = (node: ESTree.ModuleExportName | null | undefined): string | undefined => {
   if (node === null || node === undefined) return undefined
@@ -53,16 +56,9 @@ const stackFixOf = (stackPackage: string): string =>
 export const runFileDefaultStack = defineRule({
   meta,
   create(context: Context) {
-    const decoded = S.decodeUnknownOption(Options)(context.options[0] ?? {})
-    if (Option.isNone(decoded)) {
-      return {
-        Program(node: ESTree.Program) {
-          context.report({ node, messageId: 'configurationError' })
-        },
-      }
-    }
+    const options = decodeOptions(context.options[0] ?? {})
     if (!RUN_FILE.test(context.filename)) return {}
-    const stackPackage = decoded.value.stackPackage
+    const stackPackage = options.stackPackage
     const configuredStackNames = new Set<string>()
     const reportNotStack = (node: ESTree.ExportDefaultDeclaration): void => {
       const actual = context.sourceCode.getText(node.declaration).replace(/\s+/gu, ' ').trim()
