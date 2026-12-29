@@ -3,7 +3,7 @@ import { createRuleTester } from './_tester.js'
 
 const aliasOptions = [{ aliasPrefixes: ['~src/', '@src/'] }]
 
-const refused = (name: string, filename: string, code: string, specifier: string, options?: unknown[]) => ({
+const refused = (name: string, filename: string, code: string, specifier: string, options?: typeof aliasOptions) => ({
   name,
   filename,
   code,
