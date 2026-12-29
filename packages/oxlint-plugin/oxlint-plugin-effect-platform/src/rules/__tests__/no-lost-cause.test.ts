@@ -218,6 +218,14 @@ ruleTester.run('no-lost-cause', noLostCause, {
       errors: [error('Effect.ignore')],
     },
     {
+      name: 'Should_Report_When_UsingEffectIgnoreCause',
+      code: `
+        import { Effect } from 'effect'
+        const program = Effect.ignoreCause(Effect.fail('bad'))
+      `,
+      errors: [error('Effect.ignoreCause')],
+    },
+    {
       name: 'Should_Report_When_PipingEffectIgnore',
       code: `
         import { Effect } from 'effect'

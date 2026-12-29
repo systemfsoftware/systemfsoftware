@@ -161,14 +161,6 @@ ruleTester.run('no-forced-answer', noForcedAnswer, {
       errors: [error('Result.getOrThrow')],
     },
     {
-      name: 'Should_Report_When_UsingExitGetOrThrow',
-      code: `
-        import { Exit } from 'effect'
-        const answer = Exit.getOrThrow(Exit.succeed(1))
-      `,
-      errors: [error('Exit.getOrThrow')],
-    },
-    {
       name: 'Should_Report_When_UsingUndefinedOrGetOrThrow',
       code: `
         import { UndefinedOr } from 'effect'

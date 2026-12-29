@@ -101,6 +101,14 @@ export const unwrapExpression = (node: ESTree.Node): ESTree.Node => {
   }
 }
 
+export const memberNameOf = (node: ESTree.MemberExpression): string | null => {
+  if (node.computed) {
+    if (node.property.type !== 'Literal') return null
+    return typeof node.property.value === 'string' ? node.property.value : null
+  }
+  return node.property.type === 'Identifier' ? node.property.name : null
+}
+
 export const isFunctionNode = (
   node: ESTree.Node,
 ): node is ESTree.ArrowFunctionExpression | ESTree.Function =>
@@ -141,6 +149,15 @@ export const variableOfBinding = (identifier: ESTree.Node, getScope: GetScope): 
     scope = scope.upper
   }
   return null
+}
+
+export const isReferencedAlias = (node: ESTree.Node, getScope: GetScope): boolean => {
+  const parent = node.parent
+  if (parent === null || parent.type !== 'VariableDeclarator' || parent.init !== node) return false
+  if (parent.id.type !== 'Identifier') return false
+  const variable = variableOfBinding(parent.id, getScope)
+  if (variable === null) return false
+  return variable.references.some((reference) => reference.identifier !== parent.id)
 }
 
 export const parameterBindings = (node: ESTree.Node | null): readonly ESTree.Node[] => {

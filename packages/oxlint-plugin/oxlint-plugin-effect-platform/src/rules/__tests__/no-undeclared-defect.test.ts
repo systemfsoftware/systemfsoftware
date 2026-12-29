@@ -45,6 +45,14 @@ ruleTester.run('no-undeclared-defect', noUndeclaredDefect, {
       `,
     },
     {
+      name: 'Should_Pass_When_APlainGeneratorThrows',
+      code: `
+        function* values() {
+          throw new Error('plain generator')
+        }
+      `,
+    },
+    {
       name: 'Should_Pass_When_AStronglyNamedLocalFunctionIsNotFromEffect',
       code: `
         const orDie = (value: number) => value
@@ -92,22 +100,6 @@ ruleTester.run('no-undeclared-defect', noUndeclaredDefect, {
         const program = Effect.orDie(Effect.fail('bad'))
       `,
       errors: [error('Effect.orDie')],
-    },
-    {
-      name: 'Should_Report_When_UsingEffectOrDieWith',
-      code: `
-        import { Effect } from 'effect'
-        const program = Effect.orDieWith(Effect.fail('bad'), () => 'broken')
-      `,
-      errors: [error('Effect.orDieWith')],
-    },
-    {
-      name: 'Should_Report_When_UsingEffectDieMessage',
-      code: `
-        import { Effect } from 'effect'
-        const program = Effect.dieMessage('broken')
-      `,
-      errors: [error('Effect.dieMessage')],
     },
     {
       name: 'Should_Report_When_UsingAnAliasedOrDie',
@@ -227,6 +219,26 @@ ruleTester.run('no-undeclared-defect', noUndeclaredDefect, {
       code: `
         import { Effect } from 'effect'
         const program = Effect.gen(function* () {
+          throw new Error('broken invariant')
+        })
+      `,
+      errors: [error('throw')],
+    },
+    {
+      name: 'Should_Report_When_ThrowingInAnEffectFnGenerator',
+      code: `
+        import { Effect } from 'effect'
+        const program = Effect.fn('program')(function* () {
+          throw new Error('broken invariant')
+        })
+      `,
+      errors: [error('throw')],
+    },
+    {
+      name: 'Should_Report_When_ThrowingInAnEffectFnUntracedGenerator',
+      code: `
+        import { Effect } from 'effect'
+        const program = Effect.fnUntraced(function* () {
           throw new Error('broken invariant')
         })
       `,

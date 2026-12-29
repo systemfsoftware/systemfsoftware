@@ -2,7 +2,7 @@ import { defineRule } from '@oxlint/plugins'
 import type { ESTree } from '@oxlint/plugins'
 import type { IdentifierNode } from './scope.js'
 
-import { isExemptErrorSource, isInSourceTest, originPathOf, variableOfBinding } from './error-propagation-origin.js'
+import { isExemptErrorSource, isInSourceTest, isReferencedAlias, originPathOf } from './error-propagation-origin.js'
 import type { GetScope } from './error-propagation-origin.js'
 import { ERROR_LINE_QUESTION, FORCED_ANSWER_EXPORTS, metaNoForcedAnswer } from './error-propagation.config.js'
 
@@ -81,15 +81,6 @@ export const noForcedAnswer = defineRule({
       return true
     }
 
-    const isReferencedAlias = (node: ESTree.Node): boolean => {
-      const parent = node.parent
-      if (parent === null || parent.type !== 'VariableDeclarator' || parent.init !== node) return false
-      if (parent.id.type !== 'Identifier') return false
-      const variable = variableOfBinding(parent.id, getScope)
-      if (variable === null) return false
-      return variable.references.some((reference) => reference.identifier !== parent.id)
-    }
-
     return {
       CallExpression(node: ESTree.CallExpression) {
         if (isInSourceTest(node)) return
@@ -103,11 +94,11 @@ export const noForcedAnswer = defineRule({
         }
       },
       MemberExpression(node: ESTree.MemberExpression) {
-        if (reported.has(node) || isInSourceTest(node) || isReferencedAlias(node)) return
+        if (reported.has(node) || isInSourceTest(node) || isReferencedAlias(node, getScope)) return
         reportForcedOrigin(node)
       },
       Identifier(node: IdentifierNode) {
-        if (reported.has(node) || isInSourceTest(node) || isReferencedAlias(node)) return
+        if (reported.has(node) || isInSourceTest(node) || isReferencedAlias(node, getScope)) return
         reportForcedOrigin(node)
       },
     }

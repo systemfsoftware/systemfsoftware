@@ -8,10 +8,11 @@ import {
   isExemptErrorSource,
   isFunctionNode,
   isInSourceTest,
+  isReferencedAlias,
+  memberNameOf,
   originPathOf,
   returnExpressionsOf,
   unwrapExpression,
-  variableOfBinding,
 } from './error-propagation-origin.js'
 import type { GetScope } from './error-propagation-origin.js'
 import { DEFECT_EXPORTS, ERROR_LINE_QUESTION, metaNoUndeclaredDefect } from './error-propagation.config.js'
@@ -59,12 +60,9 @@ const isEffectOrigin = (path: string | null): boolean => path !== null && EFFECT
 
 const isPipeOrigin = (path: string | null): boolean => path === 'pipe' || path === 'Function/pipe'
 
-const memberNameOf = (node: ESTree.MemberExpression): string | null => {
-  if (node.computed) {
-    if (node.property.type !== 'Literal') return null
-    return typeof node.property.value === 'string' ? node.property.value : null
-  }
-  return node.property.type === 'Identifier' ? node.property.name : null
+const calleePathOf = (callee: ESTree.Node, getScope: GetScope): string | null => {
+  const value = unwrapExpression(callee)
+  return originPathOf(value.type === 'CallExpression' ? value.callee : value, getScope)
 }
 
 const isEffectExpression = (node: ESTree.Node, getScope: GetScope): boolean => {
@@ -108,14 +106,16 @@ const typeMentionsEffect = (node: ESTree.Node, getScope: GetScope): boolean => {
 }
 
 const isEffectFunction = (fn: FunctionNode, getScope: GetScope): boolean => {
-  if ('generator' in fn && fn.generator === true) return true
   const returnType = 'returnType' in fn ? fn.returnType : null
   if (isAstNode(returnType) && typeMentionsEffect(returnType, getScope)) return true
-  if (returnExpressionsOf(fn).some((expression) => isEffectExpression(expression, getScope))) return true
+  const isGenerator = 'generator' in fn && fn.generator === true
+  if (!isGenerator && returnExpressionsOf(fn).some((expression) => isEffectExpression(expression, getScope))) {
+    return true
+  }
   const parent = fn.parent
   if (parent === null || parent.type !== 'CallExpression') return false
   if (!parent.arguments.some((argument) => argument === fn)) return false
-  return isEffectOrigin(originPathOf(parent.callee, getScope))
+  return isEffectOrigin(calleePathOf(parent.callee, getScope))
 }
 
 const isInsideEffectFunction = (node: ESTree.Node, getScope: GetScope): boolean => {
@@ -154,15 +154,6 @@ export const noUndeclaredDefect = defineRule({
       return true
     }
 
-    const isReferencedAlias = (node: ESTree.Node): boolean => {
-      const parent = node.parent
-      if (parent === null || parent.type !== 'VariableDeclarator' || parent.init !== node) return false
-      if (parent.id.type !== 'Identifier') return false
-      const variable = variableOfBinding(parent.id, getScope)
-      if (variable === null) return false
-      return variable.references.some((reference) => reference.identifier !== parent.id)
-    }
-
     return {
       CallExpression(node: ESTree.CallExpression) {
         if (isInSourceTest(node)) return
@@ -173,11 +164,11 @@ export const noUndeclaredDefect = defineRule({
         }
       },
       MemberExpression(node: ESTree.MemberExpression) {
-        if (reported.has(node) || isInSourceTest(node) || isReferencedAlias(node)) return
+        if (reported.has(node) || isInSourceTest(node) || isReferencedAlias(node, getScope)) return
         reportDefectOrigin(node)
       },
       Identifier(node: IdentifierNode) {
-        if (reported.has(node) || isInSourceTest(node) || isReferencedAlias(node)) return
+        if (reported.has(node) || isInSourceTest(node) || isReferencedAlias(node, getScope)) return
         reportDefectOrigin(node)
       },
       ThrowStatement(node: ESTree.ThrowStatement) {

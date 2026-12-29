@@ -9,9 +9,10 @@ import {
   functionNodesOfCall,
   isExemptErrorSource,
   isInSourceTest,
+  isReferencedAlias,
+  memberNameOf,
   originPathOf,
   unwrapExpression,
-  variableOfBinding,
 } from './error-propagation-origin.js'
 import type { GetScope } from './error-propagation-origin.js'
 import {
@@ -26,13 +27,7 @@ const originLabel = (path: string): string => path.replaceAll('/', '.')
 const callbackTypedCall =
   "keep the cause with Failure.wrap(operation, (error) => new <PortError>({ cause: error })), use Failure.bestEffort('operation')(effect) or Failure.bestEffortOr('operation', fallback)(effect) for acceptable loss, or decide one named error with Effect.catchTag(\"NamedError\", (error) => ...)"
 
-const memberNameOf = (node: ESTree.MemberExpression): string | null => {
-  if (node.computed) {
-    if (node.property.type !== 'Literal') return null
-    return typeof node.property.value === 'string' ? node.property.value : null
-  }
-  return node.property.type === 'Identifier' ? node.property.name : null
-}
+const isCatchPath = (path: string): boolean => path.slice(path.lastIndexOf('/') + 1).startsWith('catch')
 
 const pipeCallOf = (node: ESTree.Node, getScope: GetScope): ESTree.CallExpression | null => {
   const parent = node.parent
@@ -45,7 +40,7 @@ const pipeCallOf = (node: ESTree.Node, getScope: GetScope): ESTree.CallExpressio
 }
 
 const swallowTypedCall = (path: string): string => {
-  if (path === 'Effect/ignore') {
+  if (path === 'Effect/ignore' || path === 'Effect/ignoreCause') {
     return "use Failure.bestEffort('operation')(effect) for acceptable loss, or Failure.wrap(operation, (error) => new <PortError>({ cause: error })) to keep the cause"
   }
   return "use Failure.bestEffortOr('operation', fallback)(effect) for acceptable loss, or Failure.wrap(operation, (error) => new <PortError>({ cause: error })) to keep the cause"
@@ -66,15 +61,6 @@ export const noLostCause = defineRule({
         messageId: 'lostCause',
         data: { found, question: ERROR_LINE_QUESTION, typedCall },
       })
-    }
-
-    const isReferencedAlias = (node: ESTree.Node): boolean => {
-      const parent = node.parent
-      if (parent === null || parent.type !== 'VariableDeclarator' || parent.init !== node) return false
-      if (parent.id.type !== 'Identifier') return false
-      const variable = variableOfBinding(parent.id, getScope)
-      if (variable === null) return false
-      return variable.references.some((reference) => reference.identifier !== parent.id)
     }
 
     const optionIsReported = (node: ESTree.Node): boolean => {
@@ -114,7 +100,7 @@ export const noLostCause = defineRule({
               report(fn, `${label} callback never uses its parameter`, callbackTypedCall)
               continue
             }
-            if (path.startsWith('Effect/catch') && callbackAnswersWithConstant(fn, getScope)) {
+            if (isCatchPath(path) && callbackAnswersWithConstant(fn, getScope)) {
               report(fn, `${label} callback answers with a constant`, callbackTypedCall)
             }
           }
@@ -123,25 +109,16 @@ export const noLostCause = defineRule({
 
         if (!LOST_CAUSE_SWALLOW_EXPORTS.has(path)) return
         reported.add(callee)
-        if (path === 'Effect/ignore' || path === 'Effect/orElseSucceed') {
+        if (path === 'Effect/ignore' || path === 'Effect/ignoreCause' || path === 'Effect/orElseSucceed') {
           report(node, originLabel(path), swallowTypedCall(path))
           return
         }
         if (path === 'Effect/option') {
-          const reports = node.arguments.some((argument) =>
-            argument.type !== 'SpreadElement' && containsReportingCall(argument, getScope)
-          )
-          if (!reports) {
-            report(
-              node,
-              'Effect.option',
-              "report the failure with Effect.tapError((error) => ErrorReporter.report(Cause.fail(error))) before Effect.option, or use Failure.bestEffort('operation')(effect) for acceptable loss",
-            )
-          }
+          if (!optionIsReported(node)) reportForgottenOption(node)
         }
       },
       MemberExpression(node: ESTree.MemberExpression) {
-        if (reported.has(node) || isInSourceTest(node) || isReferencedAlias(node)) return
+        if (reported.has(node) || isInSourceTest(node) || isReferencedAlias(node, getScope)) return
         const path = originPathOf(node, getScope)
         if (path === null || !LOST_CAUSE_SWALLOW_EXPORTS.has(path)) return
         if (path === 'Effect/option') {
@@ -151,7 +128,7 @@ export const noLostCause = defineRule({
         report(node, originLabel(path), swallowTypedCall(path))
       },
       Identifier(node: IdentifierNode) {
-        if (reported.has(node) || isInSourceTest(node) || isReferencedAlias(node)) return
+        if (reported.has(node) || isInSourceTest(node) || isReferencedAlias(node, getScope)) return
         const path = originPathOf(node, getScope)
         if (path === null || !LOST_CAUSE_SWALLOW_EXPORTS.has(path)) return
         if (path === 'Effect/option') {
