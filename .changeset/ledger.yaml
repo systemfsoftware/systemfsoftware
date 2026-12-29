@@ -1748,6 +1748,10 @@
   dir: packages/oxlint-presets/oxlint-config-dmmf
   intents:
     - libraries-without-test-folders
+"@systemfsoftware/oxlint-config-dmmf@7.0.0-beta.6":
+  dir: packages/oxlint-presets/oxlint-config-dmmf
+  intents:
+    - test-libraries-may-run-effects
 "@systemfsoftware/oxlint-config-recommended@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1800,6 +1804,11 @@
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
     - errors-travel-up
+"@systemfsoftware/oxlint-config-recommended@11.0.0-beta.9":
+  dir: packages/oxlint-presets/oxlint-config-recommended
+  intents:
+    - refuse-second-check-on-one-state
+    - test-libraries-may-run-effects
 "@systemfsoftware/oxlint-config-recommended@2.0.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -2009,6 +2018,10 @@
   intents:
     - dmmf-workflow-test-folder-message
     - no-arbitrary-in-production
+"@systemfsoftware/oxlint-plugin-dmmf-workflow@9.0.0-beta.5":
+  dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
+  intents:
+    - test-libraries-may-run-effects
 "@systemfsoftware/oxlint-plugin-effect-dmmf@2.0.0":
   dir: packages/oxlint-plugins/effect-dmmf
   intents:
@@ -2440,6 +2453,11 @@
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
     - refuse-lane-tests-in-src
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.11":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - refuse-second-check-on-one-state
+    - test-libraries-may-run-effects
 "@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.2":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
