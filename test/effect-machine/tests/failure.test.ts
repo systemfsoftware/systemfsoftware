@@ -37,6 +37,13 @@ describe('Failure', () => {
     }
   })
 
+  it('encodes JSON text for a plain JSON value', () => {
+    expect(Failure.encodeJson({ detail: 'x', values: [1, true, null] })).toBe(
+      '{"detail":"x","values":[1,true,null]}',
+    )
+    expect(Failure.encodeJson('line\n"quote"\\')).toBe('"line\\n\\"quote\\"\\\\"')
+  })
+
   it('wraps a typed failure in a port error that holds the original as cause', async () => {
     const source = 'storage read failed'
     const result = await Effect.runPromise(

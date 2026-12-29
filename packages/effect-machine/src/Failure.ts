@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect'
 import * as ErrorReporter from 'effect/ErrorReporter'
 import { dual } from 'effect/Function'
 import * as Schema from 'effect/Schema'
+import { jsonText } from './internal/JsonText.js'
 
 declare const DefectBrand: unique symbol
 
@@ -109,6 +110,13 @@ export const bestEffort = <A, E, R>(
     onSuccess: () => Effect.void,
     onFailure: (error) => ErrorReporter.report(Cause.fail(bestEffortWarning(error))),
   })
+
+/**
+ * JSON text for a value already proven to be JSON: `Schema.Json` or a plain
+ * record of it. Refinements and transforms use `Schema.encodeEffect` so
+ * their `SchemaError` travels.
+ */
+export const encodeJson = (value: Schema.Json): string => jsonText(value)
 
 /**
  * Like `bestEffort`, but answers a typed failure with `fallback`.
