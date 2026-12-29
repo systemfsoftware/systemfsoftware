@@ -1,5 +1,4 @@
-import { parseSync } from 'oxc-parser'
-
+import { parseSource } from './parser.js'
 import { type RefusedForm, refusedForm } from './suppression-directive.js'
 
 /** One refused comment: where it opens (1-based line, 1-based UTF-16 column) and the form it opens with. */
@@ -30,7 +29,7 @@ const positionOf = (sourceText: string, offset: number): { readonly line: number
  * the dialect by extension (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.mjs`, `.cjs`, `.jsx`).
  */
 export const scanSuppressions = (filename: string, sourceText: string): SuppressionScan => {
-  const parsed = parseSync(filename, sourceText)
+  const parsed = parseSource(filename, sourceText)
   const suppressions = parsed.comments.flatMap((comment) => {
     const form = refusedForm(comment)
     return form === undefined ? [] : [{ ...positionOf(sourceText, comment.start), form }]
