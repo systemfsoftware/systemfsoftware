@@ -112,7 +112,10 @@ const resolveIdentifier = (
   depth: number,
 ): NodeReference | null => {
   if (node.name === 'process' && isGlobalReference(node, getScope)) return { kind: 'process' }
-  if ((node.name === 'globalThis' || node.name === 'global') && isGlobalReference(node, getScope)) {
+  if (
+    (node.name === 'globalThis' || node.name === 'global' || node.name === 'window' || node.name === 'self') &&
+    isGlobalReference(node, getScope)
+  ) {
     return { kind: 'global' }
   }
   if (node.name === 'crypto' && isGlobalReference(node, getScope)) return { kind: 'crypto' }
@@ -122,17 +125,80 @@ const resolveIdentifier = (
   return resolveVariable(variable, node.name, getScope, depth + 1)
 }
 
+type WrapperNode = ESTree.Node & { readonly expression: ESTree.Node }
+
+const WRAPPER_TYPES = new Set<string>([
+  'ChainExpression',
+  'ParenthesizedExpression',
+  'TSAsExpression',
+  'TSNonNullExpression',
+  'TSSatisfiesExpression',
+  'TSTypeAssertion',
+])
+
+const isWrapperNode = (node: ESTree.Node): node is WrapperNode => WRAPPER_TYPES.has(node.type) && 'expression' in node
+
+const unwrapNode = (node: ESTree.Node): ESTree.Node => {
+  let current = node
+  while (isWrapperNode(current)) current = current.expression
+  return current
+}
+
+const outermostNode = (node: ESTree.Node): ESTree.Node => {
+  let current = node
+  let parent = current.parent ?? null
+  while (parent !== null && isWrapperNode(parent) && parent.expression === current) {
+    current = parent
+    parent = current.parent ?? null
+  }
+  return current
+}
+
 const resolveNodeReference = (
   node: ESTree.Node,
   getScope: GetScope,
   depth: number,
 ): NodeReference | null => {
   if (depth > MAX_ALIAS_HOPS) return null
-  if (isIdentifierNode(node)) return resolveIdentifier(node, getScope, depth)
-  if (node.type !== 'MemberExpression') return null
-  const key = memberKeyOf(node)
+  const unwrapped = unwrapNode(node)
+  if (isIdentifierNode(unwrapped)) return resolveIdentifier(unwrapped, getScope, depth)
+  if (unwrapped.type !== 'MemberExpression') return null
+  const key = memberKeyOf(unwrapped)
   if (key === null) return null
-  return projectReference(resolveNodeReference(node.object, getScope, depth + 1), key)
+  return projectReference(resolveNodeReference(unwrapped.object, getScope, depth + 1), key)
+}
+
+const variableDeclaratorOf = (variable: VariableLike): ESTree.Node | null => {
+  const definition = variable.defs.find((candidate) => candidate.node.type === 'VariableDeclarator')
+  if (definition === undefined) return null
+  return definition.node.type === 'VariableDeclarator' ? definition.node : null
+}
+
+const bindingVariableOf = (node: ESTree.Node, getScope: GetScope): VariableLike | null => {
+  if (!isIdentifierNode(node)) return null
+  const variable = variableOfReference(node, getScope)
+  return variable !== null && isBindingIdentifier(node, variable) ? variable : null
+}
+
+const hasUsedBinding = (node: ESTree.Node, getScope: GetScope): boolean => {
+  if (isIdentifierNode(node)) {
+    const variable = bindingVariableOf(node, getScope)
+    return variable !== null && variableHasUse(node, variable)
+  }
+  const outer = outermostNode(node)
+  const parent = outer.parent ?? null
+  if (parent === null || parent.type !== 'VariableDeclarator' || parent.init !== outer) return false
+  if (parent.id.type !== 'Identifier') return false
+  const variable = bindingVariableOf(parent.id, getScope)
+  return variable !== null && variableHasUse(parent.id, variable)
+}
+
+const isDirectMemberAliasBinding = (node: ESTree.Node, getScope: GetScope): boolean => {
+  const variable = bindingVariableOf(node, getScope)
+  if (variable === null) return false
+  const declarator = variableDeclaratorOf(variable)
+  if (declarator === null || declarator.type !== 'VariableDeclarator') return false
+  return declarator.id === node && declarator.init !== null && unwrapNode(declarator.init).type === 'MemberExpression'
 }
 
 const importSpecifierMember = (node: ESTree.ImportDeclaration): string | null => {
@@ -188,13 +254,14 @@ export const noDirectNode = defineRule({
       node: ESTree.CallExpression,
     ): { readonly member: string | null; readonly written: string } => {
       const callText = sourceCode.getText(node)
-      const parent = node.parent ?? null
-      if (parent !== null && parent.type === 'MemberExpression' && parent.object === node) {
+      const outer = outermostNode(node)
+      const parent = outer.parent ?? null
+      if (parent !== null && parent.type === 'MemberExpression' && parent.object === outer) {
         const member = memberKeyOf(parent)
         if (member !== null) return { member, written: sourceCode.getText(parent) }
       }
       if (
-        parent !== null && parent.type === 'VariableDeclarator' && parent.init === node &&
+        parent !== null && parent.type === 'VariableDeclarator' && parent.init === outer &&
         parent.id.type === 'ObjectPattern'
       ) {
         if (parent.id.properties.length === 1) {
@@ -234,20 +301,15 @@ export const noDirectNode = defineRule({
       Identifier(node: IdentifierNode) {
         const reference = resolveNodeReference(node, getScope, 0)
         if (reference?.kind !== 'cryptoMember') return
-        const bindingVariable = variableOfReference(node, getScope)
-        if (
-          bindingVariable !== null &&
-          isBindingIdentifier(node, bindingVariable) &&
-          variableHasUse(node, bindingVariable)
-        ) {
-          return
-        }
-        const parent = node.parent ?? null
+        if (hasUsedBinding(node, getScope)) return
+        if (isDirectMemberAliasBinding(node, getScope)) return
+        const outer = outermostNode(node)
+        const parent = outer.parent ?? null
         if (
           reference.member === 'subtle' &&
           parent !== null &&
           parent.type === 'MemberExpression' &&
-          parent.object === node
+          parent.object === outer
         ) {
           const member = memberKeyOf(parent)
           if (member !== null) {
@@ -285,10 +347,12 @@ export const noDirectNode = defineRule({
         if (!isCryptoReference(node.object)) return
         const member = cryptoGlobalMemberOf(key)
         if (member === null) return
+        if (hasUsedBinding(node, getScope)) return
         const written = sourceCode.getText(node)
         if (member === 'subtle') {
-          const parent = node.parent ?? null
-          if (parent !== null && parent.type === 'MemberExpression' && parent.object === node) {
+          const outer = outermostNode(node)
+          const parent = outer.parent ?? null
+          if (parent !== null && parent.type === 'MemberExpression' && parent.object === outer) {
             const nested = memberKeyOf(parent)
             if (nested !== null) {
               report(cryptoGlobalMemberVerdict(sourceCode.getText(parent), member, nested), node)

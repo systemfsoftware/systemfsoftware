@@ -431,6 +431,13 @@ const GET_BUILTIN_MEMBER_CASES = [
     'process.getBuiltinModule(name)',
     GUIDANCE.genericLoading,
   ],
+  [
+    'Should_Report_When_GetBuiltinModuleResultIsWrappedBeforeMemberAccess',
+    "(process.getBuiltinModule('node:crypto') as any).randomUUID()",
+    "(process.getBuiltinModule('node:crypto') as any).randomUUID",
+    "process.getBuiltinModule('node:crypto')",
+    GUIDANCE.randomUuid,
+  ],
 ] as const
 
 const CRYPTO_GLOBAL_CASES = [
@@ -508,6 +515,42 @@ const CRYPTO_GLOBAL_CASES = [
     'fill',
     GUIDANCE.getRandomValues,
   ],
+  [
+    'Should_Report_When_CryptoSubtleIsReadThroughWindow',
+    "window.crypto.subtle.digest('SHA-256', bytes)",
+    'window.crypto.subtle.digest',
+    GUIDANCE.digest,
+  ],
+  [
+    'Should_Report_When_CryptoRandomUUIDIsCalledThroughSelf',
+    'self.crypto.randomUUID()',
+    'self.crypto.randomUUID',
+    GUIDANCE.randomUuid,
+  ],
+  [
+    'Should_Report_When_CryptoAliasComesFromOptionalChain',
+    'const c = globalThis?.crypto\nc.subtle',
+    'c.subtle',
+    GUIDANCE.subtle,
+  ],
+  [
+    'Should_Report_When_CryptoMemberIsReadThroughAsExpression',
+    '(crypto as Crypto).randomUUID()',
+    '(crypto as Crypto).randomUUID',
+    GUIDANCE.randomUuid,
+  ],
+  [
+    'Should_Report_Once_When_CryptoSubtleIsWrappedBeforeDigest',
+    "(crypto.subtle as SubtleCrypto).digest('SHA-256', bytes)",
+    '(crypto.subtle as SubtleCrypto).digest',
+    GUIDANCE.digest,
+  ],
+  [
+    'Should_Report_Once_When_DestructuredSubtleIsWrappedBeforeDigest',
+    "const { subtle } = crypto\n(subtle as SubtleCrypto).digest('SHA-256', bytes)",
+    '(subtle as SubtleCrypto).digest',
+    GUIDANCE.digest,
+  ],
 ] as const
 
 ruleTester.run('no-direct-node', noDirectNode, {
@@ -553,6 +596,18 @@ ruleTester.run('no-direct-node', noDirectNode, {
       name: 'Should_Pass_When_ACryptoLocalSharesTheName',
       code:
         "const crypto = { subtle: {}, randomUUID: () => '', getRandomValues: (bytes: Uint8Array) => bytes }\ncrypto.subtle\ncrypto.randomUUID()\ncrypto.getRandomValues(new Uint8Array())",
+      filename: PROD,
+    },
+    {
+      name: 'Should_Pass_When_AWindowLocalSharesTheName',
+      code:
+        "const window = { crypto: { subtle: {}, randomUUID: () => '', getRandomValues: (bytes: Uint8Array) => bytes } }\nwindow.crypto.subtle\nwindow.crypto.randomUUID()\nwindow.crypto.getRandomValues(new Uint8Array())",
+      filename: PROD,
+    },
+    {
+      name: 'Should_Pass_When_ASelfLocalSharesTheName',
+      code:
+        "const self = { crypto: { subtle: {}, randomUUID: () => '', getRandomValues: (bytes: Uint8Array) => bytes } }\nself.crypto.subtle\nself.crypto.randomUUID()\nself.crypto.getRandomValues(new Uint8Array())",
       filename: PROD,
     },
     {
@@ -616,6 +671,87 @@ ruleTester.run('no-direct-node', noDirectNode, {
       filename: PROD,
       errors: [cryptoRefusal(written, guidance)],
     })),
+    {
+      name: 'Should_Report_When_ProcessGetBuiltinModuleIsReadThroughAsExpression',
+      code: "(globalThis as any).process.getBuiltinModule('fs')",
+      filename: PROD,
+      errors: [
+        callRefusal(
+          "(globalThis as any).process.getBuiltinModule('fs')",
+          "(globalThis as any).process.getBuiltinModule('fs')",
+          GUIDANCE.fileSystem,
+        ),
+      ],
+    },
+    {
+      name: 'Should_Report_When_ProcessGetBuiltinModuleIsReadThroughSatisfiesExpression',
+      code: "(globalThis satisfies unknown).process.getBuiltinModule('fs')",
+      filename: PROD,
+      errors: [
+        callRefusal(
+          "(globalThis satisfies unknown).process.getBuiltinModule('fs')",
+          "(globalThis satisfies unknown).process.getBuiltinModule('fs')",
+          GUIDANCE.fileSystem,
+        ),
+      ],
+    },
+    {
+      name: 'Should_Report_When_ProcessGetBuiltinModuleIsReadThroughTypeAssertion',
+      code: "(<any>globalThis).process.getBuiltinModule('fs')",
+      filename: PROD,
+      errors: [
+        callRefusal(
+          "(<any>globalThis).process.getBuiltinModule('fs')",
+          "(<any>globalThis).process.getBuiltinModule('fs')",
+          GUIDANCE.fileSystem,
+        ),
+      ],
+    },
+    {
+      name: 'Should_Report_When_ProcessGetBuiltinModuleIsReadThroughNonNullExpression',
+      code: "process!.getBuiltinModule('fs')",
+      filename: PROD,
+      errors: [
+        callRefusal(
+          "process!.getBuiltinModule('fs')",
+          "process!.getBuiltinModule('fs')",
+          GUIDANCE.fileSystem,
+        ),
+      ],
+    },
+    {
+      name: 'Should_Report_OnceAtTheUse_When_CryptoSubtleIsAliased',
+      code: "const s = crypto.subtle\nawait s.digest('SHA-256', bytes)",
+      filename: PROD,
+      errors: [cryptoRefusal('s.digest', GUIDANCE.digest)],
+    },
+    {
+      name: 'Should_Report_When_CryptoSubtleAliasIsNeverUsed',
+      code: 'const s = crypto.subtle',
+      filename: PROD,
+      errors: [cryptoRefusal('crypto.subtle', GUIDANCE.subtle)],
+    },
+    {
+      name: 'Should_Report_OnceAtTheUse_When_CryptoRandomUUIDIsAliased',
+      code: 'const make = crypto.randomUUID\nmake()',
+      filename: PROD,
+      errors: [cryptoRefusal('make', GUIDANCE.randomUuid)],
+    },
+    {
+      name: 'Should_Report_When_CryptoRandomUUIDAliasIsNeverUsed',
+      code: 'const make = crypto.randomUUID',
+      filename: PROD,
+      errors: [cryptoRefusal('crypto.randomUUID', GUIDANCE.randomUuid)],
+    },
+    {
+      name: 'Should_Report_OncePerUse_When_CryptoSubtleAliasIsUsedTwice',
+      code: "const s = crypto.subtle\ns.digest('SHA-256', bytes)\ns.digest('SHA-256', bytes)",
+      filename: PROD,
+      errors: [
+        cryptoRefusal('s.digest', GUIDANCE.digest),
+        cryptoRefusal('s.digest', GUIDANCE.digest),
+      ],
+    },
     {
       name: 'Should_Report_When_CryptoSubtleIsDestructuredAndNeverUsed',
       code: 'const { subtle } = crypto',
