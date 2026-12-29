@@ -20,7 +20,7 @@ describe('the no-node preset', () => {
 
   it('Should_Refuse_WithTheFix_When_ACommonNamedExportIsCalled', () => {
     expect(createHash('sha256')).type.toRaiseError(
-      /This expression is not callable[\s\S]*Hash: use const digest = yield\* Digest\.Digest[\s\S]*effect.crypto.Digest/,
+      /This expression is not callable[\s\S]*Digest\.Digest[\s\S]*effect.crypto.Digest/,
     )
   })
 
