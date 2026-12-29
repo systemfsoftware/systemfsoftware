@@ -18,6 +18,17 @@ export interface Defect {
   readonly [ErrorReporter.severity]: 'Fatal'
 }
 
+type DefectStruct<Tag extends string, Fields extends Schema.Struct.Fields> = Schema.TaggedStruct<
+  Tag,
+  Fields & { readonly [ErrorReporter.severity]: Schema.tag<'Fatal'> }
+>
+
+type DefectClass<Tag extends string, Fields extends Schema.Struct.Fields> = Schema.Class<
+  Defect,
+  DefectStruct<Tag, Fields>,
+  Cause.YieldableError & Defect
+>
+
 /**
  * Declares a defect class for `Failure.die`.
  *
@@ -28,33 +39,21 @@ export const Defect: {
   <Tag extends string, const Fields extends Schema.Struct.Fields>(
     tag: Tag,
     fields: Fields,
-  ): Schema.Class<
-    Top,
-    Schema.TaggedStruct<Tag, Fields & { readonly [ErrorReporter.severity]: Schema.tag<'Fatal'> }>,
-    Cause.YieldableError & Defect
-  >
+  ): DefectClass<Tag, Fields>
   <Tag extends string>(tag: Tag): <const Fields extends Schema.Struct.Fields>(
     fields: Fields,
-  ) => Schema.Class<
-    Top,
-    Schema.TaggedStruct<Tag, Fields & { readonly [ErrorReporter.severity]: Schema.tag<'Fatal'> }>,
-    Cause.YieldableError & Defect
-  >
+  ) => DefectClass<Tag, Fields>
 } = dual(
   2,
   <Tag extends string, const Fields extends Schema.Struct.Fields>(
     tag: Tag,
     fields: Fields,
-  ): Schema.Class<
-    Top,
-    Schema.TaggedStruct<Tag, Fields & { readonly [ErrorReporter.severity]: Schema.tag<'Fatal'> }>,
-    Cause.YieldableError & Defect
-  > => {
+  ): DefectClass<Tag, Fields> => {
     const fieldsWithSeverity = {
       ...fields,
       [ErrorReporter.severity]: Schema.tag('Fatal'),
     }
-    return Schema.TaggedError<Top, Defect>()(tag, fieldsWithSeverity)
+    return Schema.TaggedError<Defect, Defect>()(tag, fieldsWithSeverity)
   },
 )
 
