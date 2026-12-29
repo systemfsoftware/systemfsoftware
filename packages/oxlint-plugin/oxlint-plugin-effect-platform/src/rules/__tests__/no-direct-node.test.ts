@@ -547,7 +547,7 @@ const CRYPTO_GLOBAL_CASES = [
   ],
   [
     'Should_Report_Once_When_DestructuredSubtleIsWrappedBeforeDigest',
-    "const { subtle } = crypto\n(subtle as SubtleCrypto).digest('SHA-256', bytes)",
+    "const { subtle } = crypto;\n(subtle as SubtleCrypto).digest('SHA-256', bytes)",
     '(subtle as SubtleCrypto).digest',
     GUIDANCE.digest,
   ],
