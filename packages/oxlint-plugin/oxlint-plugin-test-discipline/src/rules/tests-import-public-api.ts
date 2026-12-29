@@ -1,7 +1,10 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
+import { applicationScopeOf, reportConfigurationError } from './applications.js'
 import { isInTestsImportScope } from './path.js'
 import { meta, REACH_IN_ACTUAL, REACH_IN_EXPECTED, REACH_IN_FIX } from './tests-import-public-api.config.js'
+
+export type MessageIds = 'sourceReachIn' | 'configurationError'
 
 const isForbiddenRelativeSpecifier = (value: string): boolean => {
   if (!value.startsWith('.')) return false
@@ -22,7 +25,9 @@ const specifierOf = (node: ESTree.Node): string | undefined => {
 export const testsImportPublicApi = defineRule({
   meta,
   create(context: Context) {
-    if (!isInTestsImportScope(context.filename)) return {}
+    const scope = applicationScopeOf(context)
+    if (scope === undefined) return reportConfigurationError(context)
+    if (!scope.contains(context.filename) || !isInTestsImportScope(context.filename)) return {}
 
     const reportIfForbidden = (sourceNode: ESTree.Node): void => {
       const value = specifierOf(sourceNode)

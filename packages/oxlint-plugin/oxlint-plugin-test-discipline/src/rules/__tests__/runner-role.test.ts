@@ -1,6 +1,5 @@
 import { RuleTester } from 'oxlint/plugins-dev'
 import { expect, it } from 'vitest'
-import { testSuffixOutsideSrc } from '../test-suffix-outside-src.js'
 import { vitestFromSystemfsoftwareVitest } from '../vitest-from-systemfsoftware-vitest.js'
 import { createRuleTester } from './_tester.js'
 
@@ -38,7 +37,6 @@ const lintWithRoleOption = (rule: Rule): () => void => {
 it.each(
   [
     ['vitest-from-systemfsoftware-vitest', vitestFromSystemfsoftwareVitest],
-    ['test-suffix-outside-src', testSuffixOutsideSrc],
   ] as const,
 )('Should_RefuseTheConfig_When_TheRunnerRoleIsDeclaredOnTheRule_%s', (_name, rule) => {
   expect(lintWithRoleOption(rule)).toThrow('does not accept options')

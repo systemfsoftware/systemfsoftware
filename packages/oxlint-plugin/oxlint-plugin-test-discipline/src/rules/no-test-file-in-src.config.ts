@@ -17,11 +17,11 @@ export interface Detail {
 
 export const testFileInSrcDetail = (dir: string): Detail => ({
   expected:
-    `src/**/${dir}/<stem>.workflow.property.test.ts beside the <stem>.workflow.ts it covers, or an in-source import.meta.vitest block`,
+    `src/**/${dir}/<stem>.test.ts beside the module it tests, or src/**/${dir}/<stem>.workflow.property.test.ts for a workflow property`,
   actual:
-    `a test file under src/ that is neither the schema-laws entry point nor a <stem>.workflow.property.test.ts inside a ${dir} directory`,
+    `a test file under src/ that is neither the generated schema-laws.test.ts entry point nor a test inside a ${dir} directory`,
   fix:
-    `pick the arm matching what this file exercises. A workflow law -> rename to <stem>.workflow.property.test.ts inside src/<path>/${dir}/. A kernel/policy/schema property or characterization suite -> convert it to an in-source \`if (import.meta.vitest)\` block in the module it covers. The package public surface -> move outside src/ to tests/<name>.integration.test.ts. No arm matches -> delete this file`,
+    `a unit test of an exported function -> move it to src/<path>/${dir}/<stem>.test.ts beside the module it tests. A workflow law -> rename to <stem>.workflow.property.test.ts inside src/<path>/${dir}/. A test of a private function -> convert it to an in-source \`if (import.meta.vitest)\` block in the module it covers. A check that needs the built package or a real service -> an application folder. No arm matches -> delete this file`,
 })
 
 /** A file with the sanctioned name and place whose content selects no property lane. */
@@ -30,7 +30,7 @@ export const notAPropertyDetail = (dir: string): Detail => ({
   actual:
     `a <stem>.workflow.property.test.ts inside a ${dir} directory whose content is not a property test (no FastCheck import and no it.prop / it.effect.prop call, or a differential harness import)`,
   fix:
-    `state each workflow law as it.prop(...) / it.effect.prop(...) over FastCheck arbitraries. A scenario or differential suite -> move it outside src/ to tests/, named for the lane its imports select`,
+    `state each workflow law as it.prop(...) / it.effect.prop(...) over FastCheck arbitraries. A unit test -> rename to <stem>.test.ts inside src/<path>/${dir}/. A scenario or differential suite that needs the built package or a real service -> an application folder, named for the lane its imports select`,
 })
 
 export const propertyTestLocationDetail = (dir: string): Detail => ({
@@ -39,7 +39,7 @@ export const propertyTestLocationDetail = (dir: string): Detail => ({
   actual:
     `a property test under src/ that is not a single-segment <stem>.workflow.property.test.ts inside a ${dir} directory`,
   fix:
-    `a workflow law -> rename to <stem>.workflow.property.test.ts inside src/<path>/${dir}/. A kernel/policy/schema property suite -> convert it to an in-source \`if (import.meta.vitest)\` block in the module it covers. Relative imports shift one level when moving into ${dir}: ./<cell>.js -> ../<cell>.js`,
+    `a workflow law -> rename to <stem>.workflow.property.test.ts inside src/<path>/${dir}/. A property test of a private function -> convert it to an in-source \`if (import.meta.vitest)\` block in the module it covers. A check that needs the built package or a real service -> an application folder. Relative imports shift one level when moving into ${dir}: ./<cell>.js -> ../<cell>.js`,
 })
 
 export const SCHEMA_TEST_DETAIL: Detail = {
@@ -54,7 +54,7 @@ export const meta = {
   type: 'problem',
   docs: {
     description:
-      'Under src/, the only sanctioned test file is a single-segment <stem>.workflow.property.test.ts inside a sanctioned test directory whose content is a property test (it imports FastCheck or calls it.prop / it.effect.prop), plus the generated schema-laws.test.ts entry point. Every other test file is banned: a kernel, policy, or schema suite becomes an in-source import.meta.vitest block, and a public-surface test moves outside src/ as a Gherkin behaviour test. The sanctioned directory list is the sanctionedDirs option, defaulting to the one directory this repo runs.',
+      'Under src/, a test file lives in a sanctioned test directory: a plain unit test <stem>.test.ts, or a single-segment <stem>.workflow.property.test.ts whose content is a property test, plus the generated schema-laws.test.ts entry point. Every test file outside the sanctioned directory is refused: a private function unit test becomes an in-source import.meta.vitest block, and a test that needs the built package or a real service moves to an application folder. The sanctioned directory list is the sanctionedDirs option, defaulting to the one directory this repo runs.',
   },
   schema: [S.toJsonSchemaDocument(Options).schema],
   messages: {

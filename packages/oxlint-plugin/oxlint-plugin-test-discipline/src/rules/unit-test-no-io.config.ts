@@ -36,6 +36,6 @@ export const meta = {
   schema: [S.toJsonSchemaDocument(Options).schema],
   messages: {
     ioModule:
-      '`{{module}}` does I/O, and a unit test under `src/` does none. Expected: call the decision with plain values and compare its whole answer. If only a real database, Worker or browser can show the behaviour, add a scenario to the stack that ships it, in its `tests/`.',
+      '`{{module}}` does I/O, and a unit test under `src/` does none. Expected: call the decision with plain values and compare its whole answer. If only a real database, Worker or browser can show the behaviour, add a scenario to the application folder that ships it.',
   },
 } as const

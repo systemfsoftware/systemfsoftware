@@ -1,7 +1,20 @@
 import { RuleTester } from 'oxlint/plugins-dev'
 import * as vitest from 'vitest'
 
-import { ACTUAL, EXPECTED, FIX, VIOLATION_NAME } from '../prop-fixture-schema-origin.config.js'
+import {
+  ACTUAL,
+  EXPECTED,
+  FIX,
+  TEST_DECLARED_SCHEMA_ACTUAL,
+  TEST_DECLARED_SCHEMA_EXPECTED,
+  TEST_DECLARED_SCHEMA_FIX,
+  TEST_DECLARED_SCHEMA_NAME,
+  TEST_PATH_SCHEMA_ACTUAL,
+  TEST_PATH_SCHEMA_EXPECTED,
+  TEST_PATH_SCHEMA_FIX,
+  TEST_PATH_SCHEMA_NAME,
+  VIOLATION_NAME,
+} from '../prop-fixture-schema-origin.config.js'
 import { propFixtureSchemaOrigin } from '../prop-fixture-schema-origin.js'
 
 RuleTester.it = vitest.it
@@ -20,6 +33,20 @@ const FILENAME = 'src/DaemonPolicy.schema.ts'
 const TEST_FILENAME = 'src/DaemonPolicy.test.ts'
 
 const EXPECTED_DATA = { name: VIOLATION_NAME, expected: EXPECTED, actual: ACTUAL, fix: FIX }
+const DECLARED_SCHEMA_DATA = {
+  name: TEST_DECLARED_SCHEMA_NAME,
+  expected: TEST_DECLARED_SCHEMA_EXPECTED,
+  actual: TEST_DECLARED_SCHEMA_ACTUAL,
+  fix: TEST_DECLARED_SCHEMA_FIX,
+}
+const TEST_PATH_SCHEMA_DATA = {
+  name: TEST_PATH_SCHEMA_NAME,
+  expected: TEST_PATH_SCHEMA_EXPECTED,
+  actual: TEST_PATH_SCHEMA_ACTUAL,
+  fix: TEST_PATH_SCHEMA_FIX,
+}
+const declaredSchemaError = { messageId: 'testDeclaredSchema' as const, data: DECLARED_SCHEMA_DATA }
+const testPathSchemaError = { messageId: 'testPathSchemaImport' as const, data: TEST_PATH_SCHEMA_DATA }
 
 const GUARD = 'if (import.meta.vitest !== void 0) {'
 const GUARD_BARE = 'if (import.meta.vitest) {'
@@ -98,6 +125,23 @@ ${BAD_INLINE_UNION}
 }`,
       filename: FILENAME,
     },
+    {
+      name: 'Should_StaySilent_When_ATestImportsASchemaFromPackageSource',
+      code: `import { OrderSchema } from '../order.schema.js'
+export const use = OrderSchema`,
+      filename: 'src/order/__tests__/order.test.ts',
+    },
+    {
+      name: 'Should_StaySilent_When_ATestTypeImportsASchemaFromATestPath',
+      code: `import type { OrderSchema } from './__fixtures__/order.schema.js'
+export type Order = typeof OrderSchema`,
+      filename: 'src/order/__tests__/order.test.ts',
+    },
+    {
+      name: 'Should_StaySilent_When_AnApplicationTestImportsASchemaFromSource',
+      code: `import { OrderSchema } from '../src/order.schema.js'`,
+      filename: 'apps/shop/tests/order.test.ts',
+    },
   ],
   invalid: [
     {
@@ -126,7 +170,47 @@ ${GUARD_END}`,
       code: `${IMPORTS}
 ${BAD_INLINE_UNION}`,
       filename: TEST_FILENAME,
-      errors: [{ messageId: 'handRolledRecursiveFixture', data: EXPECTED_DATA }],
+      errors: [declaredSchemaError, declaredSchemaError, declaredSchemaError],
+    },
+    {
+      name: 'Should_Report_When_ATestFileDeclaresASchema',
+      code: `import { Schema as S } from 'effect'
+const Order = S.Struct({ id: S.String })`,
+      filename: 'src/order/__tests__/order.test.ts',
+      errors: [declaredSchemaError],
+    },
+    {
+      name: 'Should_Report_When_ATestFileDerivesASchema',
+      code: `import { Schema as S } from 'effect'
+const Bounded = S.Int.pipe(S.filter(() => true))`,
+      filename: 'src/order/__tests__/order.test.ts',
+      errors: [declaredSchemaError],
+    },
+    {
+      name: 'Should_Report_When_ATestImportsASchemaFromATestFixturePath',
+      code: `import { OrderSchema } from './__fixtures__/order.schema.js'`,
+      filename: 'src/order/__tests__/order.test.ts',
+      errors: [testPathSchemaError],
+    },
+    {
+      name: 'Should_Report_When_AnApplicationTestImportsASchemaFromItsFixtures',
+      code: `import { OrderSchema } from './__fixtures__/order.schema.js'`,
+      filename: 'apps/shop/tests/order.test.ts',
+      errors: [testPathSchemaError],
+    },
+    {
+      name: 'Should_Report_When_AnApplicationTestImportsASchemaNamedBindingFromATestPath',
+      code: `import { OrderSchema } from './fixtures.js'`,
+      filename: 'apps/shop/tests/order.test.ts',
+      errors: [testPathSchemaError],
+    },
+    {
+      name: 'Should_Report_When_AnInSourceTestImportsASchemaFromATestPath',
+      code: `${GUARD}
+const { OrderSchema } = await import('./__fixtures__/order.schema.js')
+${GUARD_END}`,
+      filename: FILENAME,
+      errors: [testPathSchemaError],
     },
   ],
 })
