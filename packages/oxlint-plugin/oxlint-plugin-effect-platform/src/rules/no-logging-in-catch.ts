@@ -41,10 +41,9 @@ export const noLoggingInCatch = defineRule({
         data: {
           name: loggingMethod,
           catchMethod,
-          expected: 'Use Effect.tapError, Effect.tap, or logging outside the catch block',
+          expected: 'let it travel; the reporter at the top writes it once',
           actual: `${loggingMethod} inside ${catchMethod}`,
-          fix:
-            'Move logging to Effect.tapError before the catch, or handle error recovery without side effects in catch',
+          fix: 'remove logging from the callback; let the error travel to the top ErrorReporter, which writes it once',
         },
       })
     }
