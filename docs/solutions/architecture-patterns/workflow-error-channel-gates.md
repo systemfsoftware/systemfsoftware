@@ -145,6 +145,6 @@ const decision = Either.match(verdict, {
 ## See Also
 
 - The `Workflow` constructor's `UntaggedError`, `SingleVariantDecision` and `ErrorClassDecision` refusals — the enforcement that gives this document its gates
-- The success-channel twin of this document — the tagged-union / shared-TypeId constraint on the decision channel — is enforced by the `SingleVariantDecision`, `UntaggedDecision`, and `UnsharedTypeId` refusals of the same constructor
+- The success-channel twin of this document — the tagged-union constraint on the decision channel — is enforced by the `SingleVariantDecision`, `UntaggedDecision`, `ErrorClassDecision`, `TwoEmptyOutcomes` and `OneEmptyOutcome` refusals of the same constructor, with no family symbol required
 - `CONSTITUTION.md` `CONST-D2` (Each Error Its Own Variant) and `CONST-T3` (Mutation Is the Measure)
 - `SandboxBootError` and its sibling `MicroVM` errors in `@systemfsoftware/effect-microsandbox` — reference usage of `S.TaggedError` in the monorepo

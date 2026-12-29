@@ -11,22 +11,13 @@ const Charged = Schema.TaggedStruct('Charged', { receipt: Schema.String })
 const Declined = Schema.TaggedStruct('Declined', {})
 const ChargeAnswer = Schema.Union([Charged, Declined])
 
-const ChargeDecisionTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/examples/ChargeDecision')
-type ChargeDecisionTypeId = typeof ChargeDecisionTypeId
-
 class ChargeAccepted extends Schema.TaggedClass<ChargeAccepted, { readonly brand: unique symbol }>()('ChargeAccepted', {
   receipt: Schema.String,
-}) {
-  readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
-}
+}) {}
 
-class ChargeRefused
-  extends Schema.TaggedClass<ChargeRefused, { readonly brand: unique symbol }>()('ChargeRefused', {})
-{
-  readonly [ChargeDecisionTypeId] = ChargeDecisionTypeId
-}
-
-const ChargeDecision = Schema.Union([ChargeAccepted, ChargeRefused])
+class ChargeDeclined
+  extends Schema.TaggedError<ChargeDeclined, { readonly brand: unique symbol }>()('ChargeDeclined', {})
+{}
 
 class JudgeCharge extends Schema.TaggedClass<JudgeCharge, { readonly brand: unique symbol }>()('JudgeCharge', {
   answer: ChargeAnswer,
@@ -35,12 +26,12 @@ class JudgeCharge extends Schema.TaggedClass<JudgeCharge, { readonly brand: uniq
 const chargeDecision = Workflow.make({
   name: 'payments.charge',
   command: JudgeCharge,
-  decision: ChargeDecision,
-  error: Schema.Never,
+  decision: ChargeAccepted,
+  error: ChargeDeclined,
   decide: ({ answer }) =>
     Match.value(answer).pipe(
       Match.tag('Charged', ({ receipt }) => Result.succeed(ChargeAccepted.make({ receipt }))),
-      Match.tag('Declined', () => Result.succeed(ChargeRefused.make({}))),
+      Match.tag('Declined', () => Result.fail(ChargeDeclined.make({}))),
       Match.exhaustive,
     ),
 })
@@ -67,7 +58,7 @@ const payOrderMachine = Machine.make({
       },
       on: {
         ChargeAccepted: (_state, decision) => Paid.make({ receipt: decision.receipt }),
-        ChargeRefused: () => Unpaid.make({ reason: 'declined' }),
+        ChargeDeclined: () => Unpaid.make({ reason: 'declined' }),
         Undecodable: () => Unpaid.make({ reason: 'unreadable' }),
         TimedOut: () => Unpaid.make({ reason: 'late' }),
       },

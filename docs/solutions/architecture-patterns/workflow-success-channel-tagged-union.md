@@ -1,5 +1,5 @@
 ---
-title: Workflow Success Channel Must Be a Branded Tagged Union
+title: Workflow Success Channel Must Be a Tagged Union of Real Outcomes
 date: 2026-09-03
 category: architecture-patterns
 module: effect-cell-types
@@ -11,10 +11,10 @@ applies_when:
   - Authoring or editing a decision channel passed to Workflow.make
   - Migrating a workflow whose success channel is a single class, a plain record, or a bare scalar
   - Deciding whether a file belongs on the *.workflow.ts surface at all
-tags: [effect-ts, workflow, tagged-union, typeid, family-brand, match-exhaustive, declassify]
+tags: [effect-ts, workflow, tagged-union, match-exhaustive, declassify]
 ---
 
-# Workflow Success Channel Must Be a Branded Tagged Union
+# Workflow Success Channel Must Be a Tagged Union of Real Outcomes
 
 ## Context
 
@@ -24,27 +24,38 @@ uninhabited or untagged error channel to a marker whose property name is the rem
 with a bare `number`, a plain interface record, or a single class. Each is a state machine
 hidden in a scalar or a field, the shape defect `CONST-D4` names, and none was refused.
 
-The compiled enforcement now closes the gap: `Workflow.make` refuses a decider whose success
-channel is not a tagged union of at least two `S.TaggedClass` variants sharing one family
-TypeId. The refusal is a compile error at the `Workflow.make` call, naming the defect in the marker (`DecisionShape` composed from `AtLeastTwoDistinct`, `TaggedMembers`, `SharedTypeId`).
+The wrong assumption behind the family-brand rule was that two different identities must
+come from the same hand-written symbol: whether classes belong to one decision family, and
+what information the decision actually produces. A shared `Symbol.for` key on every variant
+only proves the author typed the same key twice; it says nothing about whether the variants
+carry a decision at all, and it forced boilerplate on every class and every test fixture. What
+makes a two-outcome `Schema.Never` choice fake is structural: two empty tags are a boolean,
+and one empty tag beside data is an `Option`.
+
+What catches a fake decision is the decision shape itself, checked in types at `Workflow.make`
+through `Inhabited` and `ExclusiveDecisionLaw`, never a hand-copied family key.
 
 ## Guidance
 
-A decision channel must be all three of:
+An exclusive decision channel obeys these laws:
 
-1. **A union of at least two distinct variants** — one variant is a calculation wearing a
-   decision's shape; the marker is `SingleVariantDecision`.
-2. **Each variant an `S.TaggedClass` with a dispatchable `_tag`** — the marker is
-   `UntaggedDecision`.
-3. **One family brand shared by every variant** — the repo's `Symbol.for` idiom: a
-   module-scope `const XTypeId: unique symbol = Symbol.for('pkg/path/Decision')` plus a
-   `readonly [XTypeId] = XTypeId` instance field on each variant class. Divergent or
-   missing brands resolve `UnsharedTypeId`. This is the `Decision family brand` entry in
-   `CONCEPTS.md` — not Effect's static schema `TypeId`, which every class shares.
+1. **A union of at least two distinct variants when `error` is `Schema.Never`** — one variant
+   is a calculation wearing a decision's shape; the marker is `SingleVariantDecision`.
+2. **Each variant with a dispatchable literal `_tag`** — the marker is `UntaggedDecision`.
+3. **No `S.TaggedError` on the success channel** — an error belongs on the error schema; the
+   marker is `ErrorClassDecision`.
+4. **Two outcomes with `Schema.Never` must each carry their own fields** — `OwnFields` counts
+   variant fields other than `_tag`, the nominal class `brand` key and symbol keys. Two empty
+   outcomes are a boolean (`TwoEmptyOutcomes`: write a function returning a boolean). One empty
+   outcome beside a filled one is an `Option` (`OneEmptyOutcome`: return an `Option`, or move
+   the refusal to a typed error). Three or more outcomes pass even with empty variants among them.
 
-The shape check is **presence, not force** (`R7` in the plan and the README): a hand-declared
-interface carrying both `_tag` and the brand property still passes the type layer. The brand
-is not provenance. What the type layer cannot see, the property tests observe.
+A list decision (`Schema.Array`) is judged by `EventListLaw` (`TaggedVariants` and
+`NoErrorClassDecision`), not by the exclusive-choice count laws: a list of one event type or of
+events with mixed empty fields is an event list, not a boolean or an `Option`.
+
+The shape check is **presence, not force**: declared fields and literal tags on the schema's
+instance type are what the compiler sees, never runtime provenance.
 
 ### The migration ladder
 
@@ -76,8 +87,12 @@ Two toolchain facts shape the enforcement surface:
 - `make-body-purity` forbids a decision body from referencing imported values, so decision
   classes are declared in the owning `*.workflow.ts` (imports from a sibling `*.schema.ts`
   are the sealed exception). Fixture workflows declare their own branded variants inline.
-- The shared-TypeId **negatives** are not assertable under tstyche: the assertion compiler
-  (TS 6.0.3 when this was recorded) leaves a symbol-keyed `keyof` over a class intersection deferred. The refusal is real and observed under the package's own `tsc` (TS 7.0.2 when this was recorded) — the compile sweep is the failing observer. The gap is recorded in the `Workflow` type test suite and recommends a runtime brand law per migrated site as the executable complement.
+- How to spot a boolean or `Option` wearing a workflow's costume: read the `Schema.Never`
+  error channel and the variant field lists, not the class names. Empty `{}` fields on one or
+  both variants mean no payload differs except the tag.
+- What catches regressions: refusal and acceptance assertions together over `Inhabited` and
+  `Workflow.make` callability. A law tested only by refusals can over-refuse lists or typed-error
+  decisions while its refusal pins stay green.
 
 ## When to Apply
 
@@ -99,22 +114,17 @@ export class CheckerDecision extends S.TaggedClass<CheckerDecision>()('CheckerDe
 }) {}
 ```
 
-After — split by the consumer's real branch, still with one producer per variant:
+After — split by the consumer's real branch, with one producer per variant and no family symbol:
 
 ```ts
-const CheckMutantsTypeId: unique symbol = Symbol.for('@systemfsoftware/stryker-js-typescript-checker/CheckMutants')
-
 export class CheckFinished extends S.TaggedClass<CheckFinished>()('CheckFinished', {
   results: S.Array(MutantResult),
-}) {
-  readonly [CheckMutantsTypeId] = CheckMutantsTypeId
-}
+}) {}
+
 export class RetestRequired extends S.TaggedClass<RetestRequired>()('RetestRequired', {
   results: S.Array(MutantResult),
   needsRetest: S.Boolean,
-}) {
-  readonly [CheckMutantsTypeId] = CheckMutantsTypeId
-}
+}) {}
 ```
 
 The consumer dispatches `Match.tag('CheckFinished', …)` / `Match.tag('RetestRequired', …)` +
@@ -127,7 +137,6 @@ decider, never invented.
   twin of this document; the two gates travel as a pair.
 - `docs/solutions/architecture-patterns/constructor-rule-boundary.md` — the markers only bite
   at the `Workflow.make` call site, so `make` (not the annotation form) is load-bearing.
-- `CONCEPTS.md` — the `Decision family brand` entry defines the brand idiom and its naming
-  trap.
+- `@systemfsoftware/effect-machine` `README.md` — the `Workflow.make` refusal table and outcome-field rules.
 - `docs/plans/2026-09-03-1617-fix-workflow-success-channel-tagged-union-plan.md` — the full
   requirement set (R1-R10) and the site-by-site rationale (KTD4).

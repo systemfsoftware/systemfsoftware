@@ -30,15 +30,11 @@ pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 
 ### 1. Declare the Pure Decision Workflow
 
-A workflow is a pure function from a command to one of its declared outcomes or a typed error. Outcomes share a family brand (`Symbol.for`):
+A workflow is a pure function from a command to one of its declared outcomes or a typed error:
 
 ```ts
 import { Workflow } from '@systemfsoftware/effect-machine'
 import { Match, Result, Schema as S } from 'effect'
-
-// Family brand distinguishing this decision's variants
-const AllocationTypeId: unique symbol = Symbol.for('inventory/Allocation')
-type AllocationTypeId = typeof AllocationTypeId
 
 export class AllocateStockCommand extends S.Class<AllocateStockCommand>('AllocateStockCommand')({
   orderId: S.String,
@@ -49,16 +45,12 @@ export class AllocateStockCommand extends S.Class<AllocateStockCommand>('Allocat
 export class StockAllocated extends S.TaggedClass<StockAllocated>()('StockAllocated', {
   orderId: S.String,
   quantity: S.Int,
-}) {
-  readonly [AllocationTypeId] = AllocationTypeId
-}
+}) {}
 
 export class InsufficientStockRefusal extends S.TaggedError<InsufficientStockRefusal>()('InsufficientStockRefusal', {
   orderId: S.String,
   deficit: S.Int,
-}) {
-  readonly [AllocationTypeId] = AllocationTypeId
-}
+}) {}
 
 export const allocateStockWorkflow = Workflow.make({
   name: 'inventory.allocate_stock',

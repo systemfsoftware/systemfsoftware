@@ -63,14 +63,10 @@ class ReserveStockCommand
 
 type ReserveCommand = ReserveStockCommand
 
-const StockFamily: unique symbol = Symbol.for('@systemfsoftware/effect-machine/tests/StockDecision')
-type StockFamily = typeof StockFamily
-
 class StockReserved extends Schema.TaggedClass<StockReserved, { readonly brand: unique symbol }>()('StockReserved', {
   sku: Schema.String,
   quantity: Schema.Int,
 }) {
-  readonly [StockFamily] = StockFamily
   static readonly [InstrumentationBrand] = { quantity: 'app.inventory.reserved.quantity' } as const
 }
 
@@ -78,9 +74,7 @@ class StockBackordered
   extends Schema.TaggedClass<StockBackordered, { readonly brand: unique symbol }>()('StockBackordered', {
     short: Schema.Int,
   })
-{
-  readonly [StockFamily] = StockFamily
-}
+{}
 
 class StockRefused extends Schema.TaggedError<StockRefused, { readonly brand: unique symbol }>()('StockRefused', {
   sku: Schema.String,
@@ -138,9 +132,7 @@ const adjustStock = makeWorkflow({
 
 class LineHeld extends Schema.TaggedClass<LineHeld, { readonly brand: unique symbol }>()('LineHeld', {
   sku: Schema.String,
-}) {
-  readonly [StockFamily] = StockFamily
-}
+}) {}
 
 const holdLines = makeWorkflow({
   name: 'inventory.hold_lines',
@@ -158,7 +150,6 @@ const lineClassOf = (field: string, labels: Readonly<Record<string, string>>) =>
   // The drawn field is left out of the type: a computed name would widen every key, `_tag` included.
   const fields: Record<never, never> = { [field]: Schema.String }
   class DrawnLine extends Schema.TaggedClass<DrawnLine, { readonly brand: unique symbol }>()('DrawnLine', fields) {
-    readonly [StockFamily] = StockFamily
     static readonly [InstrumentationBrand] = labels
   }
   return DrawnLine
@@ -285,7 +276,6 @@ const copyReservation = makeWorkflow({
 class Shipment extends Schema.TaggedClass<Shipment, { readonly brand: unique symbol }>()('Shipment', {
   note: Schema.String,
 }) {
-  readonly [StockFamily] = StockFamily
   static readonly [InstrumentationBrand] = { note: 'app.inventory.shipped.note' } as const
 }
 

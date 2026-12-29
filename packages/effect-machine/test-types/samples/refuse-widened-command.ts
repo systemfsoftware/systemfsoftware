@@ -13,22 +13,13 @@ import { CommandRefused } from './Command.fixture.js'
  * hole, so the type test asserts the resulting channel rather than merely
  * accepting the call.
  */
-const WidenedDecisionTypeId: unique symbol = Symbol.for(
-  '@systemfsoftware/effect-machine/test-types/WidenedCommand/Decision',
-)
-type WidenedDecisionTypeId = typeof WidenedDecisionTypeId
-
 export class WidenedOne extends S.TaggedClass<WidenedOne, { readonly brand: unique symbol }>()('WidenedOne', {
   value: S.Int,
-}) {
-  readonly [WidenedDecisionTypeId] = WidenedDecisionTypeId
-}
+}) {}
 
 export class WidenedTwo extends S.TaggedClass<WidenedTwo, { readonly brand: unique symbol }>()('WidenedTwo', {
   reason: S.String,
-}) {
-  readonly [WidenedDecisionTypeId] = WidenedDecisionTypeId
-}
+}) {}
 
 export const WidenedDecision = S.Union([WidenedOne, WidenedTwo])
 
