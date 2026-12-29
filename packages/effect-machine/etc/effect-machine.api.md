@@ -5,6 +5,11 @@
 ```ts
 
 // @public (undocumented)
+export namespace Failure {
+    export { Defect, bestEffort, bestEffortOr, die, wrap };
+}
+
+// @public (undocumented)
 export namespace Machine {
     export { Call, Closed, Machine, Service, State, Tagged, TimedOut, Undecodable, make$1 as make, run, wait, work };
 }
