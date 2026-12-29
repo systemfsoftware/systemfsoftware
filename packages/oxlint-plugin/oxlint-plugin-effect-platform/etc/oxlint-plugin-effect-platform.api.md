@@ -20,6 +20,7 @@ const _default: {
         'entrypoint-no-promise-wrapper': Rule;
         'runtime-construction-placement': Rule;
         'no-die-on-service-option': Rule;
+        'no-direct-node': Rule;
         'no-logging-in-catch': Rule;
         'no-native-map-in-effect': Rule;
         'no-native-set-in-effect': Rule;
@@ -35,9 +36,6 @@ const _default: {
     };
 };
 export default _default;
-
-// @public (undocumented)
-export const noNodeBuiltinImports: NonNullable<OxlintOverride['rules']>['no-restricted-imports'];
 
 // (No @packageDocumentation comment for this package)
 

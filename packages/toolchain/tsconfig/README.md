@@ -32,6 +32,21 @@ Two Effect Language Service presets attach a package's Effect policy by role. Bo
 
 The two diagnostic maps differ by exactly that one rule. Attach the library preset from `tsconfig.app.json`, the entrypoint preset from `tsconfig.test.json` (and composition packages' app projects).
 
+## No-Node preset
+
+**`@systemfsoftware/tsconfig/no-node`** makes the compiler refuse source that reaches Node directly. It is opt-in: add it after the base preset in the project that holds that source.
+
+```jsonc
+{
+  "extends": [
+    "@systemfsoftware/tsconfig/tsc/no-dom/library-monorepo",
+    "@systemfsoftware/tsconfig/no-node"
+  ]
+}
+```
+
+It sets `types: []` and declares the Node globals and built-in modules as text that names the Effect replacement, so the compiler error itself says what to write instead. Keep the files that provide the platform layers, such as an entry file, in a separate project with Node's types; one project cannot use both.
+
 ## Project shape
 
 Every package's `tsconfig.json` is a reference-only root (`files: []` plus `references`) over one project per kind of file, so each file is checked under the policy of what it is:
