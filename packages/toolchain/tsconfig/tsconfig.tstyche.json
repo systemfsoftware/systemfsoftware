@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": [
+    "./tsc/no-dom/library-monorepo.json",
+    "./no-node.json"
+  ],
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "tsBuildInfoFile": "node_modules/.cache/tsconfig.tstyche.tsbuildinfo"
+  },
+  "include": [
+    "test-types"
+  ]
+}

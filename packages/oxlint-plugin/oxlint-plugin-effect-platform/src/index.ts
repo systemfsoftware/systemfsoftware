@@ -4,6 +4,7 @@ import { entrypointNoExports } from './rules/entrypoint-no-exports.js'
 import { entrypointNoPromiseWrapper } from './rules/entrypoint-no-promise-wrapper.js'
 import { entrypointNotImported } from './rules/entrypoint-not-imported.js'
 import { noDieOnServiceOption } from './rules/no-die-on-service-option.js'
+import { noDirectNode } from './rules/no-direct-node.js'
 import { noLoggingInCatch } from './rules/no-logging-in-catch.js'
 import { noNativeMapInEffect } from './rules/no-native-map-in-effect.js'
 import { noNativeSetInEffect } from './rules/no-native-set-in-effect.js'
@@ -24,6 +25,9 @@ const PLATFORM_PORTS = [
   'packages/runner/vitest/src/internal/virtual-time.ts',
 ]
 
+/** Files allowed to reach Node directly; a project adds its own platform files to this list. */
+const PLATFORM_FILES: readonly string[] = []
+
 const recommendedRules: NonNullable<OxlintConfig['rules']> = {
   [rule('entrypoint-interprets-once')]: 'error',
   [rule('entrypoint-no-exports')]: 'error',
@@ -38,40 +42,16 @@ const recommendedRules: NonNullable<OxlintConfig['rules']> = {
   [rule('no-unported-time-source')]: ['error', { ports: [...PLATFORM_PORTS] }],
 } as const
 
-export const noNodeBuiltinImports: NonNullable<OxlintOverride['rules']>['no-restricted-imports'] = [
-  'error',
-  {
-    patterns: [
-      {
-        regex: '^node:.*',
-        message:
-          'Importing Node.js builtins via "node:" is forbidden — use "@effect/platform" or a Web Standard API (e.g. global URL, fetch, Web Crypto, Web Streams) instead.',
-      },
-      {
-        regex:
-          '^(?:assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/.*)?$',
-        message:
-          'Importing Node.js builtins without the "node:" prefix is forbidden (e.g. "fs") — use "@effect/platform" or a Web Standard API instead. Even "node:fs" is forbidden.',
-      },
-      {
-        regex: '^@std/(?:encoding|fs|path|streams)(?:/.*)?$',
-        message:
-          'Importing @std modules that mirror Effect services (encoding → Encoding, fs → FileSystem, path → Path, streams → Stream) is forbidden — use the corresponding Effect module instead.',
-      },
-    ],
-  },
-]
-
 const platformOverrides: OxlintOverride[] = [
   {
     files: ['**/src/**', '**/*.test.ts'],
     rules: {
-      'no-restricted-imports': noNodeBuiltinImports,
+      [rule('no-direct-node')]: ['error', { platformFiles: [...PLATFORM_FILES] }],
     },
   },
   {
     files: ['**/__fixtures__/**', '**/fixtures/**', '**/testResources/**'],
-    rules: { 'no-restricted-imports': 'off' },
+    rules: { [rule('no-direct-node')]: 'off' },
   },
 ]
 
@@ -86,6 +66,7 @@ export default {
     'entrypoint-no-promise-wrapper': entrypointNoPromiseWrapper,
     'runtime-construction-placement': runtimeConstructionPlacement,
     'no-die-on-service-option': noDieOnServiceOption,
+    'no-direct-node': noDirectNode,
     'no-logging-in-catch': noLoggingInCatch,
     'no-native-map-in-effect': noNativeMapInEffect,
     'no-native-set-in-effect': noNativeSetInEffect,

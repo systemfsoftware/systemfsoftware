@@ -1,6 +1,9 @@
 {
   "name": "@systemfsoftware/tsconfig",
   "license": "Apache-2.0",
+  "engines": {
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
+  },
   "version": "2.4.0-beta.0",
   "author": "Ryan Lee <drdgvhbh@gmail.com>",
   "description": "Shared TypeScript base configs for the System F Software monorepo — 2026-tuned (es2024, esnext, full strict set) compiler-option presets every package extends.",
@@ -10,11 +13,14 @@
     "bundler",
     "node.json",
     "effect.json",
-    "effect-entrypoint.json"
+    "effect-entrypoint.json",
+    "no-node.json",
+    "no-node.d.ts"
   ],
   "exports": {
     "./package.json": "./package.json",
     "./node": "./node.json",
+    "./no-node": "./no-node.json",
     "./effect": "./effect.json",
     "./effect/entrypoint": "./effect-entrypoint.json",
     "./tsc": "./tsc/dom/app.json",
@@ -48,12 +54,14 @@
   "scripts": {
     "attw": "attw --pack .",
     "test": "vitest run",
+    "test:types": "tstyche",
     "typecheck": "tsc -b"
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
     "@types/node": "catalog:",
+    "tstyche": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
   }
