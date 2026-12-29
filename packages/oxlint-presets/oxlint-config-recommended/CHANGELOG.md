@@ -1,5 +1,11 @@
 # @systemfsoftware/oxlint-config-recommended
 
+## 11.0.0-beta.6
+
+### Patch Changes
+
+- Move the test suites of the packages into private test packages under `test/`. Published exports and source files are unchanged; the packed manifest no longer declares a `test` script or test-only development dependencies.
+
 ## 11.0.0-beta.5
 
 ### Major Changes

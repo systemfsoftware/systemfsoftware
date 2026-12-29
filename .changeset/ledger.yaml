@@ -1471,6 +1471,10 @@
   dir: packages/module-check
   intents:
     - property-may-take-decide
+"@systemfsoftware/module-check@0.1.0-beta.5":
+  dir: packages/module-check
+  intents:
+    - libraries-without-test-folders
 "@systemfsoftware/npm-package@0.2.0":
   dir: packages/npm-package
   intents:
@@ -1686,6 +1690,10 @@
   dir: packages/oxlint-presets/oxlint-config-cell-architecture
   intents:
     - tsconfig-input-refresh
+"@systemfsoftware/oxlint-config-cell-architecture@8.0.0-beta.3":
+  dir: packages/oxlint-presets/oxlint-config-cell-architecture
+  intents:
+    - libraries-without-test-folders
 "@systemfsoftware/oxlint-config-dmmf@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-dmmf
   intents:
@@ -1732,6 +1740,10 @@
   dir: packages/oxlint-presets/oxlint-config-dmmf
   intents:
     - tsconfig-input-refresh
+"@systemfsoftware/oxlint-config-dmmf@7.0.0-beta.5":
+  dir: packages/oxlint-presets/oxlint-config-dmmf
+  intents:
+    - libraries-without-test-folders
 "@systemfsoftware/oxlint-config-recommended@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1772,6 +1784,10 @@
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
     - no-direct-node
+"@systemfsoftware/oxlint-config-recommended@11.0.0-beta.6":
+  dir: packages/oxlint-presets/oxlint-config-recommended
+  intents:
+    - libraries-without-test-folders
 "@systemfsoftware/oxlint-config-recommended@2.0.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -2432,6 +2448,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
     - library-has-no-test-folder
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.9":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - parser-failure-is-reported
 "@systemfsoftware/oxlint-plugin-test-discipline@3.6.0":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
@@ -3695,6 +3715,10 @@
   dir: packages/toolchain/tsconfig
   intents:
     - no-node-tsconfig
+"@systemfsoftware/tsconfig@2.4.0-beta.2":
+  dir: packages/toolchain/tsconfig
+  intents:
+    - libraries-without-test-folders
 "@systemfsoftware/tsdown-config@0.2.5-beta.0":
   dir: packages/toolchain/tsdown-config
   intents:
@@ -3708,6 +3732,10 @@
   dir: packages/toolchain/tsdown-config
   intents:
     - tsconfig-input-refresh
+"@systemfsoftware/tsdown-config@0.2.5-beta.3":
+  dir: packages/toolchain/tsdown-config
+  intents:
+    - libraries-without-test-folders
 "@systemfsoftware/vitest-config@0.1.0":
   dir: packages/toolchain/vitest-config
   intents:
