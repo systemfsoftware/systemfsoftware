@@ -1,16 +1,14 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
+import { Option, Schema as S } from 'effect'
 import { dirname, resolve } from 'node:path'
-import { meta } from './src-stays-inside.config.js'
+import { meta, Options } from './src-stays-inside.config.js'
 
 export type MessageIds = 'srcFromOutside'
 
 // Each tool fixes these files' place: tstyche's type assertions live in test-types/, and Storybook takes its
 // configuration directory's parent as the test root.
 const TOOL_PLACED = /(\.tst\.ts|\/\.storybook\/preview\.tsx)$/
-
-// The one alias that points into a src directory.
-const SRC_ALIAS = '~src/'
 
 const segmentsOf = (path: string): ReadonlyArray<string> => path.replaceAll('\\', '/').split('/')
 
@@ -20,8 +18,14 @@ const reachesIntoSrc = (importer: ReadonlyArray<string>, target: ReadonlyArray<s
     segment === 'src' && !target.slice(0, index + 1).every((part, at) => importer[at] === part)
   )
 
-const specifierReaches = (filename: string, specifier: string): boolean => {
-  if (specifier.startsWith(SRC_ALIAS)) return !segmentsOf(filename).slice(0, -1).includes('src')
+const specifierReaches = (
+  filename: string,
+  specifier: string,
+  aliasPrefixes: ReadonlyArray<string>,
+): boolean => {
+  if (aliasPrefixes.some((prefix) => prefix.length > 0 && specifier.startsWith(prefix))) {
+    return !segmentsOf(filename).slice(0, -1).includes('src')
+  }
   if (!specifier.startsWith('.')) return false
   const file = resolve(filename)
   return reachesIntoSrc(segmentsOf(file), segmentsOf(resolve(dirname(file), specifier)))
@@ -32,10 +36,15 @@ export const srcStaysInside = defineRule({
   create(context: Context) {
     const filename = context.filename.replaceAll('\\', '/')
     if (TOOL_PLACED.test(filename)) return {}
+    const decoded = S.decodeUnknownOption(Options)(context.options[0] ?? {})
+    const aliasPrefixes = Option.match(decoded, {
+      onNone: () => [],
+      onSome: (options) => options.aliasPrefixes,
+    })
     const check = (source: ESTree.Node | null | undefined) => {
       if (source === null || source === undefined) return
       if (source.type !== 'Literal' || typeof source.value !== 'string') return
-      if (specifierReaches(filename, source.value)) {
+      if (specifierReaches(filename, source.value, aliasPrefixes)) {
         context.report({ node: source, messageId: 'srcFromOutside', data: { specifier: source.value } })
       }
     }

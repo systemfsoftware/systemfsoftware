@@ -23,7 +23,7 @@ export default defineConfig({
       'error',
       {
         folders: ['workers/*/src'],
-        allowedFiles: ['workers/loader/src/transpile-worker.ts'],
+        allowedFiles: ['workers/aux/src/payload-worker.ts'],
       },
     ],
   },
@@ -41,5 +41,5 @@ export default defineConfig({
 
 ## Options
 
-- `run-file-default-stack`: `stackPackage` (string, default `""`) names one module whose `Stack` named import is accepted alongside `Alchemy.Stack(...)`.
+- `run-file-default-stack`: `stackPackage` (string, default `""`) names one module whose `Stack` named import is accepted alongside `Alchemy.Stack(...)`. An invalid `stackPackage` option reports a configuration error instead of falling back to the default.
 - `worker-declared-by-alchemy`: `folders` (string array, required) lists folder patterns holding deployed Worker source, relative to the repository root; `*` matches one path segment. `allowedFiles` (string array, optional) lists file patterns exempt from the rule, with `*` matching one path segment. Without a matching `folders` pattern the rule reports a configuration error instead of staying silent.

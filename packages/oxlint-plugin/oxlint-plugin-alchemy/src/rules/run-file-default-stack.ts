@@ -3,7 +3,7 @@ import type { Context, ESTree } from '@oxlint/plugins'
 import { Option, Schema as S } from 'effect'
 import { meta, Options } from './run-file-default-stack.config.js'
 
-export type MessageIds = 'namedExport' | 'defaultNotStack'
+export type MessageIds = 'namedExport' | 'defaultNotStack' | 'configurationError'
 
 const RUN_FILE = /\.run\.ts$/
 
@@ -28,10 +28,10 @@ const declarationNameOf = (declaration: ESTree.Declaration | null): string => {
   return declaration.type
 }
 
-const stackCall = (node: ESTree.Node, houseStackNames: ReadonlySet<string>): boolean => {
+const stackCall = (node: ESTree.Node, configuredStackNames: ReadonlySet<string>): boolean => {
   if (node.type !== 'CallExpression') return false
   const callee = node.callee
-  if (callee.type === 'Identifier') return houseStackNames.has(callee.name)
+  if (callee.type === 'Identifier') return configuredStackNames.has(callee.name)
   return callee.type === 'MemberExpression' &&
     !callee.computed &&
     callee.object.type === 'Identifier' &&
@@ -53,13 +53,17 @@ const stackFixOf = (stackPackage: string): string =>
 export const runFileDefaultStack = defineRule({
   meta,
   create(context: Context) {
-    if (!RUN_FILE.test(context.filename)) return {}
     const decoded = S.decodeUnknownOption(Options)(context.options[0] ?? {})
-    const stackPackage = Option.match(decoded, {
-      onNone: () => '',
-      onSome: (options) => options.stackPackage,
-    })
-    const houseStackNames = new Set<string>()
+    if (Option.isNone(decoded)) {
+      return {
+        Program(node: ESTree.Program) {
+          context.report({ node, messageId: 'configurationError' })
+        },
+      }
+    }
+    if (!RUN_FILE.test(context.filename)) return {}
+    const stackPackage = decoded.value.stackPackage
+    const configuredStackNames = new Set<string>()
     const reportNotStack = (node: ESTree.ExportDefaultDeclaration): void => {
       const actual = context.sourceCode.getText(node.declaration).replace(/\s+/gu, ' ').trim()
       context.report({
@@ -77,7 +81,7 @@ export const runFileDefaultStack = defineRule({
         if (stackPackage === '' || node.source.value !== stackPackage) return
         for (const specifier of node.specifiers) {
           if (specifier.type === 'ImportSpecifier' && nameOf(specifier.imported) === 'Stack') {
-            houseStackNames.add(specifier.local.name)
+            configuredStackNames.add(specifier.local.name)
           }
         }
       },
@@ -118,7 +122,7 @@ export const runFileDefaultStack = defineRule({
         })
       },
       ExportDefaultDeclaration(node: ESTree.ExportDefaultDeclaration) {
-        if (stackCall(node.declaration, houseStackNames)) return
+        if (stackCall(node.declaration, configuredStackNames)) return
         reportNotStack(node)
       },
     }

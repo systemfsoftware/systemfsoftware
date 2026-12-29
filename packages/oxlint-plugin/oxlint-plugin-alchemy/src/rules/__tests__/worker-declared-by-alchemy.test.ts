@@ -4,7 +4,7 @@ import { createRuleTester } from './_tester.js'
 const WORKERD_MODULE = 'cloudflare:workers'
 const options = [{
   folders: ['apps/*/src'],
-  allowedFiles: ['apps/worker-a/src/transpile-worker.ts', 'apps/site/src/worker.ts'],
+  allowedFiles: ['apps/worker-a/src/payload-worker.ts', 'apps/site/src/worker.ts'],
 }]
 
 createRuleTester().run('worker-declared-by-alchemy', workerDeclaredByAlchemy, {
@@ -14,7 +14,7 @@ createRuleTester().run('worker-declared-by-alchemy', workerDeclaredByAlchemy, {
       filename: '/repo/apps/worker-a/src/worker.ts',
       options,
       code:
-        "import * as Cloudflare from '@alchemy.run/cloudflare'\nimport { Effect } from 'effect'\n\nexport default class AppBuilder extends Cloudflare.Worker<AppBuilder>()(\n  'AppBuilder',\n  Effect.succeed({ main: import.meta.url }),\n  Effect.succeed({ build: () => Effect.succeed('built') }),\n) {}\n",
+        "import * as Cloudflare from '@alchemy.run/cloudflare'\nimport { Effect } from 'effect'\n\nexport default class OrdersWorker extends Cloudflare.Worker<OrdersWorker>()(\n  'OrdersWorker',\n  Effect.succeed({ main: import.meta.url }),\n  Effect.succeed({ build: () => Effect.succeed('built') }),\n) {}\n",
     },
     {
       name: 'Should_Pass_When_AmbientDefaultModule',
@@ -23,46 +23,46 @@ createRuleTester().run('worker-declared-by-alchemy', workerDeclaredByAlchemy, {
       code: "declare module 'virtual:esbuild-wasm' {\n  const module: WebAssembly.Module\n  export default module\n}\n",
     },
     {
-      name: 'Should_Pass_When_LoaderIsolate',
-      filename: '/repo/apps/worker-a/src/transpile-worker.ts',
+      name: 'Should_Pass_When_AllowedWorkerFile',
+      filename: '/repo/apps/worker-a/src/payload-worker.ts',
       options,
       code:
-        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class AppTranspiler extends WorkerEntrypoint {\n  transpile(): string {\n    return ''\n  }\n}\n`,
+        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class PayloadWorker extends WorkerEntrypoint {\n  process(): string {\n    return ''\n  }\n}\n`,
     },
     {
       name: 'Should_Pass_When_SecondAllowedFile',
       filename: '/repo/apps/site/src/worker.ts',
       options,
       code:
-        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class Site extends WorkerEntrypoint {\n  build(): string {\n    return ''\n  }\n}\n`,
+        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class SiteWorker extends WorkerEntrypoint {\n  build(): string {\n    return ''\n  }\n}\n`,
     },
     {
       name: 'Should_Pass_When_FileIsOutsideTheConfiguredFolders',
       filename: '/repo/packages/lib/src/worker.ts',
       options,
       code:
-        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class Capability extends WorkerEntrypoint {\n  ping(): string {\n    return 'pong'\n  }\n}\n`,
+        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class Catalog extends WorkerEntrypoint {\n  ping(): string {\n    return 'pong'\n  }\n}\n`,
     },
     {
-      name: 'Should_Pass_When_NamedCapability',
-      filename: '/repo/apps/demo/src/capability.ts',
+      name: 'Should_Pass_When_NamedSubclass',
+      filename: '/repo/apps/demo/src/handler.ts',
       options,
       code:
-        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport class Markets extends WorkerEntrypoint {\n  quote(): string {\n    return '1'\n  }\n}\n`,
+        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport class Reports extends WorkerEntrypoint {\n  load(): string {\n    return '1'\n  }\n}\n`,
     },
     {
       name: 'Should_Pass_When_DefaultClassRegistersEventHandler',
       filename: '/repo/apps/demo/src/worker.ts',
       options,
       code:
-        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class Platform extends WorkerEntrypoint {\n  fetch(): Response {\n    return new Response('ok')\n  }\n\n  queue(): void {}\n\n  scheduled(): void {}\n\n  admitAdjutantSend(): Promise<void> {\n    return Promise.resolve()\n  }\n}\n`,
+        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class EventsWorker extends WorkerEntrypoint {\n  fetch(): Response {\n    return new Response('ok')\n  }\n\n  queue(): void {}\n\n  scheduled(): void {}\n\n  handleTask(): Promise<void> {\n    return Promise.resolve()\n  }\n}\n`,
     },
     {
       name: 'Should_Pass_When_NamedEntryUnrelatedDefault',
       filename: '/repo/apps/demo/src/worker.ts',
       options,
       code:
-        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\nimport { Base } from './base.js'\n\nexport class Capability extends WorkerEntrypoint {\n  ping(): string {\n    return 'pong'\n  }\n}\n\nexport default class Other extends Base {}\n`,
+        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\nimport { Base } from './base.js'\n\nexport class Catalog extends WorkerEntrypoint {\n  ping(): string {\n    return 'pong'\n  }\n}\n\nexport default class Other extends Base {}\n`,
     },
     {
       name: 'Should_Pass_When_StringAndTypeImport',
@@ -118,8 +118,8 @@ createRuleTester().run('worker-declared-by-alchemy', workerDeclaredByAlchemy, {
       filename: '/repo/apps/worker-a/src/worker.ts',
       options,
       code:
-        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class AppBuilder extends WorkerEntrypoint {\n  build(): Promise<string> {\n    return Promise.resolve('built')\n  }\n}\n`,
-      errors: [{ messageId: 'handWrittenEntry', data: { name: 'AppBuilder', base: 'WorkerEntrypoint' } }],
+        `import { WorkerEntrypoint } from '${WORKERD_MODULE}'\n\nexport default class OrdersWorker extends WorkerEntrypoint {\n  build(): Promise<string> {\n    return Promise.resolve('built')\n  }\n}\n`,
+      errors: [{ messageId: 'handWrittenEntry', data: { name: 'OrdersWorker', base: 'WorkerEntrypoint' } }],
     },
     {
       name: 'Should_Fail_When_ExportAsDefault',

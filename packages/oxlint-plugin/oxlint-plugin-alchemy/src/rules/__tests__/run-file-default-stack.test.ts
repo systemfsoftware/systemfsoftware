@@ -66,6 +66,13 @@ createRuleTester().run('run-file-default-stack', runFileDefaultStack, {
 
   invalid: [
     {
+      name: 'Should_Report_When_StackPackageOptionIsInvalid',
+      filename: '/repo/apps/example/alchemy.run.ts',
+      options: [{ stackPackage: 123 }],
+      code: `export default Alchemy.Stack('Example', {})`,
+      errors: [{ messageId: 'configurationError' }],
+    },
+    {
       name: 'Should_Report_When_RunFileCallsAStackFromElsewhere',
       filename: '/repo/apps/example/alchemy.run.ts',
       code: `

@@ -1,10 +1,13 @@
 import { srcStaysInside } from '../src-stays-inside.js'
 import { createRuleTester } from './_tester.js'
 
-const refused = (name: string, filename: string, code: string, specifier: string) => ({
+const aliasOptions = [{ aliasPrefixes: ['~src/', '@src/'] }]
+
+const refused = (name: string, filename: string, code: string, specifier: string, options?: unknown[]) => ({
   name,
   filename,
   code,
+  ...(options === undefined ? {} : { options }),
   errors: [{ messageId: 'srcFromOutside' as const, data: { specifier } }],
 })
 
@@ -13,7 +16,23 @@ createRuleTester().run('src-stays-inside', srcStaysInside, {
     { name: 'a sibling inside src', filename: '/repo/app/x/src/a.ts', code: `import { b } from './b.js'` },
     { name: 'src reaching out of itself', filename: '/repo/app/x/src/a.ts', code: `import { b } from '../site/b.js'` },
     { name: 'a test under src', filename: '/repo/app/x/src/__tests__/a.test.ts', code: `import { b } from '../b.js'` },
-    { name: 'the site alias inside src', filename: '/repo/app/x/src/a.ts', code: `import { b } from '~src/b.js'` },
+    {
+      name: 'a configured alias inside src',
+      filename: '/repo/app/x/src/a.ts',
+      options: aliasOptions,
+      code: `import { b } from '~src/b.js'`,
+    },
+    {
+      name: 'a second configured alias inside src',
+      filename: '/repo/app/x/src/a.ts',
+      options: aliasOptions,
+      code: `import { b } from '@src/b.js'`,
+    },
+    {
+      name: 'an alias prefix is ordinary when not configured',
+      filename: '/repo/app/x/scripts/a.ts',
+      code: `import { b } from '~src/b.js'`,
+    },
     {
       name: 'a type assertion file',
       filename: '/repo/app/x/test-types/a.tst.ts',
@@ -57,7 +76,13 @@ createRuleTester().run('src-stays-inside', srcStaysInside, {
     refused('a star re-export', '/repo/app/x/index.ts', `export * from './src/b.js'`, './src/b.js'),
     refused('a dynamic import', '/repo/app/x/scripts/a.ts', `const b = await import('../src/b.js')`, '../src/b.js'),
     refused('an import type', '/repo/app/x/scripts/a.ts', `type B = import('../src/b.js').B`, '../src/b.js'),
-    refused('the site alias from a script', '/repo/app/x/scripts/a.ts', `import { b } from '~src/b.js'`, '~src/b.js'),
+    refused(
+      'a configured alias from a script',
+      '/repo/app/x/scripts/a.ts',
+      `import { b } from '~src/b.js'`,
+      '~src/b.js',
+      aliasOptions,
+    ),
     refused(
       'a type assertion folder, not a .tst file',
       '/repo/app/x/test-types/a.ts',
