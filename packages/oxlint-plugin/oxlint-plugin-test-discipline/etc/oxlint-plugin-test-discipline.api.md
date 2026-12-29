@@ -48,6 +48,7 @@ const _default: {
         'workerd-feature-live': Rule;
         'no-integration-test-in-library': Rule;
         'no-test-folder-in-library': Rule;
+        'one-check-per-state': Rule;
     };
     configs: {
         recommended: {
