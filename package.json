@@ -38,7 +38,7 @@
     "@commitlint/types": "^21",
     "@effect/tsgo": "catalog:",
     "@systemfsoftware/stryker-js": "link:./.stryker/@systemfsoftware/stryker-js",
-    "@systemfsoftware/vitest-config": "^0.3.0",
+    "@systemfsoftware/vitest-config": "^0.3.1",
     "concurrently": "^10",
     "husky": "^9.1.7",
     "lint-staged": "^17",

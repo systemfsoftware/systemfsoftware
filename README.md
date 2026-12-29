@@ -219,9 +219,11 @@ pnpm add 'effect@^4'
 
 | Package                                                                                                       | What it is                                                              |
 | :------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------- |
+| [`@systemfsoftware/oxlint-plugin-alchemy`](packages/oxlint-plugin/oxlint-plugin-alchemy)                      | Rules for `*.run.ts` entry files and deployed Worker entry classes.     |
 | [`@systemfsoftware/oxlint-plugin-cell-architecture`](packages/oxlint-plugin/oxlint-plugin-cell-architecture)  | Rules for cell boundary isolation, tag discipline and export structure. |
 | [`@systemfsoftware/oxlint-plugin-dmmf-workflow`](packages/oxlint-plugin/oxlint-plugin-dmmf-workflow)          | Purity and exhaustiveness rules for a `Workflow.make` decision body.    |
 | [`@systemfsoftware/oxlint-plugin-effect-platform`](packages/oxlint-plugin/oxlint-plugin-effect-platform)      | Effect Platform entrypoint, I/O boundary and native-global rules.       |
+| [`@systemfsoftware/oxlint-plugin-package-layout`](packages/oxlint-plugin/oxlint-plugin-package-layout)        | Rules for relative paths, `src/` imports and scripts in a package.      |
 | [`@systemfsoftware/oxlint-plugin-test-discipline`](packages/oxlint-plugin/oxlint-plugin-test-discipline)      | Rules for property-test laws, test placement and test naming.           |
 | [`@systemfsoftware/oxlint-config-recommended`](packages/oxlint-presets/oxlint-config-recommended)             | Preset combining the rule sets below.                                   |
 | [`@systemfsoftware/oxlint-config-cell-architecture`](packages/oxlint-presets/oxlint-config-cell-architecture) | Preset for cell boundaries.                                             |
