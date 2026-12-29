@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Opt-in compiler refusals for source that must not reach Node directly. Do not
+  // combine with Node's types (@systemfsoftware/tsconfig/node or types: ["node"]).
+  "compilerOptions": {
+    "types": []
+  },
+  "files": [
+    "./no-node.d.ts"
+  ]
+}

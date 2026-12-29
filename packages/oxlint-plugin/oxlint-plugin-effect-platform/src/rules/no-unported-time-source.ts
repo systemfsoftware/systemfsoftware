@@ -18,26 +18,10 @@ import {
 } from './no-unported-time-source.config.js'
 import { Options } from './no-unported-time-source.config.js'
 import type { TimeSourceVerdict } from './no-unported-time-source.config.js'
+import { isGlobalReference, isIdentifierNode } from './scope.js'
+import type { GetScope, IdentifierNode } from './scope.js'
 
 export type MessageIds = 'unportedTimeSource'
-
-/** The scope-lookup closure (`context.sourceCode.getScope`). */
-type GetScope = (node: ESTree.Node) => unknown
-
-type IdentifierNode = ESTree.Node & { readonly type: 'Identifier'; readonly name: string }
-
-interface ScopeLike {
-  readonly upper: ScopeLike | null
-  readonly references: readonly {
-    readonly identifier: ESTree.Node
-    readonly resolved: { readonly defs: readonly unknown[] } | null
-  }[]
-}
-
-const isScopeLike = (value: unknown): value is ScopeLike =>
-  typeof value === 'object' && value !== null && 'references' in value && 'upper' in value
-
-const isIdentifierNode = (node: ESTree.Node): node is IdentifierNode => node.type === 'Identifier'
 
 const decodeOptions = (input: unknown): S.Schema.Type<typeof Options> =>
   Effect.runSync(Effect.orDie(S.decodeUnknownEffect(Options)(input)))
@@ -67,21 +51,6 @@ const timeSourceApiOf = (path: readonly string[]): string | null =>
     const segments = api.split('.')
     return segments.length <= path.length && segments.every((segment, index) => path[index] === segment)
   }) ?? null
-
-/**
- * A reference the scope chain cannot resolve declares no binding in this module:
- * it is the global the process owns. A resolved reference — a parameter, a local
- * declaration, an import — is a port crossing the boundary and stays silent.
- */
-const isGlobalReference = (identifier: IdentifierNode, getScope: GetScope): boolean => {
-  const scopeValue: unknown = getScope(identifier)
-  if (!isScopeLike(scopeValue)) return true
-  for (let scope: ScopeLike | null = scopeValue; scope !== null; scope = scope.upper) {
-    const found = scope.references.find((reference) => reference.identifier === identifier)
-    if (found !== undefined) return found.resolved === null
-  }
-  return true
-}
 
 export const noUnportedTimeSource = defineRule({
   meta,
