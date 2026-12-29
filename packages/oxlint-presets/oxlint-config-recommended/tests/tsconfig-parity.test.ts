@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 
-import { entryRules, libraryRules } from '@systemfsoftware/oxlint-config-recommended'
+import recommended, { entryRules, libraryRules } from '@systemfsoftware/oxlint-config-recommended'
 import { expect, it } from 'vitest'
 
 interface EffectPlugin {
@@ -32,10 +32,28 @@ const errorRulesOf = async (preset: string): Promise<readonly string[]> => {
   )
 }
 
+const configuredAsError = (value: unknown): boolean =>
+  value === 'error' || (Array.isArray(value) && value[0] === 'error')
+
+const pluginReplacements: Readonly<Record<string, string>> = {
+  'effecttsgo/node-builtin-import': '@systemfsoftware/oxlint-plugin-effect-platform/no-direct-node',
+}
+
+const replacedInSource = (rule: string): boolean => {
+  const replacement = pluginReplacements[rule]
+  if (replacement === undefined) return false
+  return (recommended.overrides ?? []).some((override) =>
+    override.files?.includes('**/src/**') && configuredAsError(override.rules?.[replacement])
+  )
+}
+
 const notEnforced = async (
   preset: string,
   rules: Readonly<Record<string, unknown>>,
-): Promise<readonly string[]> => (await errorRulesOf(preset)).filter((rule) => rules[rule] !== 'error').toSorted()
+): Promise<readonly string[]> =>
+  (await errorRulesOf(preset))
+    .filter((rule) => rules[rule] !== 'error' && !(preset === 'effect' && replacedInSource(rule)))
+    .toSorted()
 
 const printedButNotYetGated = ['effecttsgo/unstable-api-usage']
 

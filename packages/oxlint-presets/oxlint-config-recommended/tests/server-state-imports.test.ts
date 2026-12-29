@@ -22,7 +22,9 @@ const SERVER_STATE = [
 
 const PACK_RULE = 'ui-state/server-data-lives-in-atoms'
 
-const NODE_BUILTIN = 'node:fs'
+const NODE_DIRECT_RULE = '@systemfsoftware/oxlint-plugin-effect-platform/no-direct-node'
+const NO_DIRECT_NODE = 'no-direct-node'
+
 const SERVER_STATE_IMPORT = '@tanstack/react-query'
 const CONSUMER_OWN = '@consumer/legacy-client'
 const DRIFT_FILES = [
@@ -54,6 +56,11 @@ const restrictedImports = async (
 const specifiers = async (path: string, config?: string): Promise<readonly string[]> =>
   (await restrictedImports(path, config)).map((report) => report.specifier).toSorted()
 
+const nodeReach = async (path: string, config = 'recommended.config.ts') =>
+  (await lintDiagnostics(config, path))
+    .filter((diagnostic) => diagnostic.code.includes(`(${NO_DIRECT_NODE})`))
+    .map(({ severity, message }) => ({ severity, message }))
+
 const libraryOf = (specifier: string): string =>
   SERVER_STATE.find((name) => specifier.startsWith(`${name}/`)) ?? specifier
 
@@ -83,17 +90,24 @@ it('names the pack rule in every server-state report', async () => {
   expect(helps).toEqual(SERVER_STATE.map(() => true))
 }, 60_000)
 
-it('reports the node builtin and the server-state import in a source file', async () => {
-  expect(await specifiers('src/Page.tsx')).toEqual([NODE_BUILTIN, SERVER_STATE_IMPORT].toSorted())
+it('reports the node builtin once through no-direct-node and the server-state import in a source file', async () => {
+  expect(await specifiers('src/Page.tsx')).toEqual([SERVER_STATE_IMPORT])
+  const node = await nodeReach('src/Page.tsx')
+  expect(node).toHaveLength(1)
+  expect(node[0]).toMatchObject({
+    severity: 'error',
+    message: expect.stringContaining("'node:fs'"),
+  })
 }, 60_000)
 
-it('reports every server-state and node-builtin import as an error', async () => {
+it('reports every server-state import and the node builtin as errors', async () => {
   const reports = await Promise.all(
     ['src/server-state/names.ts', 'src/Page.tsx'].map((path) => restrictedImports(path)),
   )
   expect(reports.flat().map((report) => report.severity)).toEqual(
-    [...SERVER_STATE, NODE_BUILTIN, SERVER_STATE_IMPORT].map(() => 'error'),
+    [...SERVER_STATE, SERVER_STATE_IMPORT].map(() => 'error'),
   )
+  expect((await nodeReach('src/Page.tsx')).map((report) => report.severity)).toEqual(['error'])
 }, 60_000)
 
 it('reports only the server-state import in a fixtures directory and in a script outside src', async () => {
@@ -101,47 +115,51 @@ it('reports only the server-state import in a fixtures directory and in a script
     [SERVER_STATE_IMPORT],
     [SERVER_STATE_IMPORT],
   ])
+  expect(await Promise.all([nodeReach('src/__fixtures__/both.ts'), nodeReach('scripts/both.ts')])).toEqual([[], []])
 }, 60_000)
 
 // The drift guard takes its file groups from effect-platform's own exported overrides, so a glob it adds or moves is
-// linted here. Within a group the last override matching a file decides its no-restricted-imports value.
-const importGroups = effectPlatform.configs.recommended.overrides.filter(
-  (override) => override.rules?.['no-restricted-imports'] !== undefined,
+// linted here. Within a group the last override matching a file decides its no-direct-node value.
+const nodeGroups = effectPlatform.configs.recommended.overrides.filter(
+  (override) => override.rules?.[NODE_DIRECT_RULE] !== undefined,
 )
 
-const decidingGroup = (file: string): number =>
-  importGroups.findLastIndex((group) => group.files.some((glob) => matchesGlob(file, glob)))
+const decidingNodeGroup = (file: string): number =>
+  nodeGroups.findLastIndex((group) => group.files.some((glob) => matchesGlob(file, glob)))
 
-const groupGlobs = importGroups.flatMap((group, index) =>
+const nodeGroupGlobs = nodeGroups.flatMap((group, index) =>
   group.files.map((glob) => ({
     glob,
-    bansNodeBuiltins: group.rules?.['no-restricted-imports'] !== 'off',
-    file: DRIFT_FILES.find((file) => matchesGlob(file, glob) && decidingGroup(file) === index),
+    reportsNode: group.rules?.[NODE_DIRECT_RULE] !== 'off',
+    file: DRIFT_FILES.find((file) => matchesGlob(file, glob) && decidingNodeGroup(file) === index),
   }))
 )
 
-const driftCases = groupGlobs.flatMap(({ glob, bansNodeBuiltins, file }) =>
-  file === undefined
-    ? []
-    : [{ glob, file, expected: bansNodeBuiltins ? [NODE_BUILTIN, SERVER_STATE_IMPORT] : [SERVER_STATE_IMPORT] }]
+const nodeDriftCases = nodeGroupGlobs.flatMap(({ glob, reportsNode, file }) =>
+  file === undefined ? [] : [{ glob, file, reportsNode }]
 )
 
-it('has a drift fixture file for every glob effect-platform sets no-restricted-imports on', () => {
-  expect(groupGlobs.filter(({ file }) => file === undefined).map(({ glob }) => glob)).toEqual([])
+it('has a drift fixture file for every glob effect-platform sets no-direct-node on', () => {
+  expect(nodeGroupGlobs.filter(({ file }) => file === undefined).map(({ glob }) => glob)).toEqual([])
 })
 
-it.each(driftCases)(
-  'keeps both bans under the preset in effect-platform group $glob ($file)',
-  async ({ file, expected }) => {
-    expect(await specifiers(file)).toEqual(expected.toSorted())
+it.each(nodeDriftCases)(
+  'keeps the no-direct-node verdict under the preset in effect-platform group $glob ($file)',
+  async ({ file, reportsNode }) => {
+    expect((await nodeReach(file)).map(({ severity }) => severity)).toEqual(reportsNode ? ['error'] : [])
   },
   60_000,
 )
 
-it.each(driftCases)(
-  'keeps both bans and the consumer pattern when a consumer spreads the exports, in group $glob ($file)',
-  async ({ file, expected }) => {
-    expect(await specifiers(file, 'consumer-spread.config.ts')).toEqual([...expected, CONSUMER_OWN].toSorted())
+it.each(nodeDriftCases)(
+  'keeps the no-direct-node verdict and the consumer pattern when a consumer spreads the exports, in group $glob ($file)',
+  async ({ file, reportsNode }) => {
+    expect(await specifiers(file, 'consumer-spread.config.ts')).toEqual(
+      [SERVER_STATE_IMPORT, CONSUMER_OWN].toSorted(),
+    )
+    expect((await nodeReach(file, 'consumer-spread.config.ts')).map(({ severity }) => severity)).toEqual(
+      reportsNode ? ['error'] : [],
+    )
   },
   60_000,
 )

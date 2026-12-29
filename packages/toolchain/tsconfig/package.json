@@ -10,11 +10,14 @@
     "bundler",
     "node.json",
     "effect.json",
-    "effect-entrypoint.json"
+    "effect-entrypoint.json",
+    "no-node.json",
+    "no-node.d.ts"
   ],
   "exports": {
     "./package.json": "./package.json",
     "./node": "./node.json",
+    "./no-node": "./no-node.json",
     "./effect": "./effect.json",
     "./effect/entrypoint": "./effect-entrypoint.json",
     "./tsc": "./tsc/dom/app.json",
@@ -48,12 +51,14 @@
   "scripts": {
     "attw": "attw --pack .",
     "test": "vitest run",
+    "test:types": "tstyche",
     "typecheck": "tsc -b"
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
     "@types/node": "catalog:",
+    "tstyche": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
   }
