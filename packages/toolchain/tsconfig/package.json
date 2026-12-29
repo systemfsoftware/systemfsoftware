@@ -53,16 +53,12 @@
   },
   "scripts": {
     "attw": "attw --pack .",
-    "test": "vitest run",
-    "test:types": "tstyche",
-    "typecheck": "tsc -b"
+    "test:types": "tstyche"
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
     "@types/node": "catalog:",
-    "tstyche": "catalog:",
-    "vite": "catalog:",
-    "vitest": "catalog:"
+    "tstyche": "catalog:"
   }
 }
