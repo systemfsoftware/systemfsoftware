@@ -27,6 +27,7 @@ const _default: {
         'decision-answer-is-used': Rule;
         'machine-built-is-run': Rule;
         'no-layer-any': Rule;
+        'no-arbitrary-in-production': Rule;
     };
     configs: {
         recommended: {

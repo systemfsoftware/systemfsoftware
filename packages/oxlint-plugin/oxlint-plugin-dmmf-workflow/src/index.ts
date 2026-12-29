@@ -7,6 +7,7 @@ import { machineDecideNamesEveryCase } from './rules/machine-decide-names-every-
 import { makeBodyPurity } from './rules/make-body-purity.js'
 import { makeCommandSchema } from './rules/make-command-schema.js'
 import { makeFileLocation } from './rules/make-file-location.js'
+import { noArbitraryInProduction } from './rules/no-arbitrary-in-production.js'
 import { noLayerAny } from './rules/no-layer-any.js'
 import { workBelongsToPorts } from './rules/work-belongs-to-ports.js'
 import { workflowFileExportTopology } from './rules/workflow-file-export-topology.js'
@@ -46,6 +47,11 @@ const rule = (name: string): string => `${PLUGIN_NAME}/${name}`
  *   in the same file, and `void machine` is forbidden.
  * - `no-layer-any` - `Layer.Any` and `Layer.Layer<any>` are forbidden, including
  *   through aliases and renamed imports.
+ * - `no-arbitrary-in-production` - production source carries no hand-written
+ *   schema generator: no `toCodecArbitrary` / `toArbitrary` annotation, and no
+ *   import or use of `effect/Arbitrary`, `Schema.toArbitrary`, `fast-check` or
+ *   `effect/testing/FastCheck`. Test files and in-source `import.meta.vitest`
+ *   blocks stay out of scope.
  *
  * The next five hold a decision to its own `<stem>.workflow.ts` file:
  *
@@ -72,6 +78,7 @@ const recommendedRules = {
   [rule('decision-answer-is-used')]: 'error',
   [rule('machine-built-is-run')]: 'error',
   [rule('no-layer-any')]: 'error',
+  [rule('no-arbitrary-in-production')]: 'error',
 } as const
 
 const workflowComplexity: readonly OxlintOverride[] = [
@@ -100,6 +107,7 @@ export default {
     'decision-answer-is-used': decisionAnswerIsUsed,
     'machine-built-is-run': machineBuiltIsRun,
     'no-layer-any': noLayerAny,
+    'no-arbitrary-in-production': noArbitraryInProduction,
   },
   configs: {
     recommended: {
