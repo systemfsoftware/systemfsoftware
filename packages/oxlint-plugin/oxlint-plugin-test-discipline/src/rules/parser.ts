@@ -1,9 +1,5 @@
 import { parseSync } from 'oxc-parser'
 
-// The catalog ranges that the recommended preset's peer dependencies pin in pnpm-workspace.yaml.
-const TSGO_VERSION = '^0.70.0'
-const OXLINT_VERSION = '~1.93.0'
-
 const messageOf = (cause: unknown): string =>
   cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : 'an unknown failure'
 
@@ -18,8 +14,7 @@ export const parseSource = (filename: string, sourceText: string, parse: typeof 
   } catch (cause) {
     throw new Error(
       `oxc-parser could not start: ${messageOf(cause)}. ` +
-        `Fix: install @effect/tsgo ${TSGO_VERSION} and oxlint ${OXLINT_VERSION}, ` +
-        "the versions this package's peer dependencies and preset are released with, then run the install again.",
+        'Fix: install the @effect/tsgo and oxlint versions that @systemfsoftware/oxlint-config-recommended lists as peer dependencies, then run the install again.',
       { cause },
     )
   }

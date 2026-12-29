@@ -19,8 +19,7 @@ describe('parseSource', () => {
     expect(failure.cause).toBe(cause)
     expect(failure.message).toBe(
       'oxc-parser could not start: parseSyncBinding is not a function. ' +
-        'Fix: install @effect/tsgo ^0.70.0 and oxlint ~1.93.0, ' +
-        "the versions this package's peer dependencies and preset are released with, then run the install again.",
+        'Fix: install the @effect/tsgo and oxlint versions that @systemfsoftware/oxlint-config-recommended lists as peer dependencies, then run the install again.',
     )
   })
 })

@@ -9,7 +9,7 @@ severity: high
 symptoms:
   - "every workflow property reports its subject as untraceable or foreign although the workflow module is correct"
   - "oxc-parser's parseSync throws instead of returning a parse result"
-  - "lint runs with @effect/tsgo and oxlint versions other than those the package's peer dependencies and preset are released with"
+  - "lint runs with @effect/tsgo and oxlint versions other than those @systemfsoftware/oxlint-config-recommended lists as peer dependencies"
 root_cause: swallowed_exception
 resolution_type: code_fix
 tags:
@@ -31,7 +31,7 @@ tags:
 
 ## The rule
 
-Only a file that cannot be read, and a file the parser reports syntax errors for, answer `undefined`. Keep the read inside its own guard, outside the parse. A parser that throws becomes one error carrying the original as its `cause`, naming `oxc-parser`, the original message, and the fix: install the `@effect/tsgo` and `oxlint` versions the package's peer dependencies and preset are released with, then run the install again. Both rules call one parser function, so the message exists once.
+Only a file that cannot be read, and a file the parser reports syntax errors for, answer `undefined`. Keep the read inside its own guard, outside the parse. A parser that throws becomes one error carrying the original as its `cause`, naming `oxc-parser`, the original message, and the fix: install the `@effect/tsgo` and `oxlint` versions that `@systemfsoftware/oxlint-config-recommended` lists as peer dependencies, then run the install again. Both rules call one parser function, so the message exists once.
 
 ## How to spot it
 
@@ -41,7 +41,7 @@ Only a file that cannot be read, and a file the parser reports syntax errors for
 
 ## What would have caught it
 
-A unit test beside the rule hands the parser function a throwing parser and asserts one error whose `cause` is the original error and whose message names the cause and the install fix. A unit test can inject the parser as an argument to the shared parse function without adding a public package export.
+A unit test beside the rule hands the parser function a throwing parser and asserts one error whose `cause` is the original error and whose message names the cause and the install fix. A unit test can inject the parser as an argument to the shared parse function without adding a public package export. The error names where the versions are declared rather than copying their ranges, so a peer-dependency bump cannot make its fix stale.
 
 ## Related
 
