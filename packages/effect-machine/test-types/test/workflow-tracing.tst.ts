@@ -28,7 +28,7 @@ import {
   LabelledTuple,
   OtherOutcome,
   UnlabelledList,
-} from '../__fixtures__/instrumentation.fixture.js'
+} from './samples/instrumentation.fixture.js'
 
 describe('the required workflow name', () => {
   it('Should_RefuseAWorkflow_When_TheNameIsMissing', () => {

@@ -1,0 +1,21 @@
+{
+  "name": "@systemfsoftware/oxlint-config-recommended-tests",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -b"
+  },
+  "devDependencies": {
+    "@systemfsoftware/oxlint-config-recommended": "workspace:^",
+    "@systemfsoftware/oxlint-plugin-effect-platform": "workspace:^",
+    "@systemfsoftware/tsconfig": "workspace:^",
+    "@types/node": "catalog:",
+    "effect": "catalog:",
+    "oxlint": "catalog:oxlint",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

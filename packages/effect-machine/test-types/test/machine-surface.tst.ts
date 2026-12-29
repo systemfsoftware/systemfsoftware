@@ -30,8 +30,8 @@ import {
   Store,
   Tick,
   unfinishedMachine,
-} from '../__fixtures__/polling.js'
-import type { AnswerType, Outcomes, PollingInput, Signals } from '../__fixtures__/polling.js'
+} from './samples/polling.js'
+import type { AnswerType, Outcomes, PollingInput, Signals } from './samples/polling.js'
 
 type Top<A = unknown> = A
 

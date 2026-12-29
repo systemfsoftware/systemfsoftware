@@ -41,8 +41,7 @@
     "build": "tsdown -l warn",
     "typecheck": "tsc -b",
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
-    "attw": "attw --pack .",
-    "test": "vitest run"
+    "attw": "attw --pack ."
   },
   "dependencies": {
     "@systemfsoftware/oxlint-config-rule-authoring": "workspace:^",
@@ -54,14 +53,12 @@
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
     "@systemfsoftware/tsconfig": "workspace:^",
     "@systemfsoftware/tsdown-config": "workspace:^",
-    "@systemfsoftware/vitest-config": "^0.3.0",
     "@types/node": "catalog:",
     "effect": "catalog:",
     "oxlint": "catalog:oxlint",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
-    "typescript": "catalog:",
-    "vitest": "catalog:"
+    "typescript": "catalog:"
   },
   "peerDependencies": {
     "effect": "catalog:peers",
