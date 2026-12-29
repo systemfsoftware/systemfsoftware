@@ -65,6 +65,14 @@ import * as fc from 'fast-check'
 export const Id = S.String.annotate({ toCodecArbitrary: () => fc.string() })
 `
 
+const GENERATOR_IMPORT_CODE = `import * as fc from 'fast-check'
+export const draw = fc.integer()`
+
+const ROLE_SETTINGS = (role: 'test-library' | 'vitest-runner') =>
+  ({
+    '@systemfsoftware/oxlint-plugin-test-discipline': { role },
+  }) as const
+
 ruleTester.run('no-arbitrary-in-production', noArbitraryInProduction, {
   valid: [
     {
@@ -151,6 +159,28 @@ if (import.meta.vitest !== void 0) {
   void load
 }`,
       filename: FILENAME,
+    },
+    {
+      name: 'Should_Ignore_When_TheFileIsAHelperUnderTests',
+      code: GENERATOR_IMPORT_CODE,
+      filename: '/repo/pkg/tests/arbitraries.ts',
+    },
+    {
+      name: 'Should_Ignore_When_TheFileIsAFixtureUnderFixtures',
+      code: GENERATOR_IMPORT_CODE,
+      filename: '/repo/pkg/__fixtures__/arbitraries.ts',
+    },
+    {
+      name: 'Should_Ignore_When_ThePackageDeclaresTheTestLibraryRole',
+      code: GENERATOR_IMPORT_CODE,
+      filename: '/repo/pkg/src/linearizable.ts',
+      settings: ROLE_SETTINGS('test-library'),
+    },
+    {
+      name: 'Should_Ignore_When_ThePackageDeclaresTheVitestRunnerRole',
+      code: GENERATOR_IMPORT_CODE,
+      filename: '/repo/pkg/src/engine.ts',
+      settings: ROLE_SETTINGS('vitest-runner'),
     },
   ],
   invalid: [
@@ -298,6 +328,12 @@ export const draw = Effect.Arbitrary.schema(Command)`,
       code: `export const load = async () => (await import('fast-check')).default`,
       filename: FILENAME,
       errors: [importError('a dynamic import of fast-check', "import('fast-check') at run time")],
+    },
+    {
+      name: 'Should_Report_When_TheSameImportSitsInSrcOfAPackageWithoutRole',
+      code: GENERATOR_IMPORT_CODE,
+      filename: '/repo/pkg/src/linearizable.ts',
+      errors: [importError('an import of fast-check', 'a value import of fast-check')],
     },
   ],
 })

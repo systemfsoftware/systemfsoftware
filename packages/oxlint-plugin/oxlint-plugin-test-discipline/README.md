@@ -50,7 +50,7 @@ Which requirements apply to a test file is decided by what it imports and calls,
 
 ## Package Roles
 
-A package declares one role, once, in the `settings` of its `oxlint.config.ts`. One role exists: `vitest-runner`.
+A package declares one role, once, in the `settings` of its `oxlint.config.ts`. Two roles exist: `vitest-runner`, and `test-library` for a testing tool such as a simulation kernel. `test-library` does not open the runner lane.
 
 Packages that are the test framework itself (today `packages/runner/vitest`, `packages/runner/vitest-conformance`, and `packages/effect-spec-runtime`) declare the `vitest-runner` role:
 

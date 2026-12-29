@@ -78,7 +78,7 @@ Test files are exempt from the last four.
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `no-arbitrary-in-production` | A `toCodecArbitrary` or `toArbitrary` annotation on a production schema, and any import or use of `effect/Arbitrary`, `Schema.toArbitrary`, `fast-check` or `effect/testing/FastCheck` outside tests |
 
-No rule reads a filename to find a decision or a machine: each finds one by the call that takes it. `no-arbitrary-in-production` reads the path only to leave tests alone.
+No rule reads a filename to find a decision or a machine: each finds one by the call that takes it. `no-arbitrary-in-production` and `work-belongs-to-ports` read the path only to leave tests alone, helpers under `tests/` and `__fixtures__/` included, and skip a package whose lint settings declare the `test-library` or `vitest-runner` role.
 
 ## FAQ
 
