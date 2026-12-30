@@ -1,11 +1,7 @@
 import type { Effect, Layer, Stream } from 'effect'
 import { dual } from 'effect/Function'
 import { bridge } from './internal/vendor-bridge.js'
-import type { Machine, Tagged } from './Machine.js'
-
-type Widened<A = unknown> = A
-type IsAny<T> = 0 extends 1 & T ? true : false
-type TagOfFacts<Facts> = Facts extends Readonly<Record<'_tag', infer Tag extends string>> ? Tag : never
+import type { IsAny, Machine, Tagged, TagOfFacts, Widened } from './Machine.js'
 
 type LayerRefusal<Missing> = {
   readonly 'a service is missing; pass a layer that supplies it': Missing
@@ -139,3 +135,21 @@ export const run: Run = dual(
     options: RunOptions<Input, Signal, R, L>,
   ): Effect.Effect<Outcome, never, never> => bridge.runMachine(machine, options),
 )
+
+export type {
+  CurriedRunOptions,
+  InputGuard,
+  LayerAnyGuard,
+  LayerAnyRefusal,
+  LayerFailsRefusal,
+  LayerGuard,
+  LayerNeedsRefusal,
+  LayerRefusal,
+  MissingServices,
+  Run,
+  RunOptions,
+  Same,
+  SignalFits,
+  SignalGuard,
+  Supplies,
+}

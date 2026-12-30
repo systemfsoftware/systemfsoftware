@@ -6,17 +6,17 @@
 
 // @public (undocumented)
 export namespace Failure {
-    export { Defect, bestEffort, bestEffortOr, die, wrap };
+    export { Defect, DefectBrand, DefectClass, Top, bestEffort, bestEffortOr, die, wrap };
 }
 
 // @public (undocumented)
 export namespace Machine {
-    export { Call, Closed, Machine, Service, State, Tagged, TimedOut, Undecodable, make$1 as make, run, wait, work };
+    export { AnswerTagGuard, AnyState, AnyTaggedFailure, AnyWorkflow, BadNameKeys, BuiltMachine, Call, CallId, CallPartsGuard, CallRefusal, Closed, CollidingFailureTags, CollidingWorkflowTags, CurriedRunOptions, FactOfTag, FailureFallback, FailureGuard, HandlerReturn, Handlers, InputGuard, IsAny, IsUnknown, Known, LayerAnyGuard, LayerAnyRefusal, LayerFailsRefusal, LayerGuard, LayerNeedsRefusal, LayerRefusal, LiveTagGuard, Machine, Method, MissingServices, MissingTargetRefusal, MissingTargetRefusalFor, MissingTargetTags, MissingTargets, NextOf, Parts, Run, RunOptions, Same, Sealed, Service, ServiceGuard, Shut, SignalFits, SignalGuard, SignalsTagGuard, SingleTaggedSchema, StartGuard, State, StateMapGuard, Supplies, TagGuard, TagOf, TagOfFacts, Tagged, TaggedSchema, TagsOf, TimedOut, Undecodable, Wait, WaitOptions, WaitState, WholeGuard, WideTagRefusal, Widened, Work, WorkCollisionGuard, WorkFacts, WorkFailure, WorkFailureCollisionGuard, WorkFlowCommand, WorkGuard, WorkOptions, WorkState, WorkStateSchemaGuard, WorkflowTypes, WrongNameGuard, make$1 as make, run, wait, work };
 }
 
 // @public (undocumented)
 export namespace Workflow {
-    export { CommandSchema, DecisionSchema, ErrorClassDecision, Inhabited, InstrumentationBrand, InstrumentationMap, MadeWorkflow, OneEmptyOutcome, SingleVariantDecision, TwoEmptyOutcomes, UninhabitedDecision, UntaggedDecision, UntaggedError, Workflow, WorkflowBrand, WorkflowSchemas, decide, make };
+    export { AtLeastTwoDistinct, AttributeKeyIsOtel, AttributeKeyRefusal, BadAttributeKeys, BadLabelledFields, BadOutcomeFields, CommandFieldsGuard, CommandSchema, DecisionFieldsGuard, DecisionLaw, DecisionSchema, EmptyMembers, EmptyOutcomesLaw, ErrorClassDecision, ErrorClassMembers, ErrorLaw, EventListLaw, ExclusiveDecisionLaw, ExclusiveOutcomes, HasLiteralTag, HasThreeMembers, Inhabited, InstrumentationBrand, InstrumentationMap, LabelledFieldRefusal, ListLabelMessage, ListLabelRefusal, ListedLabels, MadeWorkflow, NoErrorClassDecision, OneEmptyOutcome, OutcomeFieldsGuard, OutcomeMemberBadFields, OutcomeVariants, OwnFields, SchemaFieldNames, SingleVariantDecision, TaggedMembers, TaggedVariants, TwoEmptyOutcomes, UninhabitedDecision, UntaggedDecision, UntaggedError, Workflow, WorkflowBrand, WorkflowSchemas, WorkflowTypeId, decide, make };
 }
 
 // (No @packageDocumentation comment for this package)

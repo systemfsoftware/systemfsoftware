@@ -3,12 +3,13 @@ import { dual } from 'effect/Function'
 import type { Result } from 'effect/Result'
 import type * as Schema from 'effect/Schema'
 import * as SchemaAST from 'effect/SchemaAST'
+import type { Top } from './Failure.js'
 import { brandMapOf, decideWithTrace, isRecord } from './internal/decision-trace.js'
 import type { LabelsByTag, ReflectedRecord } from './internal/decision-trace.js'
 import { InstrumentationBrand, WorkflowTypeId } from './WorkflowBrand.js'
 import type { InstrumentationMap, WorkflowBrand } from './WorkflowBrand.js'
 
-export { InstrumentationBrand } from './WorkflowBrand.js'
+export { InstrumentationBrand, WorkflowTypeId } from './WorkflowBrand.js'
 export type { InstrumentationMap, WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
 
 /**
@@ -208,8 +209,6 @@ export interface OneEmptyOutcome {
     'one empty outcome of two is an Option: write a function that returns an Option'
 }
 
-type Top<A = unknown> = A
-
 type AtLeastTwoDistinct<T, U = T> = U extends U ? [T] extends [U] ? false : true : never
 
 type HasLiteralTag<Member> = '_tag' extends keyof Member
@@ -350,3 +349,36 @@ export const decide: {
   ): Effect.Effect<Decision['Type'], Error['Type']> =>
     Effect.flatMap(decideWithTrace(workflow, command), (outcome) => Effect.fromResult(outcome)),
 )
+
+export type {
+  AtLeastTwoDistinct,
+  AttributeKeyIsOtel,
+  AttributeKeyRefusal,
+  BadAttributeKeys,
+  BadLabelledFields,
+  BadOutcomeFields,
+  CommandFieldsGuard,
+  DecisionFieldsGuard,
+  DecisionLaw,
+  EmptyMembers,
+  EmptyOutcomesLaw,
+  ErrorClassMembers,
+  ErrorLaw,
+  EventListLaw,
+  ExclusiveDecisionLaw,
+  ExclusiveOutcomes,
+  HasLiteralTag,
+  HasThreeMembers,
+  LabelledFieldRefusal,
+  ListedLabels,
+  ListLabelMessage,
+  ListLabelRefusal,
+  NoErrorClassDecision,
+  OutcomeFieldsGuard,
+  OutcomeMemberBadFields,
+  OutcomeVariants,
+  OwnFields,
+  SchemaFieldNames,
+  TaggedMembers,
+  TaggedVariants,
+}
