@@ -1,14 +1,10 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Effect, Schema as S } from 'effect'
-import { meta, Options } from './run-file-default-stack.config.js'
+import { meta, optionsOf } from './run-file-default-stack.config.js'
 
 export type MessageIds = 'namedExport' | 'defaultNotStack'
 
 const RUN_FILE = /\.run\.ts$/
-
-const decodeOptions = (input: unknown): S.Schema.Type<typeof Options> =>
-  Effect.runSync(Effect.orDie(S.decodeUnknownEffect(Options)(input)))
 
 const nameOf = (node: ESTree.ModuleExportName | null | undefined): string | undefined => {
   if (node === null || node === undefined) return undefined
@@ -56,7 +52,7 @@ const stackFixOf = (stackPackage: string): string =>
 export const runFileDefaultStack = defineRule({
   meta,
   create(context: Context) {
-    const options = decodeOptions(context.options[0] ?? {})
+    const options = optionsOf(context.options[0])
     if (!RUN_FILE.test(context.filename)) return {}
     const stackPackage = options.stackPackage
     const configuredStackNames = new Set<string>()

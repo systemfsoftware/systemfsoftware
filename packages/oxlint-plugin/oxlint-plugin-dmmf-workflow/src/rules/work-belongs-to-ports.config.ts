@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-const Options = S.Struct({})
-
 const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
 /** The `Effect` members that start a program by hand. */
@@ -68,7 +64,7 @@ export const meta = {
     description:
       'In a file that uses Machine, outside work and waiting happen only inside the layer of a Machine.Service class; every production file starts Effect programs once with NodeRuntime.runMain instead of Effect.run*.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     startedByHand: MESSAGE,
     workOutsideAService: MESSAGE,

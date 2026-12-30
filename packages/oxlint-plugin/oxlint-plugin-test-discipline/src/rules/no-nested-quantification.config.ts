@@ -1,18 +1,33 @@
-import { Effect, Schema as S } from 'effect'
+import type { OptionsFromSchema } from '@systemfsoftware/oxlint-rule-options'
+import { isRecord, stringArrayOption } from '@systemfsoftware/oxlint-rule-options'
 
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
-export const Options = S.Struct({
-  exempt: S.Array(S.String).pipe(
-    S.annotate({
+const OPTIONS_SCHEMA = {
+  type: 'object',
+  properties: {
+    exempt: {
+      type: 'array',
+      items: { type: 'string' },
       description:
         'File basenames this rule stays silent on. An owner who has measured the cost and accepted it names the file here; the property still runs.',
-    }),
-    S.withDecodingDefaultType(Effect.succeed([])),
-  ),
-})
+    },
+  },
+  additionalProperties: true,
+} as const
 
-export type Options = S.Schema.Type<typeof Options>
+const DEFAULTS = { exempt: [] }
+
+export type Options = OptionsFromSchema<typeof OPTIONS_SCHEMA, keyof typeof DEFAULTS>
+
+export const DEFAULT_OPTIONS: Options = DEFAULTS
+
+const DEFAULT_OPTIONS_LIST: Options[] = [DEFAULT_OPTIONS]
+
+export const optionsOf = (raw: unknown): Options => {
+  const record = isRecord(raw) ? raw : {}
+  return { exempt: stringArrayOption(record['exempt'], DEFAULT_OPTIONS.exempt) }
+}
 
 export const ITERATOR_METHODS: ReadonlySet<string> = new Set([
   'every',
@@ -51,7 +66,8 @@ export const meta = {
     description:
       'A property predicate must not quantify over its own generated value and call out again inside that loop. Per-case cost then scales with the drawn size rather than with the draw count, which is the shape Hypothesis reports as nested_given: the suite slows superlinearly as the generator widens, and a CI budget tuned on small draws times out on large ones. Iteration over a bound the generator does not control, and a fold whose body calls nothing, are both fine.',
   },
-  schema: [S.toJsonSchemaDocument(Options).schema],
+  schema: [OPTIONS_SCHEMA],
+  defaultOptions: DEFAULT_OPTIONS_LIST,
   messages: {
     nestedQuantification: MESSAGE,
   },

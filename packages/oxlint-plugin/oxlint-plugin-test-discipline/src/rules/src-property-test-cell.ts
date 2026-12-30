@@ -1,6 +1,5 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Schema as S } from 'effect'
 import { PROPERTY_SUFFIX, WORKFLOW_TEST_BASENAME } from './path.config.js'
 import { basenameOf, cellOf, isTestFile, isUnderSrc } from './path.js'
 import {
@@ -8,7 +7,7 @@ import {
   MISSING_CELL_TEST_ACTUAL,
   MISSING_CELL_TEST_EXPECTED,
   MISSING_CELL_TEST_FIX,
-  Options,
+  optionsOf,
   UNSANCTIONED_CELL_ACTUAL,
   UNSANCTIONED_CELL_EXPECTED,
   UNSANCTIONED_CELL_FIX,
@@ -23,7 +22,7 @@ const carriesInSourceBlock = (body: readonly (ESTree.Statement | ESTree.ModuleDe
 export const srcPropertyTestCell = defineRule({
   meta,
   create(context: Context) {
-    const { cellsRequiringTest } = S.decodeUnknownSync(Options)(context.options[0] ?? {})
+    const { cellsRequiringTest } = optionsOf(context.options[0])
     const filename = context.filename
     const basename = basenameOf(filename)
     if (!isUnderSrc(filename)) return {}

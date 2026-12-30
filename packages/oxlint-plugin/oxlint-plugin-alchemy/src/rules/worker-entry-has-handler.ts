@@ -1,7 +1,6 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Option, Schema as S } from 'effect'
-import { ENTRY_CLASS, ENTRY_MODULE, meta, Options } from './worker-entry-has-handler.config.js'
+import { ENTRY_CLASS, ENTRY_MODULE, meta, optionsOf } from './worker-entry-has-handler.config.js'
 
 export type MessageIds = 'workerEntryWithoutHandler' | 'configurationError'
 
@@ -61,9 +60,8 @@ const nameOfClass = (node: ClassNode, fallback: string): string =>
 export const workerEntryHasHandler = defineRule({
   meta,
   create(context: Context) {
-    const decoded = S.decodeUnknownOption(Options)(context.options[0] ?? {})
-    const options = Option.getOrUndefined(decoded)
-    const folderMatchers = (options?.folders ?? [])
+    const options = optionsOf(context.options[0])
+    const folderMatchers = (options.folders ?? [])
       .map(folderMatcher)
       .filter((matcher): matcher is RegExp => matcher !== null)
     if (folderMatchers.length === 0) {
@@ -77,7 +75,7 @@ export const workerEntryHasHandler = defineRule({
     const filename = context.filename.replaceAll('\\', '/')
     if (filename.endsWith('.d.ts')) return {}
     if (!folderMatchers.some((matcher) => matcher.test(filename))) return {}
-    const allowedMatchers = (options?.allowedFiles ?? [])
+    const allowedMatchers = (options.allowedFiles ?? [])
       .map(fileMatcher)
       .filter((matcher): matcher is RegExp => matcher !== null)
     if (allowedMatchers.some((matcher) => matcher.test(filename))) return {}

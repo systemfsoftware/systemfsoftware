@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-export const Options = S.Struct({})
-
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
 export const WORKFLOW_SUFFIX = '.workflow.ts' as const
@@ -88,7 +84,7 @@ export const meta = {
     description:
       "A <stem>.workflow.ts stem is a kebab-case phrase of 2-5 lowercase tokens naming the decision, locked to the camelCase of the file's single non-schema value export.",
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     mechanismStem: MESSAGE,
     stemExportMismatch: MESSAGE,

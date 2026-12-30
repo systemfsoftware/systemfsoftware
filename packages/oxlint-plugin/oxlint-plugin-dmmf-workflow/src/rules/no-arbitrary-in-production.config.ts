@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-export const Options = S.Struct({})
-
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
 /**
@@ -35,7 +31,7 @@ export const meta = {
     description:
       'Production source carries no hand-written schema generator: no toCodecArbitrary or toArbitrary annotation, and no import or use of effect/Arbitrary, Schema.toArbitrary, fast-check or effect/testing/FastCheck. Test files and in-source import.meta.vitest blocks are out of scope; a package whose own purpose is generating values turns the rule off in its own lint config.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     arbitraryAnnotation: MESSAGE,
     arbitraryImport: MESSAGE,

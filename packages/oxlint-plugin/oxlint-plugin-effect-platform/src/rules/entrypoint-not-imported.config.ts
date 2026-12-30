@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-export const Options = S.Struct({})
-
 export const MAIN_MODULE_SOURCE = /(?:^|\/)main(?:\.[cm]?[jt]sx?)?$/u
 
 export const ENTRYPOINT_IMPORT_EXPECTED =
@@ -19,7 +15,7 @@ export const meta = {
     description:
       'Ban every import of a main module. An entrypoint is a process edge, not a module surface; an importer proves main.ts is carrying behavior that belongs in a cell, and turns the entrypoint into a second, unreachable interpretation site.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     entrypointImport: ENTRYPOINT_IMPORT_MESSAGE,
   },

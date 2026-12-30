@@ -1,6 +1,5 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Schema as S } from 'effect'
 
 import {
   EFFECT_MODULE,
@@ -8,7 +7,7 @@ import {
   EFFECT_SOURCE_PREFIX,
   MAP_NAME,
   meta,
-  Options,
+  optionsOf,
 } from './no-native-map-in-effect.config.js'
 
 export type MessageIds = 'forbiddenMap'
@@ -44,7 +43,7 @@ const isMapCallee = (callee: ESTree.Node): boolean => {
 export const noNativeMapInEffect = defineRule({
   meta,
   create(context: Context) {
-    const options = S.decodeUnknownSync(Options)(context.options[0] ?? {})
+    const options = optionsOf(context.options[0])
     const allow = new Set(options.allow)
 
     let hasEffectImport = false
