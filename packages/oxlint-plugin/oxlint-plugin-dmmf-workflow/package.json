@@ -13,7 +13,7 @@
   },
   "homepage": "https://github.com/systemfsoftware/systemfsoftware/tree/main/packages/oxlint-plugin/oxlint-plugin-dmmf-workflow#readme",
   "bugs": "https://github.com/systemfsoftware/systemfsoftware/issues",
-  "description": "Oxlint rules enforcing the purity, exhaustiveness, and complexity obligations of a DMMF Workflow.make decision body.",
+  "description": "Oxlint rules enforcing the purity and exhaustiveness obligations of a DMMF Workflow.make decision body.",
   "keywords": [
     "oxlint",
     "oxlint-plugin",

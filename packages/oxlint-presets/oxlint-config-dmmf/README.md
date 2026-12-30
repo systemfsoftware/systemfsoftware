@@ -1,6 +1,6 @@
 # @systemfsoftware/oxlint-config-dmmf
 
-Shareable Oxlint configuration for DMMF: pure workflows, Effect Schema laws, property testing, and bounded cyclomatic complexity.
+Shareable Oxlint configuration for DMMF: pure workflows, Effect Schema laws and property testing. It sets no limit on how much a function branches.
 
 ## Install
 
