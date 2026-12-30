@@ -5,14 +5,12 @@ import { bridge } from './internal/vendor-bridge.js'
 import { WorkflowTypeId } from './WorkflowBrand.js'
 import type { WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
 
-type TagRecord<Tag extends string> = Readonly<Record<'_tag', Tag>>
-
 type Widened<A = unknown> = A
 type IsAny<T> = 0 extends 1 & T ? true : false
 type TagOfFacts<Facts> = Facts extends Readonly<Record<'_tag', infer Tag extends string>> ? Tag : never
 
 /** A value the machine can name by its tag. */
-export type Tagged = TagRecord<string>
+export type Tagged = { readonly _tag: string }
 
 type TaggedSchema = Schema.Codec<Tagged, Tagged, never, never>
 type SingleTaggedSchema = TaggedSchema & { readonly members?: never }
@@ -24,15 +22,11 @@ type LiveTagGuard<Value> = [Value] extends [never]
 
 type AnswerTagGuard<Answer extends TaggedSchema> = LiveTagGuard<Answer['Type']>
 
-const TimedOutTag: TagRecord<'TimedOut'> = { _tag: 'TimedOut' }
-
 /** A state's own time ran out, and when. */
-export type TimedOut = typeof TimedOutTag & { readonly at: number }
-
-const UndecodableTag: TagRecord<'Undecodable'> = { _tag: 'Undecodable' }
+export type TimedOut = { readonly _tag: 'TimedOut'; readonly at: number }
 
 /** The work answered with a value the answer schema could not decode. */
-export type Undecodable = typeof UndecodableTag & { readonly message: string }
+export type Undecodable = { readonly _tag: 'Undecodable'; readonly message: string }
 
 type TagOf<T> = T extends Readonly<Record<'_tag', infer Tag extends string>> ? Tag : never
 
@@ -147,7 +141,7 @@ type StartGuard<Start extends Tagged, Known> = [
     }
     & LiveTagGuard<Start>
 
-type FactOfTag<Facts, Tag extends string> = Facts extends TagRecord<Tag> ? Facts : never
+type FactOfTag<Facts, Tag extends string> = Facts extends Readonly<Record<'_tag', Tag>> ? Facts : never
 
 type WideTagRefusal = {
   readonly 'a tag is widened to string; every handler key must be a literal tag': never
@@ -441,3 +435,79 @@ export const make = <
   })
 
 export { run } from './run.js'
+export type {
+  AnswerTagGuard,
+  AnyState,
+  AnyTaggedFailure,
+  AnyWorkflow,
+  BadNameKeys,
+  BuiltMachine,
+  CallId,
+  CallPartsGuard,
+  CallRefusal,
+  CollidingFailureTags,
+  CollidingWorkflowTags,
+  FactOfTag,
+  FailureFallback,
+  FailureGuard,
+  HandlerReturn,
+  Handlers,
+  IsAny,
+  IsUnknown,
+  Known,
+  LiveTagGuard,
+  Method,
+  MissingTargetRefusal,
+  MissingTargetRefusalFor,
+  MissingTargets,
+  MissingTargetTags,
+  NextOf,
+  Parts,
+  Sealed,
+  ServiceGuard,
+  Shut,
+  SignalsTagGuard,
+  SingleTaggedSchema,
+  StartGuard,
+  StateMapGuard,
+  TaggedSchema,
+  TagGuard,
+  TagOf,
+  TagOfFacts,
+  TagsOf,
+  Wait,
+  WaitOptions,
+  WaitState,
+  WholeGuard,
+  Widened,
+  WideTagRefusal,
+  Work,
+  WorkCollisionGuard,
+  WorkFacts,
+  WorkFailure,
+  WorkFailureCollisionGuard,
+  WorkFlowCommand,
+  WorkflowTypes,
+  WorkGuard,
+  WorkOptions,
+  WorkState,
+  WorkStateSchemaGuard,
+  WrongNameGuard,
+}
+export type {
+  CurriedRunOptions,
+  InputGuard,
+  LayerAnyGuard,
+  LayerAnyRefusal,
+  LayerFailsRefusal,
+  LayerGuard,
+  LayerNeedsRefusal,
+  LayerRefusal,
+  MissingServices,
+  Run,
+  RunOptions,
+  Same,
+  SignalFits,
+  SignalGuard,
+  Supplies,
+} from './run.js'
