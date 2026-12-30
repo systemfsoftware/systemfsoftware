@@ -165,20 +165,54 @@ app.runPromise()`,
       name: 'Should_Ignore_OutsideWork_When_ThePackageDeclaresTheTestLibraryRole',
       filename: '/repo/pkg/src/kernel.ts',
       settings: { '@systemfsoftware/oxlint-plugin-test-discipline': { role: 'test-library' } },
-      code: `export const load = (url: string) => fetch(url)`,
+      code: `${IMPORTS}${SOURCE}export const load = (url: string) => fetch(url)`,
     },
     {
       name: 'Should_Ignore_OutsideWork_When_ThePackageDeclaresTheVitestRunnerRole',
       filename: '/repo/pkg/src/engine.ts',
       settings: { '@systemfsoftware/oxlint-plugin-test-discipline': { role: 'vitest-runner' } },
+      code: `${IMPORTS}${SOURCE}export const load = (url: string) => fetch(url)`,
+    },
+    {
+      name: 'Should_Accept_ADirectFetch_InAFileWithoutAMachine',
       code: `export const load = (url: string) => fetch(url)`,
+    },
+    {
+      name: 'Should_Accept_PromiseWrappers_WaitsAndTimers_InAFileWithoutAMachine',
+      code: `import { Effect } from 'effect'
+export const poll = Effect.promise(() => fetch('/report')).pipe(
+  Effect.andThen(() => Effect.sleep(5000)),
+  Effect.retry({ times: 3 }),
+  Effect.timeout('10 seconds'),
+)
+export const later = () => {
+  setTimeout(() => fetch('/tick'), 1000)
+  setInterval(() => fetch('/tick'), 1000)
+}`,
+    },
+    {
+      name: 'Should_Accept_AStreamPoll_InAFileWithoutAMachine',
+      code: `import { Stream } from 'effect'
+export const checks = Stream.tick('5 seconds')`,
+    },
+    {
+      name: 'Should_Accept_ADirectFetch_When_MachineIsImportedOnlyAsAType',
+      code: `import type { Machine } from '@systemfsoftware/effect-machine'
+export type Box = Machine.Service<unknown, { readonly read: () => unknown }>
+export const load = (url: string) => fetch(url)`,
+    },
+    {
+      name: 'Should_Accept_ADirectFetch_When_MachineSpecifierIsTypeOnly',
+      code: `import { type Machine } from '@systemfsoftware/effect-machine'
+export type Box = Machine.Service<unknown, { readonly read: () => unknown }>
+export const load = (url: string) => fetch(url)`,
     },
   ],
   invalid: [
     {
       name: 'Should_Refuse_TheSameFetch_When_ThePackageDeclaresNoRole',
       filename: '/repo/pkg/src/kernel.ts',
-      code: `export const load = (url: string) => fetch(url)`,
+      code: `${IMPORTS}${SOURCE}export const load = (url: string) => fetch(url)`,
       errors: [work('fetch')],
     },
     {
@@ -192,56 +226,56 @@ const poll = Effect.gen(function* () {
   }
 })
 await Effect.runPromise(poll)`,
-      errors: [work('Effect.promise'), work('fetch'), work('Effect.sleep'), run('Effect.runPromise')],
+      errors: [run('Effect.runPromise')],
     },
     {
-      name: 'Should_Refuse_ADirectFetch',
-      code: `export const load = (url: string) => fetch(url)`,
+      name: 'Should_Refuse_ADirectFetch_BesideAMachine',
+      code: `${IMPORTS}${SOURCE}export const load = (url: string) => fetch(url)`,
       errors: [work('fetch')],
     },
     {
       name: 'Should_Refuse_AFetchReachedThroughTheGlobalObject',
-      code: `export const ask = (url: string) => globalThis.fetch(url)`,
+      code: `${IMPORTS}${SOURCE}export const ask = (url: string) => globalThis.fetch(url)`,
       errors: [work('fetch')],
     },
     {
       name: 'Should_Refuse_AFetchReachedThroughWindowOrSelf',
-      code: `export const ask = (url: string) => window.fetch(url)
+      code: `${IMPORTS}${SOURCE}export const ask = (url: string) => window.fetch(url)
 export const tell = (url: string) => self.fetch(url)`,
       errors: [work('fetch'), work('fetch')],
     },
     {
       name: 'Should_Refuse_AFetchKeptUnderAnotherName',
-      code: `const ask = fetch
+      code: `${IMPORTS}${SOURCE}const ask = fetch
 export const report = (url: string) => ask(url)`,
       errors: [work('fetch')],
     },
     {
       name: 'Should_Refuse_ADestructuredFetch',
-      code: `const { fetch: ask } = globalThis
+      code: `${IMPORTS}${SOURCE}const { fetch: ask } = globalThis
 export const report = (url: string) => ask(url)`,
       errors: [work('fetch')],
     },
     {
       name: 'Should_Refuse_AShorthandDestructuredFetch',
-      code: `const { fetch } = window
+      code: `${IMPORTS}${SOURCE}const { fetch } = window
 export const report = (url: string) => fetch(url)`,
       errors: [work('fetch')],
     },
     {
       name: 'Should_Refuse_AFetchThroughAGlobalObjectAlias',
-      code: `const g = globalThis
+      code: `${IMPORTS}${SOURCE}const g = globalThis
 export const report = (url: string) => g.fetch(url)`,
       errors: [work('fetch')],
     },
     {
       name: 'Should_Refuse_AFetchThroughAComputedGlobalMember',
-      code: `export const report = (url: string) => globalThis['fetch'](url)`,
+      code: `${IMPORTS}${SOURCE}export const report = (url: string) => globalThis['fetch'](url)`,
       errors: [work('fetch')],
     },
     {
       name: 'Should_Refuse_AFetchInASameFileWrapper',
-      code: `const ask = (url: string) => fetch(url)
+      code: `${IMPORTS}${SOURCE}const ask = (url: string) => fetch(url)
 export const report = ask`,
       errors: [work('fetch')],
     },
@@ -267,18 +301,18 @@ export { read }`,
     },
     {
       name: 'Should_Refuse_AFetchReachedThroughTheNodeGlobalObject',
-      code: `export const ask = (url: string) => global.fetch(url)`,
+      code: `${IMPORTS}${SOURCE}export const ask = (url: string) => global.fetch(url)`,
       errors: [work('fetch')],
     },
     {
       name: 'Should_Refuse_AFetchImportedFromAPackage',
-      code: `import { fetch as go } from 'undici'
+      code: `${IMPORTS}${SOURCE}import { fetch as go } from 'undici'
 export const ask = (url: string) => go(url)`,
       errors: [work('fetch')],
     },
     {
       name: 'Should_Refuse_AFetchThroughANamespaceImport',
-      code: `import * as undici from 'undici'
+      code: `${IMPORTS}${SOURCE}import * as undici from 'undici'
 export const ask = (url: string) => undici.fetch(url)`,
       errors: [work('fetch')],
     },
@@ -307,7 +341,7 @@ class Source extends Machine.Service<Source, {
     },
     {
       name: 'Should_Refuse_Fetch_InsideALayerOfSomethingOtherThanAMachineService',
-      code: `const fake = { layer: <T>(live: T) => live }
+      code: `${IMPORTS}${SOURCE}const fake = { layer: <T>(live: T) => live }
 export const live = fake.layer({ read: () => fetch('/x') })`,
       errors: [work('fetch')],
     },
@@ -333,14 +367,13 @@ await runPromise(program)`,
     },
     {
       name: 'Should_Refuse_AWaitImportedByName',
-      code: `import { sleep } from 'effect/Effect'
+      code: `${IMPORTS}${SOURCE}import { sleep } from 'effect/Effect'
 export const pause = sleep(5000)`,
       errors: [work('Effect.sleep')],
     },
     {
       name: 'Should_Refuse_APollBuiltFromAStream',
-      code: `import { Stream } from 'effect'
-export const checks = Stream.tick('5 seconds')`,
+      code: `${IMPORTS}${SOURCE}export const checks = Stream.tick('5 seconds')`,
       errors: [work('Stream.tick')],
     },
     {

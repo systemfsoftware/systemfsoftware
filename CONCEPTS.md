@@ -32,7 +32,7 @@ _Gate:_ Type tests in `packages/effect-machine/test-types/`, runtime tests on th
 
 A branch on domain data outside a pure decision: in a `Machine.Service` layer, in a state's work, or in the Effect that starts a machine. It belongs in the `Workflow` decision. A pure predicate that a decision calls is not a Domain Guard.
 
-_Gate:_ `review`; `work-belongs-to-ports` keeps outside work and waiting inside a `Machine.Service` layer and refuses `Effect.run*`.
+_Gate:_ `review`; `work-belongs-to-ports` refuses `Effect.run*` in every production file and, in a file that uses `Machine`, keeps outside work and waiting inside a `Machine.Service` layer.
 
 ### Grain Table
 
