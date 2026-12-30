@@ -91,4 +91,4 @@ jobs:
       # They return as a built-dist contract suite run with node --test.
       node-lines: ""
       lanes: >-
-        [{"id": "static", "name": "static checks (pnpm check:static)", "timeout-minutes": 45, "fetch-depth": 2, "node-options": "--max-old-space-size=4096", "run": "corepack pnpm check:static", "docs-run": "nix run .#dprint -- check"}, {"id": "gritlint", "name": "gritlint · sandboxed journey, pnpm lint:conventions", "timeout-minutes": 30}, {"id": "layers", "name": "package layers (pnpm gate:layers)", "timeout-minutes": 15, "run": "corepack pnpm gate:layers"}]
+        [{"id": "static", "name": "static checks (pnpm check:static)", "timeout-minutes": 45, "fetch-depth": 2, "node-options": "--max-old-space-size=4096", "run": "corepack pnpm check:static", "docs-run": "nix run .#dprint -- check"}, {"id": "gritlint", "name": "gritlint · sandboxed journey, pnpm lint:conventions", "timeout-minutes": 30}, {"id": "layers", "name": "import boundaries (pnpm lint:fallow)", "timeout-minutes": 15, "run": "corepack pnpm lint:fallow"}]
