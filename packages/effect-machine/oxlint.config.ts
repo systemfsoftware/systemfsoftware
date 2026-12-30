@@ -32,12 +32,6 @@ export default defineConfig({
       },
     },
     {
-      files: ['src/internal/**/*.ts'],
-      rules: {
-        complexity: 'off',
-      },
-    },
-    {
       // In-source suites of `make` itself: they build sample workflows to run it on.
       files: ['src/internal/*-properties.ts'],
       rules: {

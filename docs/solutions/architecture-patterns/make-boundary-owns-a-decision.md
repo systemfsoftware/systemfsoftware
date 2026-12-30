@@ -12,12 +12,12 @@ constructor, and the `Sandwich` chain's `decide` step demands the brand.
 
 ## What owns a decision now
 
-- **Purity and one-path inside a decision** — the `make` boundary. The compiler refuses an unbranded
+- **Purity inside a decision** — the `make` boundary. The compiler refuses an unbranded
   `decide`; `make-body-purity` and `workflow-match-exhaustive`
   (`@systemfsoftware/oxlint-plugin-dmmf-workflow`) are scoped to `Workflow.make` argument bodies.
-- **Branching density** — `make-body-purity` allows one guard and then exhaustive `Match` in a decision,
-  and `complexity` is 1 in `*.workflow.ts` and 2 elsewhere under `src/`
-  (`@systemfsoftware/oxlint-config-dmmf`). That the shell decides nothing is owned by review.
+- **Branching density** — nothing limits it, in a decision or outside one. A number cannot tell a rule
+  hidden in the shell from a long but plain mapping, and splitting a function into helpers lowers it
+  without moving the rule. That the shell decides nothing is owned by review.
 - **Where a decision lives** — `make-file-location`, `workflow-file-make-presence`,
   `workflow-file-export-topology`, `damp-workflow-stem` and `decision-code-imports`
   (`@systemfsoftware/oxlint-plugin-dmmf-workflow`): one decision per `<stem>.workflow.ts`, named after
