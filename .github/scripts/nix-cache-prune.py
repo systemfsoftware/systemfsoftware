@@ -562,8 +562,7 @@ def fetch_narinfo(store_hash: str) -> dict:
     if not nar_url:
         raise PruneError("a cache narinfo has no URL")
     references = fields.get("References", "").split()
-    store_path = fields.get("StorePath", f"/nix/store/{store_hash}")
-    return {"url": nar_url, "references": references, "store_path": store_path}
+    return {"url": nar_url, "references": references}
 
 
 def compute_keep_graph(
@@ -600,10 +599,9 @@ def compute_keep_graph(
             frontier = []
             results = list(pool.map(fetch_narinfo, batch))
             for store_hash, info in zip(batch, results):
-                reasons = keep_info.setdefault(store_hash, {"reasons": set(), "store_path": info["store_path"]})
+                reasons = keep_info.setdefault(store_hash, {"reasons": set()})
                 reasons["reasons"].update(seeds.get(store_hash, set()))
-                reasons["store_path"] = info["store_path"]
-                keep_nar.setdefault(info["url"], info["store_path"])
+                keep_nar.setdefault(info["url"], store_hash)
                 for reference in info["references"]:
                     if "-" not in reference:
                         raise PruneError("a cache narinfo has a malformed reference")
@@ -611,14 +609,14 @@ def compute_keep_graph(
                     if f"{ref_hash}.narinfo" not in objects or ref_hash in scheduled:
                         continue
                     scheduled.add(ref_hash)
-                    parents[ref_hash] = info["store_path"]
+                    parents[ref_hash] = store_hash
                     frontier.append(ref_hash)
     for store_hash in keep_info:
         if store_hash in pinned_hashes:
             keep_info[store_hash]["reasons"].add("pinned by a flake.lock")
     for store_hash, parent in parents.items():
         if store_hash in keep_info:
-            keep_info[store_hash]["reasons"].add(f"referenced by {parent}")
+            keep_info[store_hash]["reasons"].add(f"referenced by store path {parent}")
     return keep_info, keep_nar
 
 
@@ -800,7 +798,7 @@ def main() -> int:
     for key in old_kept_nar:
         entry = objects[key]
         age_days = (now - entry["last_modified"]).total_seconds() / 86400.0
-        lines.append(f"- `{key}` — {age_days:.1f}d old, {human_bytes(entry['size'])} — nar archive for `{keep_nar[key]}`")
+        lines.append(f"- `{key}` — {age_days:.1f}d old, {human_bytes(entry['size'])} — nar archive for store path `{keep_nar[key]}`")
     lines.append("")
     lines.append(f"## Younger than the window (kept by age: {young_narinfo_count + young_nar_count:,} objects, {human_bytes(young_bytes)})")
     lines.append("Every object last modified on or after the cutoff is kept; it is not listed individually.")
