@@ -1756,6 +1756,10 @@
   dir: packages/oxlint-presets/oxlint-config-dmmf
   intents:
     - test-libraries-may-run-effects
+"@systemfsoftware/oxlint-config-dmmf@7.0.0-beta.7":
+  dir: packages/oxlint-presets/oxlint-config-dmmf
+  intents:
+    - ports-rule-only-beside-a-machine
 "@systemfsoftware/oxlint-config-recommended@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1780,6 +1784,10 @@
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
     - no-filename-rules
+"@systemfsoftware/oxlint-config-recommended@11.0.0-beta.10":
+  dir: packages/oxlint-presets/oxlint-config-recommended
+  intents:
+    - ports-rule-only-beside-a-machine
 "@systemfsoftware/oxlint-config-recommended@11.0.0-beta.2":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -2026,6 +2034,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
   intents:
     - test-libraries-may-run-effects
+"@systemfsoftware/oxlint-plugin-dmmf-workflow@9.0.0-beta.6":
+  dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
+  intents:
+    - ports-rule-only-beside-a-machine
 "@systemfsoftware/oxlint-plugin-effect-dmmf@2.0.0":
   dir: packages/oxlint-plugins/effect-dmmf
   intents:
