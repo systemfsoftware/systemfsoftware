@@ -12,7 +12,10 @@
     # nix.systemfsoftware.com. Its nixpkgs stays its own so the derivation is
     # the one it pushed, substituted rather than compiled here.
     comment-checker.url = "github:systemfsoftware/comment-checker";
-    dependency-cruiser.url = "github:systemfsoftware/dependency-cruiser";
+    tool-sandbox = {
+      url = "github:systemfsoftware/tool-sandbox/d5defc77d1bf20678fb65f045ccf863dea2eab85";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     # gritlint's own repository builds and gates the binary, and its rule
     # packs are compiled into it; this flake re-exports both variants.
     gritlint.url = "github:systemfsoftware/gritlint";
@@ -36,7 +39,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, comment-checker, gritlint, dependency-cruiser, dprint-fork, pnpm-release-management, stryker-js-effect }:
+  outputs = { self, nixpkgs, comment-checker, gritlint, tool-sandbox, dprint-fork, pnpm-release-management, stryker-js-effect }:
     let
       lib = nixpkgs.lib;
       systems = [ "x86_64-linux" "aarch64-linux" ];
@@ -82,9 +85,11 @@
             # Bun runs the tooling/* packages; nixpkgs pinned by flake.lock fixes its version
             # for the dev shell and for CI, which puts this output on PATH.
             inherit (pkgs) bun;
+            fallow = pkgs.callPackage ./nix/fallow.nix {
+              wrapSandboxed = tool-sandbox.lib.wrapSandboxed pkgs;
+            };
             comment-checker = sandboxed;
             comment-checker-unwrapped = unwrapped;
-            dependency-cruiser = dependency-cruiser.packages.${pkgs.stdenv.hostPlatform.system}.dependency-cruiser;
             default = dprint;
           };
           clashes = builtins.attrNames (builtins.intersectAttrs own workspace);
@@ -102,7 +107,7 @@
             self.packages.${pkgs.stdenv.hostPlatform.system}.dprint
             self.packages.${pkgs.stdenv.hostPlatform.system}.stryker
             self.packages.${pkgs.stdenv.hostPlatform.system}.comment-checker
-            self.packages.${pkgs.stdenv.hostPlatform.system}.dependency-cruiser
+            self.packages.${pkgs.stdenv.hostPlatform.system}.fallow
             pnpm-release-management.packages.${pkgs.stdenv.hostPlatform.system}.sandbox
             pkgs.nodejs_26
             pkgs.pnpm_12
