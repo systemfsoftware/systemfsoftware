@@ -56,17 +56,17 @@ export const RUN_ACTUAL =
 export const RUN_FIX = 'return the Effect, and give the finished program to NodeRuntime.runMain' as const
 
 export const WORK_EXPECTED =
-  'outside work and waiting inside the layer of a Machine.Service class (`X.layer({ ... })`)' as const
+  'outside work and waiting inside the layer of a Machine.Service class (`X.layer({ ... })`) in a file that uses Machine' as const
 export const WORK_ACTUAL =
-  'outside work or a wait that a Machine.Service does not perform, where the machine cannot see it, time it out or cancel it' as const
+  'outside work or a wait that a Machine.Service does not perform in a file that uses Machine, where the machine cannot see it, time it out or cancel it' as const
 export const WORK_FIX =
-  'move the fetch or Effect work into the implementation passed to X.layer({ ... }) on a Machine.Service class, and call that service from the machine' as const
+  'in a file that uses Machine, move the fetch or Effect work into the implementation passed to X.layer({ ... }) on a Machine.Service class, and call that service from the machine' as const
 
 export const meta = {
   type: 'problem',
   docs: {
     description:
-      'Outside work and waiting happen only inside the layer of a Machine.Service class, and programs are started once by NodeRuntime.runMain instead of Effect.run*.',
+      'In a file that uses Machine, outside work and waiting happen only inside the layer of a Machine.Service class; every production file starts Effect programs once with NodeRuntime.runMain instead of Effect.run*.',
   },
   schema: [Options],
   messages: {

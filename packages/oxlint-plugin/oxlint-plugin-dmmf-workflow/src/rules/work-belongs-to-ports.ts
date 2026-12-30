@@ -69,12 +69,17 @@ const effectMemberOf = (node: ESTree.Node, context: Context): EffectMember | nul
   return module === null || member === null ? null : { module, member }
 }
 
-const isMachineServiceOrigin = (node: ESTree.Node, context: Context): boolean => {
+const machineOriginOf = (node: ESTree.Node, context: Context) => {
   const origin = resolveImportOrigin(node, context.sourceCode.getScope)
-  if (origin === null || origin.source !== WORKFLOW_SOURCE) return false
-  const first = originFirstMember(origin)
-  const last = originFinalMember(origin)
-  return first === MACHINE_IMPORT_NAME && last === 'Service'
+  if (origin === null || origin.source !== WORKFLOW_SOURCE || originFirstMember(origin) !== MACHINE_IMPORT_NAME) {
+    return null
+  }
+  return origin
+}
+
+const isMachineServiceOrigin = (node: ESTree.Node, context: Context): boolean => {
+  const origin = machineOriginOf(node, context)
+  return origin !== null && originFinalMember(origin) === 'Service'
 }
 
 /** `Machine.Service<...>()('id')` is a call chain whose base is the Machine.Service member. */
@@ -166,6 +171,21 @@ const isDefinitionName = (node: ESTree.Node, variable: Variable): boolean =>
     }
     return defNode === node
   })
+
+/** A file uses the machine when a value reference resolves to `Machine` from `@systemfsoftware/effect-machine`. */
+const usesMachineIn = (context: Context): boolean => {
+  let used = false
+  walkNodes(context.sourceCode.ast, context.sourceCode.visitorKeys, (node) => {
+    if (used || (node.type !== 'Identifier' && node.type !== 'MemberExpression')) return
+    if (machineOriginOf(node, context) === null) return
+    if (node.type === 'Identifier') {
+      const variable = variableOf(node, context.sourceCode.getScope)
+      if (variable === null || isDefinitionName(node, variable)) return
+    }
+    used = true
+  })
+  return used
+}
 
 const referencesByVariable = (context: Context): ReadonlyMap<Variable, ReadonlyArray<ESTree.Node>> => {
   const references = new Map<Variable, ESTree.Node[]>()
@@ -365,9 +385,10 @@ export const workBelongsToPorts = defineRule({
     if (isOutsideProductionScope(context)) return {}
     return {
       Program() {
-        const parents = parentNodesIn(context)
-        const classes = serviceClassNodesIn(context)
-        const places = allowedPlacesIn(context, classes, parents)
+        const usesMachine = usesMachineIn(context)
+        const parents: Parents = usesMachine ? parentNodesIn(context) : new Map<ESTree.Node, ESTree.Node>()
+        const classes = usesMachine ? serviceClassNodesIn(context) : new Set<ESTree.Node>()
+        const places = usesMachine ? allowedPlacesIn(context, classes, parents) : new Set<ESTree.Node>()
         const reported = new Set<string>()
 
         const isNewlyReported = (node: ESTree.Node): boolean => {
@@ -400,12 +421,12 @@ export const workBelongsToPorts = defineRule({
           if (found === null) return
           const { member, module } = found
           const name = `${module}.${member}`
-          if (Config.WORK_MEMBERS[module]?.has(member) === true) reportWork(node, name)
+          if (usesMachine && Config.WORK_MEMBERS[module]?.has(member) === true) reportWork(node, name)
           if (module === 'Effect' && Config.RUNNER.test(member)) reportStartedByHand(node, name)
         }
 
         const reportDestructuredGlobals = (pattern: ESTree.Node, source: ESTree.Node): void => {
-          if (globalObjectOf(source, context, new Set()) === null) return
+          if (!usesMachine || globalObjectOf(source, context, new Set()) === null) return
           for (const property of destructuredPropertiesOf(pattern)) {
             const name = propertyKeyName(property)
             if (name !== null && Config.WORK_GLOBALS.has(name)) reportWork(property, name)
@@ -426,24 +447,28 @@ export const workBelongsToPorts = defineRule({
             return
           }
           if (node.type === 'MemberExpression') {
-            const name = staticMemberName(node)
-            if (name !== null && Config.WORK_GLOBALS.has(name)) {
-              const isGlobal = globalObjectOf(node.object, context, new Set()) !== null
-              const isImportedNamespace = name === 'fetch' && isNamespaceImportObject(node.object, context)
-              if (isGlobal || isImportedNamespace) reportWork(node, name)
+            if (usesMachine) {
+              const name = staticMemberName(node)
+              if (name !== null && Config.WORK_GLOBALS.has(name)) {
+                const isGlobal = globalObjectOf(node.object, context, new Set()) !== null
+                const isImportedNamespace = name === 'fetch' && isNamespaceImportObject(node.object, context)
+                if (isGlobal || isImportedNamespace) reportWork(node, name)
+              }
             }
             checkEffectMember(node)
             return
           }
           if (node.type === 'Identifier') {
-            if (Config.WORK_GLOBALS.has(node.name) && isGlobalUse(node, context.sourceCode.getScope)) {
-              reportWork(node, node.name)
-              return
-            }
-            const importedFetch = importedFetchName(node, context)
-            if (importedFetch !== null) {
-              reportWork(node, importedFetch)
-              return
+            if (usesMachine) {
+              if (Config.WORK_GLOBALS.has(node.name) && isGlobalUse(node, context.sourceCode.getScope)) {
+                reportWork(node, node.name)
+                return
+              }
+              const importedFetch = importedFetchName(node, context)
+              if (importedFetch !== null) {
+                reportWork(node, importedFetch)
+                return
+              }
             }
             if (isUseOfAName(node, context)) checkEffectMember(node)
           }
