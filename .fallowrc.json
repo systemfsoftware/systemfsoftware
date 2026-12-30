@@ -1,0 +1,100 @@
+{
+  "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/v3.59.1/schema.json",
+  "minimumVersion": "3.59.1",
+  "ignorePatterns": [
+    "repos/**",
+    "docs/**",
+    "scripts/**",
+    "agent-plugins/**",
+    "omp/plugins/*/scripts/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/coverage/**",
+    "**/.turbo/**",
+    "test/module-check/tests/fixtures/**",
+    "test/oxlint-config-recommended/ui-state-fixture/**",
+    "test/oxlint-config-recommended/outside-src-fixture/**"
+  ],
+  "rules": {
+    "boundary-violation": "error",
+    "circular-dependencies": "error",
+    "unresolved-imports": "error",
+    "unlisted-dependencies": "error",
+    "dev-dependencies-in-production": "error"
+  },
+  "boundaries": {
+    "zones": [
+      {
+        "name": "tool-settings",
+        "patterns": [
+          "**/oxlint.config.ts",
+          "**/tsdown.config.ts",
+          "**/vitest.config.ts",
+          ".lintstagedrc.js",
+          "commitlint.config.ts",
+          ".github/actions/**/*.mjs"
+        ]
+      },
+      {
+        "name": "effect-machine",
+        "patterns": ["packages/effect-machine/**"]
+      },
+      {
+        "name": "module-check",
+        "patterns": ["packages/module-check/**"]
+      },
+      {
+        "name": "oxlint-plugins",
+        "patterns": ["packages/oxlint-plugin/**"]
+      },
+      {
+        "name": "oxlint-presets",
+        "patterns": ["packages/oxlint-presets/**"]
+      },
+      {
+        "name": "toolchain",
+        "patterns": ["packages/toolchain/**"]
+      },
+      {
+        "name": "tests",
+        "patterns": ["test/**"]
+      }
+    ],
+    "coverage": {
+      "requireAllFiles": true
+    },
+    "rules": [
+      {
+        "from": "effect-machine",
+        "allow": ["module-check"]
+      },
+      {
+        "from": "module-check",
+        "allow": []
+      },
+      {
+        "from": "oxlint-plugins",
+        "allow": []
+      },
+      {
+        "from": "oxlint-presets",
+        "allow": ["oxlint-plugins"]
+      },
+      {
+        "from": "toolchain",
+        "allow": []
+      },
+      {
+        "from": "tool-settings",
+        "allow": ["effect-machine", "module-check", "oxlint-plugins", "oxlint-presets", "toolchain"]
+      },
+      {
+        "from": "tests",
+        "allow": ["effect-machine", "module-check", "oxlint-plugins", "oxlint-presets", "toolchain"]
+      }
+    ]
+  },
+  "resolve": {
+    "conditions": ["@systemfsoftware/source"]
+  }
+}
