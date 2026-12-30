@@ -10,18 +10,31 @@ on:
         required: false
         default: "30"
         type: string
+      dry_run:
+        description: "Report what would be deleted without deleting anything"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
+  actions: read
+
+concurrency:
+  group: nix-cache-prune
+  cancel-in-progress: false
 
 jobs:
   prune:
     name: prune old cache objects
     runs-on: ubuntu-latest
     environment: nix-cache-push
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
-      - name: The R2 push values are set
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: The cache values are set
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -44,80 +57,18 @@ jobs:
             exit 1
           fi
           exit "$missing"
-      - name: Delete cache objects older than the retention window
+      - name: Prune cache objects
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           NIX_CACHE_R2_ENDPOINT: ${{ secrets.NIX_CACHE_R2_ENDPOINT }}
+          NIX_CACHE_BUCKET: systemfsoftware-nix-cache
+          NIX_CACHE_URL: https://nix.systemfsoftware.com
+          NIX_CACHE_PIN_REPO: ${{ github.repository_owner }}/.github
+          NIX_CACHE_PIN_WORKFLOW: nix-cache-pins.yml
+          NIX_CACHE_PIN_ARTIFACT: nix-cache-pins
           RETAIN_DAYS: ${{ inputs.days || '30' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
           AWS_REGION: auto
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import datetime
-          import json
-          import os
-          import subprocess
-          import tempfile
-
-          bucket = "systemfsoftware-nix-cache"
-          endpoint = os.environ["NIX_CACHE_R2_ENDPOINT"]
-          days = int(os.environ["RETAIN_DAYS"])
-          cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)
-
-          def aws(*args):
-              return subprocess.run(
-                  ["aws", "--endpoint-url", endpoint, *args],
-                  check=True,
-                  capture_output=True,
-                  text=True,
-              ).stdout
-
-          expired = []
-          token = None
-          while True:
-              cmd = ["s3api", "list-objects-v2", "--bucket", bucket, "--output", "json"]
-              if token:
-                  cmd += ["--continuation-token", token]
-              out = aws(*cmd)
-              data = json.loads(out) if out.strip() else {}
-              for obj in data.get("Contents", []):
-                  key = obj["Key"]
-                  if key == "nix-cache-info":
-                      continue
-                  if not (key.endswith(".narinfo") or key.startswith("nar/")):
-                      continue
-                  modified = datetime.datetime.fromisoformat(obj["LastModified"].replace("Z", "+00:00"))
-                  if modified < cutoff:
-                      expired.append(key)
-              if data.get("IsTruncated"):
-                  token = data.get("NextContinuationToken")
-              else:
-                  break
-
-          print(f"cache objects older than {days} days: {len(expired)}")
-          deleted = 0
-          errors = []
-          for start in range(0, len(expired), 1000):
-              batch = expired[start : start + 1000]
-              with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as payload:
-                  json.dump({"Objects": [{"Key": key} for key in batch], "Quiet": True}, payload)
-                  payload_path = payload.name
-              try:
-                  out = aws("s3api", "delete-objects", "--bucket", bucket, "--delete", f"file://{payload_path}", "--output", "json")
-              finally:
-                  os.unlink(payload_path)
-              data = json.loads(out) if out.strip() else {}
-              failed = data.get("Errors") or []
-              if failed:
-                  errors.extend(f"{entry.get('Key')}: {entry.get('Code')} {entry.get('Message')}" for entry in failed)
-              deleted += len(batch) - len(failed)
-          summary = os.environ.get("GITHUB_STEP_SUMMARY")
-          if summary:
-              with open(summary, "a") as handle:
-                  handle.write(f"Deleted {deleted} Nix cache objects older than {days} days.\n")
-          if errors:
-              for line in errors[:50]:
-                  print(f"::error title=nix-cache-prune::delete failed: {line}")
-              raise SystemExit(f"{len(errors)} delete(s) failed")
-          PY
+        run: python3 .github/scripts/nix-cache-prune.py
