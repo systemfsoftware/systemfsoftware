@@ -53,6 +53,9 @@ jobs:
       (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'mergify/merge-queue/')) ||
       (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/mergify/merge-queue/')) ||
       github.event_name == 'workflow_dispatch'
+    # The repository's own visibility picks the runner and no caller can choose: a public repository always runs on a
+    # GitHub-hosted runner, because a fork pull request would run its code on a self-hosted one; a private repository
+    # runs on the self-hosted CI runners, which already carry Nix.
     runs-on: ${{ github.event.repository.private && ((github.event_name == 'push' && startsWith(github.ref, 'refs/heads/mergify/merge-queue/')) && fromJSON('["self-hosted", "merge-queue", "large"]') || fromJSON('["self-hosted", "systemfsoftware-runner", "medium"]')) || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     concurrency:
@@ -61,11 +64,15 @@ jobs:
     env:
       CI: "true"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # A blobless clone only on a hosted runner: the filter persists on a self-hosted runner (actions/checkout#2601).
           filter: ${{ !github.event.repository.private && 'blob:none' || '' }}
           persist-credentials: false
+      # Ubuntu 23.10+ (ubuntu-latest) blocks unprivileged user namespaces for any bwrap AppArmor does not name, which
+      # is every Nix store bwrap, so the org's sandboxed tools (dprint, comment-checker, dependency-cruiser) fail at
+      # uid map setup. This lifts that restriction on the throwaway VM; the tools' own sandboxes stay as they are.
       - name: Allow user namespaces for the sandboxed Nix tools
         if: runner.os == 'Linux'
         run: |
@@ -85,6 +92,8 @@ jobs:
             docs=true
           fi
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
+      # A documentation-only pull request still lints its squash message, which lands on main whatever the diff is, with
+      # the repository's own commitlint config and without Nix: only the root package's dependencies are installed.
       - if: steps.scope.outputs.docs == 'true' && inputs.commitlint && github.actor != 'dependabot[bot]'
         uses: pnpm/action-setup@v6
       - if: steps.scope.outputs.docs == 'true' && inputs.commitlint && github.actor != 'dependabot[bot]'
