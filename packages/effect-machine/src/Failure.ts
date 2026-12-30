@@ -19,17 +19,15 @@ export interface Defect {
   readonly [ErrorReporter.severity]: 'Fatal'
 }
 
-type DefectStruct<Tag extends string, Fields extends Schema.Struct.Fields> = Schema.TaggedStruct<
-  Tag,
-  Fields & {
-    readonly message: Schema.String
-    readonly [ErrorReporter.severity]: Schema.tag<'Fatal'>
-  }
->
-
-type DefectClass<Tag extends string, Fields extends Schema.Struct.Fields> = Schema.Class<
+export type DefectClass<Tag extends string, Fields extends Schema.Struct.Fields> = Schema.Class<
   Defect,
-  DefectStruct<Tag, Fields>,
+  Schema.TaggedStruct<
+    Tag,
+    Fields & {
+      readonly message: Schema.String
+      readonly [ErrorReporter.severity]: Schema.tag<'Fatal'>
+    }
+  >,
   Cause.YieldableError & Defect
 >
 
@@ -149,3 +147,5 @@ export const bestEffortOr: {
       onFailure: (error) => reportBestEffort(operation, error).pipe(Effect.as(fallback)),
     }),
 )
+
+export type { DefectBrand, Top }
