@@ -4,7 +4,6 @@
 
 ```ts
 
-import { OxlintOverride } from 'oxlint';
 import { Rule } from '@oxlint/plugins';
 
 // @public (undocumented)
@@ -34,7 +33,6 @@ const _default: {
             rules: {
                 readonly [x: string]: "error";
             };
-            overrides: readonly OxlintOverride[];
         };
     };
 };
