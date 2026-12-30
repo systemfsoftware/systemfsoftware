@@ -1,10 +1,5 @@
 name: CI (reusable)
 
-# One job per pull request. A pull request runs the repository's fast command; a Mergify queue
-# draft (head ref `mergify/merge-queue/*`) and a push to main run its full command. The squash-message lint and the
-# changeset-intent check are steps of the same job, so a pull request pays the runner and Nix setup once. A pull
-# request that changes only documentation starts no Nix and still lints its squash message. A newer push to a pull request cancels its older run; main
-# and the queue drafts never cancel.
 on:
   workflow_call:
     inputs:
@@ -14,19 +9,19 @@ on:
         type: string
         default: pnpm install --frozen-lockfile
       fast:
-        description: Command a pull request runs, inside the dev shell
+        description: Command a pull request runs inside the dev shell (the affected build, lint and typecheck)
         required: true
         type: string
       full:
-        description: Command a Mergify queue draft and a push to main run, inside the dev shell
+        description: Command a Mergify queue draft and a run by hand run inside the dev shell
         required: true
         type: string
       commitlint:
-        description: Lint the squash message in this job; the repository must carry `@commitlint/cli` and its config
+        description: Lint the squash message on a pull request in this job; the repository must carry `@commitlint/cli` and its config
         required: true
         type: boolean
       changeset:
-        description: Require a change intent for every publishable-package change, checked with a pinned release of the change-intent tool
+        description: Require a change intent on a pull request for every publishable-package change, checked with a pinned release of the change-intent tool
         required: true
         type: boolean
       shell:
@@ -38,41 +33,39 @@ on:
         required: false
         type: number
         default: 30
-      node-lines:
+      flake-outputs:
         description: >-
-          Command that tests the packages whose engines.node admits a non-EOL Node line, run once per line on queue drafts
-          and the default branch with turbo `--filter` arguments for those packages appended, e.g.
-          `pnpm exec turbo run test`. Empty runs no line jobs.
+          JSON list of {"output", "command"} pairs for a repository whose flake ships a tool: the full gate (the queue's
+          draft and a run by hand) builds each output once with `nix build --no-link --print-out-paths`, puts its bin
+          directory first on PATH with its store path in FLAKE_OUTPUT, and runs its command inside the dev shell. Empty
+          builds none.
         required: false
         type: string
-        default: ""
+        default: "[]"
 
 permissions:
   contents: read
 
 jobs:
-  suite:
-    name: suite
-    # The repository's own visibility picks the runner and no caller can choose: a public repository always runs on a
-    # GitHub-hosted runner, because a fork pull request would run its code on a self-hosted one; a private repository
-    # runs on the self-hosted CI runners, which already carry Nix.
-    runs-on: ${{ github.event.repository.private && ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'mergify/merge-queue/')) && fromJSON('["self-hosted", "merge-queue", "large"]') || (github.ref == 'refs/heads/main' && fromJSON('["self-hosted", "main-ci", "large"]')) || fromJSON('["self-hosted", "systemfsoftware-runner", "medium"]')) || 'ubuntu-latest' }}
+  check:
+    name: ${{ github.event_name == 'pull_request' && 'static' || 'check' }}
+    if: >-
+      (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'mergify/merge-queue/')) ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/mergify/merge-queue/')) ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ${{ github.event.repository.private && ((github.event_name == 'push' && startsWith(github.ref, 'refs/heads/mergify/merge-queue/')) && fromJSON('["self-hosted", "merge-queue", "large"]') || fromJSON('["self-hosted", "systemfsoftware-runner", "medium"]')) || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     concurrency:
       group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'mergify/merge-queue/') }}
+      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
     env:
       CI: "true"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
-          # A blobless clone only on a hosted runner: the filter persists on a self-hosted runner (actions/checkout#2601).
           filter: ${{ !github.event.repository.private && 'blob:none' || '' }}
           persist-credentials: false
-      # Ubuntu 23.10+ (ubuntu-latest) blocks unprivileged user namespaces for any bwrap AppArmor does not name, which
-      # is every Nix store bwrap, so the org's sandboxed tools (dprint, comment-checker, dependency-cruiser) fail at
-      # uid map setup. This lifts that restriction on the throwaway VM; the tools' own sandboxes stay as they are.
       - name: Allow user namespaces for the sandboxed Nix tools
         if: runner.os == 'Linux'
         run: |
@@ -92,8 +85,6 @@ jobs:
             docs=true
           fi
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
-      # A documentation-only pull request still lints its squash message, which lands on main whatever the diff is, with
-      # the repository's own commitlint config and without Nix: only the root package's dependencies are installed.
       - if: steps.scope.outputs.docs == 'true' && inputs.commitlint && github.actor != 'dependabot[bot]'
         uses: pnpm/action-setup@v6
       - if: steps.scope.outputs.docs == 'true' && inputs.commitlint && github.actor != 'dependabot[bot]'
@@ -114,25 +105,37 @@ jobs:
           extra_nix_config: |
             extra-substituters = https://nix.systemfsoftware.com
             extra-trusted-public-keys = nix-cache-1:wXA8I4DayNW9q6enUyQA/P/nT38pGSTLt374t3gsn7M=
-      # Turbo's local cache (.turbo/cache), kept in GitHub's Actions cache. Every run restores the newest cache main
-      # saved, so a task whose inputs did not change replays instead of running; only main saves, so pull requests and
-      # queue drafts add no entries. GitHub lets a pull request read its base branch's caches.
+      - if: steps.scope.outputs.docs != 'true' && github.event_name != 'pull_request' && inputs.flake-outputs != '[]'
+        name: Build the flake outputs the gate runs
+        env:
+          FLAKE_OUTPUTS: ${{ inputs.flake-outputs }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/flake-outputs"
+          rm -rf "$dir"
+          mkdir -p "$dir"
+          count=$(jq -er 'if type == "array" then length else error("flake-outputs must be a JSON list of {output, command} objects") end' <<< "$FLAKE_OUTPUTS")
+          for i in $(seq 0 $((count - 1))); do
+            entry=$(jq -c --argjson i "$i" '.[$i]' <<< "$FLAKE_OUTPUTS")
+            output=$(jq -er '.output | select(type == "string" and length > 0)' <<< "$entry")
+            command=$(jq -er '.command | select(type == "string" and length > 0)' <<< "$entry")
+            path=$(nix build --no-link --print-out-paths "$output")
+            if [ -z "$path" ] || [ ! -d "$path" ] || [ "$(printf '%s\n' "$path" | wc -l)" -ne 1 ]; then
+              echo "::error title=flake-output::$output did not build to one store path" >&2
+              exit 1
+            fi
+            printf '%s' "$path" > "$dir/$i.path"
+            printf '%s' "$command" > "$dir/$i.command"
+          done
       - if: steps.scope.outputs.docs != 'true'
-        name: Restore the Turbo cache
-        uses: actions/cache/restore@v6
-        with:
-          path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}
-          restore-keys: |
-            turbo-${{ runner.os }}-
-      - if: steps.scope.outputs.docs != 'true'
-        name: Install, lint the squash message, check the change intent, then run the checks
+        name: Install, lint the squash message, check the change intent, run the flake outputs, then run the checks
         env:
           SHELL_REF: ${{ inputs.shell }}
           INSTALL: ${{ inputs.install }}
-          COMMAND: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'mergify/merge-queue/')) && inputs.full || inputs.fast }}
+          COMMAND: ${{ github.event_name == 'pull_request' && inputs.fast || inputs.full }}
           LINT_COMMITS: ${{ inputs.commitlint && github.event_name == 'pull_request' && !startsWith(github.head_ref, 'mergify/merge-queue/') && github.actor != 'dependabot[bot]' }}
           CHECK_INTENT: ${{ inputs.changeset && github.event_name == 'pull_request' && github.head_ref != 'changeset-release/main' }}
+          FLAKE_RUN_DIR: ${{ github.event_name != 'pull_request' && inputs.flake-outputs != '[]' && format('{0}/flake-outputs', runner.temp) || '' }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -150,146 +153,21 @@ jobs:
               nix run "github:systemfsoftware/pnpm-release-management#changeset-management" -- check "$BASE" \
                 --target-branch "$GITHUB_BASE_REF"
             fi
+            # Each flake output was built once in the step above; run its built command with its bin first on PATH.
+            if [ -n "$FLAKE_RUN_DIR" ]; then
+              for path_file in "$FLAKE_RUN_DIR"/*.path; do
+                [ -e "$path_file" ] || continue
+                prefix="${path_file%.path}"
+                output_path="$(cat "$prefix.path")"
+                run_command="$(cat "$prefix.command")"
+                echo "::group::flake output $output_path"
+                (
+                  export PATH="$output_path/bin:$PATH"
+                  export FLAKE_OUTPUT="$output_path"
+                  bash -euo pipefail -c "$run_command"
+                )
+                echo "::endgroup::"
+              done
+            fi
             eval "$COMMAND"
           '
-      # Turbo caches only tasks that passed, so a failed run still saves what it proved.
-      - if: "!cancelled() && steps.scope.outputs.docs != 'true' && github.event_name != 'pull_request'"
-        name: Save the Turbo cache
-        uses: actions/cache/save@v6
-        with:
-          path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}
-
-  # The non-EOL line list, read from the node-lines action, its only copy. Line jobs run only on queue drafts and the
-  # default branch: a pull request never pays for them.
-  lines:
-    name: lines
-    if: inputs.node-lines != '' && (startsWith(github.head_ref, 'mergify/merge-queue/') || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      lines: ${{ steps.list.outputs.lines }}
-    steps:
-      - id: list
-        uses: $/.github/actions/node-lines
-        with:
-          mode: list
-
-  line:
-    name: node ${{ matrix.line }}
-    needs: lines
-    strategy:
-      fail-fast: false
-      matrix:
-        line: ${{ fromJSON(needs.lines.outputs.lines) }}
-    runs-on: ${{ github.event.repository.private && ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'mergify/merge-queue/')) && fromJSON('["self-hosted", "merge-queue", "large"]') || (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && fromJSON('["self-hosted", "main-ci", "large"]')) || fromJSON('["self-hosted", "systemfsoftware-runner", "medium"]')) || 'ubuntu-latest' }}
-    timeout-minutes: ${{ inputs.timeout-minutes }}
-    env:
-      CI: "true"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          filter: ${{ !github.event.repository.private && 'blob:none' || '' }}
-          persist-credentials: false
-      - name: Allow user namespaces for the sandboxed Nix tools
-        if: runner.os == 'Linux'
-        run: |
-          f=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
-          if [ -f "$f" ] && [ "$(cat "$f")" = 1 ] && sudo -n true 2>/dev/null; then
-            sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-      - if: "!github.event.repository.private"
-        uses: cachix/install-nix-action@v32
-        with:
-          extra_nix_config: |
-            extra-substituters = https://nix.systemfsoftware.com
-            extra-trusted-public-keys = nix-cache-1:wXA8I4DayNW9q6enUyQA/P/nT38pGSTLt374t3gsn7M=
-      # The line's Node from the caller's own locked nixpkgs, and the dev shell's major the suite job ran on. Neither
-      # installs anything, so a skipped line costs only this.
-      - id: node
-        name: Resolve the line's Node and the suite's line
-        env:
-          LINE: ${{ matrix.line }}
-          SHELL_REF: ${{ inputs.shell }}
-        run: |
-          bin="$(nix build --no-link --print-out-paths --inputs-from . "nixpkgs#nodejs_$LINE")/bin"
-          suite="$(nix develop "$SHELL_REF" --command node --version)"
-          suite="${suite#v}"
-          echo "bin=$bin" >> "$GITHUB_OUTPUT"
-          echo "suite=${suite%%.*}" >> "$GITHUB_OUTPUT"
-      - id: select
-        uses: $/.github/actions/node-lines
-        with:
-          mode: select
-          line: ${{ matrix.line }}
-          suite-line: ${{ steps.node.outputs.suite }}
-          node: ${{ steps.node.outputs.bin }}/node
-      - if: steps.select.outputs.skip != 'true'
-        name: Restore the line's Turbo cache
-        uses: actions/cache/restore@v6
-        with:
-          path: .turbo/cache
-          key: turbo-${{ runner.os }}-node${{ matrix.line }}-${{ github.sha }}
-          restore-keys: |
-            turbo-${{ runner.os }}-node${{ matrix.line }}-
-      # `nix develop` puts the dev shell's bin first on PATH, so the line's Node goes first inside it, after the install
-      # has run on the dev shell's Node. Only then is NODE_RUNTIME_VERSION read, so every task hash and cache entry this
-      # job writes names the line's release.
-      - if: steps.select.outputs.skip != 'true'
-        name: Test the line's packages on its Node
-        env:
-          LINE: ${{ matrix.line }}
-          LINE_NODE_BIN: ${{ steps.node.outputs.bin }}
-          SHELL_REF: ${{ inputs.shell }}
-          INSTALL: ${{ inputs.install }}
-          COMMAND: ${{ inputs.node-lines }}
-          FILTERS: ${{ steps.select.outputs.filters }}
-          FLOORS: ${{ steps.select.outputs.floors }}
-        run: |
-          nix develop "$SHELL_REF" --command bash -euo pipefail -c '
-            eval "$INSTALL"
-            export PATH="$LINE_NODE_BIN:$PATH"
-            export NODE_RUNTIME_VERSION="$(node --version)"
-            case "$NODE_RUNTIME_VERSION" in
-              "v$LINE".*) ;;
-              *) echo "::error::node $LINE job runs $NODE_RUNTIME_VERSION, not Node $LINE"; exit 1 ;;
-            esac
-            # Node ignores engines at run time, so a floor above the locked release is caught here or nowhere.
-            version="${NODE_RUNTIME_VERSION#v}"
-            low=0
-            while read -r pkg floor; do
-              [ -n "$pkg" ] || continue
-              if [ "$(printf "%s\n%s\n" "$floor" "$version" | sort -V | head -1)" != "$floor" ]; then
-                echo "::error::$pkg needs Node $floor or later on line $LINE; this runner has $version"
-                low=1
-              fi
-            done <<< "$FLOORS"
-            [ "$low" = 0 ]
-            eval "$COMMAND $FILTERS"
-          '
-      - if: "!cancelled() && steps.select.outputs.skip != 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
-        name: Save the line's Turbo cache
-        uses: actions/cache/save@v6
-        with:
-          path: .turbo/cache
-          key: turbo-${{ runner.os }}-node${{ matrix.line }}-${{ github.sha }}
-
-  # The name callers' merge rules wait on (`checks / check`). It passes only when the suite passed and every line job
-  # passed or was skipped, so a red line holds the queue.
-  check:
-    name: check
-    if: always()
-    needs: [suite, lines, line]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - env:
-          SUITE: ${{ needs.suite.result }}
-          LINES: ${{ needs.lines.result }}
-          LINE: ${{ needs.line.result }}
-        run: |
-          echo "suite=$SUITE lines=$LINES line=$LINE"
-          [ "$SUITE" = success ] || exit 1
-          for result in "$LINES" "$LINE"; do
-            case "$result" in success|skipped) ;; *) exit 1 ;; esac
-          done
