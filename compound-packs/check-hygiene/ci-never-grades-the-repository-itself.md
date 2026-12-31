@@ -8,15 +8,15 @@ applies_when:
 tags: [ci, self-grading, judges, evidence, checks, duplicates]
 ---
 
-A CI check exists to catch a defect a consumer of a shipped artifact (a package, app, service or published tool) would meet. Never add a check that grades the repository's own docs, plans, rule packs, file layout, CI timings or CI cost.
+Never add a CI grader that judges the repository's own prose with an LLM, or a merge gate on CI timings or CI cost. Deterministic boundary contracts are permitted and encouraged: manifest and export consistency, closed task-graph membership, workflow and merge-queue contracts, dependency release-age checks, and locked-surface build and security boundaries.
 
-Never duplicate a check: two checks catching the same defect on the same files is one check too many.
+Never duplicate a check: two checks catching the same defect on the same files are one check too many.
 
 Testing a tool the repository ships against a planted violation tests that product and is fine.
 
 Never commit an LLM judge, calibration set, recorded judge output, screenshot or run log to grade or prove the repository's own change. Judgment belongs in review, and proof belongs in the pull request description.
 
 ```yaml
-# WRONG: grades the repository's own documents
-- run: node scripts/check-plan-headers.mjs docs/plans
+# WRONG: blocks merge on CI duration cost instead of a build or security contract
+- run: scripts/enforce-ci-minutes-budget
 ```
