@@ -1,9 +1,6 @@
 import type { ESTree } from '@oxlint/plugins'
-import { Schema as S } from 'effect'
 
 type IdentifierNode = ESTree.Node & { type: 'Identifier'; name: string }
-
-export const Options = S.Struct({})
 
 export const OR_ELSE_ON_CLOSED_UNION_MESSAGE =
   '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
@@ -37,7 +34,7 @@ export const meta = {
     description:
       'Match dispatch inside a Workflow.make decision body must terminate with Match.exhaustive. Match.orElse is legal only over a small open record of booleans.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     orElseOnClosedUnion: OR_ELSE_ON_CLOSED_UNION_MESSAGE,
     orElseOnOpenDispatch: OR_ELSE_ON_OPEN_DISPATCH_MESSAGE,

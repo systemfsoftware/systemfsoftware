@@ -1,6 +1,5 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Option, Schema as S } from 'effect'
 import {
   ACTUAL,
   CONSTANT_POOL_ARBITRARIES,
@@ -9,7 +8,7 @@ import {
   FIX,
   ITERATOR_METHODS,
   meta,
-  Options,
+  optionsOf,
   VIOLATION_NAME,
 } from './no-nested-quantification.config.js'
 import { getPredicate, isPropCallee, type PredicateFn } from './prop-call.js'
@@ -177,17 +176,15 @@ const check = (context: Context, call: ESTree.CallExpression, predicate: Predica
 export const noNestedQuantification = defineRule({
   meta,
   create(context: Context) {
-    const options = S.decodeUnknownSync(Options)(context.options[0] ?? {})
+    const options = optionsOf(context.options[0])
     const exempt = new Set(options.exempt)
     const basename = context.filename.slice(context.filename.lastIndexOf('/') + 1)
     return {
       CallExpression(node: ESTree.CallExpression) {
         if (exempt.has(basename)) return
         if (!isPropCallee(node.callee)) return
-        Option.match(getPredicate(node), {
-          onNone: () => {},
-          onSome: (predicate) => check(context, node, predicate),
-        })
+        const predicate = getPredicate(node)
+        if (predicate !== undefined) check(context, node, predicate)
       },
     }
   },

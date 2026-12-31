@@ -1,13 +1,12 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Schema as S } from 'effect'
 
 import {
   EFFECT_MODULE,
   EFFECT_SCOPED_PREFIX,
   EFFECT_SOURCE_PREFIX,
   meta,
-  Options,
+  optionsOf,
   SET_NAME,
 } from './no-native-set-in-effect.config.js'
 
@@ -38,7 +37,7 @@ const isInsideEffectGen = (node: ESTree.Node | null): boolean => {
 export const noNativeSetInEffect = defineRule({
   meta,
   create(context: Context) {
-    const options = S.decodeUnknownSync(Options)(context.options[0] ?? {})
+    const options = optionsOf(context.options[0])
     const allow = new Set(options.allow)
 
     let hasEffectImport = false

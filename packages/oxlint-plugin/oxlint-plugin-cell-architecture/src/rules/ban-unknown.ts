@@ -1,10 +1,9 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Effect, Schema as S } from 'effect'
 
-import { ACTUAL, EXPECTED, FIX, meta, NAME, OptionsElement } from './ban-unknown.config.js'
+import { ACTUAL, EXPECTED, FIX, meta, NAME, type Options as OptionValues, optionsOf } from './ban-unknown.config.js'
 
-export type Options = [S.Schema.Type<typeof OptionsElement>]
+export type Options = [OptionValues]
 export type MessageIds = 'banned'
 
 interface TypeParameterNode {
@@ -86,13 +85,10 @@ const isTypePredicateParameter = (node: ESTree.Node): boolean => {
   return false
 }
 
-const decodeOptions = (input: unknown): S.Schema.Type<typeof OptionsElement> =>
-  Effect.runSync(Effect.orDie(S.decodeUnknownEffect(OptionsElement)(input)))
-
 export const banUnknown = defineRule({
   meta,
   create(context: Context) {
-    const options = decodeOptions(context.options[0] ?? {})
+    const options = optionsOf(context.options[0])
     return {
       TSUnknownKeyword(node: ESTree.Node) {
         if (options.allowGenericDefault && isGenericDefault(node)) return

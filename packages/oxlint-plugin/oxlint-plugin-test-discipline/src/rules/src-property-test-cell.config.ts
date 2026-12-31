@@ -1,17 +1,32 @@
-import { Effect, Schema as S } from 'effect'
+import type { OptionsFromSchema } from '@systemfsoftware/oxlint-rule-options'
+import { isRecord, stringArrayOption } from '@systemfsoftware/oxlint-rule-options'
 import { ABSENCE_MESSAGE, MESSAGE } from './path.config.js'
 
-export const Options = S.Struct({
-  cellsRequiringTest: S.Array(S.String).pipe(
-    S.annotate({
+const OPTIONS_SCHEMA = {
+  type: 'object',
+  properties: {
+    cellsRequiringTest: {
+      type: 'array',
+      items: { type: 'string' },
       description:
         'Cell suffixes whose source files must carry a test, named without the leading dot (e.g. ["kernel", "workflow"]). Empty by default: a consumer who declares nothing is never accused. A cell listed here is satisfied by an in-source `if (import.meta.vitest)` block, which is the only form the rule can read from the file it is given.',
-    }),
-    S.withDecodingDefaultType(Effect.succeed([])),
-  ),
-})
+    },
+  },
+  additionalProperties: true,
+} as const
 
-export type Options = S.Schema.Type<typeof Options>
+const DEFAULTS = { cellsRequiringTest: [] }
+
+export type Options = OptionsFromSchema<typeof OPTIONS_SCHEMA, keyof typeof DEFAULTS>
+
+export const DEFAULT_OPTIONS: Options = DEFAULTS
+
+const DEFAULT_OPTIONS_LIST: Options[] = [DEFAULT_OPTIONS]
+
+export const optionsOf = (raw: unknown): Options => {
+  const record = isRecord(raw) ? raw : {}
+  return { cellsRequiringTest: stringArrayOption(record['cellsRequiringTest'], DEFAULT_OPTIONS.cellsRequiringTest) }
+}
 
 export const UNSANCTIONED_CELL_EXPECTED =
   'a property test named <stem>.workflow.property.test.ts inside __tests__, beside the <stem>.workflow.ts it covers' as const
@@ -33,7 +48,8 @@ export const meta = {
     description:
       'A property test under src/ must be a single-segment <stem>.workflow.property.test.ts beside the <stem>.workflow.ts it covers; every other property-test basename is unsanctioned. A source file whose suffix names a cell listed in the cellsRequiringTest option must additionally carry an in-source vitest block; that list is empty by default, so the presence arm is opt-in per consumer.',
   },
-  schema: [S.toJsonSchemaDocument(Options).schema],
+  schema: [OPTIONS_SCHEMA],
+  defaultOptions: DEFAULT_OPTIONS_LIST,
   messages: {
     unsanctionedCell: MESSAGE,
     missingCellTest: ABSENCE_MESSAGE,

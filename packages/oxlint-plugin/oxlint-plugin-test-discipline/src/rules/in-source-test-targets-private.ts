@@ -1,6 +1,5 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Schema as S } from 'effect'
 import {
   meta,
   NO_PRIVATE_TARGET_ACTUAL,
@@ -33,8 +32,6 @@ const addPrivateName = (id: ESTree.Node, out: Set<string>): void => {
   if (id.type === 'Identifier') out.add(id.name)
 }
 
-const LocalBinding = S.Struct({ name: S.String })
-
 const collectDeclaration = (node: CollectableNode, out: Set<string>): void => {
   if (node.type === 'VariableDeclaration') {
     for (const declarator of node.declarations) addPrivateName(declarator.id, out)
@@ -51,7 +48,7 @@ const collectPrivateNames = (
     if (node.type === 'ExportNamedDeclaration') {
       if (node.source !== null) continue
       for (const specifier of node.specifiers) {
-        out.delete(S.decodeUnknownSync(LocalBinding)(specifier.local).name)
+        if (specifier.local.type === 'Identifier') out.delete(specifier.local.name)
       }
       continue
     }

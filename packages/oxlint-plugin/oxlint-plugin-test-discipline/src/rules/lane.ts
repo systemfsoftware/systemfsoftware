@@ -1,5 +1,5 @@
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Option, Schema as S } from 'effect'
+import { isRecord } from '@systemfsoftware/oxlint-rule-options'
 import {
   CONFORMANCE_PACKAGE,
   DIFFERENTIAL_PACKAGE,
@@ -127,17 +127,18 @@ export const mixesPropertyIntoAHarness = (lanes: Lanes): boolean =>
  */
 export const SETTINGS_KEY = '@systemfsoftware/oxlint-plugin-test-discipline'
 
-const Role = S.Literals(['vitest-runner'])
+type TestDisciplineRole = 'vitest-runner'
 
-const PluginSettings = S.Struct({
-  [SETTINGS_KEY]: S.optional(S.Struct({ role: S.optional(Role) })),
-})
+const roleOf = (context: Context): TestDisciplineRole | undefined => {
+  const settings: unknown = context.settings
+  if (!isRecord(settings)) return undefined
+  const pluginSettings = settings[SETTINGS_KEY]
+  if (!isRecord(pluginSettings)) return undefined
+  const role = pluginSettings['role']
+  return role === 'vitest-runner' ? role : undefined
+}
 
-const declaresRole = (context: Context, role: typeof Role.Type): boolean =>
-  Option.exists(
-    S.decodeUnknownOption(PluginSettings)(context.settings),
-    (settings) => settings[SETTINGS_KEY]?.role === role,
-  )
+const declaresRole = (context: Context, role: TestDisciplineRole): boolean => roleOf(context) === role
 
 /**
  * Whether the linted file's package declares itself the Vitest runner. Settings

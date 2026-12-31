@@ -1,6 +1,5 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Option } from 'effect'
 import {
   ACTUAL,
   ARBITRARY_SOURCE,
@@ -84,8 +83,8 @@ const resolveLocal = (name: string, node: ESTree.Node, getScope: GetScope): Loca
       if (def.type === 'ImportBinding') return { kind: 'import' }
       if (def.node.type === 'FunctionDeclaration') return { kind: 'function' }
       if (def.node.type !== 'VariableDeclarator') continue
-      const init = Option.fromNullishOr(def.node.init)
-      if (Option.isSome(init)) return { kind: 'init', init: init.value, declarator: def.node }
+      const init = def.node.init
+      if (init !== null && init !== undefined) return { kind: 'init', init, declarator: def.node }
     }
     return { kind: 'none' }
   }
