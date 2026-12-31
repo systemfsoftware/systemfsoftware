@@ -8,7 +8,10 @@ applies_when:
 tags: [property-test, contract, inverse, metamorphic, differential, invariant]
 ---
 
-Never property-test a declaration. A schema, a codec, a type, a layer or a setting says what something is; it does nothing of its own, so a test you write for it tests the library that runs it. A schema's effect is tested where our code uses it, through that code. The laws `@systemfsoftware/effect-schema-vite` generates for exported schemas are that tool's: leave them on, fix a failing one (schema-modelling pack, codecs-round-trip-unless-no-honest-inverse-exists.md), and add none by hand.
+Never property-test a declaration. A schema, a codec, a type, a layer or a setting says what something is; it does nothing of its own, so a test you write for it tests the library that runs it. A schema's effect is tested where our code uses it, through that code. Schema round-trip and encode-stability laws belong to the laws `@systemfsoftware/effect-schema-vite` (or the contract
+generator) generates for exported schemas: leave them on, fix a failing one (schema-modelling pack,
+codecs-round-trip-unless-no-honest-inverse-exists.md), and never re-state them by hand. Domain decision properties test
+non-schema rules that meet the three conditions below.
 
 Most code needs no property. Write one only when all three hold; otherwise write an example test, or nothing:
 
