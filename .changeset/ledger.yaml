@@ -1766,6 +1766,10 @@
   intents:
     - dependency-catalog-refresh
     - testing-cutover-oxlint-plugin-cell-architecture
+"@systemfsoftware/oxlint-plugin-cell-architecture@7.1.7":
+  dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
+  intents:
+    - oxlint-plugins-load-without-effect
 "@systemfsoftware/oxlint-plugin-cell-vocabulary@1.1.0":
   dir: packages/oxlint-plugins/cell-vocabulary
   intents:
@@ -1838,6 +1842,10 @@
   intents:
     - dependency-catalog-refresh
     - testing-cutover-oxlint-plugin-dmmf-workflow
+"@systemfsoftware/oxlint-plugin-dmmf-workflow@8.1.6":
+  dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
+  intents:
+    - oxlint-plugins-load-without-effect
 "@systemfsoftware/oxlint-plugin-effect-dmmf@2.0.0":
   dir: packages/oxlint-plugins/effect-dmmf
   intents:
@@ -1992,6 +2000,10 @@
     - dependency-catalog-refresh
     - effect-platform-plugin-schema-port
     - testing-cutover-oxlint-plugin-effect-platform
+"@systemfsoftware/oxlint-plugin-effect-platform@3.0.5":
+  dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
+  intents:
+    - oxlint-plugins-load-without-effect
 "@systemfsoftware/oxlint-plugin-effect-schema@2.0.0":
   dir: packages/oxlint-plugins/effect-schema
   intents:
@@ -2244,6 +2256,10 @@
   intents:
     - dependency-catalog-refresh
     - testing-cutover-oxlint-plugin-test-discipline
+"@systemfsoftware/oxlint-plugin-test-discipline@10.0.3":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - oxlint-plugins-load-without-effect
 "@systemfsoftware/oxlint-plugin-test-discipline@3.6.0":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
