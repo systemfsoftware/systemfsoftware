@@ -19,7 +19,11 @@ Declare a `cover` class only for a region the claim is about and a plain draw co
 
 ```typescript
 // WRONG: a uniform draw never crosses the cap, and ASCII makes characters equal bytes
-(subject, [command]) => Result.getOrThrow(subject(command))._tag === (command.body.length <= CAP ? 'UploadAdmitted' : 'UploadRefused')
+(subject, [command]) =>
+  Result.match(subject(command), {
+    onFailure: () => false,
+    onSuccess: (value) => value._tag === (command.body.length <= CAP ? 'UploadAdmitted' : 'UploadRefused'),
+  })
 // RIGHT: offset and filler are drawn; the body is built to CAP + offset bytes
 of: [UploadName, StoreMode, Schema.Literals([-2, -1, 0, 1, 2]), Schema.Literals(['a', 'é', '€', '😀'])],
 cover: { atCap: [(_n, mode, offset) => mode === 'read-write' && offset === 0, 0.05], pastCap: [(_n, mode, offset) => mode === 'read-write' && offset === 1, 0.05] },
