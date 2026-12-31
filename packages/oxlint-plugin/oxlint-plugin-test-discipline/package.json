@@ -31,7 +31,7 @@
   ],
   "type": "module",
   "bin": {
-    "no-inline-suppression": "./src/no-inline-suppression.ts"
+    "no-inline-suppression": "./dist/no-inline-suppression.mjs"
   },
   "files": [
     "dist"

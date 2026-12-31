@@ -6,13 +6,16 @@ import { promisify } from 'node:util'
 import { scanSuppressions, type Suppression } from './rules/suppression-scan.js'
 
 /**
- * `no-inline-suppression [file...]` — fails when any scanned file holds a comment opening with an
- * oxlint/eslint disable directive, `@ts-expect-error`, `@ts-ignore` or `@ts-nocheck`. With no arguments it scans the git-tracked
- * sources under the working directory. It reads no configuration, and no comment can exempt a file:
- * oxlint obeys a disable directive even for a JS plugin rule that names it, so this check runs outside
- * oxlint.
+ * `no-inline-suppression [--exclude <prefix>...] [file...]` — fails when any scanned file holds a comment
+ * opening with an oxlint/eslint disable directive, `@ts-expect-error`, `@ts-ignore` or `@ts-nocheck`. With no file
+ * arguments it scans the git-tracked sources under the working directory; repeatable `--exclude <prefix>` drops any
+ * file path starting with `<prefix>` from either the tracked sources or the explicit file list. Flags are scanned
+ * left to right: `--exclude` consumes the next token, any other `--*` flag is a usage error, and other tokens are file
+ * paths. It reads no configuration, and no comment can exempt a file: oxlint obeys a disable directive even for a JS
+ * plugin rule that names it, so this check runs outside oxlint.
  *
- * Exit status: 0 clean; 1 a refused comment or an unparseable file; 2 the files could not be listed or read.
+ * Exit status: 0 clean; 1 a refused comment or an unparseable file; 2 an unknown flag, a missing `--exclude` argument,
+ * an empty corpus after exclusions (`SF-GATE-3`), or files that could not be listed or read.
  */
 
 const SCANNED_PATHSPECS = ['*.ts', '*.tsx', '*.mts', '*.cts', '*.js', '*.jsx', '*.mjs', '*.cjs'] as const
@@ -56,9 +59,45 @@ const gradeFile = (file: string, sourceText: string): readonly string[] => {
   ]
 }
 
+const USAGE = 'Usage: no-inline-suppression [--exclude <prefix>...] [file...]'
+
 const main = async (args: readonly string[]): Promise<number> => {
-  const explicit = args.length > 0
-  const files = explicit ? args : await trackedSources()
+  const positionalArgs: string[] = []
+  const excludePrefixes: string[] = []
+  let index = 0
+  while (index < args.length) {
+    const arg = args[index]
+    if (arg === undefined) break
+    if (arg === '--exclude') {
+      const prefix = args[index + 1]
+      if (prefix === undefined) {
+        process.stderr.write(`no-inline-suppression: --exclude requires a path prefix argument. ${USAGE}\n`)
+        return 2
+      }
+      excludePrefixes.push(prefix)
+      index += 2
+      continue
+    }
+    if (arg.startsWith('--')) {
+      process.stderr.write(`no-inline-suppression: unknown flag ${arg}. ${USAGE}\n`)
+      return 2
+    }
+    positionalArgs.push(arg)
+    index += 1
+  }
+
+  const explicit = positionalArgs.length > 0
+  const files = (explicit ? positionalArgs : await trackedSources()).filter(
+    (path) => !excludePrefixes.some((prefix) => path.startsWith(prefix)),
+  )
+  if (files.length === 0) {
+    process.stderr.write(
+      'no-inline-suppression: refusing to grade an empty corpus (0 files remain after exclusions, SF-GATE-3). ' +
+        'Expected: at least one file to scan. Actual: an empty file list. ' +
+        'Fix: pass existing files or narrow --exclude prefixes so at least one file remains.\n',
+    )
+    return 2
+  }
   const findings: string[] = []
   for (const file of files) {
     const sourceText = explicit ? await readFile(file, 'utf8') : await readTracked(file)

@@ -114,3 +114,43 @@ it('fails an unparseable file and names it', async () => {
     files: ['src/broken.ts'],
   })
 })
+
+it('publishes a dist bin target that is built with a node shebang', async () => {
+  const bin = await declaredBin()
+  expect(bin.endsWith('dist/no-inline-suppression.mjs')).toBe(true)
+  const source = await readFile(bin, 'utf8')
+  expect(source.startsWith('#!/usr/bin/env node\n')).toBe(true)
+})
+
+it('applies repeatable --exclude to tracked sources by default and to explicit files when given', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'no-inline-suppression-'))
+  roots.push(root)
+  await plant(root, TRACKED)
+  await git(root, ['init', '--quiet'])
+  await git(root, ['add', ...Object.keys(TRACKED)])
+
+  const trackedCleaned = await runBin(root, ['--exclude', 'src/typed.ts', '--exclude', 'tests/'])
+  const explicitUnexcluded = await runBin(root, ['--exclude', 'tests/', 'src/typed.ts'])
+  const explicitAllExcluded = await runBin(root, ['--exclude', 'src/typed.ts', 'src/typed.ts'])
+
+  expect(trackedCleaned).toEqual({ code: 0, stdout: '', stderr: '' })
+  expect(explicitUnexcluded.code).toBe(1)
+  expect(explicitUnexcluded.stdout).toContain('Expected:')
+  expect(explicitUnexcluded.stdout).toContain('Actual:')
+  expect(explicitUnexcluded.stdout).toContain('Fix:')
+  expect(explicitUnexcluded.stdout.split('\n')[0]).toContain('src/typed.ts')
+  expect(explicitAllExcluded.code).toBe(2)
+  expect(explicitAllExcluded.stderr).toContain('empty corpus')
+})
+
+it('exits 2 on unknown flags and a missing --exclude argument rather than grading them as paths', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'no-inline-suppression-'))
+  roots.push(root)
+  await plant(root, TRACKED)
+  await git(root, ['init', '--quiet'])
+  await git(root, ['add', ...Object.keys(TRACKED)])
+
+  expect((await runBin(root, ['--unknown-flag'])).code).toBe(2)
+  expect((await runBin(root, ['--exclude'])).code).toBe(2)
+  expect((await runBin(root, ['--exclude', 'src/', '--exclude', 'tests/'])).code).toBe(2)
+})
