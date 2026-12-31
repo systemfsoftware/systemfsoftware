@@ -22,7 +22,8 @@ Validity, `it.law.invariant`, bound checks, `it.law.idempotent`, `it.law.determi
 it.prop(
   '∀u_AdmitUpload_∈UploadAdmission',
   { of: [AdmitUpload], subject: admitUpload.decide },
-  (subject, [command]) => Schema.is(UploadAdmission)(Result.getOrThrow(subject(command))),
+  (subject, [command]) =>
+    Result.match(subject(command), { onFailure: () => false, onSuccess: (value) => Schema.is(UploadAdmission)(value) }),
 )
 // RIGHT: table, boundary, exact-payload and ignored-field properties
 // ∀u_AdmitUpload_≡ContractTable · ∀u_AdmitUpload_→OversizedPastCap · →ReadWrite_AdmitUpload_≡AdmittedBytesDecodeToBody · ∀u_AdmitUpload_=IgnoresName
