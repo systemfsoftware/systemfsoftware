@@ -2514,6 +2514,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
     - oxlint-plugins-load-without-effect
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.13":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - nis-exclude-pathspecs
 "@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.2":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
