@@ -1,6 +1,5 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Effect, Schema as S } from 'effect'
 
 import {
   cryptoGlobalMemberVerdict,
@@ -8,7 +7,7 @@ import {
   importVerdict,
   isPlatformFile,
   meta,
-  Options,
+  optionsOf,
   requireVerdict,
 } from './no-direct-node.config.js'
 import type { CryptoGlobalMember, Verdict } from './no-direct-node.config.js'
@@ -32,9 +31,6 @@ type NodeReference =
   | { readonly kind: 'getBuiltinModule' }
 
 const MAX_ALIAS_HOPS = 8
-
-const decodeOptions = (input: unknown): S.Schema.Type<typeof Options> =>
-  Effect.runSync(Effect.orDie(S.decodeUnknownEffect(Options)(input)))
 
 const staticStringOf = (node: ESTree.Node): string | null => {
   if (node.type === 'Literal') return typeof node.value === 'string' ? node.value : null
@@ -220,7 +216,7 @@ const exportSpecifierMember = (node: ESTree.ExportNamedDeclaration): string | nu
 export const noDirectNode = defineRule({
   meta,
   create(context: Context) {
-    const options = decodeOptions(context.options[0] ?? {})
+    const options = optionsOf(context.options[0])
     if (isPlatformFile(context.filename, options.platformFiles)) return {}
     const getScope: GetScope = context.sourceCode.getScope
     const sourceCode = context.sourceCode

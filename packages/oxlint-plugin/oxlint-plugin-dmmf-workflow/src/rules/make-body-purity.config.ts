@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-export const Options = S.Struct({})
-
 /**
  * There is no allowlist of pure local modules, by path or by filename suffix: a
  * list or a suffix certifies a module nobody read. A body may construct a type
@@ -108,7 +104,7 @@ export const meta = {
     description:
       'A decision body, given to Workflow.make, performs no I/O visible in the file that declares it: an I/O import, module-level state, a mutable local, an I/O global and an unbound name are refused. How the body branches is not limited. A relative import may be constructed (new X or X.make) and used in no other way, whatever its file is called.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     ioImportReference: IO_IMPORT_REFERENCE_MESSAGE,
     ioGlobalReference: IO_IMPORT_REFERENCE_MESSAGE,

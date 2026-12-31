@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-const Options = S.Struct({})
-
 const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
 /** The members of `Match` that accept a case without naming it. */
@@ -27,6 +23,6 @@ export const meta = {
     description:
       'The handlers in the on record of Machine.work and Machine.wait, the command of Machine.work decide, and the same-file code they call, name every case. A default case or an open matcher would swallow a case added later.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: { catchAll: MESSAGE },
 } as const

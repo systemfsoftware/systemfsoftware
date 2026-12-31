@@ -1,9 +1,7 @@
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Option, Schema as S } from 'effect'
+import { isRecord } from '@systemfsoftware/oxlint-rule-options'
 
 type IdentifierNode = ESTree.Node & { type: 'Identifier'; name: string }
-
-export const Options = S.Struct({})
 
 export const OR_ELSE_ON_CLOSED_UNION_MESSAGE =
   '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
@@ -23,18 +21,19 @@ export const isTestFile = (filename: string): boolean => TEST_FILE_PATTERN.test(
 
 const TEST_DISCIPLINE_SETTINGS_KEY = '@systemfsoftware/oxlint-plugin-test-discipline'
 
-const PluginSettings = S.Struct({
-  [TEST_DISCIPLINE_SETTINGS_KEY]: S.optional(S.Struct({
-    role: S.optional(S.Literals(['vitest-runner', 'test-library'])),
-  })),
-})
+type TestDisciplineRole = 'vitest-runner' | 'test-library'
+
+const roleOf = (context: Context): TestDisciplineRole | undefined => {
+  const settings: unknown = context.settings
+  if (!isRecord(settings)) return undefined
+  const pluginSettings = settings[TEST_DISCIPLINE_SETTINGS_KEY]
+  if (!isRecord(pluginSettings)) return undefined
+  const role = pluginSettings['role']
+  return role === 'vitest-runner' || role === 'test-library' ? role : undefined
+}
 
 /** A package declaring itself the runner or a testing tool runs effects and draws values by design. */
-export const isTestLibraryPackage = (context: Context): boolean =>
-  Option.exists(
-    S.decodeUnknownOption(PluginSettings)(context.settings),
-    (settings) => settings[TEST_DISCIPLINE_SETTINGS_KEY]?.role !== undefined,
-  )
+export const isTestLibraryPackage = (context: Context): boolean => roleOf(context) !== undefined
 
 export const isOutsideProductionScope = (context: Context): boolean =>
   isTestFile(context.filename) || isTestLibraryPackage(context)
@@ -55,7 +54,7 @@ export const meta = {
     description:
       'Match dispatch inside a Workflow.make decision body must terminate with Match.exhaustive. Match.orElse is legal only over a small open record of booleans.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     orElseOnClosedUnion: OR_ELSE_ON_CLOSED_UNION_MESSAGE,
     orElseOnOpenDispatch: OR_ELSE_ON_OPEN_DISPATCH_MESSAGE,

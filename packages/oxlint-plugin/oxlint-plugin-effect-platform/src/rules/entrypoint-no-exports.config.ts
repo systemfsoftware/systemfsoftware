@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-export const Options = S.Struct({})
-
 export const ENTRYPOINT_FILE = /(?:^|[\\/])main\.ts$/u
 
 export const NAMED_EXPORT = 'a named export from main.ts' as const
@@ -22,7 +18,7 @@ export const meta = {
     description:
       'Ban every export from main.ts. An entrypoint is interpreted, never imported, so an exported binding proves the file is a library wearing the entrypoint name - the exemption that lets a junk drawer grow behind a sanctioned filename.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     entrypointExport: ENTRYPOINT_EXPORT_MESSAGE,
   },

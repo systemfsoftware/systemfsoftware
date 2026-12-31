@@ -2,14 +2,10 @@
 
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Effect, Schema as S } from 'effect'
 import { dirname, resolve } from 'node:path'
-import { meta, Options } from './src-stays-inside.config.js'
+import { meta, optionsOf } from './src-stays-inside.config.js'
 
 export type MessageIds = 'srcFromOutside'
-
-const decodeOptions = (input: unknown): S.Schema.Type<typeof Options> =>
-  Effect.runSync(Effect.orDie(S.decodeUnknownEffect(Options)(input)))
 
 // Each tool fixes these files' place: tstyche's type assertions live in test-types/, and Storybook takes its
 // configuration directory's parent as the test root.
@@ -41,7 +37,7 @@ export const srcStaysInside = defineRule({
   create(context: Context) {
     const filename = context.filename.replaceAll('\\', '/')
     if (TOOL_PLACED.test(filename)) return {}
-    const options = decodeOptions(context.options[0] ?? {})
+    const options = optionsOf(context.options[0])
     const aliasPrefixes = options.aliasPrefixes
     const check = (source: ESTree.Node | null | undefined) => {
       if (source === null || source === undefined) return
