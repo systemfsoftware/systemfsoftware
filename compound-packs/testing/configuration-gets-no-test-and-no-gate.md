@@ -7,9 +7,15 @@ applies_when:
 tags: [testing, configuration, gates, ci, preflight, secrets, workflows]
 ---
 
-Never add a test, lint rule, script, CI job, or deploy preflight that asserts configuration: config values or defaults, environment or secret-store presence, workflow or ruleset shape, version pins, required-check lists, or allowlists. A missing or invalid setting fails at deploy on its own.
+Never add a test that asserts configuration values or defaults, environment or secret-store presence, or configuration key
+lists, and never mirror or restate configuration files inside a behaviour test (`SF-TST-4`). A missing or invalid setting fails
+at deploy on its own.
 
-Behaviour tests may supply settings as inputs and assert observable consumer behaviour, but must never mirror or restate configuration files.
+Behavioural tests may inject configuration values as inputs and assert observable consumer outcomes, such as which sessions
+are admitted or refused under those inputs, without restating the configuration source.
+
+Lint rules, CI jobs, deploy preflights and grader-integrity locks are governed by `GRADERS.md`; this testing pack bans tests
+only and never bans those gates.
 
 ```typescript
 // WRONG: testing config defaults or env presence
