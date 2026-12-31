@@ -856,6 +856,10 @@
   dir: packages/effect-machine
   intents:
     - workflow-decides-without-family-symbol
+"@systemfsoftware/effect-machine@1.0.0-beta.4":
+  dir: packages/effect-machine
+  intents:
+    - fair-monkeys-knock
 "@systemfsoftware/effect-memfs@1.2.0":
   dir: packages/effect-memfs
   intents:
@@ -1898,6 +1902,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-alchemy
   intents:
     - alchemy-plugin
+"@systemfsoftware/oxlint-plugin-alchemy@0.1.0-beta.2":
+  dir: packages/oxlint-plugin/oxlint-plugin-alchemy
+  intents:
+    - oxlint-plugins-load-without-effect
 "@systemfsoftware/oxlint-plugin-cell-architecture@1.1.0":
   dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
   intents:
@@ -1944,6 +1952,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
   intents:
     - tsconfig-input-refresh
+"@systemfsoftware/oxlint-plugin-cell-architecture@8.0.0-beta.2":
+  dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
+  intents:
+    - oxlint-plugins-load-without-effect
 "@systemfsoftware/oxlint-plugin-cell-vocabulary@1.1.0":
   dir: packages/oxlint-plugins/cell-vocabulary
   intents:
@@ -2050,6 +2062,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
   intents:
     - no-branching-limits
+"@systemfsoftware/oxlint-plugin-dmmf-workflow@9.0.0-beta.8":
+  dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
+  intents:
+    - oxlint-plugins-load-without-effect
 "@systemfsoftware/oxlint-plugin-effect-dmmf@2.0.0":
   dir: packages/oxlint-plugins/effect-dmmf
   intents:
@@ -2216,6 +2232,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
   intents:
     - errors-travel-up
+"@systemfsoftware/oxlint-plugin-effect-platform@4.0.0-beta.2":
+  dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
+  intents:
+    - oxlint-plugins-load-without-effect
 "@systemfsoftware/oxlint-plugin-effect-schema@2.0.0":
   dir: packages/oxlint-plugins/effect-schema
   intents:
@@ -2377,6 +2397,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-package-layout
   intents:
     - package-layout-plugin
+"@systemfsoftware/oxlint-plugin-package-layout@0.1.0-beta.2":
+  dir: packages/oxlint-plugin/oxlint-plugin-package-layout
+  intents:
+    - oxlint-plugins-load-without-effect
 "@systemfsoftware/oxlint-plugin-property-testing@1.2.0":
   dir: packages/oxlint-plugins/property-testing
   intents:
@@ -2486,6 +2510,10 @@
   intents:
     - refuse-second-check-on-one-state
     - test-libraries-may-run-effects
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.12":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - oxlint-plugins-load-without-effect
 "@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.2":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
