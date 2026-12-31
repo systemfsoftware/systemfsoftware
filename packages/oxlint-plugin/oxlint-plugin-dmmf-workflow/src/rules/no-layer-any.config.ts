@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-const Options = S.Struct({})
-
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
 export const EXPECTED = 'a Layer type whose provided and required services are named explicitly' as const
@@ -16,6 +12,6 @@ export const meta = {
     description:
       'Layer.Any and Layer.Layer<any> are forbidden, including through aliases and renamed imports; a layer names the services it provides and requires.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: { layerAny: MESSAGE },
 } as const

@@ -1,6 +1,5 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Option, Schema as S } from 'effect'
 import type { Lanes } from './lane.js'
 import { isPropertyFile, lanesOf } from './lane.js'
 import {
@@ -8,7 +7,7 @@ import {
   laneTestInSrcDetail,
   meta,
   notAPropertyDetail,
-  Options,
+  optionsOf,
   propertyTestLocationDetail,
   SCHEMA_TEST_DETAIL,
   testFileInSrcDetail,
@@ -47,11 +46,7 @@ const NON_UNIT_LANES = ['behaviour', 'conformance', 'differential', 'trace'] as 
 
 const selectsNonUnitLane = (lanes: Lanes): boolean => NON_UNIT_LANES.some((lane) => lanes.has(lane))
 
-const sanctionedDirsOf = (context: Context): readonly string[] =>
-  Option.match(S.decodeUnknownOption(Options)(context.options[0] ?? {}), {
-    onNone: () => [NESTED_TEST_DIR] as const,
-    onSome: (options) => options.sanctionedDirs,
-  })
+const sanctionedDirsOf = (context: Context): readonly string[] => optionsOf(context.options[0]).sanctionedDirs
 
 const isScopedTest = (filename: string, basename: string): boolean => isUnderSrc(filename) && isTestFile(basename)
 

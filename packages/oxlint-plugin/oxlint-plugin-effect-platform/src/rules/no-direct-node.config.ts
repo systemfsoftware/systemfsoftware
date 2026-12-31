@@ -1,12 +1,28 @@
-import { Effect, Schema as S } from 'effect'
+import type { OptionsFromSchema } from '@systemfsoftware/oxlint-rule-options'
+import { isRecord, stringArrayOption } from '@systemfsoftware/oxlint-rule-options'
 
 import { BARE_NODE_BUILTIN } from './node-runtime-needs-engines.config.js'
 
-export const Options = S.Struct({
-  platformFiles: S.Array(S.String).pipe(
-    S.withDecodingDefaultType(Effect.succeed([])),
-  ),
-})
+const OPTIONS_SCHEMA = {
+  type: 'object',
+  properties: {
+    platformFiles: { type: 'array', items: { type: 'string' } },
+  },
+  additionalProperties: true,
+} as const
+
+const DEFAULTS = { platformFiles: [] }
+
+export type Options = OptionsFromSchema<typeof OPTIONS_SCHEMA, keyof typeof DEFAULTS>
+
+export const DEFAULT_OPTIONS: Options = DEFAULTS
+
+const DEFAULT_OPTIONS_LIST: Options[] = [DEFAULT_OPTIONS]
+
+export const optionsOf = (raw: unknown): Options => {
+  const record = isRecord(raw) ? raw : {}
+  return { platformFiles: stringArrayOption(record['platformFiles'], DEFAULT_OPTIONS.platformFiles) }
+}
 
 export interface Guidance {
   readonly expected: string
@@ -513,7 +529,8 @@ export const meta = {
     description:
       "Production source that reaches a Node builtin or a library that repeats Effect is refused through every door: a static import, re-export, dynamic import, require, process.getBuiltinModule (directly, through globalThis.process, an alias, or a destructured binding), or a crypto member (subtle, randomUUID, getRandomValues). A local binding that shares a global name is not refused. Every message names the exact Effect replacement, and a platform file is allowed only when its path is listed in the rule's `platformFiles` option. The recommended preset selects the folders outside the rule.",
   },
-  schema: [S.toJsonSchemaDocument(Options).schema],
+  schema: [OPTIONS_SCHEMA],
+  defaultOptions: DEFAULT_OPTIONS_LIST,
   messages: {
     directNode: DIRECT_NODE_MESSAGE,
   },

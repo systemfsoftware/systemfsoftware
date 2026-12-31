@@ -1,13 +1,27 @@
-import { Effect, Schema as S } from 'effect'
+import type { OptionsFromSchema } from '@systemfsoftware/oxlint-rule-options'
+import { isRecord, stringArrayOption } from '@systemfsoftware/oxlint-rule-options'
 import { MESSAGE, NESTED_TEST_DIR } from './path.config.js'
 
-export const Options = S.Struct({
-  sanctionedDirs: S.NonEmptyArray(S.String).pipe(
-    S.withDecodingDefaultType(Effect.succeed([NESTED_TEST_DIR] as const)),
-  ),
-})
+const OPTIONS_SCHEMA = {
+  type: 'object',
+  properties: {
+    sanctionedDirs: { type: 'array', items: { type: 'string' }, minItems: 1 },
+  },
+  additionalProperties: true,
+} as const
 
-export type Options = S.Schema.Type<typeof Options>
+const DEFAULTS = { sanctionedDirs: [NESTED_TEST_DIR] }
+
+export type Options = OptionsFromSchema<typeof OPTIONS_SCHEMA, keyof typeof DEFAULTS>
+
+export const DEFAULT_OPTIONS: Options = DEFAULTS
+
+const DEFAULT_OPTIONS_LIST: Options[] = [DEFAULT_OPTIONS]
+
+export const optionsOf = (raw: unknown): Options => {
+  const record = isRecord(raw) ? raw : {}
+  return { sanctionedDirs: stringArrayOption(record['sanctionedDirs'], DEFAULT_OPTIONS.sanctionedDirs) }
+}
 
 export interface Detail {
   readonly expected: string
@@ -65,7 +79,8 @@ export const meta = {
     description:
       "Under src/, a test file lives in a sanctioned test directory: a plain unit test <stem>.test.ts or <stem>.test.tsx with no lane word before .test, or a single-segment <stem>.workflow.property.test.ts whose content is a property test, plus the generated schema-laws.test.ts entry point. A test named for the integration, differential, trace, conformance, runner or e2e lane is refused whatever it imports, and a test whose runtime imports select the behaviour, conformance, differential or trace lane is refused whatever its name; type-only imports pass. Every other test file outside the sanctioned directory is refused: a private function unit test becomes an in-source import.meta.vitest block, and a test that needs the built package or a real service moves to the application's or test package's tests/ folder. The sanctioned directory list is the sanctionedDirs option, defaulting to the one directory this repo runs.",
   },
-  schema: [S.toJsonSchemaDocument(Options).schema],
+  schema: [OPTIONS_SCHEMA],
+  defaultOptions: DEFAULT_OPTIONS_LIST,
   messages: {
     testFileInSrc: MESSAGE,
     laneTestInSrc: MESSAGE,

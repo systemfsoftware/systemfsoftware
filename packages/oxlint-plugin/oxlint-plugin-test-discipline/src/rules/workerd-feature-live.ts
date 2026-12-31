@@ -1,8 +1,7 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Option, Schema as S } from 'effect'
 import { directoriesOf } from './path.js'
-import { meta, Options } from './workerd-feature-live.config.js'
+import { meta, optionsOf } from './workerd-feature-live.config.js'
 
 export type MessageIds = 'notLive' | 'configurationError'
 
@@ -44,11 +43,7 @@ const builderMethodsAfter = (feature: ESTree.CallExpression): ReadonlyArray<stri
 export const workerdFeatureLive = defineRule({
   meta,
   create(context: Context) {
-    const decoded = S.decodeUnknownOption(Options)(context.options[0] ?? {})
-    const lane = Option.match(decoded, {
-      onNone: () => undefined,
-      onSome: (options) => options.lane,
-    })
+    const lane = optionsOf(context.options[0]).lane
     const laneFolder = lane?.trim().replace(/^\/+|\/+$/g, '')
     if (laneFolder === undefined || laneFolder === '') {
       return {

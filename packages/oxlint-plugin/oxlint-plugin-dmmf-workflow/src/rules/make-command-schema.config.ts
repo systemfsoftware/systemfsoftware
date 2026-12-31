@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-export const Options = S.Struct({})
-
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
 /**
@@ -57,7 +53,7 @@ export const meta = {
     description:
       'The command property of Workflow.make holds a schema class, not a value laundered into looking like one. Only the positions the compiler cannot decide are reported.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     assertedCommand: MESSAGE,
     launderedCommand: MESSAGE,
