@@ -370,14 +370,11 @@ def list_bucket_objects() -> dict[str, dict]:
             return objects
 
 
-def fetch_narinfo(store_hash: str) -> dict:
-    url = f"{CACHE_URL}/{store_hash}.narinfo"
-    headers = {"User-Agent": "nix-cache-prune"}
-    raw = http_get_bytes(url, headers, "reading a cache narinfo")
+def parse_narinfo(store_hash: str, raw: bytes) -> dict:
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
-        raise PruneError("a cache narinfo is not valid UTF-8") from None
+        raise PruneError(f"cache narinfo {store_hash} is not valid UTF-8") from None
     fields: dict[str, str] = {}
     for line in text.splitlines():
         if ": " in line:
@@ -385,16 +382,61 @@ def fetch_narinfo(store_hash: str) -> dict:
             fields[key] = value.strip()
     nar_url = fields.get("URL")
     if not nar_url:
-        raise PruneError("a cache narinfo has no URL")
+        raise PruneError(f"cache narinfo {store_hash} has no URL")
     references = fields.get("References", "").split()
     return {"url": nar_url, "references": references}
+
+
+def read_bucket_narinfo(store_hash: str) -> bytes:
+    key = f"{store_hash}.narinfo"
+    with tempfile.TemporaryDirectory(prefix="nix-cache-prune-narinfo-") as directory:
+        path = os.path.join(directory, "narinfo")
+        try:
+            run_aws("s3api", "get-object", "--bucket", BUCKET, "--key", key, path, "--output", "json")
+        except PruneError as error:
+            raise PruneError(f"reading cache narinfo {store_hash} from the object store failed: {error}") from None
+        try:
+            with open(path, "rb") as handle:
+                return handle.read()
+        except OSError:
+            raise PruneError(f"reading cache narinfo {store_hash} from the object store failed") from None
+
+
+def fetch_narinfo(store_hash: str, objects: dict[str, dict]) -> dict:
+    url = f"{CACHE_URL}/{store_hash}.narinfo"
+    headers = {"User-Agent": "nix-cache-prune"}
+    try:
+        raw = http_get_bytes(url, headers, f"reading cache narinfo {store_hash}")
+    except HttpError as error:
+        if error.status != 404:
+            raise
+        info = parse_narinfo(store_hash, read_bucket_narinfo(store_hash))
+        if info["url"] not in objects:
+            info["orphan"] = True
+            return info
+        raise PruneError(
+            f"reading cache narinfo {store_hash} failed with HTTP 404 although its NAR is still listed"
+        ) from None
+    return parse_narinfo(store_hash, raw)
+
+
+def fetch_all_narinfos(objects: dict[str, dict]) -> dict[str, dict]:
+    store_hashes = sorted(key[: -len(".narinfo")] for key in objects if key.endswith(".narinfo"))
+    if not store_hashes:
+        return {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=NARINFO_JOBS) as pool:
+        results = list(pool.map(lambda store_hash: fetch_narinfo(store_hash, objects), store_hashes))
+    return dict(zip(store_hashes, results))
 
 
 def compute_keep_graph(
     objects: dict[str, dict],
     cutoff: datetime.datetime,
     pinned_hashes: set[str],
+    narinfo_details: dict[str, dict] | None = None,
 ) -> tuple[dict[str, dict], dict[str, str]]:
+    if narinfo_details is None:
+        narinfo_details = fetch_all_narinfos(objects)
     narinfo_objects: dict[str, dict] = {}
     for key, entry in objects.items():
         if key.endswith(".narinfo"):
@@ -415,24 +457,31 @@ def compute_keep_graph(
     parents: dict[str, str] = {}
     scheduled = set(seeds)
     frontier = sorted(seeds)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=NARINFO_JOBS) as pool:
-        while frontier:
-            batch = frontier
-            frontier = []
-            results = list(pool.map(fetch_narinfo, batch))
-            for store_hash, info in zip(batch, results):
-                reasons = keep_info.setdefault(store_hash, {"reasons": set()})
-                reasons["reasons"].update(seeds.get(store_hash, set()))
-                keep_nar.setdefault(info["url"], store_hash)
-                for reference in info["references"]:
-                    if "-" not in reference:
-                        raise PruneError("a cache narinfo has a malformed reference")
-                    ref_hash = reference.split("-", 1)[0]
-                    if f"{ref_hash}.narinfo" not in objects or ref_hash in scheduled:
-                        continue
-                    scheduled.add(ref_hash)
-                    parents[ref_hash] = store_hash
-                    frontier.append(ref_hash)
+
+    def follow(store_hash: str, info: dict) -> None:
+        for reference in info["references"]:
+            if "-" not in reference:
+                raise PruneError(f"cache narinfo {store_hash} has a malformed reference")
+            ref_hash = reference.split("-", 1)[0]
+            if f"{ref_hash}.narinfo" not in objects or ref_hash in scheduled:
+                continue
+            scheduled.add(ref_hash)
+            parents[ref_hash] = store_hash
+            frontier.append(ref_hash)
+
+    for store_hash, info in sorted(narinfo_details.items()):
+        if info.get("orphan"):
+            follow(store_hash, info)
+
+    while frontier:
+        batch = frontier
+        frontier = []
+        for store_hash in batch:
+            info = narinfo_details[store_hash]
+            reasons = keep_info.setdefault(store_hash, {"reasons": set()})
+            reasons["reasons"].update(seeds.get(store_hash, set()))
+            keep_nar.setdefault(info["url"], store_hash)
+            follow(store_hash, info)
     for store_hash in keep_info:
         if store_hash in pinned_hashes:
             keep_info[store_hash]["reasons"].add("pinned by the pin artifact")
@@ -446,8 +495,14 @@ def plan_deletions(
     objects: dict[str, dict],
     cutoff: datetime.datetime,
     pinned_hashes: set[str],
-) -> tuple[dict[str, dict], dict[str, str], list[str]]:
-    keep_info, keep_nar = compute_keep_graph(objects, cutoff, pinned_hashes)
+) -> tuple[dict[str, dict], dict[str, str], list[str], dict[str, dict]]:
+    narinfo_details = fetch_all_narinfos(objects)
+    keep_info, keep_nar = compute_keep_graph(objects, cutoff, pinned_hashes, narinfo_details)
+    orphans = {
+        store_hash: info
+        for store_hash, info in narinfo_details.items()
+        if info.get("orphan")
+    }
     deletes: list[str] = []
     for key, entry in sorted(objects.items()):
         if entry["last_modified"] >= cutoff:
@@ -459,7 +514,7 @@ def plan_deletions(
         elif key.startswith("nar/"):
             if key not in keep_nar:
                 deletes.append(key)
-    return keep_info, keep_nar, sorted(deletes)
+    return keep_info, keep_nar, sorted(deletes), orphans
 
 
 def delete_objects(keys: list[str]) -> tuple[int, list[str]]:
@@ -541,7 +596,7 @@ def main() -> int:
     pinned_present = pinned_hashes & set(narinfo_keys)
     pinned_missing_hashes = sorted(pinned_hashes - pinned_present)
 
-    keep_info, keep_nar, delete_keys = plan_deletions(objects, cutoff, pinned_present)
+    keep_info, keep_nar, delete_keys, orphan_narinfos = plan_deletions(objects, cutoff, pinned_present)
     delete_bytes = sum(objects[key]["size"] for key in delete_keys)
 
     old_kept_narinfo = sorted(
@@ -585,6 +640,7 @@ def main() -> int:
         f"{human_bytes(young_bytes + old_kept_bytes)}"
     )
     lines.append(f"- Other objects left untouched: {len(other_keys):,} objects, {human_bytes(other_bytes)}")
+    lines.append(f"- Orphan narinfos (NAR absent from the bucket listing): {len(orphan_narinfos):,}")
     lines.append(f"- {'Would delete' if DRY_RUN else 'Deleted'}: {len(delete_keys):,} objects, {human_bytes(delete_bytes)} ({delete_bytes:,} bytes)")
     lines.append("")
     lines.append(f"## {'Would delete' if DRY_RUN else 'Deletion list'} ({len(delete_keys):,} objects, {human_bytes(delete_bytes)})")
@@ -618,6 +674,24 @@ def main() -> int:
         lines.append(f"## Pinned store paths already absent from the cache ({len(pinned_missing_hashes):,})")
         for store_hash in pinned_missing_hashes:
             lines.append(f"- `{store_hash}` — pinned by the pin artifact but the cache answers 404 for its narinfo")
+    lines.append("")
+    lines.append(f"## Orphan narinfos ({len(orphan_narinfos):,})")
+    if not orphan_narinfos:
+        lines.append("")
+        lines.append("None.")
+    for store_hash in sorted(orphan_narinfos):
+        info = orphan_narinfos[store_hash]
+        entry = narinfo_keys[store_hash]
+        age_days = (now - entry["last_modified"]).total_seconds() / 86400.0
+        pinned_label = "pinned" if store_hash in pinned_present else "not pinned"
+        if store_hash in keep_info:
+            outcome = f"kept ({describe_reasons(keep_info[store_hash]['reasons'])})"
+        else:
+            outcome = "would delete" if DRY_RUN else "delete"
+        lines.append(
+            f"- `{store_hash}.narinfo` — {age_days:.1f}d old, {human_bytes(entry['size'])}, {pinned_label} — "
+            f"its NAR `{info['url']}` is not in the bucket listing; {outcome}"
+        )
     lines.append("")
 
     errors: list[str] = []
