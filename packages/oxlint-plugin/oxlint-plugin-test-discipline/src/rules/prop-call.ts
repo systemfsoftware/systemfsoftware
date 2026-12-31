@@ -1,5 +1,4 @@
 import type { ESTree } from '@oxlint/plugins'
-import { Array as A, Option } from 'effect'
 
 export const PROP_MODIFIERS: ReadonlySet<string> = new Set(['only', 'skip', 'todo'])
 
@@ -17,8 +16,7 @@ export const isPropCallee = (callee: ESTree.CallExpression['callee']): boolean =
 
 export type PredicateFn = ESTree.ArrowFunctionExpression | ESTree.Function
 
-export const getPredicate = (node: ESTree.CallExpression): Option.Option<PredicateFn> =>
-  A.findLast(
-    node.arguments,
+export const getPredicate = (node: ESTree.CallExpression): PredicateFn | undefined =>
+  node.arguments.findLast(
     (arg): arg is PredicateFn => arg.type === 'ArrowFunctionExpression' || arg.type === 'FunctionExpression',
   )

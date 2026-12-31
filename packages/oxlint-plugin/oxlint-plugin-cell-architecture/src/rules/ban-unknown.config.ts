@@ -1,4 +1,5 @@
-import { Effect, Schema as S } from 'effect'
+import type { OptionsFromSchema } from '@systemfsoftware/oxlint-rule-options'
+import { booleanOption, isRecord } from '@systemfsoftware/oxlint-rule-options'
 
 export const NAME = 'unknown' as const
 
@@ -12,27 +13,53 @@ export const FIX =
 
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
-export const OptionsElement = S.Struct({
-  allowGenericDefault: S.Boolean.pipe(
-    S.annotate({ description: 'Allow unknown as a generic type-parameter default (`<A = unknown>`).' }),
-    S.withDecodingDefaultType(Effect.succeed(true)),
-  ),
-  allowTypePredicate: S.Boolean.pipe(
-    S.annotate({ description: 'Allow unknown as a parameter of a type predicate (`(u: unknown): u is T`).' }),
-    S.withDecodingDefaultType(Effect.succeed(true)),
-  ),
-  allowCatchClause: S.Boolean.pipe(
-    S.annotate({ description: 'Allow unknown as a catch-clause binding (`catch (e: unknown)`).' }),
-    S.withDecodingDefaultType(Effect.succeed(true)),
-  ),
-})
+const OPTIONS_SCHEMA = {
+  type: 'object',
+  properties: {
+    allowGenericDefault: {
+      type: 'boolean',
+      description: 'Allow unknown as a generic type-parameter default (`<A = unknown>`).',
+    },
+    allowTypePredicate: {
+      type: 'boolean',
+      description: 'Allow unknown as a parameter of a type predicate (`(u: unknown): u is T`).',
+    },
+    allowCatchClause: {
+      type: 'boolean',
+      description: 'Allow unknown as a catch-clause binding (`catch (e: unknown)`).',
+    },
+  },
+  additionalProperties: true,
+} as const
+
+const DEFAULTS = {
+  allowGenericDefault: true,
+  allowTypePredicate: true,
+  allowCatchClause: true,
+}
+
+export type Options = OptionsFromSchema<typeof OPTIONS_SCHEMA, keyof typeof DEFAULTS>
+
+export const DEFAULT_OPTIONS: Options = DEFAULTS
+
+const DEFAULT_OPTIONS_LIST: Options[] = [DEFAULT_OPTIONS]
+
+export const optionsOf = (raw: unknown): Options => {
+  const record = isRecord(raw) ? raw : {}
+  return {
+    allowGenericDefault: booleanOption(record['allowGenericDefault'], DEFAULT_OPTIONS.allowGenericDefault),
+    allowTypePredicate: booleanOption(record['allowTypePredicate'], DEFAULT_OPTIONS.allowTypePredicate),
+    allowCatchClause: booleanOption(record['allowCatchClause'], DEFAULT_OPTIONS.allowCatchClause),
+  }
+}
 
 export const meta = {
   type: 'problem',
   docs: {
     description: 'Ban unknown except as a generic default, a type-predicate parameter, or a catch binding.',
   },
-  schema: [S.toJsonSchemaDocument(OptionsElement).schema],
+  schema: [OPTIONS_SCHEMA],
+  defaultOptions: DEFAULT_OPTIONS_LIST,
   messages: {
     banned: MESSAGE,
   },

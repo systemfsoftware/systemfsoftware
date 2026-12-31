@@ -39,5 +39,13 @@ export default defineConfig({
   },
   deps: {
     onlyBundle: false,
+    neverBundle: [/^effect(?:\/|$)/u],
+    onlyImport: [
+      '@oxlint/plugins',
+      '@pnpm/workspace.projects-reader',
+      '@pnpm/workspace.root-finder',
+      '@pnpm/workspace.workspace-manifest-reader',
+      'oxlint',
+    ],
   },
 })

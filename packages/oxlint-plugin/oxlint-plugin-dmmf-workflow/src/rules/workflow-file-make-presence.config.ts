@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-export const Options = S.Struct({})
-
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
 export const WITHOUT_MAKE_EXPECTED =
@@ -16,7 +12,7 @@ export const meta = {
     description:
       'A <stem>.workflow.ts file constructs its decision with Workflow.make. A workflow-named file that never constructs is not a workflow file.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     workflowFileWithoutMake: MESSAGE,
   },

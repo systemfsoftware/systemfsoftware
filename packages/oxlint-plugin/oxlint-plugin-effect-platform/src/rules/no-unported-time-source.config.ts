@@ -1,10 +1,26 @@
-import { Effect, Schema as S } from 'effect'
+import type { OptionsFromSchema } from '@systemfsoftware/oxlint-rule-options'
+import { isRecord, stringArrayOption } from '@systemfsoftware/oxlint-rule-options'
 
-export const Options = S.Struct({
-  ports: S.Array(S.String).pipe(
-    S.withDecodingDefaultType(Effect.succeed([])),
-  ),
-})
+const OPTIONS_SCHEMA = {
+  type: 'object',
+  properties: {
+    ports: { type: 'array', items: { type: 'string' } },
+  },
+  additionalProperties: true,
+} as const
+
+const DEFAULTS = { ports: [] }
+
+export type Options = OptionsFromSchema<typeof OPTIONS_SCHEMA, keyof typeof DEFAULTS>
+
+export const DEFAULT_OPTIONS: Options = DEFAULTS
+
+const DEFAULT_OPTIONS_LIST: Options[] = [DEFAULT_OPTIONS]
+
+export const optionsOf = (raw: unknown): Options => {
+  const record = isRecord(raw) ? raw : {}
+  return { ports: stringArrayOption(record['ports'], DEFAULT_OPTIONS.ports) }
+}
 
 export interface TimeSourceVerdict {
   readonly name: string
@@ -77,7 +93,8 @@ export const meta = {
     description:
       "Production source takes timers, clocks, randomness, and task scheduling only through a named, replaceable port: a direct Date.now, argument-less new Date(), performance.now, process.hrtime, Math.random, crypto.getRandomValues, crypto.randomUUID, setTimeout, setInterval, or setImmediate call, or an import of node:timers, fails at that call unless the file is listed in the rule's `ports` option. queueMicrotask reads no clock and is not flagged. A source injected as a parameter is a port crossing the boundary, not a direct read. Test and fixture files are outside the rule.",
   },
-  schema: [S.toJsonSchemaDocument(Options).schema],
+  schema: [OPTIONS_SCHEMA],
+  defaultOptions: DEFAULT_OPTIONS_LIST,
   messages: {
     unportedTimeSource: TIME_SOURCE_MESSAGE,
   },
