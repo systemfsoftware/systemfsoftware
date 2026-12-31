@@ -60,6 +60,7 @@
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
     "@systemfsoftware/oxlint-config-rule-authoring": "workspace:^",
     "@systemfsoftware/oxlint-import-origin": "workspace:^",
+    "@systemfsoftware/oxlint-rule-options": "workspace:^",
     "@systemfsoftware/tsconfig": "workspace:^",
     "@systemfsoftware/tsdown-config": "workspace:^",
     "@systemfsoftware/vitest-config": "^0.3.0",
@@ -74,7 +75,6 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "effect": "catalog:peers",
     "typescript": ">=5.0.0"
   },
   "publishConfig": {

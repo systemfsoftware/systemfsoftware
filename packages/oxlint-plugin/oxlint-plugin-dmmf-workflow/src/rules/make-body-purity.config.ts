@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-export const Options = S.Struct({})
-
 /**
  * There is no allowlist of pure local modules, and the absence is deliberate.
  * One held eight hard-coded relative specifiers and granted a pass on the
@@ -159,7 +155,7 @@ export const meta = {
     description:
       'A Workflow.make decision body performs no I/O visible in the file that declares it: an I/O import, module-level state, a mutable local, an I/O global and an unbound name are refused, and control flow is limited to one converging first-statement guard. A binding imported from a relative schema file is the one local import a decision may make - a schema file is the core home that declares a pure type and its operations. Whether any other imported binding is itself pure belongs to the module that declares it, and is decided where that module is linted.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     ioImportReference: IO_IMPORT_REFERENCE_MESSAGE,
     ioGlobalReference: IO_IMPORT_REFERENCE_MESSAGE,

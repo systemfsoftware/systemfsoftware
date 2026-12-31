@@ -1,7 +1,6 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Schema as S } from 'effect'
-import { meta, Options, WORKER_NAME } from './no-new-worker-with-wasm-import.config.js'
+import { meta, optionsOf, WORKER_NAME } from './no-new-worker-with-wasm-import.config.js'
 
 export type MessageIds = 'forbiddenNewWorkerWithWasm'
 
@@ -18,7 +17,7 @@ const isNewWorkerCall = (node: ESTree.NewExpression): boolean => {
 export const noNewWorkerWithWasmImport = defineRule({
   meta,
   create(context: Context) {
-    const options = S.decodeUnknownSync(Options)(context.options[0] ?? {})
+    const options = optionsOf(context.options[0])
     const patterns = options.wasmImportPatterns.map((src) => new RegExp(src))
     let hasWasmImport = false
 

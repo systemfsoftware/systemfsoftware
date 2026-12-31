@@ -1,6 +1,5 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Effect, Schema as S } from 'effect'
 
 import {
   DATE_GLOBAL,
@@ -10,13 +9,13 @@ import {
   isTestOrFixtureFile,
   meta,
   newDateVerdict,
+  optionsOf,
   TIME_SOURCE_APIS,
   TIME_SOURCE_EXPECTED,
   TIME_SOURCE_FIX,
   TIMERS_MODULES,
   timersImportVerdict,
 } from './no-unported-time-source.config.js'
-import { Options } from './no-unported-time-source.config.js'
 import type { TimeSourceVerdict } from './no-unported-time-source.config.js'
 
 export type MessageIds = 'unportedTimeSource'
@@ -38,9 +37,6 @@ const isScopeLike = (value: unknown): value is ScopeLike =>
   typeof value === 'object' && value !== null && 'references' in value && 'upper' in value
 
 const isIdentifierNode = (node: ESTree.Node): node is IdentifierNode => node.type === 'Identifier'
-
-const decodeOptions = (input: unknown): S.Schema.Type<typeof Options> =>
-  Effect.runSync(Effect.orDie(S.decodeUnknownEffect(Options)(input)))
 
 const timersModuleOf = (source: ESTree.Node): string | null => {
   if (source.type !== 'Literal') return null
@@ -87,7 +83,7 @@ export const noUnportedTimeSource = defineRule({
   meta,
   create(context: Context) {
     if (isTestOrFixtureFile(context.filename)) return {}
-    const options = decodeOptions(context.options[0] ?? {})
+    const options = optionsOf(context.options[0])
     if (isRegisteredPort(context.filename, options.ports)) return {}
     const getScope: GetScope = context.sourceCode.getScope
 

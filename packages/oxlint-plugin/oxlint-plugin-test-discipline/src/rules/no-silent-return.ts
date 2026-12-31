@@ -1,6 +1,5 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Array as A, Option } from 'effect'
 import { meta } from './no-silent-return.config.js'
 import { getPredicate, isPropCallee, type PredicateFn } from './prop-call.js'
 
@@ -133,13 +132,18 @@ const pathExits = (stmt: ESTree.Statement | ESTree.Directive): boolean => {
     case 'ReturnStatement':
     case 'ThrowStatement':
       return true
-    case 'BlockStatement':
-      return A.last(stmt.body).pipe(Option.exists(pathExits))
+    case 'BlockStatement': {
+      const last = stmt.body.at(-1)
+      return last !== undefined && pathExits(last)
+    }
     case 'IfStatement':
       return stmt.alternate !== null && pathExits(stmt.consequent) && pathExits(stmt.alternate)
     case 'SwitchStatement':
-      return A.some(stmt.cases, (switchCase) => switchCase.test === null) &&
-        A.every(stmt.cases, (switchCase) => A.last(switchCase.consequent).pipe(Option.exists(pathExits)))
+      return stmt.cases.some((switchCase) => switchCase.test === null) &&
+        stmt.cases.every((switchCase) => {
+          const last = switchCase.consequent.at(-1)
+          return last !== undefined && pathExits(last)
+        })
     case 'TryStatement':
       return pathExits(stmt.block) && (stmt.handler === null || pathExits(stmt.handler.body))
     default:
@@ -180,7 +184,8 @@ const collectGenerators = (value: unknown): ESTree.Function[] => {
 }
 
 const checkFn = (context: Context, fn: PredicateFn): void => {
-  const body = Option.getOrThrow(Option.fromNullishOr(fn.body))
+  const body = fn.body
+  if (body === null) throw new Error('A property predicate function always has a body')
   if (body.type !== 'BlockStatement') {
     if (!isBooleanShaped(body)) {
       report(context, body, 'nonBooleanBody', `predicate body is a non-boolean ${body.type}`)
@@ -190,7 +195,8 @@ const checkFn = (context: Context, fn: PredicateFn): void => {
   }
   checkStatements(context, body.body)
   for (const gen of collectGenerators(body)) checkFn(context, gen)
-  const lastPathExits = A.last(body.body).pipe(Option.exists(pathExits))
+  const last = body.body.at(-1)
+  const lastPathExits = last !== undefined && pathExits(last)
   if (!lastPathExits) {
     report(
       context,
@@ -207,10 +213,8 @@ export const noSilentReturn = defineRule({
     return {
       CallExpression(node: ESTree.CallExpression) {
         if (!isPropCallee(node.callee)) return
-        Option.match(getPredicate(node), {
-          onNone: () => {},
-          onSome: (predicate) => checkFn(context, predicate),
-        })
+        const predicate = getPredicate(node)
+        if (predicate !== undefined) checkFn(context, predicate)
       },
     }
   },

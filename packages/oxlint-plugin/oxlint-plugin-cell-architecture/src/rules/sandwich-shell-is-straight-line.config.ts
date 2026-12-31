@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-export const Options = S.Struct({})
-
 export const SANDWICH_SOURCE = '@systemfsoftware/effect-cell-types' as const
 
 export const SANDWICH_OWNER = 'Sandwich' as const

@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-export const Options = S.Struct({})
-
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
 export const SIGNATURE_EXPECTED =
@@ -93,7 +89,7 @@ export const meta = {
     description:
       'A single-segment *.workflow.ts file publishes exactly one non-schema value export. Schema declarations and type-only surface do not count. Every re-export form is forbidden, including export { x } of an imported binding.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     extraValueExport: MESSAGE,
     missingValueExport: MESSAGE,
