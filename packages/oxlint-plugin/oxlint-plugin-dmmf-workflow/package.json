@@ -4,7 +4,7 @@
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },
-  "version": "9.0.0-beta.7",
+  "version": "9.0.0-beta.8",
   "author": "Ryan Lee <drdgvhbh@gmail.com>",
   "repository": {
     "type": "git",
@@ -64,19 +64,18 @@
     "@systemfsoftware/oxlint-config-rule-authoring": "workspace:^",
     "@systemfsoftware/oxlint-import-origin": "workspace:^",
     "@systemfsoftware/oxlint-make-boundary": "workspace:^",
+    "@systemfsoftware/oxlint-rule-options": "workspace:^",
     "@systemfsoftware/tsconfig": "workspace:^",
     "@systemfsoftware/tsdown-config": "workspace:^",
     "@systemfsoftware/vitest-config": "^0.3.0",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "effect": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "effect": "catalog:peers",
     "typescript": ">=5.0.0"
   },
   "publishConfig": {

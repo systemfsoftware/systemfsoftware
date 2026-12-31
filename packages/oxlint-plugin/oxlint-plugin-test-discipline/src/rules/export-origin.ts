@@ -1,5 +1,5 @@
 import type { Declaration, Expression, ModuleExportName, Program } from '@oxc-project/types'
-import { Option, Schema as S } from 'effect'
+import { isRecord } from '@systemfsoftware/oxlint-rule-options'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
@@ -70,9 +70,6 @@ const packageNameOf = (specifier: string): { readonly name: string; readonly sub
 
 const CONDITIONS = ['source', 'import', 'module', 'default', 'types', 'require'] as const
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 const targetOf = (target: unknown): string | undefined => {
   if (typeof target === 'string') return target
   if (Array.isArray(target)) {
@@ -90,21 +87,36 @@ const targetOf = (target: unknown): string | undefined => {
   return undefined
 }
 
-const Manifest = S.Struct({
-  name: S.optional(S.String),
-  exports: S.optional(S.Unknown),
-  module: S.optional(S.String),
-  main: S.optional(S.String),
-  types: S.optional(S.String),
-  typings: S.optional(S.String),
-})
+interface Manifest {
+  readonly name: string | undefined
+  readonly exports: unknown
+  readonly module: string | undefined
+  readonly main: string | undefined
+  readonly types: string | undefined
+  readonly typings: string | undefined
+}
 
-type Manifest = typeof Manifest.Type
+const manifestOf = (text: string): Manifest | undefined => {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (!isRecord(parsed)) return undefined
+  const { name, exports, module, main, types, typings } = parsed
+  if (name !== undefined && typeof name !== 'string') return undefined
+  if (module !== undefined && typeof module !== 'string') return undefined
+  if (main !== undefined && typeof main !== 'string') return undefined
+  if (types !== undefined && typeof types !== 'string') return undefined
+  if (typings !== undefined && typeof typings !== 'string') return undefined
+  return { name, exports, module, main, types, typings }
+}
 
 const manifestAt = memo((directory: string): Manifest | undefined => {
   const path = join(directory, 'package.json')
   if (!isFile(path)) return undefined
-  return Option.getOrUndefined(S.decodeUnknownOption(S.fromJsonString(Manifest))(readFileSync(path, 'utf8')))
+  return manifestOf(readFileSync(path, 'utf8'))
 })
 
 type PatternMatch = {

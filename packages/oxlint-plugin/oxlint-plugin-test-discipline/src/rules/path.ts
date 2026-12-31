@@ -1,25 +1,21 @@
-import { Array as A, Schema as S } from 'effect'
 import { relative, resolve, sep } from 'node:path'
 import { TEST_BASENAME, TEST_DIR, TEST_TREE_DIRS } from './path.config.js'
 import { LANE_WORDS } from './test-suffix-outside-src.config.js'
 
-const PathSegments = S.NonEmptyArray(S.String)
+const segmentsOf = (filename: string): readonly string[] => filename.split('/')
 
-const segmentsOf = (filename: string): A.NonEmptyReadonlyArray<string> =>
-  S.decodeUnknownSync(PathSegments)(filename.split('/'))
-
-export const basenameOf = (filename: string): string => A.lastNonEmpty(segmentsOf(filename))
+export const basenameOf = (filename: string): string => segmentsOf(filename).at(-1) ?? ''
 
 /** Directory segments only — the basename never counts as a directory. */
-export const directoriesOf = (filename: string): readonly string[] => A.initNonEmpty(segmentsOf(filename))
+export const directoriesOf = (filename: string): readonly string[] => segmentsOf(filename).slice(0, -1)
 
 export const isUnderSrc = (filename: string): boolean => directoriesOf(filename).includes('src')
 
 export const isInTestsImportScope = (filename: string): boolean => {
   const segments = segmentsOf(filename)
-  const directories = A.initNonEmpty(segments)
+  const directories = segments.slice(0, -1)
   if (directories.some((segment) => segment === 'src')) return false
-  return isTestFile(A.lastNonEmpty(segments)) || directories.some((segment) => TEST_TREE_DIRS.has(segment))
+  return isTestFile(basenameOf(filename)) || directories.some((segment) => TEST_TREE_DIRS.has(segment))
 }
 
 export const isInConfiguredTestDir = (filename: string, dirs: readonly string[]): boolean =>

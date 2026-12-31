@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-const Options = S.Struct({})
-
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
 export const EXPECTED = 'the result of Machine.make passed to Machine.run in the same file' as const
@@ -15,7 +11,7 @@ export const meta = {
     description:
       'A machine built by Machine.make reaches Machine.run in the same file, directly, through a local constant, or through a local function that returns it. An exported machine its file does not run is forbidden, and so is void machine.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     unrunMachine: MESSAGE,
     discardedMachine: MESSAGE,

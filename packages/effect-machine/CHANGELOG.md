@@ -1,5 +1,11 @@
 # @systemfsoftware/effect-machine
 
+## 1.0.0-beta.4
+
+### Minor Changes
+
+- The package exports every type its public API names: refusal and guard types, option and state types, and helpers such as DefectClass and WorkflowTypeId, so consumers can name them in declarations and compiler messages.
+
 ## 1.0.0-beta.3
 
 ### Major Changes

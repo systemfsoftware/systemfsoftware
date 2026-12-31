@@ -1,10 +1,9 @@
 import { defineRule } from '@oxlint/plugins'
 import type { ESTree } from '@oxlint/plugins'
-import { Schema as S } from 'effect'
 
-import { meta, OptionsElement, TAG_NAME } from './no-direct-tag-access.config.js'
+import { meta, type Options as OptionValues, optionsOf, TAG_NAME } from './no-direct-tag-access.config.js'
 
-export type Options = [S.Schema.Type<typeof OptionsElement>]
+export type Options = [OptionValues]
 export type MessageIds = 'forbidden'
 
 const isTagProperty = (prop: ESTree.Node): boolean =>
@@ -34,7 +33,7 @@ export const noDirectTagAccess = defineRule({
     // The boundary is a property of what a type-test file *is*, not of any package.
     if (context.filename.endsWith('.tst.ts')) return {}
 
-    const options = S.decodeUnknownSync(OptionsElement)(context.options[0] ?? {})
+    const options = optionsOf(context.options[0])
     const allow = new Set(options.allow)
     const { expected, fix } = options
 

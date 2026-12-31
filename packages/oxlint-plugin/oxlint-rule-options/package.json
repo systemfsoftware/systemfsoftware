@@ -1,0 +1,47 @@
+{
+  "name": "@systemfsoftware/oxlint-rule-options",
+  "license": "Apache-2.0",
+  "private": true,
+  "version": "0.1.0",
+  "author": "Ryan Lee <drdgvhbh@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/systemfsoftware/systemfsoftware.git",
+    "directory": "packages/oxlint-plugin/oxlint-rule-options"
+  },
+  "description": "Options helpers for oxlint rules whose plugin loads without Effect: one JSON Schema literal derives the option type, and readers keep the defaults oxlint merges.",
+  "type": "module",
+  "scripts": {
+    "build": "tsdown -l warn",
+    "clean": "rimraf dist",
+    "typecheck": "tsc -b",
+    "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}"
+  },
+  "devDependencies": {
+    "@systemfsoftware/oxlint-config-rule-authoring": "workspace:^",
+    "@systemfsoftware/tsconfig": "workspace:^",
+    "@systemfsoftware/tsdown-config": "workspace:^",
+    "@types/node": "catalog:",
+    "oxlint": "catalog:oxlint",
+    "rimraf": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:"
+  },
+  "exports": {
+    ".": {
+      "@systemfsoftware/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "./package.json": "./package.json"
+    }
+  }
+}

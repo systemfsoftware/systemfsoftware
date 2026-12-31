@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-export const Options = S.Struct({})
-
 export const ENTRYPOINT_FILE = /(?:^|[\\/])main\.ts$/u
 
 export const RUN_MAIN = 'runMain' as const
@@ -25,7 +21,7 @@ export const meta = {
     description:
       'Ban runMain wrapping a bare Effect.promise or Effect.tryPromise in main.ts. The outer edge only awaits a promise: the fibers doing the work belong to a runtime inside it, beyond reach of the interrupt handling and teardown runMain exists to provide.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     promiseWrapper: PROMISE_WRAPPER_MESSAGE,
   },

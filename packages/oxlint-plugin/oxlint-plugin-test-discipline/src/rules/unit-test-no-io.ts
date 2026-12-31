@@ -1,9 +1,8 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Option, Schema as S } from 'effect'
 import { INTEGRATION_TEST_BASENAME } from './path.config.js'
 import { basenameOf, isUnderSrc } from './path.js'
-import { IO_MODULE, meta, Options } from './unit-test-no-io.config.js'
+import { IO_MODULE, meta, optionsOf } from './unit-test-no-io.config.js'
 
 export type MessageIds = 'ioModule'
 
@@ -23,11 +22,7 @@ export const unitTestNoIo = defineRule({
     const filename = context.filename
     const name = basenameOf(filename)
     if (!isUnderSrc(filename) || !UNIT_TEST_BASENAME.test(name) || INTEGRATION_TEST_BASENAME.test(name)) return {}
-    const decoded = S.decodeUnknownOption(Options)(context.options[0] ?? {})
-    const extraIoModules: ReadonlyArray<string> = Option.match(decoded, {
-      onNone: () => [],
-      onSome: (options) => options.extraIoModules,
-    })
+    const extraIoModules: ReadonlyArray<string> = optionsOf(context.options[0]).extraIoModules
     const refuse = (node: ESTree.Node, module: string): void => {
       if (IO_MODULE.test(module) || matchesExtraModule(module, extraIoModules)) {
         context.report({ node, messageId: 'ioModule', data: { module } })

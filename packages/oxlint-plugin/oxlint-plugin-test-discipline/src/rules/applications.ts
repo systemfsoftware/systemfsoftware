@@ -1,20 +1,21 @@
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Option, Schema as S } from 'effect'
+import { isRecord, optionalStringArrayOption } from '@systemfsoftware/oxlint-rule-options'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 
-const Options = S.Struct({
-  applications: S.optional(S.Array(S.String)),
-})
+const OPTIONS_SCHEMA = {
+  type: 'object',
+  properties: {
+    applications: { type: 'array', items: { type: 'string' } },
+  },
+  additionalProperties: true,
+} as const
 
-export const OptionsSchema = S.toJsonSchemaDocument(Options).schema
+export const OptionsSchema = OPTIONS_SCHEMA
 
 const normalizedPath = (path: string): string => path.replace(/\\/g, '/')
 
 const decodeApplications = (options: unknown): readonly string[] | undefined =>
-  Option.match(S.decodeUnknownOption(Options)(options ?? {}), {
-    onNone: () => undefined,
-    onSome: (decoded) => decoded.applications,
-  })
+  isRecord(options) ? optionalStringArrayOption(options['applications']) : undefined
 
 const applicationRoots = (cwd: string, applications: readonly string[]): readonly string[] =>
   applications
