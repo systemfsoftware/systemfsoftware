@@ -441,6 +441,11 @@
     - effect-cell-types-schema-vite-npm
     - sharp-jobs-draw
     - testing-cutover-effect-cell-types
+"@systemfsoftware/effect-cell-types@12.3.1":
+  dir: packages/effect-cell-types
+  intents:
+    - effect-minor-patch-dev-rebuild
+    - other-minor-patch-dev-rebuild
 "@systemfsoftware/effect-cell-types@2.0.0":
   dir: packages/effect-cell-types
   intents:
@@ -1626,6 +1631,11 @@
   intents:
     - dependency-catalog-refresh
     - testing-cutover-oxlint-config-cell-architecture
+"@systemfsoftware/oxlint-config-cell-architecture@8.0.0":
+  dir: packages/oxlint-presets/oxlint-config-cell-architecture
+  intents:
+    - effect-minor-patch-oxlint-configs-major
+    - other-minor-patch-dev-rebuild
 "@systemfsoftware/oxlint-config-dmmf@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-dmmf
   intents:
@@ -1652,6 +1662,11 @@
     - dependency-catalog-refresh
     - effect-schema-plugin-from-npm
     - testing-cutover-oxlint-config-dmmf
+"@systemfsoftware/oxlint-config-dmmf@7.0.0":
+  dir: packages/oxlint-presets/oxlint-config-dmmf
+  intents:
+    - effect-minor-patch-oxlint-configs-major
+    - other-minor-patch-dev-rebuild
 "@systemfsoftware/oxlint-config-recommended@1.1.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1671,6 +1686,11 @@
     - sharp-lamps-kneel
     - testing-cutover-oxlint-config-recommended
     - tsgo-pending-rules
+"@systemfsoftware/oxlint-config-recommended@12.0.0":
+  dir: packages/oxlint-presets/oxlint-config-recommended
+  intents:
+    - effect-minor-patch-oxlint-configs-major
+    - other-minor-patch-dev-rebuild
 "@systemfsoftware/oxlint-config-recommended@2.0.0":
   dir: packages/oxlint-presets/oxlint-config-recommended
   intents:
@@ -1719,6 +1739,11 @@
   dir: packages/oxlint-presets/oxlint-config-rule-authoring
   intents:
     - dependency-catalog-refresh
+"@systemfsoftware/oxlint-config-rule-authoring@4.0.0":
+  dir: packages/oxlint-presets/oxlint-config-rule-authoring
+  intents:
+    - effect-minor-patch-oxlint-configs-major
+    - other-minor-patch-dev-rebuild
 "@systemfsoftware/oxlint-config@0.1.0":
   dir: packages/oxlint-plugin/oxlint-config
   intents:
@@ -1770,6 +1795,11 @@
   dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
   intents:
     - oxlint-plugins-load-without-effect
+"@systemfsoftware/oxlint-plugin-cell-architecture@7.1.8":
+  dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
+  intents:
+    - effect-minor-patch-catalog-move
+    - other-minor-patch-catalog-move
 "@systemfsoftware/oxlint-plugin-cell-vocabulary@1.1.0":
   dir: packages/oxlint-plugins/cell-vocabulary
   intents:
@@ -1846,6 +1876,11 @@
   dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
   intents:
     - oxlint-plugins-load-without-effect
+"@systemfsoftware/oxlint-plugin-dmmf-workflow@8.1.7":
+  dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
+  intents:
+    - effect-minor-patch-catalog-move
+    - other-minor-patch-catalog-move
 "@systemfsoftware/oxlint-plugin-effect-dmmf@2.0.0":
   dir: packages/oxlint-plugins/effect-dmmf
   intents:
@@ -2004,6 +2039,11 @@
   dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
   intents:
     - oxlint-plugins-load-without-effect
+"@systemfsoftware/oxlint-plugin-effect-platform@3.0.6":
+  dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
+  intents:
+    - effect-minor-patch-catalog-move
+    - other-minor-patch-catalog-move
 "@systemfsoftware/oxlint-plugin-effect-schema@2.0.0":
   dir: packages/oxlint-plugins/effect-schema
   intents:
@@ -2260,6 +2300,11 @@
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
     - oxlint-plugins-load-without-effect
+"@systemfsoftware/oxlint-plugin-test-discipline@10.0.4":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - effect-minor-patch-catalog-move
+    - other-minor-patch-catalog-move
 "@systemfsoftware/oxlint-plugin-test-discipline@3.6.0":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
@@ -3515,11 +3560,20 @@
   dir: packages/toolchain/tsconfig
   intents:
     - dependency-catalog-refresh
+"@systemfsoftware/tsconfig@2.3.4":
+  dir: packages/toolchain/tsconfig
+  intents:
+    - effect-minor-patch-tsconfig-rules
+    - other-minor-patch-dev-rebuild
 "@systemfsoftware/tsdown-config@0.2.5":
   dir: packages/toolchain/tsdown-config
   intents:
     - dependency-catalog-refresh
     - testing-cutover-tsdown-config
+"@systemfsoftware/tsdown-config@0.3.0":
+  dir: packages/toolchain/tsdown-config
+  intents:
+    - other-minor-patch-tsdown-config-minor
 "@systemfsoftware/vitest-config@0.1.0":
   dir: packages/toolchain/vitest-config
   intents:
