@@ -277,6 +277,49 @@ These do not compile:
 
 A next state that breaks its schema is refused as `Lifecycle.IllegalState` and never returned. `enter` takes every field of the state; it applies no schema defaults. `make` throws for a declaration that can never work: two states, commands, events or errors with one tag, or a first state that breaks its own schema.
 
+## A whole process
+
+`Process` declares a business process as typed stages. A stage is a tagged schema, and what it needs from outside is a schema too.
+
+```typescript
+const Weighed = Process.stage(Schema.TaggedStruct('Weighed', { grams: Grams }))
+const Stamped = Process.stage(Schema.TaggedStruct('Stamped', { grams: Grams, postage: Cents }))
+  .needs(Schema.Struct({ centsPerGram: Cents }))
+
+const send = Process.make({
+  name: 'Send',
+  command: Send,
+  stages: [Weighed, Stamped],
+  events: [WasStamped],
+  errors: [Weightless],
+})
+  .steps({
+    Weighed: ({ grams }) => grams === 0 ? Result.fail(Weightless.make({})) : Result.succeed({ grams }),
+    Stamped: ({ grams }, { centsPerGram }) => Result.succeed({ grams, postage: grams * centsPerGram }),
+  })
+  .emits(({ postage }) => [WasStamped.make({ postage })])
+  .gather({ Stamped: () => Effect.flatMap(Rates, ({ today }) => today) })
+
+const sendAndDeliver = send.andThen(deliver)
+```
+
+A step is pure. It gets the stage before it and the facts its own stage needs, and answers with that stage's data. `gather` is the only part that does I/O, so it can live in another file and change without touching a step. `run` answers with the last stage and the events, and fails with a declared error or one that a gathering names.
+
+Two processes join when the last stage of one is the command of the next. The result is a process again.
+
+These do not compile:
+
+- a skipped stage, or a step that takes an earlier stage;
+- a step that does I/O;
+- a stage value written by hand;
+- a needed fact that nobody gathers, or that its step ignores;
+- an undeclared event or error;
+- a declared event or error that never happens, and the error names it.
+
+The last check reads the type of an answer. Let TypeScript infer it: a return type written wider than the answer hides an event that never happens.
+
+Data that breaks its stage's schema is refused as `Process.IllegalStage`, and so is a gathered fact that breaks its own schema.
+
 ## Tracing
 
 `Workflow.decide` opens no span. It records on the span the calling operation already has: the one an `Effect.fn('<operation>')` opened for a plain operation, or the current work span of `Machine.run` for a machine. Services called before and after the decision own the read and write spans.
