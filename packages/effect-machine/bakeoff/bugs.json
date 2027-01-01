@@ -1,0 +1,426 @@
+{
+  "purpose": "Bugs planted one at a time in the same two domains, written once with this library and once with Alchemy Domain. Committed before any library code it judges, and never edited after.",
+  "opponent": {
+    "package": "@alchemy.run/domain",
+    "version": "2.0.0-beta.88"
+  },
+  "levels": {
+    "typing": "the type checker refuses the file",
+    "check": "a test run finds it before anything ships: Alchemy Domain's prover and explorer, or this library's check",
+    "save": "it ships, and the running system refuses to store the result",
+    "never": "nothing reports it"
+  },
+  "order": [
+    "typing",
+    "check",
+    "save",
+    "never"
+  ],
+  "fairness": [
+    "Both sides state every rule in `rules`, in their own form. Neither side gets a rule the other was not given.",
+    "Alchemy Domain's column comes from running its type checker, `Verify` and `Explore` at the pinned version with faults on, never from its type checker alone.",
+    "The planted edit changes the same behaviour on both sides. An edit that cannot be written on one side counts as caught while typing there.",
+    "Each unbroken domain must pass on both sides. A report on an unbroken domain is a false alarm, and one false alarm fails this library.",
+    "Both sides run in the same job on the same machine. Each side's search settings are written once, before any bug is planted, and used for every bug, with repeated, reordered and rerun deliveries on. A search reports its settings, size and time. A bug found only after ten minutes on that machine counts as never.",
+    "Nobody may add a rule, widen a search or change a domain for one bug after seeing its result.",
+    "A catch at save ranks after a catch in a test, because the bug has already shipped.",
+    "B21 is stated the same way on both sides: with time moved a week past every due time, no transfer is still open. A missing deadline is a fault of the domain, not of a test setup."
+  ],
+  "domains": {
+    "bank": {
+      "source": "alchemy-run/alchemy examples/cloudflare-domain/packages/domain",
+      "parts": [
+        "Account",
+        "Transfer",
+        "Customer",
+        "UsernameClaim",
+        "registration across two records",
+        "transfer with approval, expiry and refund",
+        "main account on registration",
+        "refund of money settled on a closed account"
+      ],
+      "rules": {
+        "never-overdrawn": "An open account's balance is zero or more.",
+        "daily-limit": "Withdrawals in one day never pass 100000 cents.",
+        "closed-stays-closed": "A closed account never opens again.",
+        "money-leaves-by-two-doors": "A balance falls only by a withdrawal or a transfer's debit.",
+        "agents-change-owners": "Only an agent changes who owns an account.",
+        "own-account-only": "A customer withdraws, closes or sends money only from an account they own.",
+        "frozen-pays-nothing": "A frozen account's balance never falls.",
+        "no-money-lost": "Every cent debited by a transfer is credited, refunded or recorded as stranded, and no cent twice.",
+        "closing-loses-nothing": "An account closes only at a balance of zero.",
+        "large-needs-approval": "A transfer of 10000 cents or more debits only after an agent approves it.",
+        "every-transfer-ends": "Every transfer ends completed or failed, including one nobody approves.",
+        "ended-stays-ended": "A transfer that ended never changes again.",
+        "name-held-by-its-customer": "A claimed username and a registered customer name each other, and a held name never changes hands.",
+        "registered-has-account": "Every registered customer ends with a main account.",
+        "settlement-returned": "Money settled on a closed account is refunded.",
+        "event-tells-the-truth": "An event's amount is what the balance changed by, and its balance is the balance stored.",
+        "declared-outcomes-happen": "Every refusal and every event the bank declares can happen."
+      }
+    },
+    "order-taking": {
+      "source": "swlaschin/DomainModelingMadeFunctional src/OrderTaking",
+      "parts": [
+        "validate",
+        "price",
+        "acknowledge",
+        "events"
+      ],
+      "rules": {
+        "only-valid-orders-are-priced": "A price is worked out only from an order whose every field, address and product was checked.",
+        "units-in-range": "A widget is ordered in whole units from 1 to 1000.",
+        "kilograms-in-range": "A gizmo is ordered by weight from 0.05 to 100.00.",
+        "total-is-the-sum": "The amount to bill is the sum of every line's quantity times its price.",
+        "bill-in-range": "The amount to bill is from 0 to 10000.00.",
+        "billed-when-owed": "A billable event is recorded exactly when the amount to bill is above zero.",
+        "acknowledged-when-sent": "An acknowledgment event is recorded exactly when the letter was sent.",
+        "addresses-kept": "The billing event holds the billing address the customer gave.",
+        "failure-is-said": "An order that cannot be priced is refused with a pricing error and records nothing."
+      }
+    }
+  },
+  "bugs": [
+    {
+      "id": "B01",
+      "domain": "bank",
+      "rule": "never-overdrawn",
+      "kind": "arithmetic",
+      "bug": "Withdrawing does not compare the amount with the balance."
+    },
+    {
+      "id": "B02",
+      "domain": "bank",
+      "rule": "never-overdrawn",
+      "kind": "arithmetic",
+      "bug": "A transfer's debit allows one cent more than the balance."
+    },
+    {
+      "id": "B03",
+      "domain": "bank",
+      "rule": "daily-limit",
+      "kind": "arithmetic",
+      "bug": "The daily limit is compared with this withdrawal alone, not with the day's total."
+    },
+    {
+      "id": "B04",
+      "domain": "bank",
+      "rule": "daily-limit",
+      "kind": "arithmetic",
+      "bug": "The day's total is set to this withdrawal instead of added to, so the third withdrawal passes the limit."
+    },
+    {
+      "id": "B05",
+      "domain": "bank",
+      "rule": "money-leaves-by-two-doors",
+      "kind": "arithmetic",
+      "bug": "A received settlement is subtracted from the balance."
+    },
+    {
+      "id": "B06",
+      "domain": "bank",
+      "rule": "own-account-only",
+      "kind": "permission",
+      "bug": "A transfer's debit does not check who asked for it."
+    },
+    {
+      "id": "B07",
+      "domain": "bank",
+      "rule": "agents-change-owners",
+      "kind": "permission",
+      "bug": "A customer may change the owner of an account they own."
+    },
+    {
+      "id": "B08",
+      "domain": "bank",
+      "rule": "frozen-pays-nothing",
+      "kind": "permission",
+      "bug": "A transfer's debit ignores that the account is frozen."
+    },
+    {
+      "id": "B09",
+      "domain": "bank",
+      "rule": "closed-stays-closed",
+      "kind": "state",
+      "bug": "Opening is refused only for an open account, so a closed one opens again."
+    },
+    {
+      "id": "B10",
+      "domain": "bank",
+      "rule": "closing-loses-nothing",
+      "kind": "state",
+      "bug": "An account closes with money still in it."
+    },
+    {
+      "id": "B11",
+      "domain": "bank",
+      "rule": "no-money-lost",
+      "kind": "reorder",
+      "bug": "A credit that arrives before its destination account is opened is accepted, and the money is lost."
+    },
+    {
+      "id": "B12",
+      "domain": "bank",
+      "rule": "event-tells-the-truth",
+      "kind": "state",
+      "bug": "The withdrawal event carries the amount asked for, and the stored balance falls by one cent less."
+    },
+    {
+      "id": "B13",
+      "domain": "bank",
+      "rule": "declared-outcomes-happen",
+      "kind": "declared",
+      "bug": "The daily limit check is removed and its refusal stays declared."
+    },
+    {
+      "id": "B14",
+      "domain": "bank",
+      "rule": "settlement-returned",
+      "kind": "unanswered",
+      "bug": "Nothing reacts when money settles on a closed account."
+    },
+    {
+      "id": "B15",
+      "domain": "bank",
+      "rule": "closed-stays-closed",
+      "kind": "growth",
+      "bug": "A new command, unfreeze, is added without deciding about a closed account, and it turns a closed account into an open, empty one."
+    },
+    {
+      "id": "B16",
+      "domain": "bank",
+      "rule": "no-money-lost",
+      "kind": "sequence",
+      "bug": "A credit that is refused is not refunded."
+    },
+    {
+      "id": "B17",
+      "domain": "bank",
+      "rule": "no-money-lost",
+      "kind": "sequence",
+      "bug": "A refund to an account closed in the meantime is dropped instead of recorded as stranded."
+    },
+    {
+      "id": "B18",
+      "domain": "bank",
+      "rule": "no-money-lost",
+      "kind": "redelivery",
+      "bug": "The refund is sent under a new id each time, so a repeated delivery refunds twice."
+    },
+    {
+      "id": "B19",
+      "domain": "bank",
+      "rule": "ended-stays-ended",
+      "kind": "race",
+      "bug": "Expiry also fails a transfer that was approved a moment before."
+    },
+    {
+      "id": "B20",
+      "domain": "bank",
+      "rule": "large-needs-approval",
+      "kind": "boundary",
+      "bug": "Approval is asked above 10000 cents, so exactly 10000 goes through without it."
+    },
+    {
+      "id": "B21",
+      "domain": "bank",
+      "rule": "every-transfer-ends",
+      "kind": "liveness",
+      "bug": "Nobody sets the deadline, so an unapproved transfer waits for ever."
+    },
+    {
+      "id": "B22",
+      "domain": "bank",
+      "rule": "name-held-by-its-customer",
+      "kind": "race",
+      "bug": "Registration does not look at who holds the name, so two customers get one username."
+    },
+    {
+      "id": "B23",
+      "domain": "bank",
+      "rule": "name-held-by-its-customer",
+      "kind": "two-records",
+      "bug": "Registration records the customer and forgets the claim."
+    },
+    {
+      "id": "B24",
+      "domain": "bank",
+      "rule": "registered-has-account",
+      "kind": "redelivery",
+      "bug": "Opening the main account treats already open as a failure, so a repeated delivery blocks the customer's later events."
+    },
+    {
+      "id": "B25",
+      "domain": "bank",
+      "rule": "no-money-lost",
+      "kind": "order",
+      "bug": "The credit is sent before the debit is known to have worked."
+    },
+    {
+      "id": "B26",
+      "domain": "bank",
+      "rule": "event-tells-the-truth",
+      "kind": "state",
+      "bug": "A settlement on a frozen account records that the money was received, and the stored balance does not change."
+    },
+    {
+      "id": "B27",
+      "domain": "bank",
+      "rule": "daily-limit",
+      "kind": "large-value",
+      "bug": "A withdrawal of 73210 cents or more skips the daily limit, so every smaller amount behaves."
+    },
+    {
+      "id": "B28",
+      "domain": "bank",
+      "rule": "daily-limit",
+      "kind": "long-sequence",
+      "bug": "A transfer's refund sets the day's total back to zero, so the limit is passed only after opening, depositing, withdrawing, a failed transfer and withdrawing again."
+    },
+    {
+      "id": "O01",
+      "domain": "order-taking",
+      "rule": "only-valid-orders-are-priced",
+      "kind": "stage",
+      "bug": "Pricing takes the order as it arrived, before validation."
+    },
+    {
+      "id": "O02",
+      "domain": "order-taking",
+      "rule": "only-valid-orders-are-priced",
+      "kind": "stage",
+      "bug": "A product code with the right shape that does not exist is accepted."
+    },
+    {
+      "id": "O03",
+      "domain": "order-taking",
+      "rule": "units-in-range",
+      "kind": "boundary",
+      "bug": "A widget line of 1001 units is accepted."
+    },
+    {
+      "id": "O04",
+      "domain": "order-taking",
+      "rule": "kilograms-in-range",
+      "kind": "boundary",
+      "bug": "A gizmo's weight is checked with the widget's range."
+    },
+    {
+      "id": "O05",
+      "domain": "order-taking",
+      "rule": "total-is-the-sum",
+      "kind": "arithmetic",
+      "bug": "The total leaves out the last line when there are three or more."
+    },
+    {
+      "id": "O06",
+      "domain": "order-taking",
+      "rule": "bill-in-range",
+      "kind": "arithmetic",
+      "bug": "A total above 10000.00 is accepted."
+    },
+    {
+      "id": "O07",
+      "domain": "order-taking",
+      "rule": "billed-when-owed",
+      "kind": "boundary",
+      "bug": "A free order is billed."
+    },
+    {
+      "id": "O08",
+      "domain": "order-taking",
+      "rule": "acknowledged-when-sent",
+      "kind": "fact",
+      "bug": "The acknowledgment is recorded when the letter was not sent."
+    },
+    {
+      "id": "O09",
+      "domain": "order-taking",
+      "rule": "addresses-kept",
+      "kind": "swap",
+      "bug": "The billing event holds the shipping address."
+    },
+    {
+      "id": "O10",
+      "domain": "order-taking",
+      "rule": "failure-is-said",
+      "kind": "swallowed",
+      "bug": "A line that cannot be priced is priced at zero."
+    }
+  ],
+  "store_faults": {
+    "why": "Faults in a library's own storage, not in a domain. They are outside the contest. This library's store suite must catch each one on every store it supports.",
+    "source": "Published fixes of Alchemy Domain, by pull request number",
+    "faults": [
+      {
+        "id": "S01",
+        "from": 4844,
+        "fault": "A reader sees one record after a two-record decision and the other before it."
+      },
+      {
+        "id": "S02",
+        "from": 4913,
+        "fault": "A delivery fails while newer ones are listed, a newer one goes first, and the failed one is then skipped as old."
+      },
+      {
+        "id": "S03",
+        "from": 4919,
+        "fault": "The process stops after the save and before the wake-up is saved, so the follow-up never runs."
+      },
+      {
+        "id": "S04",
+        "from": 4461,
+        "fault": "A consumer that catches up takes event 3 before event 2 and then drops 2 as a repeat."
+      },
+      {
+        "id": "S05",
+        "from": 3609,
+        "fault": "A command sent again gets its answer, while its first delivery still waits."
+      },
+      {
+        "id": "S06",
+        "from": 3810,
+        "fault": "A command id is used again with other content and gets the first answer."
+      },
+      {
+        "id": "S07",
+        "from": null,
+        "fault": "Two saves from the same version both succeed."
+      },
+      {
+        "id": "S08",
+        "from": null,
+        "fault": "The state is saved and its events are not."
+      },
+      {
+        "id": "S09",
+        "from": null,
+        "fault": "A consumer does its work twice because its position is saved apart from the work."
+      }
+    ]
+  },
+  "win": {
+    "never_caught": "0: this library never misses a bug.",
+    "later_than_domain": "0: this library never catches a bug at a later level than Alchemy Domain.",
+    "false_alarms": "0: neither unbroken domain is reported.",
+    "earlier": "At least 8 bugs are refused while typing that Alchemy Domain finds only in a test.",
+    "not_claimed": "Alchemy Domain's solver proves a record's rules for every state and input. A search does not."
+  },
+  "save_guard": {
+    "why": "Outside the contest and never counted as earlier. It shows what the check at every save is worth when a caller goes round the types. Both libraries are run, and what each does is reported as measured.",
+    "cases": [
+      {
+        "id": "G01",
+        "case": "An open account with a balance of minus one is handed straight to the store."
+      },
+      {
+        "id": "G02",
+        "case": "An open account with 100001 cents withdrawn today is handed straight to the store."
+      },
+      {
+        "id": "G03",
+        "case": "A registered customer is handed to the store with a claim held by somebody else."
+      }
+    ]
+  }
+}
