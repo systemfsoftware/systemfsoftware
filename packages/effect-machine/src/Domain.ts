@@ -1,10 +1,14 @@
 import * as Duration from 'effect/Duration'
+import * as Effect from 'effect/Effect'
+import * as Option from 'effect/Option'
 import * as Predicate from 'effect/Predicate'
 import type * as Types from 'effect/Types'
+import { HandlingTypeId } from './Handling.js'
+import type { Handling } from './Handling.js'
 import { tagsOf } from './internal/schema-tags.js'
-import { refuseSharedTag } from './internal/tagged-data.js'
+import { refuseSharedName, refuseSharedTag } from './internal/tagged-data.js'
 import { PartTypeId, SentTypeId } from './Part.js'
-import type { AnyPart, CommandIn, EventIn, Part, RefusalOf, RefusalsOf } from './Part.js'
+import type { AnyPart, CommandIn, EventIn, FailureIn, Part, RefusalOf, RefusalsOf, ServicesIn } from './Part.js'
 import type { Leftover, Named, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
 
 export type {
@@ -72,7 +76,9 @@ type HappensIn<P extends AnyPart> = P extends
   { readonly reactionsTo: (happened: Happened<never, infer Event>) => object } ? Event
   : EventIn<P>
 
-export interface Domain<Command, Event, Refusals, Happens> extends Part<Command, Event, Refusals> {
+export interface Domain<Command, Event, Refusals, Happens, Failure, Services>
+  extends Part<Command, Event, Refusals, Failure, Services>
+{
   readonly reactionsTo: (happened: Happened<Command, Happens>) => ReadonlyArray<Reaction<Command>>
 }
 
@@ -81,7 +87,7 @@ export interface Declared<P extends AnyPart> {
     react: (
       to: Reacting<P>,
     ) => Table & Leftover<Exclude<KeysOf<Table>, TagOf<EventIn<P>>>, 'is not an event of this domain'>,
-  ) => Domain<CommandIn<P>, Published<EventIn<P>, Table>, RefusalsOf<P>, HappensIn<P>>
+  ) => Domain<CommandIn<P>, Published<EventIn<P>, Table>, RefusalsOf<P>, HappensIn<P>, FailureIn<P>, ServicesIn<P>>
 }
 
 type ReflectedAnswer = (said: Tagged) => ReadonlyArray<Reaction>
@@ -112,6 +118,21 @@ const send = ({ after = Duration.zero, command, refused = {} }: ReflectedMessage
   },
 })
 
+const within = (name: string) =>
+<Failure, Services>({ answers, run }: Handling<Failure, Services>): Handling<
+  Failure,
+  Services
+> => ({
+  answers,
+  run: (read) =>
+    run(({ key, record }) => read({ key, record: `${name}/${record}` })).pipe(
+      Effect.map(({ answer, writes }) => ({
+        answer,
+        writes: writes.map((write) => ({ ...write, record: `${name}/${write.record}` })),
+      })),
+    ),
+})
+
 const carries = (schemas: ReadonlyArray<TaggedSchema>, { _tag }: Tagged): boolean =>
   schemas.some((schema) => tagsOf(schema).includes(_tag))
 
@@ -122,6 +143,7 @@ export function make({ name, parts }: ReflectedShape): object {
   const owner = `domain "${name}"`
   const commands = parts.flatMap((part) => part.commands)
   const events = parts.flatMap((part) => part.events)
+  refuseSharedName({ owner, parts })
   refuseSharedTag({ owner, kind: 'commands', schemas: commands })
   refuseSharedTag({ owner, kind: 'events', schemas: events })
 
@@ -134,9 +156,11 @@ export function make({ name, parts }: ReflectedShape): object {
       }
       return {
         [PartTypeId]: (refusals: never) => refusals,
+        [HandlingTypeId]: (command: Tagged) =>
+          Option.map(Option.firstSomeOf(parts.map((part) => part[HandlingTypeId](command))), within(name)),
         name,
         commands,
-        events: events.filter((event) => tagsOf(event).every((tag) => table[tag] === publish)),
+        events: events.filter((event) => tagsOf(event).some((tag) => table[tag] === publish)),
         reactionsTo: (happened: Happened<Tagged, Tagged>) =>
           parts.filter((part) => carries(part.commands, happened.command)).flatMap((part) => [
             ...part.reactionsTo?.(happened) ?? [],

@@ -24,6 +24,7 @@ export const invoice = Lifecycle.make({
   name: 'Invoice',
   states: [Unpaid, Paid],
   initial: Unpaid,
+  key: () => 'only',
   commands: [Pay, Refund],
   events: [WasPaid, WasRefunded],
   errors: [AlreadyPaid, NotPaid],
