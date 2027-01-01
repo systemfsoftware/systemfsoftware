@@ -268,7 +268,7 @@
       "domain": "bank",
       "rule": "daily-limit",
       "kind": "large-value",
-      "bug": "A withdrawal of 73210 cents or more is not added to the day's total, so every smaller amount behaves."
+      "bug": "A withdrawal of 73210 cents or more skips the daily limit, so every smaller amount behaves."
     },
     {
       "id": "B28",
