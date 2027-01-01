@@ -4,9 +4,9 @@
 
 ```ts
 
-import { DummyRuleMap } from 'oxlint';
+import type { DummyRuleMap } from 'oxlint';
 import { OxlintOverride } from 'oxlint';
-import { Rule } from '@oxlint/plugins';
+import type { Rule } from '@oxlint/plugins';
 
 // @public (undocumented)
 const _default: {
