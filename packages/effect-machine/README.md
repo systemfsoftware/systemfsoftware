@@ -6,22 +6,25 @@ Write the business part of an [Effect](https://effect.website) program as types 
 pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 ```
 
-Needs `effect` 4 and Node 24.11 or later.
+Needs `effect` 4 and Node 24.11 or later. `Lifecycle`, `Process` and `Domain` come with the releases after `1.0.0-beta.4`.
+
+> [!NOTE]
+> Nothing here saves state or delivers a command yet. Your own code does that with the values these parts return.
 
 ## The parts
 
-| Part        | Use it for                                                                                |
-| ----------- | ----------------------------------------------------------------------------------------- |
-| `Lifecycle` | a thing with states, and its answer to every command in each                              |
-| `Process`   | work that goes through typed stages, with the outside facts gathered apart from the steps |
-| `Domain`    | lifecycles and processes joined, with what each event and each refusal causes             |
-| `Workflow`  | one pure decision: decoded data in, one of a closed set of outcomes or a typed error out  |
-| `Machine`   | a program that waits on outside work, a signal or a deadline                              |
-| `Failure`   | keeping a failure and its cause in the type, from the port that failed to the entry point |
+| Part        | Use it for                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| `Lifecycle` | a thing with states, and its answer to every command in each                                 |
+| `Process`   | work that goes through typed stages, with the outside facts gathered apart from the steps    |
+| `Domain`    | lifecycles and processes joined, with what each event and each refusal causes                |
+| `Workflow`  | one pure decision: decoded data in, one of a closed set of outcomes or a typed error out     |
+| `Machine`   | a program that waits on outside work, a signal or a deadline                                 |
+| `Failure`   | passing a failure on with its cause, reporting lost optional work, and marking your own bugs |
 
 ## How to think about them
 
-- **Start with the business.** Name its states, commands, events and refusals as schemas. A rule on a value is a check on its schema, so a value that breaks it is never made.
+- **Start with the business.** Name its states, commands, events and refusals as schemas. A rule on a value is a check on its schema, and a state or stage that breaks it is refused when it is entered.
 - **Keep decisions pure.** A rule gets plain data and returns plain data. It is tested by calling it, with no mock and no clock.
 - **Keep input and output at the edge.** A process gathers outside facts in one place, and its steps only see the result. Change where a fact comes from without touching a step.
 - **Everything is a plugin.** These parts name no database, queue or cloud. Choose those yourself and replace them when you like. There is no registry to join: each part is an ordinary value with a typed contract.
@@ -100,14 +103,14 @@ const send = Process.make({
 const sendAndDeliver = send.andThen(deliver)
 ```
 
-A step is pure. It gets the stage before it and the facts its own stage needs, and answers with that stage's data. `gather` is the only part that does I/O, so it can live in another file and change without touching a step. `run` answers with the last stage and the events, and fails with a declared error or one that a gathering names.
+A step is pure. It gets the stage before it and the facts its own stage needs, and answers with that stage's data. `gather` is the only part that does I/O, so it can live in another file and change without touching a step. `run` answers with the last stage and the events, and fails with a declared error, one that a gathering names, or `Process.IllegalStage`.
 
 Two processes join when the last stage of one is the command of the next. The result is a process again.
 
 These do not compile:
 
 - a skipped stage, or a step that takes an earlier stage;
-- a step that does I/O;
+- a step that returns an Effect;
 - a stage value written by hand;
 - a needed fact that nobody gathers, or that its step ignores;
 - an undeclared event or error;
@@ -142,9 +145,9 @@ const company = Domain.make({ name: 'Company', parts: [sales, mail] }).when(({ s
 
 Every event has one entry: the commands it causes, or `Domain.publish` when other domains may hear it. A sent command names its answer to every refusal it can get. A failure that is not a declared error, such as a database that is down, is not a refusal and is not asked for here.
 
-A finished domain is a part like any other. Domains join into a bigger one, which hears only what they publish.
+A finished domain is a part like any other. Domains join into a bigger one, which hears only what they publish. `make` throws when two parts accept the same command or show an event of the same name.
 
-`Domain` decides what follows and does nothing itself: `reactionsTo({ command, event })` takes a command with an event it caused, returns the commands to send, and a runtime of your choice sends them. An event goes only to the domain whose command caused it and to the ones around it that may hear it, so two domains can each keep a private event of the same name.
+`Domain` decides what follows and does nothing itself: `reactionsTo({ command, event })` takes a command with an event it caused, returns the reactions: each has the `command` to send, how long to wait in `after`, and `refused(refusal)` for what follows when it is refused. A runtime of your choice sends them. An event goes only to the domain whose command caused it and to the ones around it that may hear it, so two domains can each keep a private event of the same name.
 
 These do not compile:
 

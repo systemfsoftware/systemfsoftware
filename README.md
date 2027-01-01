@@ -5,18 +5,20 @@
 
 TypeScript libraries for writing a whole program the way _Domain Modeling Made Functional_ describes: the business is a set of types, its rules are pure functions, and everything that touches the outside world stays at the edge. Built on [Effect](https://effect.website).
 
+Say how a cancelled order answers one command, forget the other, and the program does not compile:
+
 ```typescript
 Cancelled: { Place: () => Lifecycle.stay() },
 // Property 'Cancel' is missing in type '{ Place: () => Lifecycle.Stay<never>; }'
 ```
 
-Forget what a cancelled order does with one command, and the program does not compile. Much of today's code is written by a model, faster than anyone can review it. So what a careful reviewer used to catch is caught here by something that runs every time.
+Much of today's code is written by a model, faster than anyone can review it. So what a careful reviewer used to catch is caught here by something that runs every time.
 
 ## Philosophy
 
-**What cannot happen cannot be written.** A state holds only the data it has in that state. A rule, such as "a balance is never below zero", is part of the type, so no code path can carry a value that breaks it.
+**What cannot happen cannot be written.** A state holds only the data it has in that state, so reading anything else does not compile. A rule on a value, such as "a balance is never below zero", is part of the state's schema: a change that would break it is refused, and the broken state is never handed on.
 
-**Decisions are pure. Input and output stay at the edge.** A rule gets plain data and answers with plain data. It reads no clock, database or network, so a test needs no mock and the same input always gives the same answer.
+**Decisions are pure. Input and output stay at the edge.** A rule gets plain data and answers with plain data. It takes no clock, database or network, so a test needs no mock and the same input always gives the same answer.
 
 **Every outcome has an answer.** Every command in every state, every event, every refusal. A missing one is a type error that names it, not a default branch.
 
@@ -34,7 +36,7 @@ First the words of the business: commands, events and one refusal. An amount is 
 import { Domain, Lifecycle, Process } from '@systemfsoftware/effect-machine'
 import { Result, Schema } from 'effect'
 
-import { askTheBank } from './bank.js'
+import { askTheBank } from './bank.js' // (total: number) => Effect<{ accepted: boolean }>
 
 const Cents = Schema.Int.check(Schema.isGreaterThan(0))
 
@@ -47,7 +49,7 @@ const WasCharged = Schema.TaggedStruct('WasCharged', { total: Cents })
 const Declined = Schema.TaggedStruct('Declined', {})
 ```
 
-An order is a lifecycle: what it can be, and its answer to every command in every state.
+An order is a lifecycle: what it can be, and its answer to every command in every state. `enter` moves to a state and says what happened; `stay` changes nothing.
 
 ```typescript
 const Basket = Lifecycle.state(Schema.TaggedStruct('Basket', {}))
@@ -74,7 +76,7 @@ const order = Lifecycle.make({
 })
 ```
 
-A payment is a process: typed stages, with the bank asked in one place, apart from the steps.
+A payment is a process: typed stages, each with a pure step. A stage says which outside facts it `needs`, and `gather` is the one place that fetches them.
 
 ```typescript
 const Settled = Process.stage(Schema.TaggedStruct('Settled', { total: Cents }))
@@ -106,12 +108,19 @@ export const shop = Domain.make({ name: 'Shop', parts: [order, payment] }).when(
 }))
 ```
 
-`order.decide` and `shop.reactionsTo` are plain functions: call them in a test and compare the answer. `askTheBank` is the only thing here that talks to anyone.
+Nothing here runs by itself. You call it:
+
+```typescript
+order.decide(order.initial, Place.make({ total: 500 })) // Result: the next state and its events, or a refusal
+payment.run(Charge.make({ total: 500 })) // Effect: asks the bank, then the last stage and its events
+```
+
+`askTheBank` is the only thing in this example that talks to anyone.
 
 Leave out `refused`, and the compiler says `Property 'refused' is missing` and names `Declined`. Leave out `WasCancelled`, and it names the event.
 
 > [!NOTE]
-> Saving state and delivering reactions are not part of the library yet. `reactionsTo` returns the commands to send, and your own code sends them.
+> Saving state and delivering reactions are not part of the library yet. `shop.reactionsTo({ command, event })` returns what to send and when, and your own code sends it.
 
 ## Install
 
@@ -119,7 +128,7 @@ Leave out `refused`, and the compiler says `Property 'refused' is missing` and n
 pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 ```
 
-`@systemfsoftware/effect-machine` is in beta, and its API can change between releases. The parts it holds, and what each one refuses, are in [its README](packages/effect-machine).
+Needs Node 24.11 or later. `@systemfsoftware/effect-machine` is in beta, and its API can change between releases. `Lifecycle`, `Process` and `Domain` come with the releases after `1.0.0-beta.4`. The parts it holds, and what each one refuses, are in [its README](packages/effect-machine).
 
 ## The rules in detail
 
