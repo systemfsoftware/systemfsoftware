@@ -1,3 +1,4 @@
+export * as Domain from './Domain.js'
 export * as Failure from './Failure.js'
 export * as Lifecycle from './Lifecycle.js'
 export * as Machine from './Machine.js'

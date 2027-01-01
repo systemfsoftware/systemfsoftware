@@ -5,6 +5,11 @@ export type Tagged = { readonly _tag: string }
 
 export type TagOf<T> = T extends { readonly _tag: infer Tag extends string } ? Tag : never
 
+export type Named<T, Tag> = Extract<T, { readonly _tag: Tag }>
+
+export type Leftover<Tags extends PropertyKey, Message extends string> = [Tags] extends [never] ? object
+  : { readonly [Tag in Tags & string as `${Tag} ${Message}`]: never }
+
 export type TaggedSchema = Schema.Constraint & { readonly Type: Tagged; readonly DecodingServices: never }
 
 export type StateSchema = Schema.Constraint & {

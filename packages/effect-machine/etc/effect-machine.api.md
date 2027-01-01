@@ -5,6 +5,11 @@
 ```ts
 
 // @public (undocumented)
+export namespace Domain {
+    export { Declared$2 as Declared, Domain, Happened, Message, Publish, Reacting, Reaction, Sent, make$3 as make, publish };
+}
+
+// @public (undocumented)
 export namespace Failure {
     export { Defect, DefectBrand, DefectClass, Top$1 as Top, bestEffort, bestEffortOr, die, wrap };
 }
@@ -21,12 +26,12 @@ export namespace Machine {
 
 // @public (undocumented)
 export namespace Process {
-    export { Declared, Done, Emitting, FactsSchema, Gathering, IllegalStage, Of, Process, Shape, Stage, make, stage };
+    export { Declared, Done, Emitting, FactsSchema, Following, Gathering, IllegalStage, Of, Process, Shape, Stage, make, stage };
 }
 
 // @public (undocumented)
 export namespace Workflow {
-    export { AtLeastTwoDistinct, AttributeKeyIsOtel, AttributeKeyRefusal, BadAttributeKeys, BadLabelledFields, BadOutcomeFields, CommandFieldsGuard, CommandSchema, DecisionFieldsGuard, DecisionLaw, DecisionSchema, EmptyMembers, EmptyOutcomesLaw, ErrorClassDecision, ErrorClassMembers, ErrorLaw, EventListLaw, ExclusiveDecisionLaw, ExclusiveOutcomes, HasLiteralTag, HasThreeMembers, Inhabited, InstrumentationBrand, InstrumentationMap, LabelledFieldRefusal, ListLabelMessage, ListLabelRefusal, ListedLabels, MadeWorkflow, NoErrorClassDecision, OneEmptyOutcome, OutcomeFieldsGuard, OutcomeMemberBadFields, OutcomeVariants, OwnFields, SchemaFieldNames, SingleVariantDecision, TaggedMembers, TaggedVariants, TwoEmptyOutcomes, UninhabitedDecision, UntaggedDecision, UntaggedError, Workflow, WorkflowBrand, WorkflowSchemas, WorkflowTypeId, decide, make$3 as make };
+    export { AtLeastTwoDistinct, AttributeKeyIsOtel, AttributeKeyRefusal, BadAttributeKeys, BadLabelledFields, BadOutcomeFields, CommandFieldsGuard, CommandSchema, DecisionFieldsGuard, DecisionLaw, DecisionSchema, EmptyMembers, EmptyOutcomesLaw, ErrorClassDecision, ErrorClassMembers, ErrorLaw, EventListLaw, ExclusiveDecisionLaw, ExclusiveOutcomes, HasLiteralTag, HasThreeMembers, Inhabited, InstrumentationBrand, InstrumentationMap, LabelledFieldRefusal, ListLabelMessage, ListLabelRefusal, ListedLabels, MadeWorkflow, NoErrorClassDecision, OneEmptyOutcome, OutcomeFieldsGuard, OutcomeMemberBadFields, OutcomeVariants, OwnFields, SchemaFieldNames, SingleVariantDecision, TaggedMembers, TaggedVariants, TwoEmptyOutcomes, UninhabitedDecision, UntaggedDecision, UntaggedError, Workflow, WorkflowBrand, WorkflowSchemas, WorkflowTypeId, decide, make$4 as make };
 }
 
 // (No @packageDocumentation comment for this package)

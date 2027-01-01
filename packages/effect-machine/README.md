@@ -320,6 +320,42 @@ The last check reads the type of an answer. Let TypeScript infer it: a return ty
 
 Data that breaks its stage's schema is refused as `Process.IllegalStage`, and so is a gathered fact that breaks its own schema.
 
+## A whole domain
+
+`Domain` joins lifecycles and processes into one bounded context, and says what each event causes.
+
+```typescript
+const sales = Domain.make({ name: 'Sales', parts: [invoice, pack] }).when(({ send }) => ({
+  WasPaid: ({ cents }) => [
+    send({
+      command: Pack.make({ cents }),
+      refused: { TooHeavy: () => [send({ command: Refund.make({}), refused: { NotPaid: () => [] } })] },
+    }),
+  ],
+  WasPacked: Domain.publish,
+  WasRefunded: Domain.publish,
+}))
+
+const company = Domain.make({ name: 'Company', parts: [sales, mail] }).when(({ send }) => ({
+  WasPacked: () => [send({ command: Remind.make({}), after: Duration.hours(24) })],
+  WasRefunded: () => [],
+  WasReminded: Domain.publish,
+}))
+```
+
+Every event has one entry: the commands it causes, or `Domain.publish` when other domains may hear it. A sent command names its answer to every refusal it can get. A failure that is not a declared error, such as a database that is down, is not a refusal and is not asked for here.
+
+A finished domain is a part like any other. Domains join into a bigger one, which hears only what they publish.
+
+`Domain` decides what follows and does nothing itself: `reactionsTo({ command, event })` takes a command with an event it caused, returns the commands to send, and a runtime of your choice sends them. An event goes only to the domain whose command caused it and to the ones around it that may hear it, so two domains can each keep a private event of the same name.
+
+These do not compile:
+
+- an event that nobody answers, or an answer to an event that never happens;
+- a sent command with a refusal that nobody answers;
+- a command that belongs to another domain;
+- an outer domain that answers an event an inner one did not publish.
+
 ## Tracing
 
 `Workflow.decide` opens no span. It records on the span the calling operation already has: the one an `Effect.fn('<operation>')` opened for a plain operation, or the current work span of `Machine.run` for a machine. Services called before and after the decision own the read and write spans.
