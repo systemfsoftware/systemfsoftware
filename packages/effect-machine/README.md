@@ -316,6 +316,8 @@ These do not compile:
 - an undeclared event or error;
 - a declared event or error that never happens, and the error names it.
 
+The last check reads the type of an answer. Let TypeScript infer it: a return type written wider than the answer hides an event that never happens.
+
 Data that breaks its stage's schema is refused as `Process.IllegalStage`, and so is a gathered fact that breaks its own schema.
 
 ## Tracing

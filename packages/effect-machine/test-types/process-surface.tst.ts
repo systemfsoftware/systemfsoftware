@@ -20,6 +20,7 @@ import {
   type Prices,
   pricesTheCommand,
   pricesWithoutAsking,
+  pricesWithoutLooking,
   ship,
   skipsValidation,
   steps,
@@ -67,7 +68,10 @@ describe('Process', () => {
 
   it('Should_Refuse_When_StepIgnoresTheFactsItsStageNeeds', () => {
     expect(order.steps(pricesWithoutAsking)).type.toRaiseError(
-      'Priced needs facts its step never takes',
+      'Priced.each is a fact its step never takes; take it or stop needing it',
+    )
+    expect(order.steps(pricesWithoutLooking)).type.toRaiseError(
+      'Priced.each is a fact its step never takes; take it or stop needing it',
     )
   })
 
@@ -95,7 +99,7 @@ describe('Process', () => {
 
   it('Should_Refuse_When_DeclaredErrorIsNeverReturned', () => {
     expect(emitting.gather(free)).type.toRaiseError(
-      'NoPrice is a declared error that no step answers with; return it or remove it',
+      'NoPrice is a declared error that no step or gathering answers with; return it or remove it',
     )
   })
 

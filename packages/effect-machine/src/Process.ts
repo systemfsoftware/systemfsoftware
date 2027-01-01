@@ -63,7 +63,6 @@ type GatherTable<Command, All extends Stages> = {
   ) => Effect.Effect<FactsOf<S>, Tagged, Top>
 }
 
-type Row = (...args: never) => object
 type AnswerOf<Fn> = Fn extends (...args: never) => infer Answer ? Answer : never
 type RefusalsIn<Steps> = {
   [Tag in keyof Steps]: AnswerOf<Steps[Tag]> extends Result.Result<object, infer Refusal> ? Refusal : never
@@ -80,11 +79,13 @@ type EventsIn<Emit> = AnswerOf<Emit> extends ReadonlyArray<infer Event> ? Event 
 type Leftover<Tags extends PropertyKey, Message extends string> = [Tags] extends [never] ? object
   : { readonly [Tag in Tags & string as `${Tag} ${Message}`]: never }
 
-type TakesNoFacts<Step> = Step extends Row ? Parameters<Step>['length'] extends 0 | 1 ? true : false : false
+type FactsTaken<Step> = Step extends (input: never, facts: infer Taken, ...rest: never) => object
+  ? keyof NonNullable<Taken>
+  : never
 
 type IgnoredFacts<Steps, Needing extends AnyStage> = Needing extends AnyStage
   ? StageTag<Needing> extends keyof Steps
-    ? TakesNoFacts<Steps[StageTag<Needing>]> extends true ? StageTag<Needing> : never
+    ? `${StageTag<Needing>}.${Exclude<keyof FactsOf<Needing>, FactsTaken<Steps[StageTag<Needing>]>> & string}`
   : never
   : never
 
@@ -121,7 +122,7 @@ export interface Gathering<Command, All extends Stages, Event, Refusal, StepRefu
       & Leftover<Exclude<keyof Gathers, StageTag<NeedingFacts<All[number]>>>, 'needs no facts; stop gathering them'>
       & Leftover<
         Exclude<TagOf<Refusal>, TagOf<StepRefusal | FailuresIn<Gathers>>>,
-        'is a declared error that no step answers with; return it or remove it'
+        'is a declared error that no step or gathering answers with; return it or remove it'
       >,
   ) => Process<Command, LastOf<All>, Event, StepRefusal | FailuresIn<Gathers> | IllegalStage, ServicesIn<Gathers>>
 }
@@ -142,7 +143,10 @@ export interface Declared<Command, All extends Stages, Event, Refusal> {
     steps:
       & Steps
       & Leftover<Exclude<keyof Steps, StageTag<All[number]>>, 'is not a stage of this process'>
-      & Leftover<IgnoredFacts<Steps, NeedingFacts<All[number]>>, 'needs facts its step never takes'>,
+      & Leftover<
+        IgnoredFacts<Steps, NeedingFacts<All[number]>>,
+        'is a fact its step never takes; take it or stop needing it'
+      >,
   ) => Emitting<Command, All, Event, Refusal, RefusalsIn<Steps>>
 }
 

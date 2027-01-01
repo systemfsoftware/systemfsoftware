@@ -59,6 +59,11 @@ export const whole = { Validated: validate, Priced: price }
 export const skipsValidation = { Priced: price }
 export const pricesTheCommand = { Validated: validate, Priced: priceTheCommand }
 export const pricesWithoutAsking = { Validated: validate, Priced: priceWithoutAsking }
+export const pricesWithoutLooking = {
+  Validated: validate,
+  Priced: ({ quantity }: Process.Of<typeof Validated>, facts: object) =>
+    Result.succeed({ quantity, total: Object.keys(facts).length }),
+}
 
 export const steps = order.steps(whole)
 export const emitting = steps.emits(placed)
