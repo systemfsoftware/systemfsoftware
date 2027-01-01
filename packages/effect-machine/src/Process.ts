@@ -1,0 +1,236 @@
+import type * as Brand from 'effect/Brand'
+import * as Effect from 'effect/Effect'
+import * as Result from 'effect/Result'
+import * as Schema from 'effect/Schema'
+import { oneTagOf, refuseSharedTag } from './internal/tagged-data.js'
+import { IllegalStage, NoFacts } from './Process.schema.js'
+import type { DataOf, OneTag, StateSchema, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
+
+export { IllegalStage } from './Process.schema.js'
+
+export type FactsSchema = Schema.Constraint & { readonly Type: object; readonly DecodingServices: never }
+
+export interface Stage<S extends StateSchema, Facts extends FactsSchema> {
+  readonly schema: S
+  readonly facts: Facts
+  readonly needs: <Needed extends FactsSchema>(facts: Needed) => Stage<S, Needed>
+}
+
+type AnyStage = Stage<StateSchema, FactsSchema>
+type StageTag<S extends AnyStage> = TagOf<S['schema']['Type']>
+type FactsOf<S extends AnyStage> = S['facts']['Type']
+
+export type Of<S extends AnyStage> = S extends AnyStage ? S['schema']['Rebuild']['Type'] & Brand.Brand<'Process.stage'>
+  : never
+
+const stageOf = <S extends StateSchema, Facts extends FactsSchema>(
+  { facts, schema }: { readonly schema: S; readonly facts: Facts },
+): Stage<S, Facts> => ({ schema, facts, needs: (needed) => stageOf({ schema, facts: needed }) })
+
+export const stage = <S extends StateSchema>(schema: S & OneTag<S>): Stage<S, typeof NoFacts> => {
+  oneTagOf(schema)
+  return stageOf<S, typeof NoFacts>({ schema, facts: NoFacts })
+}
+
+type Stages = readonly [AnyStage, ...ReadonlyArray<AnyStage>]
+
+type InputOf<Previous, Left extends ReadonlyArray<AnyStage>, Tag> = Left extends readonly [
+  infer Next extends AnyStage,
+  ...infer Rest extends ReadonlyArray<AnyStage>,
+] ? StageTag<Next> extends Tag ? Previous : InputOf<Of<Next>, Rest, Tag>
+  : never
+
+type LastOf<All extends ReadonlyArray<AnyStage>> = All extends readonly [
+  ...ReadonlyArray<AnyStage>,
+  infer Last extends AnyStage,
+] ? Of<Last>
+  : never
+
+type NeedingFacts<S extends AnyStage> = S extends AnyStage ? [keyof FactsOf<S>] extends [never] ? never : S : never
+
+type StepTable<Command, All extends Stages, Refusal> = {
+  readonly [S in All[number] as StageTag<S>]: (
+    input: InputOf<Command, All, StageTag<S>>,
+    facts: FactsOf<S>,
+  ) => Result.Result<DataOf<S['schema']>, Refusal>
+}
+
+type Top<A = unknown> = A
+
+type GatherTable<Command, All extends Stages> = {
+  readonly [S in NeedingFacts<All[number]> as StageTag<S>]: (
+    input: InputOf<Command, All, StageTag<S>>,
+  ) => Effect.Effect<FactsOf<S>, Tagged, Top>
+}
+
+type Row = (...args: never) => object
+type AnswerOf<Fn> = Fn extends (...args: never) => infer Answer ? Answer : never
+type RefusalsIn<Steps> = {
+  [Tag in keyof Steps]: AnswerOf<Steps[Tag]> extends Result.Result<object, infer Refusal> ? Refusal : never
+}[keyof Steps]
+type FailuresIn<Gathers> = {
+  [Tag in keyof Gathers]: AnswerOf<Gathers[Tag]> extends Effect.Effect<object, infer Failure, Top> ? Failure : never
+}[keyof Gathers]
+type ServicesIn<Gathers> = {
+  [Tag in keyof Gathers]: AnswerOf<Gathers[Tag]> extends Effect.Effect<object, Tagged, infer Services> ? Services
+    : never
+}[keyof Gathers]
+type EventsIn<Emit> = AnswerOf<Emit> extends ReadonlyArray<infer Event> ? Event : never
+
+type Leftover<Tags extends PropertyKey, Message extends string> = [Tags] extends [never] ? object
+  : { readonly [Tag in Tags & string as `${Tag} ${Message}`]: never }
+
+type TakesNoFacts<Step> = Step extends Row ? Parameters<Step>['length'] extends 0 | 1 ? true : false : false
+
+type IgnoredFacts<Steps, Needing extends AnyStage> = Needing extends AnyStage
+  ? StageTag<Needing> extends keyof Steps
+    ? TakesNoFacts<Steps[StageTag<Needing>]> extends true ? StageTag<Needing> : never
+  : never
+  : never
+
+export interface Done<Last, Event> {
+  readonly stage: Last
+  readonly events: ReadonlyArray<Event>
+}
+
+export interface Process<Command, Last, Event, Failure, Services> {
+  readonly name: string
+  readonly run: (command: Command) => Effect.Effect<Done<Last, Event>, Failure, Services>
+  readonly andThen: <NextLast, NextEvent, NextFailure, NextServices>(
+    next: Process<Last, NextLast, NextEvent, NextFailure, NextServices>,
+  ) => Process<Command, NextLast, Event | NextEvent, Failure | NextFailure, Services | NextServices>
+}
+
+export interface Shape<
+  Command extends TaggedSchema,
+  All extends Stages,
+  Events extends ReadonlyArray<TaggedSchema>,
+  Errors extends ReadonlyArray<TaggedSchema>,
+> {
+  readonly name: string
+  readonly command: Command
+  readonly stages: All
+  readonly events: Events
+  readonly errors: Errors
+}
+
+export interface Gathering<Command, All extends Stages, Event, Refusal, StepRefusal> {
+  readonly gather: <Gathers extends GatherTable<Command, All>>(
+    gathers:
+      & Gathers
+      & Leftover<Exclude<keyof Gathers, StageTag<NeedingFacts<All[number]>>>, 'needs no facts; stop gathering them'>
+      & Leftover<
+        Exclude<TagOf<Refusal>, TagOf<StepRefusal | FailuresIn<Gathers>>>,
+        'is a declared error that no step answers with; return it or remove it'
+      >,
+  ) => Process<Command, LastOf<All>, Event, StepRefusal | FailuresIn<Gathers> | IllegalStage, ServicesIn<Gathers>>
+}
+
+export interface Emitting<Command, All extends Stages, Event, Refusal, StepRefusal> {
+  readonly emits: <Emit extends (last: LastOf<All>) => ReadonlyArray<Event>>(
+    emit:
+      & Emit
+      & Leftover<
+        Exclude<TagOf<Event>, TagOf<EventsIn<Emit>>>,
+        'is a declared event that never happens; emit it or remove it'
+      >,
+  ) => Gathering<Command, All, EventsIn<Emit>, Refusal, StepRefusal>
+}
+
+export interface Declared<Command, All extends Stages, Event, Refusal> {
+  readonly steps: <Steps extends StepTable<Command, All, Refusal>>(
+    steps:
+      & Steps
+      & Leftover<Exclude<keyof Steps, StageTag<All[number]>>, 'is not a stage of this process'>
+      & Leftover<IgnoredFacts<Steps, NeedingFacts<All[number]>>, 'needs facts its step never takes'>,
+  ) => Emitting<Command, All, Event, Refusal, RefusalsIn<Steps>>
+}
+
+interface ReflectedShape {
+  readonly name: string
+  readonly command: TaggedSchema
+  readonly stages: ReadonlyArray<AnyStage>
+  readonly events: ReadonlyArray<TaggedSchema>
+  readonly errors: ReadonlyArray<TaggedSchema>
+}
+type ReflectedStep = (input: Tagged, facts: object) => Result.Result<object, Tagged>
+type ReflectedSteps = Readonly<Record<string, ReflectedStep>>
+type ReflectedEmit = (last: Tagged) => ReadonlyArray<Tagged>
+type ReflectedGathers = Readonly<Record<string, (input: Tagged) => Effect.Effect<object, Tagged>>>
+
+const processOf = <Command, Last, Event, Failure, Services>(
+  { name, run }: Pick<Process<Command, Last, Event, Failure, Services>, 'name' | 'run'>,
+): Process<Command, Last, Event, Failure, Services> => ({
+  name,
+  run,
+  andThen: (next) =>
+    processOf({
+      name: `${name}, then ${next.name}`,
+      run: (command) =>
+        run(command).pipe(
+          Effect.flatMap(({ events, stage: last }) =>
+            next.run(last).pipe(
+              Effect.map((done) => ({ stage: done.stage, events: [...events, ...done.events] })),
+            )
+          ),
+        ),
+    }),
+})
+
+const advancerOf = ({ facts, name, schema }: AnyStage & { readonly name: string }) => {
+  const tag = oneTagOf(schema)
+  const illegal = (message: string) => IllegalStage.make({ process: name, stage: tag, issue: message })
+  const readFacts = Schema.decodeUnknownResult(Schema.toType(facts))
+  const reach = Schema.decodeUnknownResult(Schema.toType(Schema.brand('Process.stage')(schema)))
+  return ({ gathers, steps }: { readonly gathers: ReflectedGathers; readonly steps: ReflectedSteps }) => {
+    const step = steps[tag] ?? (() => Result.fail(illegal('it has no step')))
+    return (input: Tagged) =>
+      (gathers[tag]?.(input) ?? Effect.succeed({})).pipe(
+        Effect.flatMap((gathered) =>
+          Effect.fromResult(
+            readFacts(gathered).pipe(
+              Result.mapError(({ message }) => illegal(`a gathered fact is wrong: ${message}`)),
+              Result.flatMap((known) => step(input, known)),
+              Result.flatMap((data) =>
+                reach({ ...data, _tag: tag }).pipe(Result.mapError(({ message }) => illegal(message)))
+              ),
+            ),
+          )
+        ),
+      )
+  }
+}
+
+export function make<
+  const Command extends TaggedSchema,
+  const All extends Stages,
+  const Events extends ReadonlyArray<TaggedSchema>,
+  const Errors extends ReadonlyArray<TaggedSchema>,
+>(
+  shape: Shape<Command, All, Events, Errors>,
+): Declared<Command['Type'], All, Events[number]['Type'], Errors[number]['Type']>
+export function make({ errors, events, name, stages }: ReflectedShape): object {
+  const owner = `process "${name}"`
+  refuseSharedTag({ owner, kind: 'stages', schemas: stages.map(({ schema }) => schema) })
+  refuseSharedTag({ owner, kind: 'events', schemas: events })
+  refuseSharedTag({ owner, kind: 'errors', schemas: errors })
+  const advancers = stages.map((each) => advancerOf({ ...each, name }))
+
+  return {
+    steps: (steps: ReflectedSteps) => ({
+      emits: (emit: ReflectedEmit) => ({
+        gather: (gathers: ReflectedGathers) => {
+          const advances = advancers.map((advancer) => advancer({ gathers, steps }))
+          const start = (command: Tagged): Effect.Effect<Tagged, Tagged> => Effect.succeed(command)
+          return processOf({
+            name,
+            run: (command: Tagged) =>
+              advances.reduce((reached, advance) => Effect.flatMap(reached, advance), start(command)).pipe(
+                Effect.map((last) => ({ stage: last, events: emit(last) })),
+              ),
+          })
+        },
+      }),
+    }),
+  }
+}

@@ -2,32 +2,15 @@ import type * as Brand from 'effect/Brand'
 import * as Predicate from 'effect/Predicate'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
-import { tagsOf } from './internal/schema-tags.js'
+import { oneTagOf, refuseSharedTag } from './internal/tagged-data.js'
 import { IllegalState } from './Lifecycle.schema.js'
-import type { AtLeastTwoDistinct } from './Workflow.js'
+import type { DataOf, OneTag, StateSchema, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
 
 export { IllegalState } from './Lifecycle.schema.js'
 
-type Tagged = { readonly _tag: string }
-type TagOf<T> = T extends { readonly _tag: infer Tag extends string } ? Tag : never
 type Named<T, Tag> = Extract<T, { readonly _tag: Tag }>
 
-export type TaggedSchema = Schema.Constraint & { readonly Type: Tagged; readonly DecodingServices: never }
-
-export type StateSchema = Schema.Constraint & {
-  readonly Type: Tagged
-  readonly Rebuild: Schema.Constraint & { readonly Type: Tagged }
-  readonly DecodingServices: never
-  readonly fields: Schema.Struct.Fields
-}
-
-type OneTag<S extends StateSchema> = string extends TagOf<S['Type']>
-  ? { readonly 'a state carries one literal tag, not string': never }
-  : true extends AtLeastTwoDistinct<TagOf<S['Type']>>
-    ? { readonly 'a state carries one literal tag, not several': never }
-  : object
-
-type DataOf<S extends StateSchema> = Omit<S['Type'], '_tag'>
+export type { StateSchema, TaggedSchema } from './TaggedData.js'
 
 export interface State<S extends StateSchema> {
   readonly schema: S
@@ -60,14 +43,11 @@ export interface Move<S extends StateSchema, Event> extends Change<'Move', Event
 export interface Stay<Event> extends Change<'Stay', Event> {}
 
 export const state = <S extends StateSchema>(schema: S & OneTag<S>): State<S> => {
-  const tags = tagsOf(schema)
-  if (tags.length !== 1) {
-    throw new TypeError(`a state carries one literal tag, and this one has ${tags.length}: [${tags.join(', ')}]`)
-  }
+  const tag = oneTagOf(schema)
   const make = Schema.decodeUnknownResult(Schema.toType(Schema.brand('Lifecycle.state')(schema)))
   return {
     schema,
-    enter: (data, events) => ({ [ChangeTypeId]: 'Move', state: make({ ...data, _tag: tags[0] }), events }),
+    enter: (data, events) => ({ [ChangeTypeId]: 'Move', state: make({ ...data, _tag: tag }), events }),
   }
 }
 
@@ -169,12 +149,6 @@ const isChange = (answer: ReflectedChange | Tagged): answer is ReflectedChange =
 
 const isMove = (change: ReflectedChange): change is Move<StateSchema, Tagged> => change[ChangeTypeId] === 'Move'
 
-const refuseSharedTag = (name: string, kind: string, schemas: ReadonlyArray<object>): void => {
-  const tags = schemas.flatMap((schema) => tagsOf(schema))
-  const shared = tags.find((tag, index) => tags.indexOf(tag) !== index)
-  if (shared !== undefined) throw new TypeError(`lifecycle "${name}": two ${kind} share the _tag "${shared}"`)
-}
-
 export function make<
   const States extends ReadonlyArray<AnyState>,
   const Commands extends ReadonlyArray<TaggedSchema>,
@@ -184,10 +158,11 @@ export function make<
   shape: Shape<States, Commands, Events, Errors>,
 ): Declared<States[number], Commands[number]['Type'], Events[number]['Type'], Errors[number]['Type']>
 export function make({ commands, errors, events, initial, name, states }: ReflectedShape): object {
-  refuseSharedTag(name, 'states', states.map(({ schema }) => schema))
-  refuseSharedTag(name, 'commands', commands)
-  refuseSharedTag(name, 'events', events)
-  refuseSharedTag(name, 'errors', errors)
+  const owner = `lifecycle "${name}"`
+  refuseSharedTag({ owner, kind: 'states', schemas: states.map(({ schema }) => schema) })
+  refuseSharedTag({ owner, kind: 'commands', schemas: commands })
+  refuseSharedTag({ owner, kind: 'events', schemas: events })
+  refuseSharedTag({ owner, kind: 'errors', schemas: errors })
 
   const illegal = ({ message }: { readonly message: string }) => IllegalState.make({ lifecycle: name, issue: message })
   const read = Schema.decodeUnknownResult(Schema.Union(states.map(({ schema }) => schema)))
