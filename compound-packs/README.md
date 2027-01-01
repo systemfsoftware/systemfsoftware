@@ -24,7 +24,7 @@ Always/never prose a planner or reviewer can quote.
 - `applies_when` is matched semantically, so write situations in the words a task would use, one per line, not topic labels.
 - The body is short, prescriptive always/never prose, with at most a short WRONG/RIGHT example. A pack may add one worked-example rule file whose body is a whole, copyable set of files, so that no agent needs another repository to follow the pack. Incident narratives, history and evidence stay out of it; subfolders are storage the resolver never reads, and git history holds the rest.
 - Keep rules in one pack disjoint. Where two rules share a fix, merge them; a carve-out belongs in the broader rule's text too.
-- Configuration (a config value, an environment or Doppler variable, a workflow's shape, a version pin, an allowlist) gets no rule that demands a test, check or gate for it (testing pack: `configuration-gets-no-test-and-no-gate.md`).
+- Configuration (a config value, an environment variable, a workflow's shape, a version pin, an allowlist) gets no rule that demands a test, check or gate for it (testing pack: `configuration-gets-no-test-and-no-gate.md`).
 
 A pack's `README.md` describes the pack. The resolver ignores it.
 
