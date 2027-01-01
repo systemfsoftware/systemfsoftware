@@ -6,6 +6,7 @@ import * as SchemaAST from 'effect/SchemaAST'
 import type { Top } from './Failure.js'
 import { brandMapOf, decideWithTrace, isRecord } from './internal/decision-trace.js'
 import type { LabelsByTag, ReflectedRecord } from './internal/decision-trace.js'
+import { tagsOf } from './internal/schema-tags.js'
 import { InstrumentationBrand, WorkflowTypeId } from './WorkflowBrand.js'
 import type { InstrumentationMap, WorkflowBrand } from './WorkflowBrand.js'
 
@@ -120,21 +121,6 @@ const eventsHeldBy = (schema: ReflectedRecord): ReadonlyArray<ReflectedRecord> =
 const eventsUnder = (schema: ReflectedRecord) => isNeverSchema(schema) ? [] : eventsHeldBy(schema)
 
 const eventsOf = <S>(schema: S): ReadonlyArray<ReflectedRecord> => isRecord(schema) ? eventsUnder(schema) : []
-
-const partOf = <Value>(value: Value, key: string) => isRecord(value) ? value[key] : undefined
-
-const stringIn = <Value>(value: Value): ReadonlyArray<string> => typeof value === 'string' ? [value] : []
-
-const literalOf = (ast: SchemaAST.AST): ReadonlyArray<string> => SchemaAST.isLiteral(ast) ? stringIn(ast.literal) : []
-
-const literalsOf = (ast: SchemaAST.AST): ReadonlyArray<string> =>
-  SchemaAST.isUnion(ast) ? ast.types.flatMap(literalsOf) : literalOf(ast)
-
-// The `_tag`s an event class's instances can carry. Only a schema that shows its `fields` has any.
-const tagsOf = (event: ReflectedRecord): ReadonlyArray<string> => {
-  const ast = partOf(partOf(event['fields'], '_tag'), 'ast')
-  return SchemaAST.isAST(ast) ? literalsOf(ast) : []
-}
 
 const unreadableEventMessage = (name: string): string =>
   `workflow "${name}": make cannot read the class of an event in its answer, so that class's labels would be lost; list the class itself, not a schema that defers or rebuilds it (Schema.suspend, .annotate, .check)`
