@@ -1,5 +1,6 @@
 import { Lifecycle } from '@systemfsoftware/effect-machine'
 import type { Result } from 'effect/Result'
+import * as Schema from 'effect/Schema'
 import { describe, expect, it } from 'tstyche'
 
 import {
@@ -9,11 +10,15 @@ import {
   closedWithoutClose,
   Deposit,
   deposited,
+  NeverDeclared,
   NotOpen,
   Open,
   open,
   Opened,
+  openNeverRecordsDeposit,
   openNeverRefusesClose,
+  type Stay,
+  told,
   Undeclared,
   Unopened,
   unopened,
@@ -47,12 +52,30 @@ describe('Lifecycle', () => {
   })
 
   it('Should_Refuse_When_DeclaredErrorIsNeverReturned', () => {
-    expect(cells).type.not.toBeCallableWith({ Unopened: unopened, Open: openNeverRefusesClose, Closed: closed })
+    expect(cells({ Unopened: unopened, Open: openNeverRefusesClose, Closed: closed })).type.toRaiseError(
+      'no cell answers with the error BalanceNotZero; return it or remove it',
+    )
   })
 
   it('Should_Refuse_When_DeclaredEventNeverHappens', () => {
-    const silent = { ...open, Deposit: () => Lifecycle.stay() }
-    expect(cells).type.not.toBeCallableWith({ Unopened: unopened, Open: silent, Closed: closed })
+    expect(cells({ Unopened: unopened, Open: openNeverRecordsDeposit, Closed: closed })).type.toRaiseError(
+      'no cell answers with the event Deposited; return it or remove it',
+    )
+  })
+
+  it('Should_Refuse_When_CellRecordsAnUndeclaredEvent', () => {
+    const undeclared = { ...closed, Close: () => Lifecycle.stay(NeverDeclared.make({})) }
+    expect(cells).type.not.toBeCallableWith({ Unopened: unopened, Open: open, Closed: undeclared })
+  })
+
+  it('Should_Refuse_When_StateHasNoSingleLiteralTag', () => {
+    expect(Lifecycle.state).type.toBeCallableWith(Schema.TaggedStruct('Open', {}))
+    expect(Lifecycle.state).type.not.toBeCallableWith(Schema.Struct({ _tag: Schema.String }))
+    expect(Lifecycle.state).type.not.toBeCallableWith(Schema.Struct({ _tag: Schema.Literals(['Open', 'Reopened']) }))
+  })
+
+  it('Should_KeepTheRefusal_When_ErrorIsNamedLikeAChange', () => {
+    expect<FailureOf<typeof told>>().type.toBe<Stay | Lifecycle.IllegalState>()
   })
 
   it('Should_Refuse_When_MoveLeavesOutTheDataOfItsState', () => {

@@ -240,6 +240,8 @@ const Empty = Lifecycle.state(Schema.TaggedStruct('Empty', {}))
 const Filling = Lifecycle.state(Schema.TaggedStruct('Filling', { litres: Litres }))
 const Sealed = Lifecycle.state(Schema.TaggedStruct('Sealed', {}))
 
+const tankSealed = () => TankSealed.make({})
+
 const tank = Lifecycle.make({
   name: 'Tank',
   states: [Empty, Filling, Sealed],
@@ -256,7 +258,7 @@ const tank = Lifecycle.make({
     Pour: (filling, { litres }) => Filling.enter({ litres: filling.litres + litres }, [Poured.make({ litres })]),
     Seal: () => Sealed.enter({}, [WasSealed.make({})]),
   },
-  Sealed: Lifecycle.refuse({ commands: ['Pour', 'Seal'], with: () => TankSealed.make({}) }),
+  Sealed: { Pour: tankSealed, Seal: tankSealed },
 })
 
 const answer = tank.decide(tank.initial, Pour.make({ litres: 4 }))
@@ -273,7 +275,7 @@ These do not compile:
 - a first state that already holds data;
 - a state value written by hand instead of entered.
 
-A next state that breaks its schema is refused as `Lifecycle.IllegalState` and never returned.
+A next state that breaks its schema is refused as `Lifecycle.IllegalState` and never returned. `enter` takes every field of the state; it applies no schema defaults. `make` throws for a declaration that can never work: two states, commands, events or errors with one tag, or a first state that breaks its own schema.
 
 ## Tracing
 

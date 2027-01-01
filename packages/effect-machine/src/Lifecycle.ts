@@ -1,10 +1,10 @@
 import type * as Brand from 'effect/Brand'
-import * as Match from 'effect/Match'
+import * as Predicate from 'effect/Predicate'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
-import * as SchemaParser from 'effect/SchemaParser'
 import { tagsOf } from './internal/schema-tags.js'
 import { IllegalState } from './Lifecycle.schema.js'
+import type { AtLeastTwoDistinct } from './Workflow.js'
 
 export { IllegalState } from './Lifecycle.schema.js'
 
@@ -21,7 +21,13 @@ export type StateSchema = Schema.Constraint & {
   readonly fields: Schema.Struct.Fields
 }
 
-type DataOf<S extends StateSchema> = Omit<S['~type.make.in'], '_tag'>
+type OneTag<S extends StateSchema> = string extends TagOf<S['Type']>
+  ? { readonly 'a state carries one literal tag, not string': never }
+  : true extends AtLeastTwoDistinct<TagOf<S['Type']>>
+    ? { readonly 'a state carries one literal tag, not several': never }
+  : object
+
+type DataOf<S extends StateSchema> = Omit<S['Type'], '_tag'>
 
 export interface State<S extends StateSchema> {
   readonly schema: S
@@ -40,25 +46,33 @@ type Made<S extends StateSchema> = S['Rebuild']['Type'] & Brand.Brand<'Lifecycle
 
 export type Of<S extends AnyState> = Made<S['schema']>
 
-export interface Move<S extends StateSchema, Event> {
-  readonly _tag: 'Move'
+const ChangeTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Lifecycle/Change')
+
+interface Change<Kind extends 'Move' | 'Stay', Event> {
+  readonly [ChangeTypeId]: Kind
+  readonly events: ReadonlyArray<Event>
+}
+
+export interface Move<S extends StateSchema, Event> extends Change<'Move', Event> {
   readonly state: Result.Result<Made<S>, Schema.SchemaError>
-  readonly events: ReadonlyArray<Event>
 }
 
-export interface Stay<Event> {
-  readonly _tag: 'Stay'
-  readonly events: ReadonlyArray<Event>
-}
+export interface Stay<Event> extends Change<'Stay', Event> {}
 
-export const state = <S extends StateSchema>(schema: S): State<S> => {
-  const [tag] = tagsOf(schema)
+export const state = <S extends StateSchema>(schema: S & OneTag<S>): State<S> => {
+  const tags = tagsOf(schema)
+  if (tags.length !== 1) {
+    throw new TypeError(`a state carries one literal tag, and this one has ${tags.length}: [${tags.join(', ')}]`)
+  }
   const make = Schema.decodeUnknownResult(Schema.toType(Schema.brand('Lifecycle.state')(schema)))
-  return { schema, enter: (data, events) => ({ _tag: 'Move', state: make({ ...data, _tag: tag }), events }) }
+  return {
+    schema,
+    enter: (data, events) => ({ [ChangeTypeId]: 'Move', state: make({ ...data, _tag: tags[0] }), events }),
+  }
 }
 
 export const stay = <const Events extends ReadonlyArray<Tagged>>(...events: Events): Stay<Events[number]> => ({
-  _tag: 'Stay',
+  [ChangeTypeId]: 'Stay',
   events,
 })
 
@@ -78,10 +92,9 @@ type AnswersTo<Cells, Command> = {
 type AnswersIn<Cells> = { [S in keyof Cells]: { [C in keyof Cells[S]]: AnswerOf<Cells[S][C]> }[keyof Cells[S]] }[
   keyof Cells
 ]
-type RefusalIn<Answer> = Exclude<Answer, { readonly _tag: 'Move' | 'Stay' }>
-type EventIn<Answer> = Answer extends { readonly _tag: 'Move' | 'Stay'; readonly events: ReadonlyArray<infer Event> }
-  ? Event
-  : never
+type AnyChange = { readonly [ChangeTypeId]: 'Move' | 'Stay' }
+type RefusalIn<Answer> = Exclude<Answer, AnyChange>
+type EventIn<Answer> = Answer extends AnyChange & { readonly events: ReadonlyArray<infer Event> } ? Event : never
 
 export type RefusalsIn<Cells, Command> = {
   readonly [C in TagOf<Command>]: RefusalIn<AnswersTo<Cells, C>>
@@ -108,7 +121,7 @@ export interface Lifecycle<States extends AnyState, Command, Event, Refusals> {
     state: Of<States>,
     command: C,
   ): Result.Result<Moved<States, Event>, Refusals[TagOf<C> & keyof Refusals] | IllegalState>
-  restore(this: void, stored: object): Result.Result<Of<States>, IllegalState>
+  restore<Row>(this: void, stored: Row): Result.Result<Of<States>, IllegalState>
 }
 
 type WithoutData<States extends AnyState> = States extends AnyState
@@ -138,14 +151,28 @@ export interface Declared<States extends AnyState, Command, Event, Refusal> {
   ) => Lifecycle<States, Command, Event, RefusalsIn<Cells, Command>>
 }
 
-type ReflectedAnswer = Move<StateSchema, Tagged> | Stay<Tagged> | Tagged | undefined
-type ReflectedCell = (state: Tagged, command: Tagged) => ReflectedAnswer
+type ReflectedChange = Move<StateSchema, Tagged> | Stay<Tagged>
+type ReflectedCell = (state: Tagged, command: Tagged) => ReflectedChange | Tagged
 type ReflectedCells = Readonly<Record<string, Readonly<Record<string, ReflectedCell>>>>
 
 interface ReflectedShape {
   readonly name: string
-  readonly states: ReadonlyArray<{ readonly schema: StateSchema }>
-  readonly initial: { readonly schema: StateSchema }
+  readonly states: ReadonlyArray<AnyState>
+  readonly initial: AnyState
+  readonly commands: ReadonlyArray<TaggedSchema>
+  readonly events: ReadonlyArray<TaggedSchema>
+  readonly errors: ReadonlyArray<TaggedSchema>
+}
+
+const isChange = (answer: ReflectedChange | Tagged): answer is ReflectedChange =>
+  Predicate.hasProperty(answer, ChangeTypeId)
+
+const isMove = (change: ReflectedChange): change is Move<StateSchema, Tagged> => change[ChangeTypeId] === 'Move'
+
+const refuseSharedTag = (name: string, kind: string, schemas: ReadonlyArray<object>): void => {
+  const tags = schemas.flatMap((schema) => tagsOf(schema))
+  const shared = tags.find((tag, index) => tags.indexOf(tag) !== index)
+  if (shared !== undefined) throw new TypeError(`lifecycle "${name}": two ${kind} share the _tag "${shared}"`)
 }
 
 export function make<
@@ -156,34 +183,39 @@ export function make<
 >(
   shape: Shape<States, Commands, Events, Errors>,
 ): Declared<States[number], Commands[number]['Type'], Events[number]['Type'], Errors[number]['Type']>
-export function make({ initial, name, states }: ReflectedShape): object {
+export function make({ commands, errors, events, initial, name, states }: ReflectedShape): object {
+  refuseSharedTag(name, 'states', states.map(({ schema }) => schema))
+  refuseSharedTag(name, 'commands', commands)
+  refuseSharedTag(name, 'events', events)
+  refuseSharedTag(name, 'errors', errors)
+
   const illegal = ({ message }: { readonly message: string }) => IllegalState.make({ lifecycle: name, issue: message })
   const read = Schema.decodeUnknownResult(Schema.Union(states.map(({ schema }) => schema)))
+  const first = initial.enter({}, []).state
+  if (Result.isFailure(first)) throw new TypeError(illegal(first.failure).message)
+
+  const follow = (current: Tagged, change: ReflectedChange) =>
+    isMove(change)
+      ? change.state.pipe(
+        Result.mapBoth({ onFailure: illegal, onSuccess: (next) => ({ state: next, events: change.events }) }),
+      )
+      : Result.succeed({ state: current, events: change.events })
+
   return {
-    cells: (cells: ReflectedCells) => ({
-      name,
-      initial: SchemaParser.make(initial.schema)({}),
-      decide: (current: Tagged, command: Tagged) =>
-        Match.value(cells[current._tag]?.[command._tag]?.(current, command)).pipe(
-          Match.when(undefined, () => Result.fail(illegal({ message: `${current._tag} has no cells` }))),
-          Match.tag(
-            'Move',
-            ({ events, state }) =>
-              state.pipe(Result.mapBoth({ onFailure: illegal, onSuccess: (next) => ({ state: next, events }) })),
-          ),
-          Match.tag('Stay', ({ events }) => Result.succeed({ state: current, events })),
-          Match.orElse((refusal) => Result.fail(refusal)),
-        ),
-      restore: (stored: object) => read(stored).pipe(Result.mapError(illegal)),
-    }),
+    cells: (cells: ReflectedCells) => {
+      const table = new Map(Object.entries(cells).map(([tag, row]) => [tag, new Map(Object.entries(row))]))
+      return {
+        name,
+        initial: first.success,
+        decide: (current: Tagged, command: Tagged) => {
+          const answer = table.get(current._tag)?.get(command._tag)?.(current, command)
+          if (answer === undefined) {
+            return Result.fail(illegal({ message: `${current._tag} has no cell for ${command._tag}` }))
+          }
+          return isChange(answer) ? follow(current, answer) : Result.fail(answer)
+        },
+        restore: <Row>(stored: Row) => read(stored).pipe(Result.mapError(illegal)),
+      }
+    },
   }
-}
-
-type RefusesAll<Refusal, Tags extends string> = { readonly [Tag in Tags]: () => Refusal }
-
-export function refuse<Refusal extends Tagged, const Tags extends ReadonlyArray<string>>(
-  cells: { readonly commands: Tags; readonly with: () => Refusal },
-): RefusesAll<Refusal, Tags[number]>
-export function refuse(cells: { readonly commands: ReadonlyArray<string>; readonly with: () => Tagged }) {
-  return Object.fromEntries(cells.commands.map((tag) => [tag, cells.with]))
 }

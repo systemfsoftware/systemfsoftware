@@ -27,6 +27,9 @@ export class BalanceNotZero
     balance: Balance,
   })
 {}
+export class NeverDeclared
+  extends Schema.TaggedClass<NeverDeclared, { readonly brand: unique symbol }>()('NeverDeclared', {})
+{}
 export class Undeclared extends Schema.TaggedError<Undeclared, { readonly brand: unique symbol }>()('Undeclared', {}) {}
 
 export const account = Lifecycle.make({
@@ -43,7 +46,8 @@ const alreadyOpen = () => AlreadyOpen.make({})
 
 export const unopened = {
   OpenAccount: () => Open.enter({ balance: 0 }, [Opened.make({})]),
-  ...Lifecycle.refuse({ commands: ['Deposit', 'Close'], with: notOpen }),
+  Deposit: notOpen,
+  Close: notOpen,
 }
 
 export const open = {
@@ -59,15 +63,25 @@ export const openNeverRefusesClose = {
   Close: () => Closed.enter({}, [WasClosed.make({})]),
 }
 
-export const closed = {
-  OpenAccount: alreadyOpen,
-  ...Lifecycle.refuse({ commands: ['Deposit', 'Close'], with: notOpen }),
+export const openNeverRecordsDeposit = {
+  ...open,
+  Deposit: (state: Lifecycle.Of<typeof Open>, { amount }: typeof Deposit.Type) =>
+    Open.enter({ balance: state.balance + amount }, []),
 }
 
-export const closedWithoutClose = {
-  OpenAccount: alreadyOpen,
-  ...Lifecycle.refuse({ commands: ['Deposit'], with: notOpen }),
-}
+export const closed = { OpenAccount: alreadyOpen, Deposit: notOpen, Close: notOpen }
+export const closedWithoutClose = { OpenAccount: alreadyOpen, Deposit: notOpen }
+
+export class Stay extends Schema.TaggedError<Stay, { readonly brand: unique symbol }>()('Stay', {}) {}
+export const errorNamedStay = Lifecycle.make({
+  name: 'Dog',
+  states: [Unopened],
+  initial: Unopened,
+  commands: [Close],
+  events: [],
+  errors: [Stay],
+}).cells({ Unopened: { Close: () => Stay.make({}) } })
+export const told = errorNamedStay.decide(errorNamedStay.initial, Close.make({}))
 
 export const accounts = account.cells({ Unopened: unopened, Open: open, Closed: closed })
 export const deposited = accounts.decide(accounts.initial, Deposit.make({ amount: 1 }))

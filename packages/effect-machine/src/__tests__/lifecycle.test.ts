@@ -1,12 +1,15 @@
 import { Lifecycle } from '@systemfsoftware/effect-machine'
 import { describe } from '@systemfsoftware/vitest'
 import * as Result from 'effect/Result'
+import * as Schema from 'effect/Schema'
 import * as Schemas from './tank.schema.js'
 
 const Empty = Lifecycle.state(Schemas.Empty)
 const Filling = Lifecycle.state(Schemas.Filling)
 const Sealed = Lifecycle.state(Schemas.Sealed)
 const { Pour, Poured, Seal, TankSealed, WasSealed } = Schemas
+
+const tankSealed = () => TankSealed.make({})
 
 const tank = Lifecycle.make({
   name: 'Tank',
@@ -18,14 +21,14 @@ const tank = Lifecycle.make({
 }).cells({
   Empty: {
     Pour: (_, { litres }) => Filling.enter({ litres, capacity: 10 }, [Poured.make({ litres })]),
-    Seal: () => Lifecycle.stay(),
+    Seal: () => Lifecycle.stay(WasSealed.make({})),
   },
   Filling: {
     Pour: (filling, { litres }) =>
       Filling.enter({ ...filling, litres: filling.litres + litres }, [Poured.make({ litres })]),
     Seal: () => Sealed.enter({}, [WasSealed.make({})]),
   },
-  Sealed: Lifecycle.refuse({ commands: ['Pour', 'Seal'], with: () => TankSealed.make({}) }),
+  Sealed: { Pour: tankSealed, Seal: tankSealed },
 })
 
 const pour = (litres: number) => Pour.make({ litres })
@@ -37,6 +40,16 @@ const after = (...commands: ReadonlyArray<typeof Schemas.TankCommand.Type>) =>
     tank.decide(tank.initial, seal()),
   )
 
+const isIllegalState = Schema.is(Lifecycle.IllegalState)
+
+const ruleBrokenBy = <A, E>(answer: Result.Result<A, E>) =>
+  answer.pipe(
+    Result.match({
+      onFailure: (error) => isIllegalState(error) ? error.lifecycle : error,
+      onSuccess: (made) => made,
+    }),
+  )
+
 describe('Lifecycle', (it) => {
   it('Should_ReturnTheNextStateWithItsEvents_When_CellMoves', function*({ expect }) {
     yield* expect(after(pour(4), pour(3))).toEqual(
@@ -44,8 +57,8 @@ describe('Lifecycle', (it) => {
     )
   })
 
-  it('Should_KeepTheStateAndRecordNothing_When_CellStays', function*({ expect }) {
-    yield* expect(after(seal())).toEqual(Result.succeed({ state: { _tag: 'Empty' }, events: [] }))
+  it('Should_KeepTheStateAndReturnItsEvents_When_CellStays', function*({ expect }) {
+    yield* expect(after(seal())).toEqual(Result.succeed({ state: { _tag: 'Empty' }, events: [WasSealed.make({})] }))
   })
 
   it('Should_ReturnTheDeclaredError_When_CellRefuses', function*({ expect }) {
@@ -53,11 +66,11 @@ describe('Lifecycle', (it) => {
   })
 
   it('Should_RefuseToMakeTheState_When_FieldBreaksItsSchema', function*({ expect }) {
-    yield* expect(after(pour(-1))).toSatisfy(Result.isFailure, 'a tank never holds less than nothing')
+    yield* expect(ruleBrokenBy(after(pour(-1)))).toEqual('Tank')
   })
 
   it('Should_RefuseToMakeTheState_When_FieldsDisagree', function*({ expect }) {
-    yield* expect(after(pour(10), pour(1))).toSatisfy(Result.isFailure, 'a tank never holds more than its capacity')
+    yield* expect(ruleBrokenBy(after(pour(10), pour(1)))).toEqual('Tank')
   })
 
   it('Should_RestoreOnlyALegalState_When_StoredRowIsRead', function*({ expect }) {
@@ -66,7 +79,22 @@ describe('Lifecycle', (it) => {
       { _tag: 'Filling', litres: 11, capacity: 10 },
       { _tag: 'Filling', litres: 'ten', capacity: 10 },
       { _tag: 'Leaking' },
-    ].map((row) => Result.isSuccess(tank.restore(row)))
-    yield* expect(stored).toEqual([true, false, false, false])
+      'not a row',
+    ].map((row) => ruleBrokenBy(tank.restore(row)))
+    yield* expect(stored).toEqual([{ _tag: 'Filling', litres: 10, capacity: 10 }, 'Tank', 'Tank', 'Tank', 'Tank'])
+  })
+
+  it('Should_GoOnFromTheStoredState_When_RestoredStateIsGivenACommand', function*({ expect }) {
+    const restored = tank.restore({ _tag: 'Filling', litres: 2, capacity: 10 })
+    const answer = restored.pipe(Result.flatMap((state) => tank.decide(state, pour(3))))
+    yield* expect(answer).toEqual(
+      Result.succeed({ state: { _tag: 'Filling', litres: 5, capacity: 10 }, events: [Poured.make({ litres: 3 })] }),
+    )
+  })
+
+  it('Should_RefuseTheDeclaration_When_TwoStatesShareOneTag', function*({ expect }) {
+    const declare = () =>
+      Lifecycle.make({ name: 'Twin', states: [Empty, Empty], initial: Empty, commands: [], events: [], errors: [] })
+    yield* expect(declare).toThrow('lifecycle "Twin": two states share the _tag "Empty"')
   })
 })
