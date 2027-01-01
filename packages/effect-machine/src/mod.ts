@@ -1,4 +1,5 @@
 export * as Failure from './Failure.js'
 export * as Lifecycle from './Lifecycle.js'
 export * as Machine from './Machine.js'
+export * as Process from './Process.js'
 export * as Workflow from './Workflow.js'
