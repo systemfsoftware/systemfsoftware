@@ -13,4 +13,4 @@ export interface CorpusFixture {
 const messageOf = (thrown: Error): string => thrown.message
 
 export const recordOf = (fixture: CorpusFixture): Promise<string> =>
-  KernelCase.explore(KernelCase.caseProgram(fixture.program, Layer.empty)).then(() => '', messageOf)
+  fixture.program.pipe(KernelCase.caseProgram(Layer.empty), KernelCase.explore).then(() => '', messageOf)
