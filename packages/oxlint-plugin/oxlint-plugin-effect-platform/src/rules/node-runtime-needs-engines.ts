@@ -1,6 +1,6 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Effect, Schema as S } from 'effect'
+import { isRecord } from '@systemfsoftware/oxlint-rule-options'
 import { readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 
@@ -39,11 +39,6 @@ interface Manifest {
   readonly private: boolean
   readonly enginesNode: string | null
 }
-
-const ManifestJson = S.Struct({
-  engines: S.optional(S.Struct({ node: S.optional(S.String) })),
-  private: S.optional(S.Boolean),
-})
 
 const isScopeLike = (value: unknown): value is ScopeLike =>
   typeof value === 'object' && value !== null && 'references' in value && 'upper' in value
@@ -116,12 +111,28 @@ const isImportMeta = (node: ESTree.Node): boolean =>
 const isNodeBuiltinSpecifier = (specifier: string): boolean =>
   NODE_BUILTIN_PREFIX.test(specifier) || BARE_NODE_BUILTIN.test(specifier)
 
-const decodeManifest = (text: string): { readonly private: boolean; readonly enginesNode: string | null } => {
-  const decoded = Effect.runSync(Effect.orDie(S.decodeUnknownEffect(ManifestJson)(JSON.parse(text))))
-  const enginesNode = decoded.engines?.node
+interface ManifestFields {
+  readonly private: boolean
+  readonly enginesNode: string | null
+}
+
+const manifestFieldsOf = (text: string): ManifestFields | null => {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (!isRecord(parsed)) return null
+  const isPrivate = parsed['private']
+  if (isPrivate !== undefined && typeof isPrivate !== 'boolean') return null
+  const engines = parsed['engines']
+  if (engines !== undefined && !isRecord(engines)) return null
+  const node = isRecord(engines) ? engines['node'] : undefined
+  if (node !== undefined && typeof node !== 'string') return null
   return {
-    private: decoded.private === true,
-    enginesNode: enginesNode === undefined || enginesNode.trim() === '' ? null : enginesNode,
+    private: isPrivate === true,
+    enginesNode: node === undefined || node.trim() === '' ? null : node,
   }
 }
 
@@ -132,16 +143,12 @@ const readManifestFile = (manifestPath: string): Manifest | 'absent' => {
   } catch {
     return 'absent'
   }
-  try {
-    const fields = decodeManifest(text)
-    return {
-      path: manifestPath,
-      directory: dirname(manifestPath),
-      private: fields.private,
-      enginesNode: fields.enginesNode,
-    }
-  } catch {
-    return { path: manifestPath, directory: dirname(manifestPath), private: false, enginesNode: null }
+  const fields = manifestFieldsOf(text)
+  return {
+    path: manifestPath,
+    directory: dirname(manifestPath),
+    private: fields?.private ?? false,
+    enginesNode: fields?.enginesNode ?? null,
   }
 }
 

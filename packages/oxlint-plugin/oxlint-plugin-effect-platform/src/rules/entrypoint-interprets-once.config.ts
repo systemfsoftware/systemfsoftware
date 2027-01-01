@@ -1,7 +1,3 @@
-import { Schema as S } from 'effect'
-
-export const Options = S.Struct({})
-
 export const ENTRYPOINT_FILE = /(?:^|[\\/])main\.ts$/u
 
 export const RUN_MAIN = 'runMain' as const
@@ -38,7 +34,7 @@ export const meta = {
     description:
       'Require exactly one interpretation edge in main.ts. An Effect value is a description; the entrypoint is the single place it is interpreted. Zero edges means the file is a module wearing the entrypoint name; two means the outer edge cannot interrupt or finalize the fibers the inner one started.',
   },
-  schema: [Options],
+  schema: [{ type: 'object', properties: {}, additionalProperties: true }],
   messages: {
     missingEdge: INTERPRETS_ONCE_MESSAGE,
     multipleEdges: INTERPRETS_ONCE_MESSAGE,

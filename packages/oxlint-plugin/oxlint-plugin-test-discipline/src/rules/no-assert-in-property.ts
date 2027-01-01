@@ -1,6 +1,5 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Option } from 'effect'
 import { meta } from './no-assert-in-property.config.js'
 import { isPropCallee } from './prop-call.js'
 
@@ -12,13 +11,14 @@ const FC_RUN_METHODS: ReadonlySet<string> = new Set(['assert', 'check'])
 const isInsidePropPredicate = (node: ESTree.Node): boolean => {
   const parent = node.parent
   if (parent === null) return false
-  if (
-    (parent.type === 'ArrowFunctionExpression' || parent.type === 'FunctionExpression') &&
-    Option.fromNullishOr(parent.parent).pipe(
-      Option.exists((grandparent) => grandparent.type === 'CallExpression' && isPropCallee(grandparent.callee)),
-    )
-  ) {
-    return true
+  if (parent.type === 'ArrowFunctionExpression' || parent.type === 'FunctionExpression') {
+    const grandparent = parent.parent
+    if (
+      grandparent !== null && grandparent !== undefined && grandparent.type === 'CallExpression' &&
+      isPropCallee(grandparent.callee)
+    ) {
+      return true
+    }
   }
   return isInsidePropPredicate(parent)
 }
