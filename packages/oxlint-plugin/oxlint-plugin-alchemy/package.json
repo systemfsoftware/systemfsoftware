@@ -34,7 +34,7 @@
   "exports": {
     ".": {
       "@systemfsoftware/source": "./src/index.ts",
-      "types": "./dist/oxlint-plugin-alchemy.d.ts",
+      "types": "./dist/index.d.ts",
       "default": "./dist/index.mjs"
     },
     "./package.json": "./package.json"
@@ -46,15 +46,15 @@
     "test": "vitest run",
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
     "attw": "attw --pack .",
-    "api:check": "api-extractor-quiet run",
-    "api:update": "api-extractor run --local"
+    "api:check": "api-extractor check --declarations temp/declarations --tsconfig tsconfig.api.json",
+    "api:update": "api-extractor update --declarations temp/declarations --tsconfig tsconfig.api.json"
   },
   "dependencies": {
     "@oxc-project/types": "catalog:",
     "@oxlint/plugins": "catalog:oxlint"
   },
   "devDependencies": {
-    "@microsoft/api-extractor": "catalog:",
+    "@systemfsoftware/api-extractor": "catalog:",
     "@systemfsoftware/arethetypeswrong-cli": "catalog:",
     "@systemfsoftware/oxlint-config-rule-authoring": "workspace:^",
     "@systemfsoftware/oxlint-rule-options": "workspace:^",
@@ -78,7 +78,7 @@
     "provenance": true,
     "exports": {
       ".": {
-        "types": "./dist/oxlint-plugin-alchemy.d.ts",
+        "types": "./dist/index.d.ts",
         "default": "./dist/index.mjs"
       },
       "./package.json": "./package.json"

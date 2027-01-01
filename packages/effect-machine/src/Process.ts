@@ -7,7 +7,17 @@ import { oneTagOf, refuseSharedTag } from './internal/tagged-data.js'
 import { PartTypeId } from './Part.js'
 import type { Part, SchemaOf } from './Part.js'
 import { IllegalStage, NoFacts } from './Process.schema.js'
-import type { DataOf, Leftover, Named, OneTag, StateSchema, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
+import type {
+  AnswerOf,
+  DataOf,
+  Leftover,
+  Named,
+  OneTag,
+  StateSchema,
+  Tagged,
+  TaggedSchema,
+  TagOf,
+} from './TaggedData.js'
 
 export { IllegalStage } from './Process.schema.js'
 
@@ -66,7 +76,6 @@ type GatherTable<Command, All extends Stages> = {
   ) => Effect.Effect<FactsOf<S>, Tagged, Top>
 }
 
-type AnswerOf<Fn> = Fn extends (...args: never) => infer Answer ? Answer : never
 type RefusalsIn<Steps> = {
   [Tag in keyof Steps]: AnswerOf<Steps[Tag]> extends Result.Result<object, infer Refusal> ? Refusal : never
 }[keyof Steps]
@@ -280,4 +289,24 @@ export function make({ command: accepted, errors, events, name, stages }: Reflec
       }),
     }),
   }
+}
+
+export type {
+  AnyStage,
+  EventsIn,
+  FactsOf,
+  FactsTaken,
+  FailuresIn,
+  GatherTable,
+  IgnoredFacts,
+  InputOf,
+  LastOf,
+  NeedingFacts,
+  NoFacts,
+  RefusalsIn,
+  ServicesIn,
+  Stages,
+  StageTag,
+  StepTable,
+  Top,
 }

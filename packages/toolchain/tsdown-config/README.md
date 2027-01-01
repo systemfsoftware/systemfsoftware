@@ -1,6 +1,6 @@
 # @systemfsoftware/tsdown-config
 
-Build-output policy and build guards shared by System F Software's tsdown packages: a quiet log level that keeps every actionable warning, an entry-size budget for startup-sensitive plugins, a `types` export hook, and an `api-extractor` wrapper that drops its success chatter.
+Build-output policy and build guards shared by System F Software's tsdown packages: a quiet log level that keeps every actionable warning, an entry-size budget for startup-sensitive plugins, a `types` export hook, a declaration build for our own API extractor, and a wrapper that drops the success chatter of Microsoft's.
 
 Every entry is plain JavaScript with declaration files, so it loads from `node_modules` under Node 24 without type stripping.
 
@@ -47,6 +47,20 @@ A `customExports` hook that sets the root entry's `types` condition to `./dist/i
 import { injectTypes } from '@systemfsoftware/tsdown-config/inject-types'
 
 export default defineConfig({ entry: ['src/index.ts'], exports: { customExports: injectTypes } })
+```
+
+### `staged-declarations`
+
+Splits a config in two: the code goes to `dist`, and the raw declarations go to `temp/declarations`, where [`@systemfsoftware/api-extractor`](https://github.com/systemfsoftware/api-extractor-effect) reads them and writes the public ones to `dist`.
+
+```ts
+import { stagedDeclarations } from '@systemfsoftware/tsdown-config/staged-declarations'
+
+export default defineConfig(stagedDeclarations({ entry: ['src/index.ts'] }))
+```
+
+```json
+{ "scripts": { "build": "tsdown -l warn && api-extractor check --declarations temp/declarations" } }
 ```
 
 ### `api-extractor-quiet`

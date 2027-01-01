@@ -21,7 +21,8 @@ export type CommandIn<P extends AnyPart> = P['commands'][number]['Type']
 
 export type EventIn<P extends AnyPart> = P['events'][number]['Type']
 
-type RefusalsIn<P extends AnyPart> = P extends { readonly [PartTypeId]: Types.Covariant<infer Refusals> } ? Refusals
+export type RefusalsIn<P extends AnyPart> = P extends { readonly [PartTypeId]: Types.Covariant<infer Refusals> }
+  ? Refusals
   : never
 
 export type RefusalOf<P extends AnyPart, Tag> = P extends AnyPart

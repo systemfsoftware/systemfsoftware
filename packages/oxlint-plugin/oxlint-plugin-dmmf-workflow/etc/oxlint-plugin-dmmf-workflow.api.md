@@ -4,7 +4,7 @@
 
 ```ts
 
-import { Rule } from '@oxlint/plugins';
+import type { Rule } from '@oxlint/plugins';
 
 // @public (undocumented)
 const _default: {

@@ -6,11 +6,21 @@ import { oneTagOf, refuseSharedTag } from './internal/tagged-data.js'
 import { IllegalState } from './Lifecycle.schema.js'
 import { PartTypeId } from './Part.js'
 import type { Part } from './Part.js'
-import type { DataOf, Named, OneTag, StateSchema, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
+import type { AnswerOf, DataOf, Named, OneTag, StateSchema, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
 
 export { IllegalState } from './Lifecycle.schema.js'
 
-export type { StateSchema, TaggedSchema } from './TaggedData.js'
+export type {
+  AnswerOf,
+  DataOf,
+  Leftover,
+  Named,
+  OneTag,
+  StateSchema,
+  Tagged,
+  TaggedSchema,
+  TagOf,
+} from './TaggedData.js'
 
 export interface State<S extends StateSchema> {
   readonly schema: S
@@ -65,7 +75,6 @@ type Table<States extends AnyState, Command, Event, Refusal> = {
   }
 }
 
-type AnswerOf<Cell> = Cell extends (...args: never) => infer Answer ? Answer : never
 type AnswersTo<Cells, Command> = {
   [S in keyof Cells]: Command extends keyof Cells[S] ? AnswerOf<Cells[S][Command]> : never
 }[keyof Cells]
@@ -195,4 +204,22 @@ export function make({ commands, errors, events, initial, name, states }: Reflec
       }
     },
   }
+}
+
+export type {
+  AnswersIn,
+  AnswersTo,
+  AnyChange,
+  AnyState,
+  Change,
+  ChangeTypeId,
+  EventIn,
+  Made,
+  NeverAnswered,
+  RefusalIn,
+  Shape,
+  StateNamed,
+  Table,
+  TagOfState,
+  WithoutData,
 }

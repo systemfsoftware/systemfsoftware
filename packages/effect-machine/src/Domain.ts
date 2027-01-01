@@ -7,6 +7,19 @@ import { PartTypeId, SentTypeId } from './Part.js'
 import type { AnyPart, CommandIn, EventIn, Part, RefusalOf, RefusalsOf } from './Part.js'
 import type { Leftover, Named, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
 
+export type {
+  AnyPart,
+  CommandIn,
+  EventIn,
+  Part,
+  PartTypeId,
+  RefusalOf,
+  RefusalsIn,
+  RefusalsOf,
+  SchemaOf,
+  SentTypeId,
+} from './Part.js'
+
 const PublishTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Domain/publish')
 
 export interface Publish {
@@ -133,3 +146,5 @@ export function make({ name, parts }: ReflectedShape): object {
     },
   }
 }
+
+export type { Answering, Answers, HappensIn, KeysOf, Published, PublishTypeId, Reactions }
