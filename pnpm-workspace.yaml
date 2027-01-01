@@ -29,18 +29,18 @@ catalog:
   "@opentelemetry/resources": ^3.2.0
   "@opentelemetry/semantic-conventions": ^1.45.0
   fast-check: ^5.0.1
-  "@noble/hashes": ^2.4.0
+  "@noble/hashes": ^2.5.1
   vitest: ^5.1.2
   "@vitest/coverage-v8": ^5.1.2
   "@vitest/coverage-istanbul": ^5.1.2
-  vite: ^8.4.1
-  tsdown: ^0.23.8
-  rimraf: ^6.1.4
+  vite: ^8.4.6
+  tsdown: ^0.23.13
+  rimraf: ^6.1.6
   "@types/node": ^26.6.12
-  tstyche: ^8.0.0
-  "@microsoft/api-extractor": ^7.60.2
-  oxc-parser: ^0.161.0
-  "@oxc-project/types": ^0.161.0
+  tstyche: ^8.1.0
+  "@microsoft/api-extractor": ^7.61.2
+  oxc-parser: ^0.164.0
+  "@oxc-project/types": ^0.164.0
   "@testing-library/dom": ^10.4.2
   "@testing-library/react": ^16.3.3
   "@types/react": ^19.3.4
