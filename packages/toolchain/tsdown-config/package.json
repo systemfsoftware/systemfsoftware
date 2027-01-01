@@ -20,6 +20,10 @@
     "./quiet-build": {
       "types": "./src/quiet-build.d.ts",
       "default": "./src/quiet-build.js"
+    },
+    "./staged-declarations": {
+      "types": "./src/staged-declarations.d.ts",
+      "default": "./src/staged-declarations.js"
     }
   },
   "bin": {

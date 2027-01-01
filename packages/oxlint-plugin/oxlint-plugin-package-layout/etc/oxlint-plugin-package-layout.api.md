@@ -4,7 +4,9 @@
 
 ```ts
 
-import { Rule } from '@oxlint/plugins';
+/// <reference types="node" />
+
+import type { Rule } from '@oxlint/plugins';
 
 // @public (undocumented)
 const _default: {

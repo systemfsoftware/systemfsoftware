@@ -1,4 +1,5 @@
 import { quietBuild } from '@systemfsoftware/tsdown-config/quiet-build'
+import { stagedDeclarations } from '@systemfsoftware/tsdown-config/staged-declarations'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'tsdown'
 
@@ -31,11 +32,10 @@ const injectTypes = (
   return exports
 }
 
-const library = defineConfig({
+const library = stagedDeclarations({
   ...quietBuild,
   entry: { index: './src/mod.ts' },
   format: 'esm',
-  dts: true,
   exports: {
     devExports: '@systemfsoftware/source',
     customExports: injectTypes,
@@ -54,7 +54,7 @@ const library = defineConfig({
 })
 
 /** The private `@systemfsoftware/module-check`, bundled here so that it needs no npm name of its own. */
-const moduleCheck = defineConfig({
+const moduleCheck = stagedDeclarations({
   ...quietBuild,
   entry: {
     'module-check': './src/module-check.ts',
@@ -62,11 +62,10 @@ const moduleCheck = defineConfig({
     'module-check-cli': './src/module-check-cli.ts',
   },
   format: 'esm',
-  dts: true,
   tsconfig: './tsconfig.module-check.json',
   outExtensions: () => ({ js: '.mjs', dts: '.d.ts' }),
   deps: { neverBundle: ['oxc-parser'], onlyBundle: false },
   define: { 'import.meta.vitest': 'undefined' },
 })
 
-export default [library, moduleCheck]
+export default defineConfig([...library, ...moduleCheck])

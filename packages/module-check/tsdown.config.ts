@@ -1,4 +1,5 @@
 import { quietBuild } from '@systemfsoftware/tsdown-config/quiet-build'
+import { stagedDeclarations } from '@systemfsoftware/tsdown-config/staged-declarations'
 import { defineConfig } from 'tsdown'
 
 type ExportEntry = string | Record<string, string | undefined>
@@ -18,7 +19,7 @@ const injectTypes = (exports: Record<string, ExportEntry>): Record<string, Expor
   return exports
 }
 
-export default defineConfig({
+export default defineConfig(stagedDeclarations({
   ...quietBuild,
   entry: {
     index: './src/mod.ts',
@@ -26,7 +27,6 @@ export default defineConfig({
     cli: './src/cli.ts',
   },
   format: 'esm',
-  dts: true,
   tsconfig: './tsconfig.build.json',
   outExtensions: () => ({ js: '.mjs', dts: '.d.ts' }),
   exports: {
@@ -38,4 +38,4 @@ export default defineConfig({
   },
   deps: { onlyBundle: false },
   define: { 'import.meta.vitest': 'undefined' },
-})
+}))

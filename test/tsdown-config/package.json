@@ -9,7 +9,7 @@
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}"
   },
   "devDependencies": {
-    "@microsoft/api-extractor": "catalog:",
+    "@systemfsoftware/api-extractor": "catalog:",
     "@systemfsoftware/oxlint-config-rule-authoring": "workspace:^",
     "@systemfsoftware/tsconfig": "workspace:^",
     "@systemfsoftware/tsdown-config": "workspace:^",

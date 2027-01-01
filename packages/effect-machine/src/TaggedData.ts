@@ -5,6 +5,8 @@ export type Tagged = { readonly _tag: string }
 
 export type TagOf<T> = T extends { readonly _tag: infer Tag extends string } ? Tag : never
 
+export type AnswerOf<Fn> = Fn extends (...args: never) => infer Answer ? Answer : never
+
 export type Named<T, Tag> = Extract<T, { readonly _tag: Tag }>
 
 export type Leftover<Tags extends PropertyKey, Message extends string> = [Tags] extends [never] ? object
