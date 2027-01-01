@@ -1,5 +1,13 @@
 # @systemfsoftware/effect-cell-types
 
+## 12.3.1
+
+### Patch Changes
+
+- Rebuilt with updated development dependencies.
+
+- Rebuilt with updated development dependencies.
+
 ## 12.3.0
 
 ### Minor Changes

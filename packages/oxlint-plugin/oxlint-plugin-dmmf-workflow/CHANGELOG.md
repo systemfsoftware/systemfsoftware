@@ -1,5 +1,13 @@
 # @systemfsoftware/oxlint-plugin-dmmf-workflow
 
+## 8.1.7
+
+### Patch Changes
+
+- Dependency ranges moved with the shared catalog: `@oxlint/plugins` `~1.99.0` in every plugin, and `oxlint` `~1.99.0` in `oxlint-plugin-dmmf-workflow` and `oxlint-plugin-effect-platform`. No published API changes.
+
+- Dependency ranges moved with the shared catalog: `@oxc-project/types` `^0.164.0` in every plugin, and `oxc-parser` `^0.164.0` in `oxlint-plugin-test-discipline`. No published API changes.
+
 ## 8.1.6
 
 ### Patch Changes
