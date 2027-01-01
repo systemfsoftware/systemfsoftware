@@ -73,11 +73,11 @@
         "tool-sandbox": "tool-sandbox_3"
       },
       "locked": {
-        "lastModified": 1797305014,
-        "narHash": "sha256-JNxSHyQsGU/WW/NfDFPO846TWzWs4/WT43RIECotoUc=",
+        "lastModified": 1798091382,
+        "narHash": "sha256-ejFwCuhwq7X74axBxaPA7QqijFIrjGH5B37U5dMfqXA=",
         "owner": "systemfsoftware",
         "repo": "comment-checker",
-        "rev": "b91fc3fa26c8999ac4d83f7e7ce6746d78870374",
+        "rev": "aa5a39a518cb881cae9df43277e064d95d875a6f",
         "type": "github"
       },
       "original": {
@@ -225,11 +225,11 @@
         "tool-sandbox": "tool-sandbox"
       },
       "locked": {
-        "lastModified": 1797177145,
-        "narHash": "sha256-9d2DCLYTP3P+d9mhq18aFbXIPxZTmEpTTl/3n7mRPoI=",
+        "lastModified": 1797209142,
+        "narHash": "sha256-hWMWWwMtmBw2VP/Gn31JAc7pthIbFUWyfG3DLPjwKtY=",
         "owner": "systemfsoftware",
         "repo": "dprint",
-        "rev": "0d23eb2b48d7781ec35168c9a3226653f633237f",
+        "rev": "3dac8fdad07a5d9acee28d0ddc50502e1a275cff",
         "type": "github"
       },
       "original": {
@@ -614,11 +614,11 @@
         "tool-sandbox": "tool-sandbox_2"
       },
       "locked": {
-        "lastModified": 1797178633,
-        "narHash": "sha256-r64VCmN5bDiQtf74Zwmc/I3sw+FPqrFGGDNjRkEm7Sw=",
+        "lastModified": 1798060621,
+        "narHash": "sha256-grDsc/C9F211m/7+rsqHHrDAZSNAsHuwTa3CrFYedTU=",
         "owner": "systemfsoftware",
         "repo": "pnpm-release-management",
-        "rev": "a4e3d7a54c96de4bfe4fe7bc320fc4b104cdba39",
+        "rev": "3bd806e15cc3a07519102614c4e90a144c3c400e",
         "type": "github"
       },
       "original": {
@@ -1070,11 +1070,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797112377,
-        "narHash": "sha256-gZnUiymjwVJYAFI0rxnTFs0ZF+U+gyikTbfJSjqo/t8=",
+        "lastModified": 1797305036,
+        "narHash": "sha256-bBfQueVO2unDrnEKt6Qag3pBase1fuWAnPmN2j7l+4E=",
         "owner": "systemfsoftware",
         "repo": "tool-sandbox",
-        "rev": "8c88533f412b7f9529a927e11797f4d3769daf9d",
+        "rev": "d5defc77d1bf20678fb65f045ccf863dea2eab85",
         "type": "github"
       },
       "original": {
