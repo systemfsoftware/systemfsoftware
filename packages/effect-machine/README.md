@@ -1,27 +1,229 @@
 # @systemfsoftware/effect-machine
 
-Three tools for Effect programs:
+Write the business part of an [Effect](https://effect.website) program as types and pure functions. States, steps, events and refusals are declared once; what you forget does not compile.
 
-- **`Workflow`** is a pure decision: decoded data in, one of a closed set of outcomes or a typed error out.
-- **`Machine`** is for programs that wait on outside work, a signal or a deadline. A state decides what happens next, and the outside work runs through services that are available only inside a machine.
-- **`Failure`** keeps failures in the type. `Failure.wrap` puts a port's failure, with its cause, into the port's own error; `Failure.bestEffort('step')` reports work that may be lost at `Warn` and goes on; `Failure.die` takes only a declared `Failure.Defect`, for a broken promise of your own code.
-
-A program that only reads, decides and writes needs no machine. Write it as a plain Effect that calls a `Workflow`.
-
-Needs `effect` 4 and Node 24.11 or later.
-
-## The module check
-
-The package also carries a build-time check that each file is one module. It needs `oxc-parser` as a development dependency, and a program that never imports it is not affected.
-
-```typescript
-import { moduleCheck } from '@systemfsoftware/effect-machine/module-check/vite'
-import { defineConfig } from 'vitest/config'
-
-export default defineConfig({ plugins: [moduleCheck()] })
+```bash
+pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 ```
 
-The same check is a command, `module-check --project .`, and a function, `checkPackage` from `@systemfsoftware/effect-machine/module-check`. Its rules are in [the module check's README](https://github.com/systemfsoftware/systemfsoftware/blob/main/packages/module-check/README.md).
+Needs `effect` 4 and Node 24.11 or later. `Lifecycle`, `Process` and `Domain` come with the releases after `1.0.0-beta.4`.
+
+> [!NOTE]
+> Nothing here saves state or delivers a command yet. Your own code does that with the values these parts return.
+
+## The parts
+
+| Part        | Use it for                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| `Lifecycle` | a thing with states, and its answer to every command in each                                 |
+| `Process`   | work that goes through typed stages, with the outside facts gathered apart from the steps    |
+| `Domain`    | lifecycles and processes joined, with what each event and each refusal causes                |
+| `Workflow`  | one pure decision: decoded data in, one of a closed set of outcomes or a typed error out     |
+| `Machine`   | a program that waits on outside work, a signal or a deadline                                 |
+| `Failure`   | passing a failure on with its cause, reporting lost optional work, and marking your own bugs |
+
+## How to think about them
+
+- **Start with the business.** Name its states, commands, events and refusals as schemas. A rule on a value is a check on its schema, and a state or stage that breaks it is refused when it is entered.
+- **Keep decisions pure.** A rule gets plain data and returns plain data. It is tested by calling it, with no mock and no clock.
+- **Keep input and output at the edge.** A process gathers outside facts in one place, and its steps only see the result. Change where a fact comes from without touching a step.
+- **Everything is a plugin.** These parts name no database, queue or cloud. Choose those yourself and replace them when you like. There is no registry to join: each part is an ordinary value with a typed contract.
+- **Join parts into bigger ones.** Two processes make a process, and a finished domain is a part of a bigger domain.
+- **Take only what you need.** A program that only reads, decides and writes needs no machine; a plain Effect that calls a `Workflow` is enough.
+
+## A thing with states
+
+`Lifecycle` declares what a thing can be, and its answer to every command in every state. A state is a tagged schema, and its rules are checks on that schema.
+
+```typescript
+const Empty = Lifecycle.state(Schema.TaggedStruct('Empty', {}))
+const Filling = Lifecycle.state(Schema.TaggedStruct('Filling', { litres: Litres }))
+const Sealed = Lifecycle.state(Schema.TaggedStruct('Sealed', {}))
+
+const tankSealed = () => TankSealed.make({})
+
+const tank = Lifecycle.make({
+  name: 'Tank',
+  states: [Empty, Filling, Sealed],
+  initial: Empty,
+  commands: [Pour, Seal],
+  events: [Poured, WasSealed],
+  errors: [TankSealed],
+}).cells({
+  Empty: {
+    Pour: (_, { litres }) => Filling.enter({ litres }, [Poured.make({ litres })]),
+    Seal: () => Lifecycle.stay(),
+  },
+  Filling: {
+    Pour: (filling, { litres }) => Filling.enter({ litres: filling.litres + litres }, [Poured.make({ litres })]),
+    Seal: () => Sealed.enter({}, [WasSealed.make({})]),
+  },
+  Sealed: { Pour: tankSealed, Seal: tankSealed },
+})
+
+const answer = tank.decide(tank.initial, Pour.make({ litres: 4 }))
+```
+
+A cell receives only its own state's data, and answers with the next state and its events together. `decide` is pure and returns a `Result`: the next state with its events, or a refusal that the command's own cells can give. `restore` reads a stored state back.
+
+These do not compile:
+
+- a state with no cells, or a command left undecided in one state;
+- a cell that reads data its state does not hold;
+- a cell that answers with an undeclared event or error;
+- a declared event or error that no cell answers with, and the error names it;
+- a first state that already holds data;
+- a state value written by hand instead of entered.
+
+A next state that breaks its schema is refused as `Lifecycle.IllegalState` and never returned. `enter` takes every field of the state; it applies no schema defaults. `make` throws for a declaration that can never work: two states, commands, events or errors with one tag, or a first state that breaks its own schema.
+
+## A whole process
+
+`Process` declares a business process as typed stages. A stage is a tagged schema, and what it needs from outside is a schema too.
+
+```typescript
+const Weighed = Process.stage(Schema.TaggedStruct('Weighed', { grams: Grams }))
+const Stamped = Process.stage(Schema.TaggedStruct('Stamped', { grams: Grams, postage: Cents }))
+  .needs(Schema.Struct({ centsPerGram: Cents }))
+
+const send = Process.make({
+  name: 'Send',
+  command: Send,
+  stages: [Weighed, Stamped],
+  events: [WasStamped],
+  errors: [Weightless],
+})
+  .steps({
+    Weighed: ({ grams }) => grams === 0 ? Result.fail(Weightless.make({})) : Result.succeed({ grams }),
+    Stamped: ({ grams }, { centsPerGram }) => Result.succeed({ grams, postage: grams * centsPerGram }),
+  })
+  .emits(({ postage }) => [WasStamped.make({ postage })])
+  .gather({ Stamped: () => Effect.flatMap(Rates, ({ today }) => today) })
+
+const sendAndDeliver = send.andThen(deliver)
+```
+
+A step is pure. It gets the stage before it and the facts its own stage needs, and answers with that stage's data. `gather` is the only part that does I/O, so it can live in another file and change without touching a step. `run` answers with the last stage and the events, and fails with a declared error, one that a gathering names, or `Process.IllegalStage`.
+
+Two processes join when the last stage of one is the command of the next. The result is a process again.
+
+These do not compile:
+
+- a skipped stage, or a step that takes an earlier stage;
+- a step that returns an Effect;
+- a stage value written by hand;
+- a needed fact that nobody gathers, or that its step ignores;
+- an undeclared event or error;
+- a declared event or error that never happens, and the error names it.
+
+The last check reads the type of an answer. Let TypeScript infer it: a return type written wider than the answer hides an event that never happens.
+
+Data that breaks its stage's schema is refused as `Process.IllegalStage`, and so is a gathered fact that breaks its own schema.
+
+## A whole domain
+
+`Domain` joins lifecycles and processes into one bounded context, and says what each event causes.
+
+```typescript
+const sales = Domain.make({ name: 'Sales', parts: [invoice, pack] }).when(({ send }) => ({
+  WasPaid: ({ cents }) => [
+    send({
+      command: Pack.make({ cents }),
+      refused: { TooHeavy: () => [send({ command: Refund.make({}), refused: { NotPaid: () => [] } })] },
+    }),
+  ],
+  WasPacked: Domain.publish,
+  WasRefunded: Domain.publish,
+}))
+
+const company = Domain.make({ name: 'Company', parts: [sales, mail] }).when(({ send }) => ({
+  WasPacked: () => [send({ command: Remind.make({}), after: Duration.hours(24) })],
+  WasRefunded: () => [],
+  WasReminded: Domain.publish,
+}))
+```
+
+Every event has one entry: the commands it causes, or `Domain.publish` when other domains may hear it. A sent command names its answer to every refusal it can get. A failure that is not a declared error, such as a database that is down, is not a refusal and is not asked for here.
+
+A finished domain is a part like any other. Domains join into a bigger one, which hears only what they publish. `make` throws when two parts accept the same command or show an event of the same name.
+
+`Domain` decides what follows and does nothing itself: `reactionsTo({ command, event })` takes a command with an event it caused, returns the reactions: each has the `command` to send, how long to wait in `after`, and `refused(refusal)` for what follows when it is refused. A runtime of your choice sends them. An event goes only to the domain whose command caused it and to the ones around it that may hear it, so two domains can each keep a private event of the same name.
+
+These do not compile:
+
+- an event that nobody answers, or an answer to an event that never happens;
+- a sent command with a refusal that nobody answers;
+- a command that belongs to another domain;
+- an outer domain that answers an event an inner one did not publish.
+
+## Decisions
+
+`Workflow.make({ name, command, decision, error, decide })` returns a decision. `name` is required and names the operation's recorded attributes. The workflow's `.decide(command)` stays pure and synchronous, does no I/O and returns a `Result` for tests and library internals. In an Effect program, call `yield* Workflow.decide(workflow, command)` instead: it runs the same decision, keeps its success and error types with no service requirement, and records it on the operation's span. A `Machine.work` `decide: { workflow, command }` uses the same recording path.
+
+A command is a schema class with fields; a struct or a union is refused. A command, outcome or error class may declare labelled fields by mapping each field name to the attribute key it records:
+
+```typescript
+class ReserveCommand extends Schema.TaggedClass<ReserveCommand, { readonly brand: unique symbol }>()(
+  'ReserveCommand',
+  { sku: Schema.String, quantity: Schema.Int },
+) {
+  static readonly [Workflow.InstrumentationBrand] = {
+    sku: 'app.inventory.sku',
+    quantity: 'app.inventory.quantity',
+  } as const
+}
+```
+
+A label that names no field of its command, outcome or error schema fails to compile, and the error says to add the field to the schema or remove the label. A command's attribute keys must be lowercase and dot-separated, such as `app.inventory.sku`. A class without labels needs no `InstrumentationBrand` declaration.
+
+A list answer records no labelled fields, so `Workflow.make` refuses a `decision` list whose event classes declare them: move the label to the command, or return one summary variant. The compiler refuses it where the list schema's type shows the event classes. Where a wider type hides them, `Workflow.make` throws the same message when it runs. The same class keeps its labels in a decision that answers with one variant.
+
+Labels come from the schemas a workflow is declared with, never from the returned value. `make` reads every class in `decision` and `error`, and an outcome records the labels of the class that shares its `_tag`, so a copy of an instance keeps them. `make` throws for a class it cannot read, labelled or not (a schema made with `Schema.declare`, a class behind `Schema.suspend`, or one rebuilt by `.annotate` or `.check`), and for two classes that share a `_tag` in one schema. Put the class itself in the schema. `Schema.Never` holds no class and is always accepted.
+
+A decision's outcomes are tagged classes. An exclusive choice with `Schema.Never` as its error requires both outcomes to carry fields of their own:
+
+```typescript
+class Reserved
+  extends Schema.TaggedClass<Reserved, { readonly brand: unique symbol }>()('Reserved', { quantity: Schema.Int })
+{}
+class Backordered
+  extends Schema.TaggedClass<Backordered, { readonly brand: unique symbol }>()('Backordered', { short: Schema.Int })
+{}
+
+class ReserveStock extends Schema.TaggedClass<ReserveStock, { readonly brand: unique symbol }>()('ReserveStock', {
+  requested: Schema.Int,
+  onHand: Schema.Int,
+}) {
+  static readonly [Workflow.InstrumentationBrand] = { requested: 'app.inventory.requested' } as const
+}
+
+const reserveStock = Workflow.make({
+  name: 'inventory.reserve_stock',
+  command: ReserveStock,
+  decision: Schema.Union([Reserved, Backordered]),
+  error: Schema.Never,
+  decide: ({ requested, onHand }) =>
+    Match.value(requested <= onHand).pipe(
+      Match.when(true, () => Result.succeed(Reserved.make({ quantity: requested }))),
+      Match.when(false, () => Result.succeed(Backordered.make({ short: requested - onHand }))),
+      Match.exhaustive,
+    ),
+})
+```
+
+`decision` can also be a `Schema.Array` of tagged events. The compiler refuses a decision that breaks these rules, and the error names the fix:
+
+| You wrote                                                        | The error names           |
+| ---------------------------------------------------------------- | ------------------------- |
+| a `decision` of `Schema.Boolean`, or an outcome without a `_tag` | `UntaggedDecision`        |
+| one outcome and `error: Schema.Never`                            | `SingleVariantDecision`   |
+| two empty outcomes and `error: Schema.Never`                     | `TwoEmptyOutcomes`        |
+| two outcomes with one empty and `error: Schema.Never`            | `OneEmptyOutcome`         |
+| an outcome that is a `Schema.TaggedError`                        | `ErrorClassDecision`      |
+| an error without a `_tag`                                        | `UntaggedError`           |
+| a `decision` of `Schema.Never`                                   | `UninhabitedDecision`     |
+| a `Workflow.InstrumentationBrand` label not on its schema        | the missing field and fix |
+| a labelled event class in a list `decision`                      | the field and the fix     |
 
 ## A machine
 
@@ -162,199 +364,13 @@ Machine.run(machine, {
 - the implementation given to `X.layer` is ordinary code, so a program that keeps it in a variable can call it directly;
 - work that cannot be interrupted keeps `Machine.run` open after its deadline, and its late answer is dropped.
 
-## Decisions
+## Failures
 
-`Workflow.make({ name, command, decision, error, decide })` returns a decision. `name` is required and names the operation's recorded attributes. The workflow's `.decide(command)` stays pure and synchronous, does no I/O and returns a `Result` for tests and library internals. In an Effect program, call `yield* Workflow.decide(workflow, command)` instead: it runs the same decision, keeps its success and error types with no service requirement, and records it on the operation's span. A `Machine.work` `decide: { workflow, command }` uses the same recording path.
+`Failure` keeps failures in the type:
 
-A command is a schema class with fields; a struct or a union is refused. A command, outcome or error class may declare labelled fields by mapping each field name to the attribute key it records:
-
-```typescript
-class ReserveCommand extends Schema.TaggedClass<ReserveCommand, { readonly brand: unique symbol }>()(
-  'ReserveCommand',
-  { sku: Schema.String, quantity: Schema.Int },
-) {
-  static readonly [Workflow.InstrumentationBrand] = {
-    sku: 'app.inventory.sku',
-    quantity: 'app.inventory.quantity',
-  } as const
-}
-```
-
-A label that names no field of its command, outcome or error schema fails to compile, and the error says to add the field to the schema or remove the label. A command's attribute keys must be lowercase and dot-separated, such as `app.inventory.sku`. A class without labels needs no `InstrumentationBrand` declaration.
-
-A list answer records no labelled fields, so `Workflow.make` refuses a `decision` list whose event classes declare them: move the label to the command, or return one summary variant. The compiler refuses it where the list schema's type shows the event classes. Where a wider type hides them, `Workflow.make` throws the same message when it runs. The same class keeps its labels in a decision that answers with one variant.
-
-Labels come from the schemas a workflow is declared with, never from the returned value. `make` reads every class in `decision` and `error`, and an outcome records the labels of the class that shares its `_tag`, so a copy of an instance keeps them. `make` throws for a class it cannot read, labelled or not (a schema made with `Schema.declare`, a class behind `Schema.suspend`, or one rebuilt by `.annotate` or `.check`), and for two classes that share a `_tag` in one schema. Put the class itself in the schema. `Schema.Never` holds no class and is always accepted.
-
-A decision's outcomes are tagged classes. An exclusive choice with `Schema.Never` as its error requires both outcomes to carry fields of their own:
-
-```typescript
-class Reserved
-  extends Schema.TaggedClass<Reserved, { readonly brand: unique symbol }>()('Reserved', { quantity: Schema.Int })
-{}
-class Backordered
-  extends Schema.TaggedClass<Backordered, { readonly brand: unique symbol }>()('Backordered', { short: Schema.Int })
-{}
-
-class ReserveStock extends Schema.TaggedClass<ReserveStock, { readonly brand: unique symbol }>()('ReserveStock', {
-  requested: Schema.Int,
-  onHand: Schema.Int,
-}) {
-  static readonly [Workflow.InstrumentationBrand] = { requested: 'app.inventory.requested' } as const
-}
-
-const reserveStock = Workflow.make({
-  name: 'inventory.reserve_stock',
-  command: ReserveStock,
-  decision: Schema.Union([Reserved, Backordered]),
-  error: Schema.Never,
-  decide: ({ requested, onHand }) =>
-    Match.value(requested <= onHand).pipe(
-      Match.when(true, () => Result.succeed(Reserved.make({ quantity: requested }))),
-      Match.when(false, () => Result.succeed(Backordered.make({ short: requested - onHand }))),
-      Match.exhaustive,
-    ),
-})
-```
-
-`decision` can also be a `Schema.Array` of tagged events. The compiler refuses a decision that breaks these rules, and the error names the fix:
-
-| You wrote                                                        | The error names           |
-| ---------------------------------------------------------------- | ------------------------- |
-| a `decision` of `Schema.Boolean`, or an outcome without a `_tag` | `UntaggedDecision`        |
-| one outcome and `error: Schema.Never`                            | `SingleVariantDecision`   |
-| two empty outcomes and `error: Schema.Never`                     | `TwoEmptyOutcomes`        |
-| two outcomes with one empty and `error: Schema.Never`            | `OneEmptyOutcome`         |
-| an outcome that is a `Schema.TaggedError`                        | `ErrorClassDecision`      |
-| an error without a `_tag`                                        | `UntaggedError`           |
-| a `decision` of `Schema.Never`                                   | `UninhabitedDecision`     |
-| a `Workflow.InstrumentationBrand` label not on its schema        | the missing field and fix |
-| a labelled event class in a list `decision`                      | the field and the fix     |
-
-## A thing with states
-
-`Lifecycle` declares what a thing can be, and its answer to every command in every state. A state is a tagged schema, and its rules are checks on that schema.
-
-```typescript
-const Empty = Lifecycle.state(Schema.TaggedStruct('Empty', {}))
-const Filling = Lifecycle.state(Schema.TaggedStruct('Filling', { litres: Litres }))
-const Sealed = Lifecycle.state(Schema.TaggedStruct('Sealed', {}))
-
-const tankSealed = () => TankSealed.make({})
-
-const tank = Lifecycle.make({
-  name: 'Tank',
-  states: [Empty, Filling, Sealed],
-  initial: Empty,
-  commands: [Pour, Seal],
-  events: [Poured, WasSealed],
-  errors: [TankSealed],
-}).cells({
-  Empty: {
-    Pour: (_, { litres }) => Filling.enter({ litres }, [Poured.make({ litres })]),
-    Seal: () => Lifecycle.stay(),
-  },
-  Filling: {
-    Pour: (filling, { litres }) => Filling.enter({ litres: filling.litres + litres }, [Poured.make({ litres })]),
-    Seal: () => Sealed.enter({}, [WasSealed.make({})]),
-  },
-  Sealed: { Pour: tankSealed, Seal: tankSealed },
-})
-
-const answer = tank.decide(tank.initial, Pour.make({ litres: 4 }))
-```
-
-A cell receives only its own state's data, and answers with the next state and its events together. `decide` is pure and returns a `Result`: the next state with its events, or a refusal that the command's own cells can give. `restore` reads a stored state back.
-
-These do not compile:
-
-- a state with no cells, or a command left undecided in one state;
-- a cell that reads data its state does not hold;
-- a cell that answers with an undeclared event or error;
-- a declared event or error that no cell answers with, and the error names it;
-- a first state that already holds data;
-- a state value written by hand instead of entered.
-
-A next state that breaks its schema is refused as `Lifecycle.IllegalState` and never returned. `enter` takes every field of the state; it applies no schema defaults. `make` throws for a declaration that can never work: two states, commands, events or errors with one tag, or a first state that breaks its own schema.
-
-## A whole process
-
-`Process` declares a business process as typed stages. A stage is a tagged schema, and what it needs from outside is a schema too.
-
-```typescript
-const Weighed = Process.stage(Schema.TaggedStruct('Weighed', { grams: Grams }))
-const Stamped = Process.stage(Schema.TaggedStruct('Stamped', { grams: Grams, postage: Cents }))
-  .needs(Schema.Struct({ centsPerGram: Cents }))
-
-const send = Process.make({
-  name: 'Send',
-  command: Send,
-  stages: [Weighed, Stamped],
-  events: [WasStamped],
-  errors: [Weightless],
-})
-  .steps({
-    Weighed: ({ grams }) => grams === 0 ? Result.fail(Weightless.make({})) : Result.succeed({ grams }),
-    Stamped: ({ grams }, { centsPerGram }) => Result.succeed({ grams, postage: grams * centsPerGram }),
-  })
-  .emits(({ postage }) => [WasStamped.make({ postage })])
-  .gather({ Stamped: () => Effect.flatMap(Rates, ({ today }) => today) })
-
-const sendAndDeliver = send.andThen(deliver)
-```
-
-A step is pure. It gets the stage before it and the facts its own stage needs, and answers with that stage's data. `gather` is the only part that does I/O, so it can live in another file and change without touching a step. `run` answers with the last stage and the events, and fails with a declared error or one that a gathering names.
-
-Two processes join when the last stage of one is the command of the next. The result is a process again.
-
-These do not compile:
-
-- a skipped stage, or a step that takes an earlier stage;
-- a step that does I/O;
-- a stage value written by hand;
-- a needed fact that nobody gathers, or that its step ignores;
-- an undeclared event or error;
-- a declared event or error that never happens, and the error names it.
-
-The last check reads the type of an answer. Let TypeScript infer it: a return type written wider than the answer hides an event that never happens.
-
-Data that breaks its stage's schema is refused as `Process.IllegalStage`, and so is a gathered fact that breaks its own schema.
-
-## A whole domain
-
-`Domain` joins lifecycles and processes into one bounded context, and says what each event causes.
-
-```typescript
-const sales = Domain.make({ name: 'Sales', parts: [invoice, pack] }).when(({ send }) => ({
-  WasPaid: ({ cents }) => [
-    send({
-      command: Pack.make({ cents }),
-      refused: { TooHeavy: () => [send({ command: Refund.make({}), refused: { NotPaid: () => [] } })] },
-    }),
-  ],
-  WasPacked: Domain.publish,
-  WasRefunded: Domain.publish,
-}))
-
-const company = Domain.make({ name: 'Company', parts: [sales, mail] }).when(({ send }) => ({
-  WasPacked: () => [send({ command: Remind.make({}), after: Duration.hours(24) })],
-  WasRefunded: () => [],
-  WasReminded: Domain.publish,
-}))
-```
-
-Every event has one entry: the commands it causes, or `Domain.publish` when other domains may hear it. A sent command names its answer to every refusal it can get. A failure that is not a declared error, such as a database that is down, is not a refusal and is not asked for here.
-
-A finished domain is a part like any other. Domains join into a bigger one, which hears only what they publish.
-
-`Domain` decides what follows and does nothing itself: `reactionsTo({ command, event })` takes a command with an event it caused, returns the commands to send, and a runtime of your choice sends them. An event goes only to the domain whose command caused it and to the ones around it that may hear it, so two domains can each keep a private event of the same name.
-
-These do not compile:
-
-- an event that nobody answers, or an answer to an event that never happens;
-- a sent command with a refusal that nobody answers;
-- a command that belongs to another domain;
-- an outer domain that answers an event an inner one did not publish.
+- `Failure.wrap` puts a port's failure, with its cause, into the port's own error.
+- `Failure.bestEffort('step')` reports work that may be lost at `Warn` and goes on.
+- `Failure.die` takes only a declared `Failure.Defect`, for a broken promise of your own code.
 
 ## Tracing
 
@@ -373,6 +389,19 @@ No `workflow.<name>.name`, `workflow.<name>.declared`, `app.<name>.decision` or 
 To find the three phases in a trace, open the operation span for the decision's attributes, then look at its child spans: read spans run before the decision and write spans run after it. The decision itself adds no child span. A parent span created by plain Effect code around the operation is not changed.
 
 Repeated calls to the same decision name in one operation are kept apart in order: the first uses the bare `workflow.<name>.*` keys, the second uses `workflow.<name>.2.*`, and so on through `workflow.<name>.8.*`. Only the first run writes labelled fields, so the labels on a span and the bare `workflow.<name>.*` keys describe the same run; label keys are never numbered. A decision name records at most eight runs per span; later runs are counted in `workflow.<name>.omitted` and add no individual keys. Decisions with different names keep their own keys.
+
+## The module check
+
+The package also carries a build-time check that each file is one module. It needs `oxc-parser` as a development dependency, and a program that never imports it is not affected.
+
+```typescript
+import { moduleCheck } from '@systemfsoftware/effect-machine/module-check/vite'
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({ plugins: [moduleCheck()] })
+```
+
+The same check is a command, `module-check --project .`, and a function, `checkPackage` from `@systemfsoftware/effect-machine/module-check`. Its rules are in [the module check's README](https://github.com/systemfsoftware/systemfsoftware/blob/main/packages/module-check/README.md).
 
 ## Coming from effect-cell-types
 

@@ -3,145 +3,136 @@
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue?style=flat-square)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/systemfsoftware/systemfsoftware/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/systemfsoftware/systemfsoftware/actions)
 
-Large language models generate code with subtle integration traps: mocks on internal glue that pass without testing real drivers, procedural branching that conceals untested code paths, and prose rules that are ignored when context windows compact.
+TypeScript libraries for writing a whole program the way _Domain Modeling Made Functional_ describes: the business is a set of types, its rules are pure functions, and everything that touches the outside world stays at the edge. Built on [Effect](https://effect.website).
 
-**systemfsoftware** provides an architecture and verification toolchain designed to make illegal programs unrepresentable and prevent regressions at compile time and in CI:
+Say how a cancelled order answers one command, forget the other, and the program does not compile:
 
-1. **Pure decision workflows**: Business logic executes in pure, Schema-branded decisions with exhaustive dispatch over closed outcomes and no ambient I/O.
-2. **Controlled state machines**: Stateful workflows with timers, waits, events or restoration run on XState behind the Effect machine boundary; one-shot Effects stay plain.
-3. **Boundary testing**: Adapters are verified against real local system oracles (loopback sockets, temporary directories, child processes), not driver mocks.
-4. **Automated gates**: Architectural contracts are enforced by the TypeScript compiler, Oxlint AST rules, property-test generators, and Stryker mutation testing.
-
-```text
-Input `I` -> Effect shell -> Effect<A, E, R>
-                       │
-                       ├─ Effect services and external facts
-                       ├─ Workflow.decide -> Effect<Decision, DecisionError>
-                       └─ Effect writes and response `A`
+```typescript
+Cancelled: { Place: () => Lifecycle.stay() },
+// Property 'Cancel' is missing in type '{ Place: () => Lifecycle.Stay<never>; }'
 ```
 
-## Quick Start
+Much of today's code is written by a model, faster than anyone can review it. So what a careful reviewer used to catch is caught here by something that runs every time.
 
-`@systemfsoftware/effect-machine` is in beta. Install it from npm with its peer dependency:
+## Philosophy
+
+**What cannot happen cannot be written.** A state holds only the data it has in that state, so reading anything else does not compile. A rule on a value, such as "a balance is never below zero", is part of the state's schema: a change that would break it is refused, and the broken state is never handed on.
+
+**Decisions are pure. Input and output stay at the edge.** A rule gets plain data and answers with plain data. It takes no clock, database or network, so a test needs no mock and the same input always gives the same answer.
+
+**Every outcome has an answer.** Every command in every state, every event, every refusal. A missing one is a type error that names it, not a default branch.
+
+**Everything is a plugin.** The database, the queue, the cloud and the test runner are parts you choose and can replace. The business code names none of them. This is how the code is shaped, not a framework to register with: a part is an ordinary value with a typed contract.
+
+**Small parts make bigger parts of the same kind.** Two processes join into a process. Two domains join into a domain. Each part is useful alone, and nothing asks you to adopt the rest.
+
+**A claim says what stands behind it.** A rule held by the compiler, a rule proved mathematically and a rule tested on many random values are three different things. Never describe one as another.
+
+## One domain, from rules to reactions
+
+First the words of the business: commands, events and one refusal. An amount is always above zero.
+
+```typescript
+import { Domain, Lifecycle, Process } from '@systemfsoftware/effect-machine'
+import { Result, Schema } from 'effect'
+
+import { askTheBank } from './bank.js' // (total: number) => Effect<{ accepted: boolean }>
+
+const Cents = Schema.Int.check(Schema.isGreaterThan(0))
+
+const Place = Schema.TaggedStruct('Place', { total: Cents })
+const Cancel = Schema.TaggedStruct('Cancel', {})
+const Charge = Schema.TaggedStruct('Charge', { total: Cents })
+const WasPlaced = Schema.TaggedStruct('WasPlaced', { total: Cents })
+const WasCancelled = Schema.TaggedStruct('WasCancelled', {})
+const WasCharged = Schema.TaggedStruct('WasCharged', { total: Cents })
+const Declined = Schema.TaggedStruct('Declined', {})
+```
+
+An order is a lifecycle: what it can be, and its answer to every command in every state. `enter` moves to a state and says what happened; `stay` changes nothing.
+
+```typescript
+const Basket = Lifecycle.state(Schema.TaggedStruct('Basket', {}))
+const Placed = Lifecycle.state(Schema.TaggedStruct('Placed', { total: Cents }))
+const Cancelled = Lifecycle.state(Schema.TaggedStruct('Cancelled', {}))
+
+const order = Lifecycle.make({
+  name: 'Order',
+  states: [Basket, Placed, Cancelled],
+  initial: Basket,
+  commands: [Place, Cancel],
+  events: [WasPlaced, WasCancelled],
+  errors: [],
+}).cells({
+  Basket: {
+    Place: (_, { total }) => Placed.enter({ total }, [WasPlaced.make({ total })]),
+    Cancel: () => Cancelled.enter({}, [WasCancelled.make({})]),
+  },
+  Placed: {
+    Place: () => Lifecycle.stay(),
+    Cancel: () => Cancelled.enter({}, [WasCancelled.make({})]),
+  },
+  Cancelled: { Place: () => Lifecycle.stay(), Cancel: () => Lifecycle.stay() },
+})
+```
+
+A payment is a process: typed stages, each with a pure step. A stage says which outside facts it `needs`, and `gather` is the one place that fetches them.
+
+```typescript
+const Settled = Process.stage(Schema.TaggedStruct('Settled', { total: Cents }))
+  .needs(Schema.Struct({ accepted: Schema.Boolean }))
+
+const payment = Process.make({
+  name: 'Payment',
+  command: Charge,
+  stages: [Settled],
+  events: [WasCharged],
+  errors: [Declined],
+})
+  .steps({
+    Settled: ({ total }, { accepted }) => accepted ? Result.succeed({ total }) : Result.fail(Declined.make({})),
+  })
+  .emits(({ total }) => [WasCharged.make({ total })])
+  .gather({ Settled: ({ total }) => askTheBank(total) })
+```
+
+The shop joins them, and says what each event causes and what happens when that is refused.
+
+```typescript
+export const shop = Domain.make({ name: 'Shop', parts: [order, payment] }).when(({ send }) => ({
+  WasPlaced: ({ total }) => [
+    send({ command: Charge.make({ total }), refused: { Declined: () => [send({ command: Cancel.make({}) })] } }),
+  ],
+  WasCharged: Domain.publish,
+  WasCancelled: Domain.publish,
+}))
+```
+
+Nothing here runs by itself. You call it:
+
+```typescript
+order.decide(order.initial, Place.make({ total: 500 })) // Result: the next state and its events, or a refusal
+payment.run(Charge.make({ total: 500 })) // Effect: asks the bank, then the last stage and its events
+```
+
+`askTheBank` is the only thing in this example that talks to anyone.
+
+Leave out `refused`, and the compiler says `Property 'refused' is missing` and names `Declined`. Leave out `WasCancelled`, and it names the event.
+
+> [!NOTE]
+> Saving state and delivering reactions are not part of the library yet. `shop.reactionsTo({ command, event })` returns what to send and when, and your own code sends it.
+
+## Install
 
 ```bash
 pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 ```
 
-### 1. Declare the Pure Decision Workflow
+Needs Node 24.11 or later. `@systemfsoftware/effect-machine` is in beta, and its API can change between releases. `Lifecycle`, `Process` and `Domain` come with the releases after `1.0.0-beta.4`. The parts it holds, and what each one refuses, are in [its README](packages/effect-machine).
 
-A workflow is a pure function from a command to one of its declared outcomes or a typed error:
+## The rules in detail
 
-```ts
-import { Workflow } from '@systemfsoftware/effect-machine'
-import { Match, Result, Schema as S } from 'effect'
-
-export class AllocateStockCommand extends S.Class<AllocateStockCommand>('AllocateStockCommand')({
-  orderId: S.String,
-  requestedQuantity: S.Int.pipe(S.check(S.isGreaterThan(0))),
-  availableQuantity: S.Int.pipe(S.check(S.isGreaterThanOrEqualTo(0))),
-}) {}
-
-export class StockAllocated extends S.TaggedClass<StockAllocated>()('StockAllocated', {
-  orderId: S.String,
-  quantity: S.Int,
-}) {}
-
-export class InsufficientStockRefusal extends S.TaggedError<InsufficientStockRefusal>()('InsufficientStockRefusal', {
-  orderId: S.String,
-  deficit: S.Int,
-}) {}
-
-export const allocateStockWorkflow = Workflow.make({
-  name: 'inventory.allocate_stock',
-  command: AllocateStockCommand,
-  decision: StockAllocated,
-  error: InsufficientStockRefusal,
-  decide: (cmd) =>
-    Match.value(cmd.availableQuantity >= cmd.requestedQuantity).pipe(
-      Match.when(true, () =>
-        Result.succeed(
-          new StockAllocated({
-            orderId: cmd.orderId,
-            quantity: cmd.requestedQuantity,
-          }),
-        )),
-      Match.when(false, () =>
-        Result.fail(
-          new InsufficientStockRefusal({
-            orderId: cmd.orderId,
-            deficit: cmd.requestedQuantity - cmd.availableQuantity,
-          }),
-        )),
-      Match.exhaustive,
-    ),
-})
-```
-
-### 2. Write the Effectful Shell
-
-Read through an Effect service, run the pure decision with `Workflow.decide`, and match its answer into the write. The decision is recorded on the span of the named operation:
-
-```ts
-import { Workflow } from '@systemfsoftware/effect-machine'
-import { Context, Effect, Result } from 'effect'
-import { AllocateStockCommand, allocateStockWorkflow } from './allocate-stock.workflow.js'
-
-export class InventoryStore extends Context.Service<InventoryStore, {
-  readonly getAvailableStock: (sku: string) => Effect.Effect<{ readonly quantity: number }>
-  readonly commitAllocation: (orderId: string, quantity: number) => Effect.Effect<void>
-}>()('InventoryStore') {}
-
-export interface OrderRequest {
-  readonly orderId: string
-  readonly sku: string
-  readonly requestedQuantity: number
-}
-
-export const allocateStock = Effect.fn('allocateStock')(function*(request: OrderRequest) {
-  const inventory = yield* InventoryStore
-  const stock = yield* inventory.getAvailableStock(request.sku)
-  const outcome = yield* Effect.result(Workflow.decide(
-    allocateStockWorkflow,
-    AllocateStockCommand.make({
-      orderId: request.orderId,
-      requestedQuantity: request.requestedQuantity,
-      availableQuantity: stock.quantity,
-    }),
-  ))
-  return yield* Result.match(outcome, {
-    onSuccess: ({ orderId, quantity }) =>
-      Effect.as(inventory.commitAllocation(orderId, quantity), { status: 'allocated', orderId, quantity }),
-    onFailure: ({ orderId, deficit }) => Effect.succeed({ status: 'refused', orderId, deficit }),
-  })
-})
-```
-
-### 3. Bind Services at the Composition Root
-
-Provide the layer once at the entrypoint:
-
-```ts
-import { Effect, Layer } from 'effect'
-import { allocateStock, InventoryStore } from './allocate-stock.js'
-
-const InventoryLive = Layer.succeed(InventoryStore, {
-  getAvailableStock: (_sku) => Effect.succeed({ quantity: 10 }),
-  commitAllocation: (_orderId, _qty) => Effect.void,
-})
-
-const program = allocateStock({
-  orderId: 'ord-123',
-  sku: 'widget-a',
-  requestedQuantity: 2,
-}).pipe(Effect.provide(InventoryLive))
-```
-
----
-
-## Architectural Doctrine
-
-The principles and design laws governing code in this repository live in standalone Compound Engineering packs:
+Each pack holds the rules for one subject, with examples of code that follows them and code that does not:
 
 - [Controlled Machines](compound-packs/controlled-machines): When XState is justified, how pure decisions remain separate from effects, and how controlled actors own time, restoration and Scope.
 - [Effect Architecture](compound-packs/effect-architecture): Adapter names, driver loading, instance state, layer naming and service wiring across Effect 4 code.
@@ -162,7 +153,7 @@ Concepts, definitions, and verification gates are indexed in [CONCEPTS.md](CONCE
 
 ---
 
-## Install a package
+## Other ways to install
 
 Install `@systemfsoftware` packages from npm. Each release publishes them there: stable versions under `latest`, and prereleases from the `beta` branch under `beta`.
 
@@ -195,9 +186,9 @@ pnpm add 'effect@^4'
 
 ### Core architecture
 
-| Package                                                      | What it is                                                            |
-| :----------------------------------------------------------- | :-------------------------------------------------------------------- |
-| [`@systemfsoftware/effect-machine`](packages/effect-machine) | Pure `Workflow` decisions, and state machines for programs that wait. |
+| Package                                                      | What it is                                                         |
+| :----------------------------------------------------------- | :----------------------------------------------------------------- |
+| [`@systemfsoftware/effect-machine`](packages/effect-machine) | Lifecycles, processes, domains, pure decisions and state machines. |
 
 ### Test and build tooling
 
@@ -275,19 +266,6 @@ System One Decision Gate:
 ## Reference Implementation
 
 The architecture's worked example is the [Effect Endgame Starter Kit](https://github.com/systemfsoftware/effect-endgame-starter-kit): one Cloudflare Worker whose guestbook feature runs a pure `Workflow.make` decision over Effect RPC and D1, with its property laws, browser journeys and removal steps. Start a project from it with `gh repo create <name> --template systemfsoftware/effect-endgame-starter-kit`.
-
----
-
-## Documentation
-
-- [Controlled Machines](compound-packs/controlled-machines): when XState is justified, and how pure decisions, effects, timers and restoration compose.
-- [Effect Architecture](compound-packs/effect-architecture): adapter names, driver loading, instance state, layers, and service wiring.
-- [Schema Modelling](compound-packs/schema-modelling): how Effect Schema declares invariants and wire shapes.
-- [Testing](compound-packs/testing) and [Property Testing](compound-packs/property-testing): what a behaviour test proves, and what makes a property real.
-- [Package Surface](compound-packs/package-surface): what a workspace package exposes through its `exports` map.
-- [CONCEPTS.md](CONCEPTS.md): the domain vocabulary and verification gates.
-
-The other packs under [`compound-packs/`](compound-packs) cover configuration, UI state and testing, design system, page accessibility, CI workflows and public-repository rules.
 
 ## Contributing
 
