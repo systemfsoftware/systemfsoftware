@@ -183,6 +183,7 @@
       "outputLogs": "errors-only",
       "inputs": [
         "src/**",
+        "package.json",
         "tsconfig.build.json",
         "tsconfig.*.json",
         "etc/*.api.md",
@@ -191,9 +192,8 @@
         "$TURBO_ROOT$/packages/toolchain/tsconfig/tsc/**"
       ],
       "outputs": [
-        "dist/*.d.ts",
-        "etc/*.api.md",
-        "temp/**"
+        "dist/**/*.d.ts",
+        "etc/*.api.md"
       ],
       "dependsOn": [
         "build"

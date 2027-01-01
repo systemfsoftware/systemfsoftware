@@ -44,6 +44,7 @@ const API_EXTRACTOR = fileURLToPath(new URL('../node_modules/.bin/api-extractor'
 
 interface BuiltEntry {
   readonly declaration: string
+  readonly exitCode: number | null
   readonly complaint: string
 }
 
@@ -64,11 +65,11 @@ const buildEntry = async (): Promise<BuiltEntry> => {
     })
     await build({ ...declarations, config: false })
     const declaration = await readFile(join(projectFolder, 'temp', 'declarations', 'index.d.ts'), 'utf8')
-    const { stderr, stdout } = spawnSync(API_EXTRACTOR, ['update', '--declarations', 'temp/declarations'], {
+    const { status: exitCode, stderr } = spawnSync(API_EXTRACTOR, ['update', '--declarations', 'temp/declarations'], {
       cwd: projectFolder,
       encoding: 'utf8',
     })
-    return { declaration, complaint: `${stdout}${stderr}` }
+    return { declaration, exitCode, complaint: stderr.trim() }
   } finally {
     await rm(projectFolder, { recursive: true, force: true })
   }
@@ -77,5 +78,8 @@ const buildEntry = async (): Promise<BuiltEntry> => {
 it('Should_KeepAnUnexportedLocalPrivate_When_TheEntryCarriesNoExportList', { timeout: 120_000 }, async () => {
   const built = await buildEntry()
   expect(built.declaration).toContain('export {}')
-  expect(built.complaint).toContain('mentions "Options". Export "Options" from the entry point.')
+  expect(built.exitCode).toBe(1)
+  expect(built.complaint.split('\n')).toEqual([
+    expect.stringContaining('mentions "Options". Export "Options" from the entry point.'),
+  ])
 })
