@@ -86,3 +86,7 @@ export const joined = company.when(({ send }) => ({
   WasRefunded: () => [],
   WasReminded: Domain.publish,
 }))
+
+export const packed = WasPacked.make({})
+export const paid = WasPaid.make({ cents: 1 })
+export const payOrPack = Schema.Union([Pay, Pack]).make(Pay.make({ cents: 1 }))

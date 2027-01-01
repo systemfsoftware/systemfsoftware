@@ -23,7 +23,7 @@ type RefusalsIn<P extends AnyPart> = P extends { readonly [PartTypeId]: Types.Co
   : never
 
 export type RefusalOf<P extends AnyPart, Tag> = P extends AnyPart
-  ? Tag extends keyof RefusalsIn<P> ? RefusalsIn<P>[Tag] : never
+  ? { readonly [Each in Tag & keyof RefusalsIn<P>]: RefusalsIn<P>[Each] }[Tag & keyof RefusalsIn<P>]
   : never
 
 export type RefusalsOf<P extends AnyPart> = {

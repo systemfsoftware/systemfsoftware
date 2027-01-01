@@ -12,26 +12,26 @@ export type Publish = typeof publish
 export interface Reaction<Command = Tagged> {
   readonly command: Command
   readonly after: Duration.Duration
-  refused<Refusal extends Tagged>(this: void, refusal: Refusal): ReadonlyArray<Reaction>
+  refused<Refusal extends Tagged>(this: void, refusal: Refusal): ReadonlyArray<Reaction<Command>>
 }
 
-type Answering<Refusal> = {
-  readonly [Tag in TagOf<Refusal>]: (refusal: Named<Refusal, Tag>) => ReadonlyArray<Reaction>
+type Answering<Refusal, Within> = {
+  readonly [Tag in TagOf<Refusal>]: (refusal: Named<Refusal, Tag>) => ReadonlyArray<Reaction<Within>>
 }
 
-type Answers<Refusal> = [Refusal] extends [never] ? { readonly refused?: never }
-  : { readonly refused: Answering<Refusal> }
+type Answers<Refusal, Within> = [Refusal] extends [never] ? { readonly refused?: never }
+  : { readonly refused: Answering<Refusal, Within> }
 
 export type Message<P extends AnyPart, Command> =
   & { readonly command: Command; readonly after?: Duration.Duration }
-  & Answers<RefusalOf<P, TagOf<Command>>>
+  & Answers<RefusalOf<P, TagOf<Command>>, CommandIn<P>>
 
 export interface Reacting<P extends AnyPart> {
-  readonly send: <Command extends CommandIn<P>>(message: Message<P, Command>) => Reaction<Command>
+  readonly send: <Command extends CommandIn<P>>(message: Message<P, Command>) => Reaction<CommandIn<P>>
 }
 
-type Reactions<Event> = {
-  readonly [Tag in TagOf<Event>]: Publish | ((event: Named<Event, Tag>) => ReadonlyArray<Reaction>)
+type Reactions<Event, Within> = {
+  readonly [Tag in TagOf<Event>]: Publish | ((event: Named<Event, Tag>) => ReadonlyArray<Reaction<Within>>)
 }
 
 type Published<Event, Table> = Event extends Tagged
@@ -42,11 +42,11 @@ type HappensIn<P extends AnyPart> = P extends { readonly reactionsTo: (event: in
   : EventIn<P>
 
 export interface Domain<Command, Event, Refusals, Happens> extends Part<Command, Event, Refusals> {
-  readonly reactionsTo: (event: Happens) => ReadonlyArray<Reaction>
+  readonly reactionsTo: (event: Happens) => ReadonlyArray<Reaction<Command>>
 }
 
 export interface Declared<P extends AnyPart> {
-  readonly when: <Table extends Reactions<EventIn<P>>>(
+  readonly when: <Table extends Reactions<EventIn<P>, CommandIn<P>>>(
     react: (
       to: Reacting<P>,
     ) => Table & Leftover<Exclude<keyof Table, TagOf<EventIn<P>>>, 'is not an event of this domain'>,

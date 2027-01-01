@@ -3,11 +3,14 @@ import { describe, expect, it } from 'tstyche'
 
 import {
   company,
-  type joined,
+  joined,
   type mail,
   Pack,
   pack,
+  packed,
+  paid,
   Pay,
+  payOrPack,
   Remind,
   sales,
   shop,
@@ -61,6 +64,23 @@ describe('Domain', () => {
       expect(send).type.toBeCallableWith({ command: Remind.make({}) })
       return { ...rest, WasReminded: Domain.publish }
     })
+  })
+
+  it('Should_AskForEveryRefusal_When_CommandIsOneOfTwo', () => {
+    shop.when(({ send }) => {
+      const either = { command: payOrPack }
+      expect(send).type.toBeCallableWith({ ...either, refused: { AlreadyPaid: () => [], TooHeavy: () => [] } })
+      expect(send).type.not.toBeCallableWith(either)
+      expect(send).type.not.toBeCallableWith({ ...either, refused: { AlreadyPaid: () => [] } })
+      return { ...rest, WasPaid: Domain.publish }
+    })
+  })
+
+  it('Should_Refuse_When_ReactionWasMadeInAnotherDomain', () => {
+    const own = sales.reactionsTo(paid)
+    const foreign = joined.reactionsTo(packed)
+    expect(shop.when).type.toBeCallableWith(() => ({ ...rest, WasPaid: () => own }))
+    expect(shop.when).type.not.toBeCallableWith(() => ({ ...rest, WasPaid: () => foreign }))
   })
 
   it('Should_ShowOnlyPublishedEvents_When_DomainIsFinished', () => {
