@@ -10,6 +10,11 @@ export namespace Failure {
 }
 
 // @public (undocumented)
+export namespace Lifecycle {
+    export { Declared, IllegalState, Lifecycle, Move, Moved, Of, RefusalsIn, State$1 as State, StateSchema, Stay, TaggedSchema$1 as TaggedSchema, make$2 as make, refuse, state, stay };
+}
+
+// @public (undocumented)
 export namespace Machine {
     export { AnswerTagGuard, AnyState, AnyTaggedFailure, AnyWorkflow, BadNameKeys, BuiltMachine, Call, CallId, CallPartsGuard, CallRefusal, Closed, CollidingFailureTags, CollidingWorkflowTags, CurriedRunOptions, FactOfTag, FailureFallback, FailureGuard, HandlerReturn, Handlers, InputGuard, IsAny, IsUnknown, Known, LayerAnyGuard, LayerAnyRefusal, LayerFailsRefusal, LayerGuard, LayerNeedsRefusal, LayerRefusal, LiveTagGuard, Machine, Method, MissingServices, MissingTargetRefusal, MissingTargetRefusalFor, MissingTargetTags, MissingTargets, NextOf, Parts, Run, RunOptions, Same, Sealed, Service, ServiceGuard, Shut, SignalFits, SignalGuard, SignalsTagGuard, SingleTaggedSchema, StartGuard, State, StateMapGuard, Supplies, TagGuard, TagOf, TagOfFacts, Tagged, TaggedSchema, TagsOf, TimedOut, Undecodable, Wait, WaitOptions, WaitState, WholeGuard, WideTagRefusal, Widened, Work, WorkCollisionGuard, WorkFacts, WorkFailure, WorkFailureCollisionGuard, WorkFlowCommand, WorkGuard, WorkOptions, WorkState, WorkStateSchemaGuard, WorkflowTypes, WrongNameGuard, make$1 as make, run, wait, work };
 }

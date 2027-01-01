@@ -1,0 +1,72 @@
+import { Lifecycle } from '@systemfsoftware/effect-machine'
+import { describe } from '@systemfsoftware/vitest'
+import * as Result from 'effect/Result'
+import * as Schemas from './tank.schema.js'
+
+const Empty = Lifecycle.state(Schemas.Empty)
+const Filling = Lifecycle.state(Schemas.Filling)
+const Sealed = Lifecycle.state(Schemas.Sealed)
+const { Pour, Poured, Seal, TankSealed, WasSealed } = Schemas
+
+const tank = Lifecycle.make({
+  name: 'Tank',
+  states: [Empty, Filling, Sealed],
+  initial: Empty,
+  commands: [Pour, Seal],
+  events: [Poured, WasSealed],
+  errors: [TankSealed],
+}).cells({
+  Empty: {
+    Pour: (_, { litres }) => Filling.enter({ litres, capacity: 10 }, [Poured.make({ litres })]),
+    Seal: () => Lifecycle.stay(),
+  },
+  Filling: {
+    Pour: (filling, { litres }) =>
+      Filling.enter({ ...filling, litres: filling.litres + litres }, [Poured.make({ litres })]),
+    Seal: () => Sealed.enter({}, [WasSealed.make({})]),
+  },
+  Sealed: Lifecycle.refuse({ commands: ['Pour', 'Seal'], with: () => TankSealed.make({}) }),
+})
+
+const pour = (litres: number) => Pour.make({ litres })
+const seal = () => Seal.make({})
+
+const after = (...commands: ReadonlyArray<typeof Schemas.TankCommand.Type>) =>
+  commands.reduce(
+    (answer, command) => answer.pipe(Result.flatMap(({ state }) => tank.decide(state, command))),
+    tank.decide(tank.initial, seal()),
+  )
+
+describe('Lifecycle', (it) => {
+  it('Should_ReturnTheNextStateWithItsEvents_When_CellMoves', function*({ expect }) {
+    yield* expect(after(pour(4), pour(3))).toEqual(
+      Result.succeed({ state: { _tag: 'Filling', litres: 7, capacity: 10 }, events: [Poured.make({ litres: 3 })] }),
+    )
+  })
+
+  it('Should_KeepTheStateAndRecordNothing_When_CellStays', function*({ expect }) {
+    yield* expect(after(seal())).toEqual(Result.succeed({ state: { _tag: 'Empty' }, events: [] }))
+  })
+
+  it('Should_ReturnTheDeclaredError_When_CellRefuses', function*({ expect }) {
+    yield* expect(after(pour(1), seal(), pour(1))).toEqual(Result.fail(TankSealed.make({})))
+  })
+
+  it('Should_RefuseToMakeTheState_When_FieldBreaksItsSchema', function*({ expect }) {
+    yield* expect(after(pour(-1))).toSatisfy(Result.isFailure, 'a tank never holds less than nothing')
+  })
+
+  it('Should_RefuseToMakeTheState_When_FieldsDisagree', function*({ expect }) {
+    yield* expect(after(pour(10), pour(1))).toSatisfy(Result.isFailure, 'a tank never holds more than its capacity')
+  })
+
+  it('Should_RestoreOnlyALegalState_When_StoredRowIsRead', function*({ expect }) {
+    const stored = [
+      { _tag: 'Filling', litres: 10, capacity: 10 },
+      { _tag: 'Filling', litres: 11, capacity: 10 },
+      { _tag: 'Filling', litres: 'ten', capacity: 10 },
+      { _tag: 'Leaking' },
+    ].map((row) => Result.isSuccess(tank.restore(row)))
+    yield* expect(stored).toEqual([true, false, false, false])
+  })
+})
