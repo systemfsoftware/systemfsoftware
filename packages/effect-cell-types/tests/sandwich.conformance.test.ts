@@ -19,15 +19,14 @@ const refused = (reason: string): Effect.Effect<void, UnsettledRun> => Effect.fa
 const probeBook = (ledger: {
   readonly registry: Layer.Layer<never, never, never>
 }): Effect.Effect<void, UnsettledRun> =>
-  Effect.provide(
-    Effect.flatMap(
-      Effect.map(Metric.snapshot, (snapshots) => recordedClassesOf(snapshots, NAME)),
-      (classes) =>
-        classes.length > 0 && classes.every((resultClass) => resultClass !== 'missing')
-          ? Effect.void
-          : refused(`the book holds no settled record: [${classes.join(', ')}]`),
+  Metric.snapshot.pipe(
+    Effect.map((snapshots) => recordedClassesOf(snapshots, NAME)),
+    Effect.flatMap((classes) =>
+      classes.length > 0 && classes.every((resultClass) => resultClass !== 'missing')
+        ? Effect.void
+        : refused(`the book holds no settled record: [${classes.join(', ')}]`)
     ),
-    ledger.registry,
+    Effect.provide(ledger.registry),
   )
 
 Feature('Filing every order run under how it ended, even when the run is stopped')
