@@ -12,7 +12,7 @@ allowBuilds:
   workerd: false
 catalog:
   typescript: ^7.1.2
-  microsandbox: 0.8.7
+  microsandbox: 0.8.4
   "@systemfsoftware/arethetypeswrong-cli": ^4.2.0
   "@alchemy.run/cloudflare": 2.0.0-beta.87
   "@alchemy.run/test": 2.0.0-beta.87
