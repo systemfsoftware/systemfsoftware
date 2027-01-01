@@ -2,9 +2,12 @@ import type * as Brand from 'effect/Brand'
 import * as Effect from 'effect/Effect'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
+import type * as Types from 'effect/Types'
 import { oneTagOf, refuseSharedTag } from './internal/tagged-data.js'
+import { PartTypeId } from './Part.js'
+import type { Part, SchemaOf } from './Part.js'
 import { IllegalStage, NoFacts } from './Process.schema.js'
-import type { DataOf, OneTag, StateSchema, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
+import type { DataOf, Leftover, Named, OneTag, StateSchema, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
 
 export { IllegalStage } from './Process.schema.js'
 
@@ -76,9 +79,6 @@ type ServicesIn<Gathers> = {
 }[keyof Gathers]
 type EventsIn<Emit> = AnswerOf<Emit> extends ReadonlyArray<infer Event> ? Event : never
 
-type Leftover<Tags extends PropertyKey, Message extends string> = [Tags] extends [never] ? object
-  : { readonly [Tag in Tags & string as `${Tag} ${Message}`]: never }
-
 type FactsTaken<Step> = Step extends (input: never, facts: infer Taken, ...rest: never) => object
   ? keyof NonNullable<Taken>
   : never
@@ -94,12 +94,27 @@ export interface Done<Last, Event> {
   readonly events: ReadonlyArray<Event>
 }
 
-export interface Process<Command, Last, Event, Failure, Services> {
+export interface Following<Last, NextLast, Event, Failure, Services, Refusal> {
+  readonly [PartTypeId]: Types.Covariant<Readonly<Record<string, Refusal>>>
   readonly name: string
+  readonly events: ReadonlyArray<SchemaOf<Event>>
+  readonly run: (last: Last) => Effect.Effect<Done<NextLast, Event>, Failure, Services>
+}
+
+export interface Process<Command, Last, Event, Failure, Services, Refusal>
+  extends Part<Command, Event, { readonly [Tag in TagOf<Command>]: Refusal }>
+{
   readonly run: (command: Command) => Effect.Effect<Done<Last, Event>, Failure, Services>
-  readonly andThen: <NextLast, NextEvent, NextFailure, NextServices>(
-    next: Process<Last, NextLast, NextEvent, NextFailure, NextServices>,
-  ) => Process<Command, NextLast, Event | NextEvent, Failure | NextFailure, Services | NextServices>
+  readonly andThen: <NextLast, NextEvent, NextFailure, NextServices, NextRefusal>(
+    next: Following<Last, NextLast, NextEvent, NextFailure, NextServices, NextRefusal>,
+  ) => Process<
+    Command,
+    NextLast,
+    Event | NextEvent,
+    Failure | NextFailure,
+    Services | NextServices,
+    Refusal | NextRefusal
+  >
 }
 
 export interface Shape<
@@ -124,7 +139,14 @@ export interface Gathering<Command, All extends Stages, Event, Refusal, StepRefu
         Exclude<TagOf<Refusal>, TagOf<StepRefusal | FailuresIn<Gathers>>>,
         'is a declared error that no step or gathering answers with; return it or remove it'
       >,
-  ) => Process<Command, LastOf<All>, Event, StepRefusal | FailuresIn<Gathers> | IllegalStage, ServicesIn<Gathers>>
+  ) => Process<
+    Command,
+    LastOf<All>,
+    Event,
+    StepRefusal | FailuresIn<Gathers> | IllegalStage,
+    ServicesIn<Gathers>,
+    Named<StepRefusal | FailuresIn<Gathers>, TagOf<Refusal>>
+  >
 }
 
 export interface Emitting<Command, All extends Stages, Event, Refusal, StepRefusal> {
@@ -162,19 +184,38 @@ type ReflectedSteps = Readonly<Record<string, ReflectedStep>>
 type ReflectedEmit = (last: Tagged) => ReadonlyArray<Tagged>
 type ReflectedGathers = Readonly<Record<string, (input: Tagged) => Effect.Effect<object, Tagged>>>
 
-const processOf = <Command, Last, Event, Failure, Services>(
-  { name, run }: Pick<Process<Command, Last, Event, Failure, Services>, 'name' | 'run'>,
-): Process<Command, Last, Event, Failure, Services> => ({
+const processOf = <Command, Last, Event, Failure, Services, Refusal>(
+  { commands, events, name, run }: {
+    readonly name: string
+    readonly commands: ReadonlyArray<SchemaOf<Command>>
+    readonly events: ReadonlyArray<SchemaOf<Event>>
+    readonly run: (command: Command) => Effect.Effect<Done<Last, Event>, Failure, Services>
+  },
+): Process<Command, Last, Event, Failure, Services, Refusal> => ({
+  [PartTypeId]: (refusals: never) => refusals,
   name,
+  commands,
+  events,
   run,
-  andThen: (next) =>
-    processOf({
+  andThen: <NextLast, NextEvent, NextFailure, NextServices, NextRefusal>(
+    next: Following<Last, NextLast, NextEvent, NextFailure, NextServices, NextRefusal>,
+  ) =>
+    processOf<
+      Command,
+      NextLast,
+      Event | NextEvent,
+      Failure | NextFailure,
+      Services | NextServices,
+      Refusal | NextRefusal
+    >({
       name: `${name}, then ${next.name}`,
+      commands,
+      events: [...new Set([...events, ...next.events])],
       run: (command) =>
         run(command).pipe(
-          Effect.flatMap(({ events, stage: last }) =>
+          Effect.flatMap(({ events: happened, stage: last }) =>
             next.run(last).pipe(
-              Effect.map((done) => ({ stage: done.stage, events: [...events, ...done.events] })),
+              Effect.map((done) => ({ stage: done.stage, events: [...happened, ...done.events] })),
             )
           ),
         ),
@@ -213,7 +254,7 @@ export function make<
 >(
   shape: Shape<Command, All, Events, Errors>,
 ): Declared<Command['Type'], All, Events[number]['Type'], Errors[number]['Type']>
-export function make({ errors, events, name, stages }: ReflectedShape): object {
+export function make({ command: accepted, errors, events, name, stages }: ReflectedShape): object {
   const owner = `process "${name}"`
   refuseSharedTag({ owner, kind: 'stages', schemas: stages.map(({ schema }) => schema) })
   refuseSharedTag({ owner, kind: 'events', schemas: events })
@@ -228,6 +269,8 @@ export function make({ errors, events, name, stages }: ReflectedShape): object {
           const start = (command: Tagged): Effect.Effect<Tagged, Tagged> => Effect.succeed(command)
           return processOf({
             name,
+            commands: [accepted],
+            events,
             run: (command: Tagged) =>
               advances.reduce((reached, advance) => Effect.flatMap(reached, advance), start(command)).pipe(
                 Effect.map((last) => ({ stage: last, events: emit(last) })),

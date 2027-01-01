@@ -4,11 +4,11 @@ import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 import { oneTagOf, refuseSharedTag } from './internal/tagged-data.js'
 import { IllegalState } from './Lifecycle.schema.js'
-import type { DataOf, OneTag, StateSchema, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
+import { PartTypeId } from './Part.js'
+import type { Part } from './Part.js'
+import type { DataOf, Named, OneTag, StateSchema, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
 
 export { IllegalState } from './Lifecycle.schema.js'
-
-type Named<T, Tag> = Extract<T, { readonly _tag: Tag }>
 
 export type { StateSchema, TaggedSchema } from './TaggedData.js'
 
@@ -93,8 +93,7 @@ export interface Moved<States extends AnyState, Event> {
   readonly events: ReadonlyArray<Event>
 }
 
-export interface Lifecycle<States extends AnyState, Command, Event, Refusals> {
-  readonly name: string
+export interface Lifecycle<States extends AnyState, Command, Event, Refusals> extends Part<Command, Event, Refusals> {
   readonly initial: Of<States>
   decide<C extends Command>(
     this: void,
@@ -180,7 +179,10 @@ export function make({ commands, errors, events, initial, name, states }: Reflec
     cells: (cells: ReflectedCells) => {
       const table = new Map(Object.entries(cells).map(([tag, row]) => [tag, new Map(Object.entries(row))]))
       return {
+        [PartTypeId]: (refusals: never) => refusals,
         name,
+        commands,
+        events,
         initial: first.success,
         decide: (current: Tagged, command: Tagged) => {
           const answer = table.get(current._tag)?.get(command._tag)?.(current, command)
