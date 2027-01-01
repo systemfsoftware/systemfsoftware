@@ -231,6 +231,52 @@ const reserveStock = Workflow.make({
 | a `Workflow.InstrumentationBrand` label not on its schema        | the missing field and fix |
 | a labelled event class in a list `decision`                      | the field and the fix     |
 
+## A thing with states
+
+`Lifecycle` declares what a thing can be, and its answer to every command in every state. A state is a tagged schema, and its rules are checks on that schema.
+
+```typescript
+const Empty = Lifecycle.state(Schema.TaggedStruct('Empty', {}))
+const Filling = Lifecycle.state(Schema.TaggedStruct('Filling', { litres: Litres }))
+const Sealed = Lifecycle.state(Schema.TaggedStruct('Sealed', {}))
+
+const tankSealed = () => TankSealed.make({})
+
+const tank = Lifecycle.make({
+  name: 'Tank',
+  states: [Empty, Filling, Sealed],
+  initial: Empty,
+  commands: [Pour, Seal],
+  events: [Poured, WasSealed],
+  errors: [TankSealed],
+}).cells({
+  Empty: {
+    Pour: (_, { litres }) => Filling.enter({ litres }, [Poured.make({ litres })]),
+    Seal: () => Lifecycle.stay(),
+  },
+  Filling: {
+    Pour: (filling, { litres }) => Filling.enter({ litres: filling.litres + litres }, [Poured.make({ litres })]),
+    Seal: () => Sealed.enter({}, [WasSealed.make({})]),
+  },
+  Sealed: { Pour: tankSealed, Seal: tankSealed },
+})
+
+const answer = tank.decide(tank.initial, Pour.make({ litres: 4 }))
+```
+
+A cell receives only its own state's data, and answers with the next state and its events together. `decide` is pure and returns a `Result`: the next state with its events, or a refusal that the command's own cells can give. `restore` reads a stored state back.
+
+These do not compile:
+
+- a state with no cells, or a command left undecided in one state;
+- a cell that reads data its state does not hold;
+- a cell that answers with an undeclared event or error;
+- a declared event or error that no cell answers with, and the error names it;
+- a first state that already holds data;
+- a state value written by hand instead of entered.
+
+A next state that breaks its schema is refused as `Lifecycle.IllegalState` and never returned. `enter` takes every field of the state; it applies no schema defaults. `make` throws for a declaration that can never work: two states, commands, events or errors with one tag, or a first state that breaks its own schema.
+
 ## Tracing
 
 `Workflow.decide` opens no span. It records on the span the calling operation already has: the one an `Effect.fn('<operation>')` opened for a plain operation, or the current work span of `Machine.run` for a machine. Services called before and after the decision own the read and write spans.
