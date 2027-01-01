@@ -24,15 +24,14 @@ const printer = Sandwich.writer(NAME)((order: { readonly lines: number }) =>
 const refused = (reason: string): Effect.Effect<void, UnsettledRun> => Effect.fail({ reason })
 
 const probeBook = (registry: Layer.Layer<never, never, never>): Effect.Effect<void, UnsettledRun> =>
-  Effect.provide(
-    Effect.flatMap(
-      Effect.map(Metric.snapshot, (snapshots) => recordedClassesOf(snapshots, NAME)),
-      (classes) =>
-        classes.length > 0 && classes.every((resultClass) => resultClass !== 'missing')
-          ? Effect.void
-          : refused(`the book holds no settled record: [${classes.join(', ')}]`),
+  Metric.snapshot.pipe(
+    Effect.map((snapshots) => recordedClassesOf(snapshots, NAME)),
+    Effect.flatMap((classes) =>
+      classes.length > 0 && classes.every((resultClass) => resultClass !== 'missing')
+        ? Effect.void
+        : refused(`the book holds no settled record: [${classes.join(', ')}]`)
     ),
-    registry,
+    Effect.provide(registry),
   )
 
 Feature('Filing every writer run under how it ended, even when the run is stopped')
