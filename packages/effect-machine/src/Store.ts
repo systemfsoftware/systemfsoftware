@@ -27,9 +27,15 @@ export interface Trail extends Answered {
   readonly refusals: ReadonlyArray<{ readonly answer: Schema.Json; readonly at: number }>
 }
 
-export interface Waiting {
+export type Until = { readonly _tag: 'At'; readonly time: number } | { readonly _tag: 'AskedFor' }
+
+export interface Turn {
+  readonly tries: number
+  readonly until: Until
+}
+
+export interface Waiting extends Turn {
   readonly id: string
-  readonly due: number
   readonly command: Schema.Json
   readonly trail: Trail
 }
@@ -40,11 +46,19 @@ export interface Batch extends Answered {
   readonly waiting: ReadonlyArray<Waiting>
 }
 
+export interface Move {
+  readonly id: string
+  readonly seen: number
+  readonly turn: Turn
+}
+
 export class Store extends Context.Service<Store, {
   readonly answer: (id: string) => Effect.Effect<Option.Option<Answered>, Unavailable>
   readonly read: (name: RecordName) => Effect.Effect<Option.Option<Row>, Unavailable>
   readonly save: (batch: Batch) => Effect.Effect<'Saved' | 'Stale', Unavailable>
   readonly next: (now: number) => Effect.Effect<Option.Option<Waiting>, Unavailable>
+  readonly move: (move: Move) => Effect.Effect<'Moved' | 'Stale', Unavailable>
+  readonly aside: Effect.Effect<ReadonlyArray<Waiting>, Unavailable>
 }>()('@systemfsoftware/effect-machine/Store') {}
 
 export interface Request<Command> {
@@ -75,6 +89,8 @@ interface Settling extends Request<Tagged> {
   readonly row: string
   readonly sent: Option.Option<Sent>
 }
+
+const dueAt = (time: number): Until => ({ _tag: 'At', time })
 
 const settlerOf = (domain: ReflectedDomain) => {
   const commands = Schema.toCodecJson(Schema.Union(domain.commands))
@@ -165,7 +181,8 @@ const settlerOf = (domain: ReflectedDomain) => {
         writeCommand({ id, command: reaction.command }).pipe(
           Effect.map((stored) => ({
             id: `${row}/${at}`,
-            due: now + Duration.toMillis(reaction.after),
+            tries: 0,
+            until: dueAt(now + Duration.toMillis(reaction.after)),
             command: stored,
             trail: trailOf(at),
           })),
@@ -200,9 +217,38 @@ export function handle(domain: ReflectedDomain): object {
     )
 }
 
+const MOST_TRIES = 10
+
+const waitAfter = (tries: number): Duration.Duration => Duration.min(Duration.minutes(2 ** tries), Duration.days(1))
+
+const nextTurn = ({ now, tries }: { readonly now: number; readonly tries: number }): Turn =>
+  tries >= MOST_TRIES
+    ? { tries, until: { _tag: 'AskedFor' } }
+    : { tries: tries + 1, until: dueAt(now + Duration.toMillis(waitAfter(tries))) }
+
+/** The sent commands that failed ten times. They wait for `retry`; nothing else waits for them. */
+export const aside: Effect.Effect<ReadonlyArray<Waiting>, Unavailable, Store> = Effect.flatMap(
+  Store,
+  (store) => store.aside,
+)
+
+/** Makes a command that was set aside due now, with all its tries back. */
+export const retry = Effect.fnUntraced(function*(id: string) {
+  const store = yield* Store
+  const now = yield* Clock.currentTimeMillis
+  const found = (yield* store.aside).find((waiting) => waiting.id === id)
+  if (found === undefined) return 'NotAside'
+  yield* store.move({ id, seen: found.tries, turn: { tries: 0, until: dueAt(now) } })
+  return 'Due'
+})
+
+/**
+ * Runs the sent command that has been due the longest. Its next try is put off before it runs, so a command that
+ * fails or crashes never holds up another. Work outside the store may run again when it takes longer than that.
+ */
 export function deliver<Command, Event, Refusals, Happens, Failure, Services>(
   domain: Domain<Command, Event, Refusals, Happens, Failure, Services>,
-): Effect.Effect<'Delivered' | 'Idle', Failure | ReusedId | Unreadable | Unavailable, Services | Store>
+): Effect.Effect<'Delivered' | 'Idle' | 'SetAside', Failure | ReusedId | Unreadable | Unavailable, Services | Store>
 export function deliver(domain: ReflectedDomain): object {
   const { readCommand, retrace, settle, writeCommand } = settlerOf(domain)
   const run = Effect.fnUntraced(function*({ command: stored, id, trail }: Waiting) {
@@ -215,9 +261,17 @@ export function deliver(domain: ReflectedDomain): object {
     yield* settle({ id, row: id, command, sent: Option.some({ reaction, trail }) })
     return 'Delivered'
   })
-  return Effect.gen(function*() {
+  const turnOf = Effect.fnUntraced(function*(waiting: Waiting) {
+    const store = yield* Store
+    const turn = nextTurn({ now: yield* Clock.currentTimeMillis, tries: waiting.tries })
+    const moved = yield* store.move({ id: waiting.id, seen: waiting.tries, turn })
+    if (moved === 'Stale') return yield* take
+    return Predicate.isTagged(turn.until, 'AskedFor') ? 'SetAside' : yield* run(waiting)
+  })
+  const take: Effect.Effect<string, Tagged, Store> = Effect.gen(function*() {
     const store = yield* Store
     const due = yield* store.next(yield* Clock.currentTimeMillis)
-    return yield* Option.match(due, { onNone: () => Effect.succeed('Idle'), onSome: run })
+    return yield* Option.match(due, { onNone: () => Effect.succeed('Idle'), onSome: turnOf })
   })
+  return take
 }

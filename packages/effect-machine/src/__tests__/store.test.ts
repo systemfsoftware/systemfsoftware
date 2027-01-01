@@ -2,7 +2,9 @@ import { Domain, Lifecycle, MemoryStore, Process, Store } from '@systemfsoftware
 import { describe } from '@systemfsoftware/vitest'
 import * as Duration from 'effect/Duration'
 import * as Effect from 'effect/Effect'
+import * as Ref from 'effect/Ref'
 import * as Result from 'effect/Result'
+import * as Schema from 'effect/Schema'
 import * as TestClock from 'effect/testing/TestClock'
 import * as Parcel from './parcel.schema.js'
 import * as Tank from './tank.schema.js'
@@ -66,6 +68,44 @@ const handle = Store.handle(orders)
 const deliver = Store.deliver(orders)
 const pour = (litres: number) => Pour.make({ litres })
 
+const shopWithABrokenScale = ({ weighed }: { readonly weighed: Ref.Ref<ReadonlyArray<number>> }) =>
+  Domain.make({
+    name: 'Shop',
+    parts: [
+      tank,
+      Process.make({
+        name: 'Parcel',
+        command: Send,
+        stages: [Weighed.needs(Schema.Struct({ checked: Schema.Boolean }))],
+        events: [WasDelivered],
+        errors: [],
+      })
+        .steps({ Weighed: ({ grams }, { checked }) => Result.succeed({ grams: checked ? grams : 0 }) })
+        .emits(() => [WasDelivered.make({})])
+        .gather({
+          Weighed: ({ grams }) =>
+            Ref.update(weighed, (all) => [...all, grams]).pipe(
+              Effect.andThen(
+                grams === 3 ? Effect.fail({ _tag: 'ScaleBroke' } as const) : Effect.succeed({ checked: true }),
+              ),
+            ),
+        }),
+    ],
+  }).when(({ send }) => ({
+    Poured: ({ litres }) => [send({ command: Send.make({ grams: litres }) })],
+    WasSealed: Domain.publish,
+    WasDelivered: Domain.publish,
+  }))
+
+const openShop = Effect.gen(function*() {
+  const weighed = yield* Ref.make<ReadonlyArray<number>>([])
+  const shop = shopWithABrokenScale({ weighed })
+  yield* Store.handle(shop)({ id: 'bad', command: pour(3) })
+  yield* Store.handle(shop)({ id: 'good', command: pour(4) })
+  const tryOne = Effect.catchTag(Store.deliver(shop), 'ScaleBroke', () => Effect.succeed('Failed' as const))
+  return { tryOne, weighed: Ref.get(weighed) }
+})
+
 describe('Store', (it) => {
   it('Should_ContinueFromTheSavedState_When_CommandsFollowEachOther', function*({ expect }) {
     const events = yield* handle({ id: 'a', command: pour(3) }).pipe(
@@ -123,5 +163,43 @@ describe('Store', (it) => {
       return yield* Effect.flip(handle({ id: 'b', command: pour(1) }))
     }).pipe(Effect.provide(MemoryStore.layer))
     yield* expect(refused).toEqual(TankSealed.make({}))
+  })
+
+  it('Should_DeliverTheOthers_When_OneDeliveryKeepsFailing', function*({ expect }) {
+    const outcomes = yield* openShop.pipe(
+      Effect.flatMap(({ tryOne }) => Effect.all([tryOne, tryOne, tryOne])),
+      Effect.provide(MemoryStore.layer),
+    )
+    yield* expect(outcomes).toEqual(['Failed', 'Delivered', 'Idle'])
+  })
+
+  it('Should_RunEachCommandOnce_When_ManyWorkersDeliverAtOnce', function*({ expect }) {
+    const weighed = yield* openShop.pipe(
+      Effect.flatMap(({ tryOne, weighed }) =>
+        Effect.all(Array.from({ length: 6 }, () => tryOne), { concurrency: 'unbounded' }).pipe(Effect.andThen(weighed))
+      ),
+      Effect.provide(MemoryStore.layer),
+    )
+    yield* expect([...weighed].sort((one, other) => one - other)).toEqual([3, 7])
+  })
+
+  it('Should_SetItAsideUntilSomebodyRetries_When_DeliveryFailedTenTimes', function*({ expect }) {
+    const seen = yield* Effect.gen(function*() {
+      const { tryOne } = yield* openShop
+      const tomorrow = Effect.andThen(TestClock.adjust(Duration.days(1)), tryOne)
+      const first = yield* Effect.all([tryOne, tryOne])
+      const later = yield* Effect.all(Array.from({ length: 11 }, () => tomorrow))
+      const waiting = (yield* Store.aside).map(({ id }) => id)
+      const retried = yield* Effect.forEach(waiting, Store.retry)
+      return { first, later, waiting: waiting.length, retried, again: yield* tryOne, unknown: yield* Store.retry('x') }
+    }).pipe(Effect.provide(MemoryStore.layer))
+    yield* expect(seen).toEqual({
+      first: ['Failed', 'Delivered'],
+      later: [...Array.from({ length: 9 }, () => 'Failed'), 'SetAside', 'Idle'],
+      waiting: 1,
+      retried: ['Due'],
+      again: 'Failed',
+      unknown: 'NotAside',
+    })
   })
 })
