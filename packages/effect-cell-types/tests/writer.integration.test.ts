@@ -43,9 +43,9 @@ type ReadOrder = (typeof PrintReport)['Encoded'] & { readonly readSpan: string }
 const readOrder = (fault: Fault) => (order: { readonly lines: number }): Effect.Effect<ReadOrder, string> =>
   fault === 'read'
     ? Effect.fail('the store is offline')
-    : Effect.map(
-      Effect.orDie(Effect.currentSpan),
-      (span) => ({ _tag: 'PrintReport' as const, lines: order.lines, readSpan: span.name }),
+    : Effect.currentSpan.pipe(
+      Effect.orDie,
+      Effect.map((span) => ({ _tag: 'PrintReport' as const, lines: order.lines, readSpan: span.name })),
     )
 
 const printer = (fault: Fault) =>
@@ -58,7 +58,7 @@ const printer = (fault: Fault) =>
 const runOn = (fault: Fault, lines: number) =>
   Effect.gen(function*() {
     const book = recordedLedger()
-    const outcome = yield* Effect.result(Effect.provide(printer(fault).run({ lines }), book.registry))
+    const outcome = yield* printer(fault).run({ lines }).pipe(Effect.provide(book.registry), Effect.result)
     const classes = yield* Effect.provide(Effect.map(Metric.snapshot, recordedClassesOf(NAME)), book.registry)
     return { outcome, classes }
   })
