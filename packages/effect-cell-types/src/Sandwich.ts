@@ -182,7 +182,7 @@ const recordDuration = (
   Effect.gen(function*() {
     const endNanos = yield* Clock.monotonicTimeNanos
     const seconds = Number(endNanos - startNanos) / 1_000_000_000
-    yield* Metric.update(Metric.withAttributes(histogram, { result_class: resultClass }), seconds)
+    yield* histogram.pipe(Metric.withAttributes({ result_class: resultClass }), Metric.update(seconds))
   })
 
 const withCellSpan = <A, E, R>(
@@ -856,7 +856,7 @@ if (import.meta.vitest !== void 0) {
       const recorder = SpanRecorder.make()
       const registry = Metric.MetricRegistry.defaultValue()
       const layer = Layer.succeed(Metric.MetricRegistry, registry)
-      const outcome = yield* Effect.provide(Effect.result(Effect.withTracer(program, recorder.tracer)), layer)
+      const outcome = yield* program.pipe(Effect.withTracer(recorder.tracer), Effect.result, Effect.provide(layer))
       const snapshots = yield* Effect.provide(Metric.snapshot, layer)
       const classes = snapshots.map((snapshot) => String(Reflect.get(Object(snapshot.attributes), 'result_class')))
       return {
