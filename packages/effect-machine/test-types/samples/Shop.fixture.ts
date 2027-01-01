@@ -87,6 +87,11 @@ export const joined = company.when(({ send }) => ({
   WasReminded: Domain.publish,
 }))
 
-export const packed = WasPacked.make({})
-export const paid = WasPaid.make({ cents: 1 })
+const Taken = Process.stage(Schema.TaggedStruct('Taken', { cents: Cents }))
+const takeCash = Process.make({ name: 'TakeCash', command: Pay, stages: [Taken], events: [WasPaid], errors: [] })
+  .steps({ Taken: ({ cents }) => Result.succeed({ cents }) })
+  .emits(({ cents }) => [WasPaid.make({ cents })])
+  .gather({})
+export const kiosk = Domain.make({ name: 'Kiosk', parts: [takeCash] })
+
 export const payOrPack = Schema.Union([Pay, Pack]).make(Pay.make({ cents: 1 }))

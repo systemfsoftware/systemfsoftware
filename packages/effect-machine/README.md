@@ -347,7 +347,7 @@ Every event has one entry: the commands it causes, or `Domain.publish` when othe
 
 A finished domain is a part like any other. Domains join into a bigger one, which hears only what they publish.
 
-`Domain` decides what follows and does nothing itself: `reactionsTo(event)` returns the commands to send, and a runtime of your choice sends them.
+`Domain` decides what follows and does nothing itself: `reactionsTo({ command, event })` takes a command with an event it caused, returns the commands to send, and a runtime of your choice sends them. An event goes only to the domain whose command caused it and to the ones around it that may hear it, so two domains can each keep a private event of the same name.
 
 These do not compile:
 

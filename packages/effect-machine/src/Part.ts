@@ -4,6 +4,8 @@ import type { Tagged, TagOf } from './TaggedData.js'
 
 export const PartTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Part')
 
+export const SentTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Sent')
+
 export type SchemaOf<T> = Schema.Constraint & { readonly Type: T; readonly DecodingServices: never }
 
 export interface Part<Command, Event, Refusals> {

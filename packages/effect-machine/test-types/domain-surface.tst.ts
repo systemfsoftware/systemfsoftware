@@ -1,14 +1,14 @@
 import { Domain } from '@systemfsoftware/effect-machine'
+import * as Duration from 'effect/Duration'
 import { describe, expect, it } from 'tstyche'
 
 import {
   company,
-  joined,
+  type joined,
+  kiosk,
   type mail,
   Pack,
   pack,
-  packed,
-  paid,
   Pay,
   payOrPack,
   Remind,
@@ -22,7 +22,7 @@ import {
 
 type PublishedBy<D extends { readonly events: ReadonlyArray<{ readonly Type: object }> }> = D['events'][number]['Type']
 
-const rest = { WasPacked: Domain.publish, WasRefunded: Domain.publish } as const
+const rest = { WasPacked: Domain.publish, WasRefunded: Domain.publish }
 
 describe('Domain', () => {
   it('Should_Refuse_When_EventIsNotAnswered', () => {
@@ -77,10 +77,34 @@ describe('Domain', () => {
   })
 
   it('Should_Refuse_When_ReactionWasMadeInAnotherDomain', () => {
-    const own = sales.reactionsTo(paid)
-    const foreign = joined.reactionsTo(packed)
-    expect(shop.when).type.toBeCallableWith(() => ({ ...rest, WasPaid: () => own }))
-    expect(shop.when).type.not.toBeCallableWith(() => ({ ...rest, WasPaid: () => foreign }))
+    const command = Pay.make({ cents: 1 })
+    shop.when(({ send }) => {
+      const own = send({ command, refused: { AlreadyPaid: () => [] } })
+      expect(shop.when).type.toBeCallableWith(() => ({ ...rest, WasPaid: () => [own] }))
+      return { ...rest, WasPaid: Domain.publish }
+    })
+    kiosk.when(({ send }) => {
+      const foreign = send({ command })
+      expect(shop.when).type.not.toBeCallableWith(() => ({ ...rest, WasPaid: () => [foreign] }))
+      return { WasPaid: Domain.publish }
+    })
+  })
+
+  it('Should_Refuse_When_ReactionWasNotMadeBySend', () => {
+    const byHand = { command: Pay.make({ cents: 1 }), after: Duration.zero, refused: () => [] }
+    expect(shop.when).type.not.toBeCallableWith(() => ({ ...rest, WasPaid: () => [byHand] }))
+  })
+
+  it('Should_Refuse_When_OneOfTwoTablesAnswersAPrivateEvent', () => {
+    const known = { ...rest, WasReminded: Domain.publish }
+    const eitherTable = [known, { ...known, WasPaid: Domain.publish }][0] ?? known
+    expect(company.when(() => eitherTable)).type.toRaiseError('WasPaid is not an event of this domain')
+  })
+
+  it('Should_CountAnEventAsPublished_When_ItsEntryMayPublishIt', () => {
+    const entry = [Domain.publish, () => []][0] ?? Domain.publish
+    const maybe = shop.when(() => ({ ...rest, WasPaid: entry }))
+    expect<PublishedBy<typeof maybe>>().type.toBe<WasPaid | WasPacked | WasRefunded>()
   })
 
   it('Should_ShowOnlyPublishedEvents_When_DomainIsFinished', () => {
@@ -90,7 +114,9 @@ describe('Domain', () => {
   })
 
   it('Should_TakeEveryEventInside_When_ReactionsAreAsked', () => {
-    expect<Parameters<typeof joined.reactionsTo>[0]>().type.toBe<WasPaid | WasPacked | WasRefunded | WasReminded>()
+    expect<Parameters<typeof joined.reactionsTo>[0]['event']>().type.toBe<
+      WasPaid | WasPacked | WasRefunded | WasReminded
+    >()
   })
 
   it('Should_Refuse_When_OuterDomainAnswersAPrivateEvent', () => {

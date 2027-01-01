@@ -6,7 +6,7 @@
 
 // @public (undocumented)
 export namespace Domain {
-    export { Declared$2 as Declared, Domain, Message, Publish, Reacting, Reaction, make$3 as make, publish };
+    export { Declared$2 as Declared, Domain, Happened, Message, Publish, Reacting, Reaction, Sent, make$3 as make, publish };
 }
 
 // @public (undocumented)
