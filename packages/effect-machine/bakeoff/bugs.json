@@ -21,11 +21,10 @@
     "Alchemy Domain's column comes from running its type checker, `Verify` and `Explore` at the pinned version with faults on, never from its type checker alone.",
     "The planted edit changes the same behaviour on both sides. An edit that cannot be written on one side counts as caught while typing there.",
     "Each unbroken domain must pass on both sides. A report on an unbroken domain is a false alarm, and one false alarm fails this library.",
-    "A search reports its size and time. A bug found only by a search longer than ten minutes counts as never.",
+    "Both sides run in the same job on the same machine. Each side's search settings are written once, before any bug is planted, and used for every bug, with repeated, reordered and rerun deliveries on. A search reports its settings, size and time. A bug found only after ten minutes on that machine counts as never.",
     "Nobody may add a rule, widen a search or change a domain for one bug after seeing its result.",
     "A catch at save ranks after a catch in a test, because the bug has already shipped.",
-    "B21 is stated the same way on both sides: with time moved a week past every due time, no transfer is still open. A missing deadline is a fault of the domain, not of a test setup.",
-    "O02 runs the product lookup in the search on both sides; neither side can refuse it by type."
+    "B21 is stated the same way on both sides: with time moved a week past every due time, no transfer is still open. A missing deadline is a fault of the domain, not of a test setup."
   ],
   "domains": {
     "bank": {
@@ -56,7 +55,8 @@
         "name-held-by-its-customer": "A claimed username and a registered customer name each other, and a held name never changes hands.",
         "registered-has-account": "Every registered customer ends with a main account.",
         "settlement-returned": "Money settled on a closed account is refunded.",
-        "event-tells-the-truth": "An event's amount is what the balance changed by, and its balance is the balance stored."
+        "event-tells-the-truth": "An event's amount is what the balance changed by, and its balance is the balance stored.",
+        "declared-outcomes-happen": "Every refusal and every event the bank declares can happen."
       }
     },
     "order-taking": {
@@ -168,7 +168,7 @@
     {
       "id": "B13",
       "domain": "bank",
-      "rule": "daily-limit",
+      "rule": "declared-outcomes-happen",
       "kind": "declared",
       "bug": "The daily limit check is removed and its refusal stays declared."
     },
@@ -182,9 +182,9 @@
     {
       "id": "B15",
       "domain": "bank",
-      "rule": "frozen-pays-nothing",
+      "rule": "closed-stays-closed",
       "kind": "growth",
-      "bug": "A new command, unfreeze, is added and nobody decides what it does to a closed account."
+      "bug": "A new command, unfreeze, is added without deciding about a closed account, and it turns a closed account into an open, empty one."
     },
     {
       "id": "B16",
