@@ -15,6 +15,7 @@ const tank = Lifecycle.make({
   name: 'Tank',
   states: [Empty, Filling, Sealed],
   initial: Empty,
+  key: () => 'only',
   commands: [Pour, Seal],
   events: [Poured, WasSealed],
   errors: [TankSealed],
@@ -94,7 +95,15 @@ describe('Lifecycle', (it) => {
 
   it('Should_RefuseTheDeclaration_When_TwoStatesShareOneTag', function*({ expect }) {
     const declare = () =>
-      Lifecycle.make({ name: 'Twin', states: [Empty, Empty], initial: Empty, commands: [], events: [], errors: [] })
+      Lifecycle.make({
+        name: 'Twin',
+        states: [Empty, Empty],
+        initial: Empty,
+        key: () => 'only',
+        commands: [],
+        events: [],
+        errors: [],
+      })
     yield* expect(declare).toThrow('lifecycle "Twin": two states share the _tag "Empty"')
   })
 })

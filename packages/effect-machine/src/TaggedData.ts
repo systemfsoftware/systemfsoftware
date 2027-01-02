@@ -12,12 +12,16 @@ export type Named<T, Tag> = Extract<T, { readonly _tag: Tag }>
 export type Leftover<Tags extends PropertyKey, Message extends string> = [Tags] extends [never] ? object
   : { readonly [Tag in Tags & string as `${Tag} ${Message}`]: never }
 
-export type TaggedSchema = Schema.Constraint & { readonly Type: Tagged; readonly DecodingServices: never }
+export interface Storable {
+  readonly DecodingServices: never
+  readonly EncodingServices: never
+}
 
-export type StateSchema = Schema.Constraint & {
+export type TaggedSchema = Schema.Constraint & Storable & { readonly Type: Tagged }
+
+export type StateSchema = Schema.Constraint & Storable & {
   readonly Type: Tagged
   readonly Rebuild: Schema.Constraint & { readonly Type: Tagged }
-  readonly DecodingServices: never
   readonly fields: Schema.Struct.Fields
 }
 

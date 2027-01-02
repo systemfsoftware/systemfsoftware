@@ -8,6 +8,7 @@
     "composite": true,
     "rootDir": "../..",
     "tsBuildInfoFile": "node_modules/.cache/tsconfig.app.tsbuildinfo",
+    "allowArbitraryExtensions": true,
     "customConditions": [
       "@systemfsoftware/source"
     ],

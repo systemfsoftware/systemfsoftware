@@ -12,6 +12,15 @@ export const oneTagOf = (schema: StateSchema): string => {
 }
 
 /** @internal */
+export const refuseSharedName = (
+  { owner, parts }: { readonly owner: string; readonly parts: ReadonlyArray<{ readonly name: string }> },
+): void => {
+  const names = parts.map(({ name }) => name)
+  const shared = names.find((name, index) => names.indexOf(name) !== index)
+  if (shared !== undefined) throw new TypeError(`${owner}: two parts share the name "${shared}"`)
+}
+
+/** @internal */
 export const refuseSharedTag = (
   { kind, owner, schemas }: { readonly owner: string; readonly kind: string; readonly schemas: ReadonlyArray<object> },
 ): void => {

@@ -87,6 +87,7 @@ describe('Lifecycle', () => {
     const shape = {
       name: 'Account',
       states: [Unopened, Open],
+      key: () => 'only',
       commands: [Deposit],
       events: [Opened],
       errors: [NotOpen],

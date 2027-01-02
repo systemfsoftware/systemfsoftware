@@ -10,12 +10,15 @@
 import * as Brand from 'effect/Brand';
 import * as Cause from 'effect/Cause';
 import { Context } from 'effect';
+import * as Context from 'effect/Context';
 import * as Duration from 'effect/Duration';
 import { Duration } from 'effect';
 import * as Effect from 'effect/Effect';
 import { Effect } from 'effect';
 import * as ErrorReporter from 'effect/ErrorReporter';
 import { Layer } from 'effect';
+import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
 import { Result } from 'effect/Result';
 import * as Schema from 'effect/Schema';
@@ -23,6 +26,23 @@ import { Schema } from 'effect';
 import { Stream } from 'effect';
 import * as Types from 'effect/Types';
 import type { YieldableError } from 'effect/Cause';
+
+// @public (undocumented)
+type Answer = {
+    readonly _tag: 'Accepted';
+    readonly events: ReadonlyArray<Tagged$1>;
+} | {
+    readonly _tag: 'Refused';
+    readonly refusal: Tagged$1;
+};
+
+// @public (undocumented)
+interface Answered {
+    // (undocumented)
+    readonly answer: Schema.Json;
+    // (undocumented)
+    readonly asked: Schema.Json;
+}
 
 // @public (undocumented)
 type Answering<Refusal, P extends AnyPart> = { readonly [Tag in TagOf$1<Refusal>]: (refusal: Named<Refusal, Tag>) => ReadonlyArray<Sent<P>>; };
@@ -52,7 +72,7 @@ type AnyChange = {
 };
 
 // @public (undocumented)
-type AnyPart = Part<Tagged$1, Tagged$1, object>;
+type AnyPart = Part<Tagged$1, Tagged$1, object, Top$1, Top$1>;
 
 // @public (undocumented)
 type AnyStage = Stage<StateSchema, FactsSchema>;
@@ -72,6 +92,9 @@ type AnyTaggedFailure = Tagged & {
 type AnyWorkflow = WorkflowBrand<Schema.Constraint, Schema.Constraint, Schema.Constraint> & {
     readonly decide: (...args: never[]) => object;
 };
+
+// @public
+const aside: Effect.Effect<ReadonlyArray<Waiting>, Unavailable, Store_2>;
 
 // @public (undocumented)
 type AtLeastTwoDistinct<T, U = T> = U extends U ? [T] extends [U] ? false : true : never;
@@ -97,6 +120,16 @@ type BadNameKeys<States> = { readonly [K in keyof States]: TagOf<Parts<States[K]
 
 // @public (undocumented)
 type BadOutcomeFields<Schema> = OutcomeMemberBadFields<OutcomeVariants<Schema>>;
+
+// @public (undocumented)
+interface Batch extends Answered {
+    // (undocumented)
+    readonly causes: ReadonlyArray<Planned>;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly writes: ReadonlyArray<Write>;
+}
 
 // @public
 const bestEffort: (operation: string) => <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<void, never, R>;
@@ -207,7 +240,7 @@ interface Declared$1<States extends AnyState$1, Command, Event, Refusal> {
 // @public (undocumented)
 interface Declared$2<P extends AnyPart> {
     // (undocumented)
-    readonly when: <Table extends Reactions<P>>(react: (to: Reacting<P>) => Table & Leftover<Exclude<KeysOf<Table>, TagOf$1<EventIn$1<P>>>, 'is not an event of this domain'>) => Domain_2<CommandIn<P>, Published<EventIn$1<P>, Table>, RefusalsOf<P>, HappensIn<P>>;
+    readonly when: <Table extends Reactions<P>>(react: (to: Reacting<P>) => Table & Leftover<Exclude<KeysOf<Table>, TagOf$1<EventIn$1<P>>>, 'is not an event of this domain'>) => Domain_2<CommandIn<P>, Published<EventIn$1<P>, Table>, RefusalsOf<P>, HappensIn<P>, FailureIn<P>, ServicesIn$1<P>>;
 }
 
 // @public (undocumented)
@@ -242,6 +275,9 @@ type DefectClass<Tag extends string, Fields extends Schema.Struct.Fields> = Sche
 }>, Cause.YieldableError & Defect>;
 
 // @public
+function deliver<Command, Event, Refusals, Happens, Failure, Services>(domain: Domain_2<Command, Event, Refusals, Happens, Failure, Services>): Effect.Effect<'Delivered' | 'Idle' | 'SetAside', Failure | ReusedId | Unreadable | Unavailable, Services | Store_2>;
+
+// @public
 function die(defect: Defect): Effect.Effect<never, never, never>;
 
 // @public (undocumented)
@@ -251,11 +287,11 @@ function die(defect: {
 
 // @public (undocumented)
 export namespace Domain {
-    export { Answering, Answers, AnyPart, CommandIn, Declared$2 as Declared, Domain_2 as Domain, EventIn$1 as EventIn, Happened, HappensIn, KeysOf, Message, Part, PartTypeId, Publish, PublishTypeId, Published, Reacting, Reaction, Reactions, RefusalOf, RefusalsIn$2 as RefusalsIn, RefusalsOf, SchemaOf, Sent, SentTypeId, make$3 as make, publish };
+    export { Answer, Answering, Answers, AnyPart, CommandIn, Declared$2 as Declared, Domain_2 as Domain, EventIn$1 as EventIn, FailureIn, Handled, Handler, Handling, HandlingTypeId, Happened, HappensIn, KeysOf, Message, Part, PartTypeId, Publish, PublishTypeId, Published, Reacting, Reaction, Reactions, Read, RefusalOf, RefusalsIn$2 as RefusalsIn, RefusalsOf, SchemaOf, Sent, SentTypeId, ServicesIn$1 as ServicesIn, make$3 as make, publish };
 }
 
 // @public (undocumented)
-interface Domain_2<Command, Event, Refusals, Happens> extends Part<Command, Event, Refusals> {
+interface Domain_2<Command, Event, Refusals, Happens, Failure, Services> extends Part<Command, Event, Refusals, Failure, Services> {
     // (undocumented)
     readonly reactionsTo: (happened: Happened<Command, Happens>) => ReadonlyArray<Reaction<Command>>;
 }
@@ -339,12 +375,22 @@ const FailureFallback: unique symbol;
 type FailureGuard<E> = IsAny<E> extends true ? CallRefusal<'the call failure is any'> : IsUnknown<E> extends true ? CallRefusal<'the call failure is unknown'> : [E] extends [never] ? object : [E] extends [Tagged] ? object : CallRefusal<'the call failure must be tagged'>;
 
 // @public (undocumented)
+type FailureIn<P extends AnyPart> = P extends {
+    readonly [HandlingTypeId]: Handler<infer Failure, Top$1>;
+} ? Failure : never;
+
+// @public (undocumented)
 type FailuresIn<Gathers> = { [Tag in keyof Gathers]: AnswerOf<Gathers[Tag]> extends Effect.Effect<object, infer Failure, Top> ? Failure : never; }[keyof Gathers];
+
+// @public (undocumented)
+type FaultOf<Failure, Refusal> = Exclude<Failure, Failure & Refusal>;
 
 // @public (undocumented)
 interface Following<Last, NextLast, Event, Failure, Services, Refusal> {
     // (undocumented)
     readonly [PartTypeId]: Types.Covariant<Readonly<Record<string, Refusal>>>;
+    // (undocumented)
+    readonly errors: ReadonlyArray<SchemaOf<Refusal>>;
     // (undocumented)
     readonly events: ReadonlyArray<SchemaOf<Event>>;
     // (undocumented)
@@ -363,10 +409,38 @@ interface Gathering<Command, All extends Stages, Event, Refusal, StepRefusal> {
 type GatherTable<Command, All extends Stages> = { readonly [S in NeedingFacts<All[number]> as StageTag<S>]: (input: InputOf<Command, All, StageTag<S>>) => Effect.Effect<FactsOf<S>, Tagged$1, Top>; };
 
 // @public (undocumented)
+type Handle<Command, Refusals, Happens, Failure, Services> = <C extends Command>(request: Request<C>) => Effect.Effect<ReadonlyArray<Happens>, Refusals[TagOf$1<C> & keyof Refusals] | Failure | ReusedId | Unreadable | Unavailable, Services | Store_2>;
+
+// @public (undocumented)
+function handle<Command, Event, Refusals, Happens, Failure, Services>(domain: Domain_2<Command, Event, Refusals, Happens, Failure, Services>): Handle<Command, Refusals, Happens, Failure, Services>;
+
+// @public (undocumented)
+interface Handled {
+    // (undocumented)
+    readonly answer: Answer;
+    // (undocumented)
+    readonly writes: ReadonlyArray<Write>;
+}
+
+// @public (undocumented)
+type Handler<Failure, Services> = (command: Tagged$1) => Option.Option<Handling<Failure, Services>>;
+
+// @public (undocumented)
 type HandlerReturn<Handler> = Handler extends ((...args: never[]) => infer Next) ? Next : never;
 
 // @public (undocumented)
 type Handlers<S extends Tagged, Facts> = { readonly [Tag in TagOfFacts<Facts>]: (state: S, fact: FactOfTag<Facts, Tag>) => Tagged; };
+
+// @public (undocumented)
+interface Handling<Failure, Services> {
+    // (undocumented)
+    readonly answers: Schema.Codec<Answer, Schema.Json>;
+    // (undocumented)
+    readonly run: <ReadFailure, ReadServices>(read: Read<ReadFailure, ReadServices>) => Effect.Effect<Handled, Failure | ReadFailure, Services | ReadServices>;
+}
+
+// @public (undocumented)
+const HandlingTypeId: unique symbol;
 
 // @public (undocumented)
 interface Happened<Command, Event> {
@@ -458,6 +532,9 @@ type LabelledFieldRefusal<Field extends string> = { readonly [K in Field as `"${
 type LastOf<All extends ReadonlyArray<AnyStage>> = All extends readonly [...ReadonlyArray<AnyStage>, infer Last extends AnyStage] ? Of<Last> : never;
 
 // @public (undocumented)
+const layer: Layer.Layer<Store_2>;
+
+// @public (undocumented)
 type LayerAnyGuard<L extends Layer.Layer<never, object, object>> = IsAny<Layer.Success<L>> extends true ? LayerAnyRefusal : IsAny<Layer.Error<L>> extends true ? LayerAnyRefusal : IsAny<Layer.Services<L>> extends true ? LayerAnyRefusal : object;
 
 // @public (undocumented)
@@ -488,11 +565,11 @@ type Leftover<Tags extends PropertyKey, Message extends string> = [Tags] extends
 
 // @public (undocumented)
 export namespace Lifecycle {
-    export { AnswerOf, AnswersIn, AnswersTo, AnyChange, AnyState$1 as AnyState, Change, ChangeTypeId, DataOf, Declared$1 as Declared, EventIn, IllegalState, Leftover, Lifecycle_2 as Lifecycle, Made, Move, Moved, Named, NeverAnswered, Of$1 as Of, OneTag, RefusalIn, RefusalsIn$1 as RefusalsIn, Shape$1 as Shape, State$1 as State, StateNamed, StateSchema, Stay, Table, TagOf$1 as TagOf, TagOfState, Tagged$1 as Tagged, TaggedSchema$1 as TaggedSchema, WithoutData, make$2 as make, state, stay };
+    export { AnswerOf, AnswersIn, AnswersTo, AnyChange, AnyState$1 as AnyState, Change, ChangeTypeId, DataOf, Declared$1 as Declared, EventIn, IllegalState, Leftover, Lifecycle_2 as Lifecycle, Made, Move$1 as Move, Moved, Named, NeverAnswered, Of$1 as Of, OneTag, RefusalIn, RefusalsIn$1 as RefusalsIn, Shape$1 as Shape, State$1 as State, StateNamed, StateSchema, Stay, Storable, Table, TagOf$1 as TagOf, TagOfState, Tagged$1 as Tagged, TaggedSchema$1 as TaggedSchema, WithoutData, make$2 as make, state, stay };
 }
 
 // @public (undocumented)
-interface Lifecycle_2<States extends AnyState$1, Command, Event, Refusals> extends Part<Command, Event, Refusals> {
+interface Lifecycle_2<States extends AnyState$1, Command, Event, Refusals> extends Part<Command, Event, Refusals, IllegalState, never> {
     // (undocumented)
     decide<C extends Command>(this: void, state: Of$1<States>, command: C): Result.Result<Moved<States, Event>, Refusals[TagOf$1<C> & keyof Refusals] | IllegalState>;
     // (undocumented)
@@ -586,6 +663,11 @@ const make$4: <Command extends CommandSchema, Decision extends DecisionSchema, E
 function make<const Command extends TaggedSchema$1, const All extends Stages, const Events extends ReadonlyArray<TaggedSchema$1>, const Errors extends ReadonlyArray<TaggedSchema$1>>(shape: Shape<Command, All, Events, Errors>): Declared<Command['Type'], All, Events[number]['Type'], Errors[number]['Type']>;
 
 // @public (undocumented)
+export namespace MemoryStore {
+    export { layer };
+}
+
+// @public (undocumented)
 type Message<P extends AnyPart, Command> = {
     readonly command: Command;
     readonly after?: Duration.Duration;
@@ -610,9 +692,19 @@ type MissingTargets<States, Outcome, K extends keyof States> = Exclude<Parts<Sta
 type MissingTargetTags<States, Outcome, K extends keyof States> = TagOf<MissingTargets<States, Outcome, K>>;
 
 // @public (undocumented)
-interface Move<S extends StateSchema, Event> extends Change<'Move', Event> {
+interface Move$1<S extends StateSchema, Event> extends Change<'Move', Event> {
     // (undocumented)
     readonly state: Result.Result<Made<S>, Schema.SchemaError>;
+}
+
+// @public (undocumented)
+interface Move {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly seen: number;
+    // (undocumented)
+    readonly turn: Turn;
 }
 
 // @public (undocumented)
@@ -679,7 +771,9 @@ type OutcomeVariants<Schema> = Schema extends {
 type OwnFields<M> = Exclude<keyof M, '_tag' | 'brand' | symbol>;
 
 // @public (undocumented)
-interface Part<Command, Event, Refusals> {
+interface Part<Command, Event, Refusals, Failure, Services> {
+    // (undocumented)
+    readonly [HandlingTypeId]: Handler<Failure, Services>;
     // (undocumented)
     readonly [PartTypeId]: Types.Covariant<Refusals>;
     // (undocumented)
@@ -704,14 +798,28 @@ type Parts<T> = T extends {
 const PartTypeId: unique symbol;
 
 // @public (undocumented)
-export namespace Process {
-    export { AnyStage, Declared, Done, Emitting, EventsIn, FactsOf, FactsSchema, FactsTaken, FailuresIn, Following, GatherTable, Gathering, IgnoredFacts, IllegalStage, InputOf, LastOf, NeedingFacts, NoFacts, Of, Process_2 as Process, RefusalsIn, ServicesIn, Shape, Stage, StageTag, Stages, StepTable, Top, make, stage };
+interface Planned {
+    // (undocumented)
+    readonly command: Schema.Json;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly trail: Trail;
+    // (undocumented)
+    readonly until: Until;
 }
 
 // @public (undocumented)
-interface Process_2<Command, Last, Event, Failure, Services, Refusal> extends Part<Command, Event, { readonly [Tag in TagOf$1<Command>]: Refusal; }> {
+export namespace Process {
+    export { AnyStage, Declared, Done, Emitting, EventsIn, FactsOf, FactsSchema, FactsTaken, FailuresIn, FaultOf, Following, GatherTable, Gathering, IgnoredFacts, IllegalStage, InputOf, LastOf, NeedingFacts, NoFacts, Of, Process_2 as Process, RefusalsIn, ServicesIn, Shape, Stage, StageTag, Stages, StepTable, Top, make, stage };
+}
+
+// @public (undocumented)
+interface Process_2<Command, Last, Event, Failure, Services, Refusal> extends Part<Command, Event, { readonly [Tag in TagOf$1<Command>]: Refusal; }, FaultOf<Failure, Refusal>, Services> {
     // (undocumented)
-    readonly andThen: <NextLast, NextEvent, NextFailure, NextServices, NextRefusal>(next: Following<Last, NextLast, NextEvent, NextFailure, NextServices, NextRefusal>) => Process_2<Command, NextLast, Event | NextEvent, Failure | NextFailure, Services | NextServices, Refusal | NextRefusal>;
+    readonly andThen: <NextLast, NextEvent extends Tagged$1, NextFailure, NextServices, NextRefusal extends Tagged$1>(next: Following<Last, NextLast, NextEvent, NextFailure, NextServices, NextRefusal>) => Process_2<Command, NextLast, Event | NextEvent, Failure | NextFailure, Services | NextServices, Refusal | NextRefusal>;
+    // (undocumented)
+    readonly errors: ReadonlyArray<SchemaOf<Refusal>>;
     // (undocumented)
     readonly run: (command: Command) => Effect.Effect<Done<Last, Event>, Failure, Services>;
 }
@@ -751,6 +859,17 @@ interface Reaction<Command = Tagged$1> {
 type Reactions<P extends AnyPart> = { readonly [Tag in TagOf$1<EventIn$1<P>>]: Publish | ((event: Named<EventIn$1<P>, Tag>) => ReadonlyArray<Sent<P>>); };
 
 // @public (undocumented)
+type Read<Failure, Services> = (name: RecordName) => Effect.Effect<Option.Option<Row>, Failure, Services>;
+
+// @public (undocumented)
+interface RecordName {
+    // (undocumented)
+    readonly key: string;
+    // (undocumented)
+    readonly record: string;
+}
+
+// @public (undocumented)
 type RefusalIn<Answer> = Exclude<Answer, AnyChange>;
 
 // @public (undocumented)
@@ -769,6 +888,38 @@ type RefusalsIn<Steps> = { [Tag in keyof Steps]: AnswerOf<Steps[Tag]> extends Re
 
 // @public (undocumented)
 type RefusalsOf<P extends AnyPart> = { readonly [Tag in TagOf$1<CommandIn<P>>]: RefusalOf<P, Tag>; };
+
+// @public (undocumented)
+interface Request<Command> {
+    // (undocumented)
+    readonly command: Command;
+    // (undocumented)
+    readonly id: string;
+}
+
+// @public
+const retry: (id: string) => Effect.Effect<"Due" | "NotAside", Unavailable, Store_2>;
+
+// @public (undocumented)
+class ReusedId extends ReusedId_base {
+    // (undocumented)
+    get message(): string;
+}
+
+// @public (undocumented)
+const ReusedId_base: Schema.Class<ReusedId, Schema.TaggedStruct<"ReusedId", {
+    readonly id: Schema.String;
+}>, YieldableError & {
+    readonly brand: unique symbol;
+}>;
+
+// @public (undocumented)
+interface Row {
+    // (undocumented)
+    readonly state: Schema.Json;
+    // (undocumented)
+    readonly version: number;
+}
 
 // @public (undocumented)
 type Run = {
@@ -796,9 +947,8 @@ type SchemaFieldNames<Schema> = Schema extends {
 } ? keyof T & string : never;
 
 // @public (undocumented)
-type SchemaOf<T> = Schema.Constraint & {
+type SchemaOf<T> = Schema.Constraint & Storable & {
     readonly Type: T;
-    readonly DecodingServices: never;
 };
 
 // @public (undocumented)
@@ -823,6 +973,11 @@ const Service: <Self, Shape extends { readonly [K in keyof Shape]: Method; }>() 
 type ServiceGuard<R> = IsAny<R> extends true ? CallRefusal<'the call service is any'> : IsUnknown<R> extends true ? CallRefusal<'the call service is unknown'> : object;
 
 // @public (undocumented)
+type ServicesIn$1<P extends AnyPart> = P extends {
+    readonly [HandlingTypeId]: Handler<Top$1, infer Services>;
+} ? Services : never;
+
+// @public (undocumented)
 type ServicesIn<Gathers> = { [Tag in keyof Gathers]: AnswerOf<Gathers[Tag]> extends Effect.Effect<object, Tagged$1, infer Services> ? Services : never; }[keyof Gathers];
 
 // @public (undocumented)
@@ -835,6 +990,8 @@ interface Shape$1<States extends ReadonlyArray<AnyState$1>, Commands extends Rea
     readonly events: Events;
     // (undocumented)
     readonly initial: NoInfer<WithoutData<States[number]>>;
+    // (undocumented)
+    readonly key: (command: NoInfer<Commands[number]['Type']>) => string;
     // (undocumented)
     readonly name: string;
     // (undocumented)
@@ -907,7 +1064,7 @@ type StartGuard<Start extends Tagged, Known> = [TagOf<Exclude<Start, Known>>] ex
 // @public (undocumented)
 interface State$1<S extends StateSchema> {
     // (undocumented)
-    enter<const Events extends ReadonlyArray<Tagged$1>>(this: void, data: DataOf<S>, events: Events): Move<S, Events[number]>;
+    enter<const Events extends ReadonlyArray<Tagged$1>>(this: void, data: DataOf<S>, events: Events): Move$1<S, Events[number]>;
     // (undocumented)
     readonly schema: S;
 }
@@ -935,12 +1092,11 @@ type StateMapGuard<States> = string extends keyof States ? {
 type StateNamed<S extends AnyState$1, Tag> = S extends AnyState$1 ? TagOfState<S> extends Tag ? S : never : never;
 
 // @public (undocumented)
-type StateSchema = Schema.Constraint & {
+type StateSchema = Schema.Constraint & Storable & {
     readonly Type: Tagged$1;
     readonly Rebuild: Schema.Constraint & {
         readonly Type: Tagged$1;
     };
-    readonly DecodingServices: never;
     readonly fields: Schema.Struct.Fields;
 };
 
@@ -954,10 +1110,36 @@ const stay: <const Events extends ReadonlyArray<Tagged$1>>(...events: Events) =>
 type StepTable<Command, All extends Stages, Refusal> = { readonly [S in All[number] as StageTag<S>]: (input: InputOf<Command, All, StageTag<S>>, facts: FactsOf<S>) => Result.Result<DataOf<S['schema']>, Refusal>; };
 
 // @public (undocumented)
+interface Storable {
+    // (undocumented)
+    readonly DecodingServices: never;
+    // (undocumented)
+    readonly EncodingServices: never;
+}
+
+// @public (undocumented)
+export namespace Store {
+    export { Answered, Batch, Handle, Move, Planned, RecordName, Request, ReusedId, Row, Store_2 as Store, Trail, Turn, Unavailable, Unreadable, Until, Waiting, Write, aside, deliver, handle, retry };
+}
+
+// @public (undocumented)
+class Store_2 extends Store_base {}
+
+// @public (undocumented)
+const Store_base: Context.ServiceClass<Store_2, "@systemfsoftware/effect-machine/Store", {
+    readonly answer: (id: string) => Effect.Effect<Option.Option<Answered>, Unavailable>;
+    readonly read: (name: RecordName) => Effect.Effect<Option.Option<Row>, Unavailable>;
+    readonly save: (batch: Batch) => Effect.Effect<'Saved' | 'Stale' | 'Clash', Unavailable>;
+    readonly next: (now: number) => Effect.Effect<Option.Option<Waiting>, Unavailable>;
+    readonly move: (move: Move) => Effect.Effect<'Moved' | 'Stale', Unavailable>;
+    readonly aside: Effect.Effect<ReadonlyArray<Waiting>, Unavailable>;
+}>;
+
+// @public (undocumented)
 type Supplies<Provided, Service> = true extends (Provided extends (infer Member) ? Same<Member, Service> : never) ? true : false;
 
 // @public (undocumented)
-type Table<States extends AnyState$1, Command, Event, Refusal> = { readonly [S in TagOfState<States>]: { readonly [C in TagOf$1<Command>]: (state: Of$1<StateNamed<States, S>>, command: Named<Command, C>) => Move<States['schema'], Event> | Stay<Event> | Refusal; }; };
+type Table<States extends AnyState$1, Command, Event, Refusal> = { readonly [S in TagOfState<States>]: { readonly [C in TagOf$1<Command>]: (state: Of$1<StateNamed<States, S>>, command: Named<Command, C>) => Move$1<States['schema'], Event> | Stay<Event> | Refusal; }; };
 
 // @public (undocumented)
 type Tagged$1 = {
@@ -973,9 +1155,8 @@ type Tagged = {
 type TaggedMembers<D> = D extends D ? HasLiteralTag<D> : never;
 
 // @public (undocumented)
-type TaggedSchema$1 = Schema.Constraint & {
+type TaggedSchema$1 = Schema.Constraint & Storable & {
     readonly Type: Tagged$1;
-    readonly DecodingServices: never;
 };
 
 // @public (undocumented)
@@ -1019,10 +1200,42 @@ type Top$1<A = unknown> = A;
 type Top<A = unknown> = A;
 
 // @public (undocumented)
+interface Trail extends Answered {
+    // (undocumented)
+    readonly at: number;
+    // (undocumented)
+    readonly refusals: ReadonlyArray<{
+        readonly answer: Schema.Json;
+        readonly at: number;
+    }>;
+}
+
+// @public (undocumented)
+interface Turn {
+    // (undocumented)
+    readonly tries: number;
+    // (undocumented)
+    readonly until: Until;
+}
+
+// @public (undocumented)
 interface TwoEmptyOutcomes {
     // (undocumented)
     readonly __WORKFLOW_DECISION_OUTCOMES_ARE_TWO_EMPTY_TAGS__: 'two empty outcomes are a boolean: write a function that returns a boolean';
 }
+
+// @public (undocumented)
+class Unavailable extends Unavailable_base {
+    // (undocumented)
+    get message(): string;
+}
+
+// @public (undocumented)
+const Unavailable_base: Schema.Class<Unavailable, Schema.TaggedStruct<"StoreUnavailable", {
+    readonly cause: Schema.Defect;
+}>, YieldableError & {
+    readonly brand: unique symbol;
+}>;
 
 // @public
 type Undecodable = {
@@ -1037,6 +1250,20 @@ interface UninhabitedDecision {
 }
 
 // @public (undocumented)
+class Unreadable extends Unreadable_base {
+    // (undocumented)
+    get message(): string;
+}
+
+// @public (undocumented)
+const Unreadable_base: Schema.Class<Unreadable, Schema.TaggedStruct<"Unreadable", {
+    readonly id: Schema.String;
+    readonly issue: Schema.String;
+}>, YieldableError & {
+    readonly brand: unique symbol;
+}>;
+
+// @public (undocumented)
 interface UntaggedDecision {
     // (undocumented)
     readonly __WORKFLOW_DECISION_CHANNEL_CARRIES_NO_TAG__: 'a decision variant carries no _tag the consumer can dispatch on; declare the variants as S.TaggedClass instances';
@@ -1049,6 +1276,14 @@ interface UntaggedError {
 }
 
 // @public (undocumented)
+type Until = {
+    readonly _tag: 'At';
+    readonly time: number;
+} | {
+    readonly _tag: 'AskedFor';
+};
+
+// @public (undocumented)
 type Wait = {
     <S extends Tagged, const Signals extends ReadonlyArray<SingleTaggedSchema>, const On extends object = object>(state: Schema.Schema<S> & WorkStateSchemaGuard<S>, options: WaitOptions<S, Signals, On>): WaitState<S, Signals[number]['Type'], On>;
     <S extends Tagged, const Signals extends ReadonlyArray<SingleTaggedSchema>, const On extends object = object>(options: WaitOptions<S, Signals, On>): (state: Schema.Schema<S> & WorkStateSchemaGuard<S>) => WaitState<S, Signals[number]['Type'], On>;
@@ -1056,6 +1291,12 @@ type Wait = {
 
 // @public
 const wait: Wait;
+
+// @public (undocumented)
+interface Waiting extends Planned {
+    // (undocumented)
+    readonly tries: number;
+}
 
 // @public (undocumented)
 type WaitOptions<S extends Tagged, Signals extends ReadonlyArray<SingleTaggedSchema>, On extends object> = {
@@ -1183,6 +1424,9 @@ const wrap: {
         readonly cause: Top$1;
     }>(toError: (error: E) => E2): <A, R>(operation: Effect.Effect<A, E, R>) => Effect.Effect<A, E2, R>;
 };
+
+// @public (undocumented)
+interface Write extends RecordName, Row {}
 
 // @public (undocumented)
 type WrongNameGuard<States> = [BadNameKeys<States>] extends [never] ? object : {

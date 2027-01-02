@@ -1,7 +1,12 @@
 import type * as Brand from 'effect/Brand'
+import * as Effect from 'effect/Effect'
+import * as Option from 'effect/Option'
 import * as Predicate from 'effect/Predicate'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
+import { HandlingTypeId } from './Handling.js'
+import type { Handled, Read } from './Handling.js'
+import { answersOf, handlerOf } from './internal/answers.js'
 import { oneTagOf, refuseSharedTag } from './internal/tagged-data.js'
 import { IllegalState } from './Lifecycle.schema.js'
 import { PartTypeId } from './Part.js'
@@ -17,6 +22,7 @@ export type {
   Named,
   OneTag,
   StateSchema,
+  Storable,
   Tagged,
   TaggedSchema,
   TagOf,
@@ -102,7 +108,9 @@ export interface Moved<States extends AnyState, Event> {
   readonly events: ReadonlyArray<Event>
 }
 
-export interface Lifecycle<States extends AnyState, Command, Event, Refusals> extends Part<Command, Event, Refusals> {
+export interface Lifecycle<States extends AnyState, Command, Event, Refusals>
+  extends Part<Command, Event, Refusals, IllegalState, never>
+{
   readonly initial: Of<States>
   decide<C extends Command>(
     this: void,
@@ -125,6 +133,7 @@ interface Shape<
   readonly name: string
   readonly states: States
   readonly initial: NoInfer<WithoutData<States[number]>>
+  readonly key: (command: NoInfer<Commands[number]['Type']>) => string
   readonly commands: Commands
   readonly events: Events
   readonly errors: Errors
@@ -147,6 +156,7 @@ interface ReflectedShape {
   readonly name: string
   readonly states: ReadonlyArray<AnyState>
   readonly initial: AnyState
+  readonly key: (command: Tagged) => string
   readonly commands: ReadonlyArray<TaggedSchema>
   readonly events: ReadonlyArray<TaggedSchema>
   readonly errors: ReadonlyArray<TaggedSchema>
@@ -154,6 +164,8 @@ interface ReflectedShape {
 
 const isChange = (answer: ReflectedChange | Tagged): answer is ReflectedChange =>
   Predicate.hasProperty(answer, ChangeTypeId)
+
+const isIllegal = Schema.is(IllegalState)
 
 const isMove = (change: ReflectedChange): change is Move<StateSchema, Tagged> => change[ChangeTypeId] === 'Move'
 
@@ -165,7 +177,7 @@ export function make<
 >(
   shape: Shape<States, Commands, Events, Errors>,
 ): Declared<States[number], Commands[number]['Type'], Events[number]['Type'], Errors[number]['Type']>
-export function make({ commands, errors, events, initial, name, states }: ReflectedShape): object {
+export function make({ commands, errors, events, initial, key, name, states }: ReflectedShape): object {
   const owner = `lifecycle "${name}"`
   refuseSharedTag({ owner, kind: 'states', schemas: states.map(({ schema }) => schema) })
   refuseSharedTag({ owner, kind: 'commands', schemas: commands })
@@ -173,7 +185,12 @@ export function make({ commands, errors, events, initial, name, states }: Reflec
   refuseSharedTag({ owner, kind: 'errors', schemas: errors })
 
   const illegal = ({ message }: { readonly message: string }) => IllegalState.make({ lifecycle: name, issue: message })
-  const read = Schema.decodeUnknownResult(Schema.Union(states.map(({ schema }) => schema)))
+  const stateSchema = Schema.Union(states.map(({ schema }) => schema))
+  const read = Schema.decodeUnknownResult(stateSchema)
+  const saved = Schema.toCodecJson(stateSchema)
+  const readSaved = Schema.decodeResult(saved)
+  const writeSaved = Schema.encodeResult(saved)
+  const answers = answersOf({ errors, events })
   const first = initial.enter({}, []).state
   if (Result.isFailure(first)) throw new TypeError(illegal(first.failure).message)
 
@@ -187,19 +204,46 @@ export function make({ commands, errors, events, initial, name, states }: Reflec
   return {
     cells: (cells: ReflectedCells) => {
       const table = new Map(Object.entries(cells).map(([tag, row]) => [tag, new Map(Object.entries(row))]))
+      const decide = (current: Tagged, command: Tagged) => {
+        const answer = table.get(current._tag)?.get(command._tag)?.(current, command)
+        if (answer === undefined) {
+          return Result.fail(illegal({ message: `${current._tag} has no cell for ${command._tag}` }))
+        }
+        return isChange(answer) ? follow(current, answer) : Result.fail(answer)
+      }
+      const run = (command: Tagged) =>
+      <Failure, Services>(
+        readRow: Read<Failure, Services>,
+      ): Effect.Effect<Handled, Failure | IllegalState, Services> =>
+        Effect.gen(function*() {
+          const record = { record: name, key: key(command) }
+          const row = yield* readRow(record)
+          const current = yield* Option.match(row, {
+            onNone: () => Effect.succeed(first.success),
+            onSome: ({ state: stored }) => Effect.fromResult(Result.mapError(readSaved(stored), illegal)),
+          })
+          const decided = decide(current, command)
+          if (Result.isFailure(decided)) {
+            return isIllegal(decided.failure)
+              ? yield* decided.failure
+              : { answer: { _tag: 'Refused', refusal: decided.failure }, writes: [] }
+          }
+          const { events: happened, state: next } = decided.success
+          const version = Option.match(row, { onNone: () => 0, onSome: (found) => found.version })
+          const written = yield* Effect.fromResult(Result.mapError(writeSaved(next), illegal))
+          return {
+            answer: { _tag: 'Accepted', events: happened },
+            writes: [{ ...record, version, state: written }],
+          }
+        })
       return {
         [PartTypeId]: (refusals: never) => refusals,
+        [HandlingTypeId]: handlerOf({ commands, handle: (command) => ({ answers, run: run(command) }) }),
         name,
         commands,
         events,
         initial: first.success,
-        decide: (current: Tagged, command: Tagged) => {
-          const answer = table.get(current._tag)?.get(command._tag)?.(current, command)
-          if (answer === undefined) {
-            return Result.fail(illegal({ message: `${current._tag} has no cell for ${command._tag}` }))
-          }
-          return isChange(answer) ? follow(current, answer) : Result.fail(answer)
-        },
+        decide,
         restore: <Row>(stored: Row) => read(stored).pipe(Result.mapError(illegal)),
       }
     },

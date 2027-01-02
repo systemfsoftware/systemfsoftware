@@ -7,6 +7,7 @@
   "compilerOptions": {
     "composite": true,
     "tsBuildInfoFile": "node_modules/.cache/tsconfig.test.tsbuildinfo",
+    "allowArbitraryExtensions": true,
     "customConditions": [
       "@systemfsoftware/source"
     ],
