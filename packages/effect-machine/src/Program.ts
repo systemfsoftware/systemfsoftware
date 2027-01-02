@@ -168,6 +168,9 @@ class WorkFailed extends Data.TaggedError('@systemfsoftware/effect-machine/Progr
 const report = (failed: { readonly work: string; readonly cause: Tagged }) =>
   new WorkFailed(failed).pipe(Cause.fail, ErrorReporter.report)
 
+// A refusal may have the same tag as a failure of the store, so those are told apart first.
+const isOfStore = Schema.is(Schema.Union([Store.ReusedId, Store.Unavailable, Store.Unreadable]))
+
 const statusOf = (failure: Tagged): number =>
   Schema.is(Store.ReusedId)(failure) ? 409 : Schema.is(Store.Unavailable)(failure) ? 503 : 500
 
@@ -178,7 +181,7 @@ const handlerWith = (domain: ReflectedDomain) => {
     return handle(asked).pipe(
       Effect.map(happened),
       Effect.catch((failure) =>
-        Object.hasOwn(refused, failure._tag) && refused[failure._tag] !== undefined
+        !isOfStore(failure) && Object.hasOwn(refused, failure._tag) && refused[failure._tag] !== undefined
           ? Effect.fail(refused[failure._tag]?.(failure))
           : Effect.as(
             report({ work: `the command "${asked.command._tag}"`, cause: failure }),
@@ -245,7 +248,7 @@ const servingWith = ({ api, domain, uses }: ReflectedShape, doors: ReflectedDoor
     return {
       fetch: (request) => fetch(request),
       deliver: () => runtime.runPromise(Effect.asVoid(due)),
-      close: () => dispose().then(() => runtime.dispose()),
+      close: () => Promise.all([dispose(), runtime.dispose()]).then(() => undefined),
     }
   },
 })
