@@ -37,6 +37,7 @@ const tank = Lifecycle.make({
   name: 'Tank',
   key: () => 'main',
   states: [Empty, Filling, Sealed],
+  moves: { Empty: [Filling, Sealed], Filling: [Filling, Sealed], Sealed: [] },
   initial: Empty,
   commands: [Pour, Seal],
   events: [Poured, WasSealed],

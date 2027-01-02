@@ -7,6 +7,7 @@ import {
   account,
   accounts,
   BalanceNotZero,
+  Closed,
   closed,
   closedWithoutClose,
   Deposit,
@@ -24,6 +25,7 @@ import {
   Undeclared,
   Unopened,
   unopened,
+  WasClosed,
 } from './samples/Account.fixture.js'
 
 const { cells } = account
@@ -64,6 +66,38 @@ describe('Lifecycle', () => {
     expect(
       cells({ Unopened: { ...unopened, ...deposits }, Open: open, Closed: { ...closed, ...deposits } }),
     ).type.toRaiseError('no cell answers Deposit with the error NotOpen; return it or remove it')
+  })
+
+  it('Should_Refuse_When_CellMovesWhereItsStateMayNotGo', () => {
+    const reopened = { ...closed, OpenAccount: unopened.OpenAccount }
+    expect(cells).type.not.toBeCallableWith({ Unopened: unopened, Open: open, Closed: reopened })
+  })
+
+  it('Should_Refuse_When_DeclaredMoveIsNeverMade', () => {
+    const staysOpen = {
+      ...open,
+      Close: ({ balance }: Lifecycle.Of<typeof Open>) =>
+        balance === 0 ? Lifecycle.stay(WasClosed.make({})) : BalanceNotZero.make({ balance }),
+    }
+    expect(cells({ Unopened: unopened, Open: staysOpen, Closed: closed })).type.toRaiseError(
+      'no cell moves Open to Closed; make that move or remove it',
+    )
+  })
+
+  it('Should_Refuse_When_MovesAreMissingOrNameNoState', () => {
+    const shape = {
+      name: 'Account',
+      states: [Unopened, Open],
+      initial: Unopened,
+      key: () => 'only',
+      commands: [Deposit],
+      events: [Opened],
+      errors: {},
+    } as const
+    expect(Lifecycle.make).type.toBeCallableWith({ ...shape, moves: { Unopened: [Open], Open: [] } })
+    expect(Lifecycle.make).type.not.toBeCallableWith({ ...shape, moves: { Unopened: [Open] } })
+    expect(Lifecycle.make).type.not.toBeCallableWith({ ...shape, moves: { Unopened: [Open], Open: [], Shut: [] } })
+    expect(Lifecycle.make).type.not.toBeCallableWith({ ...shape, moves: { Unopened: [Closed], Open: [] } })
   })
 
   it('Should_Accept_When_GuardGivesTheErrorNoCellGives', () => {
@@ -123,6 +157,7 @@ describe('Lifecycle', () => {
     const shape = {
       name: 'Account',
       states: [Unopened, Open],
+      moves: { Unopened: [Open], Open: [] },
       key: () => 'only',
       commands: [Deposit],
       events: [Opened],

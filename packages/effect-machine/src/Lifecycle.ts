@@ -86,13 +86,17 @@ export const stay = <const Events extends ReadonlyArray<Tagged>>(...events: Even
   events,
 })
 
-type Table<States extends AnyState, Command, Event, Refusals> = {
+type MoveTable<States extends AnyState> = { readonly [S in TagOfState<States>]: ReadonlyArray<States> }
+
+type MovesTo<S extends AnyState, Event> = S extends AnyState ? Move<S['schema'], Event> : never
+
+type Table<States extends AnyState, Command, Event, Refusals, Moves extends MoveTable<States>> = {
   readonly [S in TagOfState<States>]: {
     readonly [C in TagOf<Command>]: (
       state: Of<StateNamed<States, S>>,
       command: Named<Command, C>,
       moment: Moment,
-    ) => Move<States['schema'], Event> | Stay<Event> | Refusals[C & keyof Refusals]
+    ) => MovesTo<Moves[S][number], Event> | Stay<Event> | Refusals[C & keyof Refusals]
   }
 }
 
@@ -105,6 +109,18 @@ type AnswersIn<Cells> = { [S in keyof Cells]: { [C in keyof Cells[S]]: AnswerOf<
 type AnyChange = { readonly [ChangeTypeId]: 'Move' | 'Stay' }
 type RefusalIn<Answer> = Exclude<Answer, AnyChange>
 type EventIn<Answer> = Answer extends AnyChange & { readonly events: ReadonlyArray<infer Event> } ? Event : never
+type MovedTo<Answer> = Answer extends AnyChange & { readonly state: Result.Result<infer Next, Schema.SchemaError> }
+  ? TagOf<Next>
+  : never
+type RowAnswers<Cells, S> = S extends keyof Cells ? { [C in keyof Cells[S]]: AnswerOf<Cells[S][C]> }[keyof Cells[S]]
+  : never
+
+type NeverMade<States extends AnyState, Moves extends MoveTable<States>, Cells> = {
+  readonly [S in TagOfState<States>]: `no cell moves ${S} to ${Exclude<
+    TagOfState<Moves[S][number]>,
+    MovedTo<RowAnswers<Cells, S>>
+  >}; make that move or remove it`
+}[TagOfState<States>]
 
 type ErrorTable = Readonly<Record<string, ReadonlyArray<TaggedSchema>>>
 
@@ -168,9 +184,11 @@ interface Shape<
   Commands extends ReadonlyArray<TaggedSchema>,
   Events extends ReadonlyArray<TaggedSchema>,
   Errors extends ErrorTable,
+  Moves extends MoveTable<States[number]>,
 > {
   readonly name: string
   readonly states: States
+  readonly moves: Moves & Leftover<Exclude<keyof Moves, TagOfState<States[number]>>, 'is not a state of this lifecycle'>
   readonly initial: NoInfer<WithoutData<States[number]>>
   readonly key: (command: NoInfer<Commands[number]['Type']>) => string
   readonly commands: Commands
@@ -180,18 +198,23 @@ interface Shape<
     & Leftover<Exclude<keyof Errors, TagOf<NoInfer<Commands[number]['Type']>>>, 'is not a command of this lifecycle'>
 }
 
-export interface Guarded<States extends AnyState, Command, Event, Refusals, ByGuards> {
-  readonly cells: <Cells extends Table<States, Command, Event, Refusals>>(
-    cells: Cells & NeverRecorded<Event, Cells> & { readonly [Word in NeverRefused<Refusals, Cells, ByGuards>]: never },
+export interface Guarded<States extends AnyState, Command, Event, Refusals, Moves extends MoveTable<States>, ByGuards> {
+  readonly cells: <Cells extends Table<States, Command, Event, Refusals, Moves>>(
+    cells:
+      & Cells
+      & NeverRecorded<Event, Cells>
+      & {
+        readonly [Word in NeverRefused<Refusals, Cells, ByGuards> | NeverMade<States, Moves, Cells>]: never
+      },
   ) => Lifecycle<States, Command, Event, Refusals>
 }
 
-export interface Declared<States extends AnyState, Command, Event, Refusals>
-  extends Guarded<States, Command, Event, Refusals, object>
+export interface Declared<States extends AnyState, Command, Event, Refusals, Moves extends MoveTable<States>>
+  extends Guarded<States, Command, Event, Refusals, Moves, object>
 {
   readonly guards: <Given extends Guards<Command, Refusals>>(
     guards: Given & Leftover<Exclude<keyof Given, TagOf<Command>>, 'is not a command of this lifecycle'>,
-  ) => Guarded<States, Command, Event, Refusals, GuardedBy<Given>>
+  ) => Guarded<States, Command, Event, Refusals, Moves, GuardedBy<Given>>
 }
 
 type ReflectedChange = Move<StateSchema, Tagged> | Stay<Tagged>
@@ -219,13 +242,15 @@ export function make<
   const Commands extends ReadonlyArray<TaggedSchema>,
   const Events extends ReadonlyArray<TaggedSchema>,
   const Errors extends ErrorTable,
+  const Moves extends MoveTable<States[number]>,
 >(
-  shape: Shape<States, Commands, Events, Errors>,
+  shape: Shape<States, Commands, Events, Errors, Moves>,
 ): Declared<
   States[number],
   Commands[number]['Type'],
   Events[number]['Type'],
-  RefusalsOf<Errors, Commands[number]['Type']>
+  RefusalsOf<Errors, Commands[number]['Type']>,
+  Moves
 >
 export function make({ commands, errors: errorsOf, events, initial, key, name, states }: ReflectedShape): object {
   const owner = `lifecycle "${name}"`
@@ -326,9 +351,14 @@ export type {
   GuardedBy,
   Guards,
   Made,
+  MovedTo,
+  MovesTo,
+  MoveTable,
+  NeverMade,
   NeverRecorded,
   NeverRefused,
   RefusalIn,
+  RowAnswers,
   Shape,
   StateNamed,
   Table,
