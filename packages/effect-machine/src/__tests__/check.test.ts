@@ -55,6 +55,18 @@ const checkShop = (
   })
 }
 
+const { shop: openShop, till: openTill } = tillWith(right)
+const checkWhoIsShut = Check.run({
+  domain: openShop,
+  draw,
+  always: {
+    OnlyAShutTillSaysSo: ({ before, command, refusal }) =>
+      !Predicate.isTagged(refusal, 'IsShut') || Predicate.isTagged(command, 'Print') ||
+      Predicate.isTagged(before.get(openTill, command.till), 'Shut'),
+  },
+  runs: 2000,
+})
+
 const weighed = Process.stage(Weighed)
 const stamped = Process.stage(Stamped).needs(Tariff)
 
@@ -173,6 +185,11 @@ describe('Check', (it) => {
       rule: 'TwoStampsAtMost',
       story: expect.arrayContaining(['wait 24 hours']),
     })
+  })
+
+  it('Should_ShowWhatTheRefusalSaw_When_AnotherCommandWasFaster', function*({ expect }) {
+    const report = yield* checkWhoIsShut
+    yield* expect(report.rules).toContain('OnlyAShutTillSaysSo')
   })
 
   it('Should_BreakTheDeadlineRule_When_CommandIsSentTooLate', function*({ expect }) {
