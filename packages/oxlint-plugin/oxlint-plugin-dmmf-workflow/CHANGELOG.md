@@ -1,5 +1,11 @@
 # @systemfsoftware/oxlint-plugin-dmmf-workflow
 
+## 9.0.0-beta.9
+
+### Patch Changes
+
+- The published declaration file is now `dist/index.d.ts`, written by `@systemfsoftware/api-extractor`.
+
 ## 9.0.0-beta.8
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @systemfsoftware/oxlint-plugin-effect-platform
 
+## 4.0.0-beta.3
+
+### Patch Changes
+
+- The published declaration file is now `dist/index.d.ts`, written by `@systemfsoftware/api-extractor`.
+
 ## 4.0.0-beta.2
 
 ### Patch Changes

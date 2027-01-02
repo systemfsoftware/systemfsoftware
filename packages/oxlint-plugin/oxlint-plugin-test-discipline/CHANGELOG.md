@@ -1,5 +1,11 @@
 # @systemfsoftware/oxlint-plugin-test-discipline
 
+## 11.0.0-beta.14
+
+### Patch Changes
+
+- The published declaration file is now `dist/index.d.ts`, written by `@systemfsoftware/api-extractor`.
+
 ## 11.0.0-beta.13
 
 ### Patch Changes
