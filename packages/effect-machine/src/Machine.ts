@@ -454,6 +454,7 @@ export type {
   NeverRecorded,
   NeverRefused,
   Of,
+  PlainName,
   RecordShape,
   RefusalIn,
   RefusalsOf,

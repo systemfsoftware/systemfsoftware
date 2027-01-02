@@ -48,7 +48,12 @@ export interface Move<S extends StateSchema, Event> extends Change<'Move', Event
 
 export interface Stay<Event> extends Change<'Stay', Event> {}
 
-export const state = <S extends StateSchema>(schema: S & OneTag<S>): SavedState<S> => {
+type PlainName<S extends StateSchema> = TagOf<S['Type']> extends '' | `#${string}` | `${string}.${string}` ? {
+    readonly 'XState reads a dot or a leading # in the name of a state as a path; give this state another tag': never
+  }
+  : object
+
+export const state = <S extends StateSchema>(schema: S & OneTag<S> & PlainName<S>): SavedState<S> => {
   const tag = oneTagOf(schema)
   const make = Schema.decodeUnknownResult(Schema.toType(Schema.brand('Machine.state')(schema)))
   return {
@@ -344,6 +349,7 @@ export type {
   NeverEntered,
   NeverRecorded,
   NeverRefused,
+  PlainName,
   RecordShape,
   RefusalIn,
   StateNamed,

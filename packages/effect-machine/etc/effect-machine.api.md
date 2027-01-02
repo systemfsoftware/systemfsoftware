@@ -713,7 +713,7 @@ type LiveTagGuard<Value> = [Value] extends [never] ? {
 
 // @public (undocumented)
 export namespace Machine {
-    export { AnswerIn, AnswerOf, AnswerTagGuard, AnswersIn, AnswersTo, AnyChange, AnySavedState, AnyState, AnyTaggedFailure, AnyWorkflow, BadNameKeys, BuiltMachine, Call, CallId, CallPartsGuard, CallRefusal, Cell, Cells, Change, ChangeTypeId, Closed, CollidingFailureTags, CollidingWorkflowTags, CurriedRunOptions, DataOf, Declared$1 as Declared, TaggedSchema$1 as DeclaredSchema, ErrorTable, EventIn, FactOfTag, FailureFallback, FailureGuard, HandlerReturn, Handlers, IllegalState, InputGuard, IsAny, IsUnknown, Keeping, KeepingTypeId, Kept, Known, LayerAnyGuard, LayerAnyRefusal, LayerFailsRefusal, LayerGuard, LayerNeedsRefusal, LayerRefusal, Leftover, LiveTagGuard, Machine_2 as Machine, Made, Method, MissingServices, MissingTargetRefusal, MissingTargetRefusalFor, MissingTargetTags, MissingTargets, Moment, Move$1 as Move, Moved$1 as Moved, MovedTo, MovesTo, Named, NeverEntered, NeverRecorded, NeverRefused, NextOf, Of, OneTag, Parts, RecordShape, RefusalIn, RefusalsOf$1 as RefusalsOf, Run, RunOptions, Same, SavedRecord, SavedState, Sealed, Service, ServiceGuard, Shut, SignalFits, SignalGuard, SignalsTagGuard, SingleTaggedSchema, StartGuard, State, StateMapGuard, StateNamed, StateSchema, Stay, Storable, Supplies, TagGuard, TagOf, TagOfFacts, TagOfState, Tagged, TaggedSchema, TagsOf, TimedOut, To$1 as To, ToTypeId, Undecodable, Unentered, Wait, WaitOptions, WaitState, WholeGuard, WideTagRefusal, Widened, WithoutData, Work, WorkCollisionGuard, WorkFacts, WorkFailure, WorkFailureCollisionGuard, WorkFlowCommand, WorkGuard, WorkOptions, WorkState, WorkStateSchemaGuard, WorkflowTypes, WrongNameGuard, make$1 as make, record, run, state, stay, to, wait, work };
+    export { AnswerIn, AnswerOf, AnswerTagGuard, AnswersIn, AnswersTo, AnyChange, AnySavedState, AnyState, AnyTaggedFailure, AnyWorkflow, BadNameKeys, BuiltMachine, Call, CallId, CallPartsGuard, CallRefusal, Cell, Cells, Change, ChangeTypeId, Closed, CollidingFailureTags, CollidingWorkflowTags, CurriedRunOptions, DataOf, Declared$1 as Declared, TaggedSchema$1 as DeclaredSchema, ErrorTable, EventIn, FactOfTag, FailureFallback, FailureGuard, HandlerReturn, Handlers, IllegalState, InputGuard, IsAny, IsUnknown, Keeping, KeepingTypeId, Kept, Known, LayerAnyGuard, LayerAnyRefusal, LayerFailsRefusal, LayerGuard, LayerNeedsRefusal, LayerRefusal, Leftover, LiveTagGuard, Machine_2 as Machine, Made, Method, MissingServices, MissingTargetRefusal, MissingTargetRefusalFor, MissingTargetTags, MissingTargets, Moment, Move$1 as Move, Moved$1 as Moved, MovedTo, MovesTo, Named, NeverEntered, NeverRecorded, NeverRefused, NextOf, Of, OneTag, Parts, PlainName, RecordShape, RefusalIn, RefusalsOf$1 as RefusalsOf, Run, RunOptions, Same, SavedRecord, SavedState, Sealed, Service, ServiceGuard, Shut, SignalFits, SignalGuard, SignalsTagGuard, SingleTaggedSchema, StartGuard, State, StateMapGuard, StateNamed, StateSchema, Stay, Storable, Supplies, TagGuard, TagOf, TagOfFacts, TagOfState, Tagged, TaggedSchema, TagsOf, TimedOut, To$1 as To, ToTypeId, Undecodable, Unentered, Wait, WaitOptions, WaitState, WholeGuard, WideTagRefusal, Widened, WithoutData, Work, WorkCollisionGuard, WorkFacts, WorkFailure, WorkFailureCollisionGuard, WorkFlowCommand, WorkGuard, WorkOptions, WorkState, WorkStateSchemaGuard, WorkflowTypes, WrongNameGuard, make$1 as make, record, run, state, stay, to, wait, work };
 }
 
 // @public
@@ -995,6 +995,11 @@ type Parts<T> = T extends {
 
 // @public (undocumented)
 const PartTypeId: unique symbol;
+
+// @public (undocumented)
+type PlainName<S extends StateSchema> = TagOf<S['Type']> extends '' | `#${string}` | `${string}.${string}` ? {
+    readonly 'XState reads a dot or a leading # in the name of a state as a path; give this state another tag': never;
+} : object;
 
 // @public (undocumented)
 interface Planned {
@@ -1382,7 +1387,7 @@ interface State<S extends Tagged, Signal extends Tagged, Next extends Tagged, R>
 }
 
 // @public (undocumented)
-const state: <S extends StateSchema>(schema: S & OneTag<S>) => SavedState<S>;
+const state: <S extends StateSchema>(schema: S & OneTag<S> & PlainName<S>) => SavedState<S>;
 
 // @public
 type StateMapGuard<States> = string extends keyof States ? {

@@ -118,6 +118,13 @@ describe('Machine.record', () => {
     expect(Machine.state).type.not.toBeCallableWith(Schema.Struct({ _tag: Schema.Literals(['Open', 'Reopened']) }))
   })
 
+  it('Should_Refuse_When_XStateWouldReadTheNameOfAStateAsAPath', () => {
+    expect(Machine.state).type.toBeCallableWith(Schema.TaggedStruct('bank/Open', {}))
+    expect(Machine.state).type.not.toBeCallableWith(Schema.TaggedStruct('bank.Open', {}))
+    expect(Machine.state).type.not.toBeCallableWith(Schema.TaggedStruct('#Open', {}))
+    expect(Machine.state).type.not.toBeCallableWith(Schema.TaggedStruct('', {}))
+  })
+
   it('Should_KeepTheRefusal_When_ErrorIsNamedLikeAChange', () => {
     expect<FailureOf<typeof told>>().type.toBe<Stay | Machine.IllegalState>()
   })

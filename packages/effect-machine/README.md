@@ -84,6 +84,7 @@ These do not compile:
 - an undeclared event, or an error that the command does not declare;
 - a declared event that never happens, or an error that no answer to its command gives, and the message names it: dropping the sealed check from `Pour` is refused even while `Seal` still has one;
 - a first state that already holds data;
+- a state whose tag has a dot or starts with `#`, because XState reads that as a path;
 - a state value written by hand instead of entered.
 
 A next state that breaks its schema is refused as `Machine.IllegalState` and never returned. `enter` takes every field of the state; it applies no schema defaults. `record` throws for a declaration that can never work: two states, commands, events or errors with one tag, or a first state that breaks its own schema.
