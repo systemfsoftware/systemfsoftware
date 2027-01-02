@@ -10,7 +10,7 @@ const Held = Lifecycle.state(People.Held)
 export const customer = Lifecycle.make({
   name: 'Customer',
   states: [Unknown, Registered],
-  moves: { Unknown: [Registered], Registered: [Registered] },
+  moves: { Unknown: { Enroll: [Registered] }, Registered: { Rename: [Registered] } },
   initial: Unknown,
   key: ({ customerId }) => customerId,
   commands: [People.Enroll, People.Rename],
@@ -30,7 +30,7 @@ export const customer = Lifecycle.make({
 export const username = Lifecycle.make({
   name: 'Username',
   states: [Free, Held],
-  moves: { Free: [Held], Held: [Free] },
+  moves: { Free: { Claim: [Held] }, Held: { Release: [Free] } },
   initial: Free,
   key: ({ username }) => username,
   commands: [People.Claim, People.Release],

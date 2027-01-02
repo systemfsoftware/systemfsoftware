@@ -23,7 +23,7 @@ export class NotPaid extends Schema.TaggedError<NotPaid, { readonly brand: uniqu
 export const invoice = Lifecycle.make({
   name: 'Invoice',
   states: [Unpaid, Paid],
-  moves: { Unpaid: [Paid], Paid: [Unpaid] },
+  moves: { Unpaid: { Pay: [Paid] }, Paid: { Refund: [Unpaid] } },
   initial: Unpaid,
   key: () => 'only',
   commands: [Pay, Refund],

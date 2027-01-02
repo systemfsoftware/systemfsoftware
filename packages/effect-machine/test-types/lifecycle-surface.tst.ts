@@ -11,6 +11,7 @@ import {
   closed,
   closedWithoutClose,
   Deposit,
+  Deposited,
   deposited,
   moment,
   NeverDeclared,
@@ -73,6 +74,11 @@ describe('Lifecycle', () => {
     expect(cells).type.not.toBeCallableWith({ Unopened: unopened, Open: open, Closed: reopened })
   })
 
+  it('Should_Refuse_When_CellMakesTheMoveOfAnotherCommand', () => {
+    const closedByDeposit = { ...open, Deposit: () => Closed.enter({}, [Deposited.make({ amount: 1 })]) }
+    expect(cells).type.not.toBeCallableWith({ Unopened: unopened, Open: closedByDeposit, Closed: closed })
+  })
+
   it('Should_Refuse_When_DeclaredMoveIsNeverMade', () => {
     const staysOpen = {
       ...open,
@@ -80,11 +86,11 @@ describe('Lifecycle', () => {
         balance === 0 ? Lifecycle.stay(WasClosed.make({})) : BalanceNotZero.make({ balance }),
     }
     expect(cells({ Unopened: unopened, Open: staysOpen, Closed: closed })).type.toRaiseError(
-      'no cell moves Open to Closed; make that move or remove it',
+      'Close never moves Open to Closed; make that move or remove it',
     )
   })
 
-  it('Should_Refuse_When_MovesAreMissingOrNameNoState', () => {
+  it('Should_Refuse_When_MovesAreMissingOrNameNoStateOrCommand', () => {
     const shape = {
       name: 'Account',
       states: [Unopened, Open],
@@ -94,10 +100,15 @@ describe('Lifecycle', () => {
       events: [Opened],
       errors: {},
     } as const
-    expect(Lifecycle.make).type.toBeCallableWith({ ...shape, moves: { Unopened: [Open], Open: [] } })
-    expect(Lifecycle.make).type.not.toBeCallableWith({ ...shape, moves: { Unopened: [Open] } })
-    expect(Lifecycle.make).type.not.toBeCallableWith({ ...shape, moves: { Unopened: [Open], Open: [], Shut: [] } })
-    expect(Lifecycle.make).type.not.toBeCallableWith({ ...shape, moves: { Unopened: [Closed], Open: [] } })
+    const firstDeposit = { Deposit: [Open] } as const
+    expect(Lifecycle.make).type.toBeCallableWith({ ...shape, moves: { Unopened: firstDeposit, Open: {} } })
+    expect(Lifecycle.make).type.not.toBeCallableWith({ ...shape, moves: { Unopened: firstDeposit } })
+    expect(Lifecycle.make).type.not.toBeCallableWith({
+      ...shape,
+      moves: { Unopened: firstDeposit, Open: {}, Shut: {} },
+    })
+    expect(Lifecycle.make).type.not.toBeCallableWith({ ...shape, moves: { Unopened: { Deposit: [Closed] }, Open: {} } })
+    expect(Lifecycle.make).type.not.toBeCallableWith({ ...shape, moves: { Unopened: { Pay: [Open] }, Open: {} } })
   })
 
   it('Should_Accept_When_GuardGivesTheErrorNoCellGives', () => {
@@ -157,7 +168,7 @@ describe('Lifecycle', () => {
     const shape = {
       name: 'Account',
       states: [Unopened, Open],
-      moves: { Unopened: [Open], Open: [] },
+      moves: { Unopened: { Deposit: [Open] }, Open: {} },
       key: () => 'only',
       commands: [Deposit],
       events: [Opened],

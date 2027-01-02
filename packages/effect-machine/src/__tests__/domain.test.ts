@@ -14,7 +14,7 @@ const { Send, WasDelivered, Weightless } = Parcel
 const tank = Lifecycle.make({
   name: 'Tank',
   states: [Empty, Sealed],
-  moves: { Empty: [Sealed], Sealed: [] },
+  moves: { Empty: { Seal: [Sealed] }, Sealed: {} },
   initial: Empty,
   key: () => 'only',
   commands: [Seal],

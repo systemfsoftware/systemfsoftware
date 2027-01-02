@@ -14,7 +14,7 @@ const card = Lifecycle.make({
   name: 'Card',
   key: (command) => command.card,
   states: [Fresh, Started],
-  moves: { Fresh: [Started], Started: [Started] },
+  moves: { Fresh: { Visit: [Started] }, Started: { Visit: [Started] } },
   initial: Fresh,
   commands: [Card.Visit],
   events: [Card.WasStamped],
