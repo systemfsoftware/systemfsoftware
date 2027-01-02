@@ -189,11 +189,13 @@ layer(PgliteClient.layer(), { shared: true, timeout: Duration.minutes(1) })('Sto
     const answers = yield* Effect.forEach(names, (name) => Effect.result(register(name, 'sunny')), {
       concurrency: 'unbounded',
     }).pipe(
-      Effect.andThen(Effect.forEach(names, (name) => Effect.result(register(name, `${name}'s own`)))),
+      Effect.zip(Effect.forEach(names, (name) => Effect.result(register(name, `${name}'s own`)))),
       Effect.provide(store),
     )
-    const refused = answers.filter(Result.isFailure).map(({ failure }) => failure)
-    yield* expect(refused).toEqual([People.AlreadyRegistered.make({})])
+    yield* expect(answers.map((some) => some.filter(Result.isFailure).map(({ failure }) => failure))).toEqual([
+      Array.from({ length: 4 }, () => People.NameTaken.make({})),
+      [People.AlreadyRegistered.make({})],
+    ])
   })
 
   it.each(stores)('Should_DeliverOnceAndOnlyWhenDue_When_CommandWasSentLater', function*({ store }, { expect }) {

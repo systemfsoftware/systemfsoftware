@@ -1,5 +1,5 @@
-import * as Arr from 'effect/Array'
 import type * as Brand from 'effect/Brand'
+import * as HashMap from 'effect/HashMap'
 import * as Option from 'effect/Option'
 import * as Predicate from 'effect/Predicate'
 import * as Result from 'effect/Result'
@@ -221,15 +221,17 @@ export function make({ commands, errors, events, initial, key, name, states }: R
         }),
         write: (next) => Result.mapError(writeSaved(next), illegal),
       })
-      const run = (command: Tagged) =>
-        decidedOver({
-          records: [recordFor(command)],
+      const run = (command: Tagged) => {
+        const record = recordFor(command)
+        return decidedOver({
+          records: [record],
           decide: (states) =>
             Result.map(
-              decide(Option.getOrElse(Arr.head(states), () => first.success), command),
-              (moved) => ({ states: [moved.state], events: moved.events }),
+              decide(Option.getOrElse(HashMap.get(states, record.name), () => first.success), command),
+              ({ events: happened, state: next }) => ({ states: HashMap.make([record.name, next]), events: happened }),
             ),
         })
+      }
       return {
         [PartTypeId]: (refusals: never) => refusals,
         [HandlingTypeId]: handlerOf({ commands, handle: (command) => ({ answers, run: run(command) }) }),

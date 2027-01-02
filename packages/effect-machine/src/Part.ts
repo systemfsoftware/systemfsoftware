@@ -30,8 +30,12 @@ export type CommandIn<P extends AnyPart> = P['commands'][number]['Type']
 
 export type EventIn<P extends AnyPart> = P['events'][number]['Type']
 
-/** The events of records that a part decides over but that no given part keeps. */
-export type Homeless<P extends AnyPart> = Exclude<TagOf<EventIn<MembersIn<P>>>, TagOf<EventIn<P>>>
+type Lacking<P extends AnyPart, Member extends AnyPart> = Member extends AnyPart
+  ? [Member] extends [P] ? never : TagOf<CommandIn<Member>>
+  : never
+
+/** The commands of lifecycles that a part decides over but that are not among the given parts. */
+export type Homeless<P extends AnyPart> = Lacking<P, MembersIn<P>>
 
 export type FailureIn<P extends AnyPart> = P extends { readonly [HandlingTypeId]: Handler<infer Failure, Top> }
   ? Failure

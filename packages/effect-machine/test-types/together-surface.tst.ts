@@ -35,5 +35,12 @@ describe('Together', () => {
     const made = registration.sends(() => ({ customer: enroll, name: claim }))
     expect(Domain.make).type.toBeCallableWith({ name: 'People', parts: [customer, username, made] })
     expect(Domain.make).type.not.toBeCallableWith({ name: 'People', parts: [customer, made] })
+    const inner = Domain.make({ name: 'Inner', parts: [customer, username] }).when(() => ({
+      WasEnrolled: Domain.publish,
+      WasRenamed: Domain.publish,
+      WasClaimed: Domain.publish,
+      WasReleased: Domain.publish,
+    }))
+    expect(Domain.make).type.not.toBeCallableWith({ name: 'Outer', parts: [inner, made] })
   })
 })

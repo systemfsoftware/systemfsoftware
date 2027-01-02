@@ -1,8 +1,10 @@
 import { Domain, Lifecycle, MemoryStore, Store, Together } from '@systemfsoftware/effect-machine'
 import { describe } from '@systemfsoftware/vitest'
 import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
 import * as Option from 'effect/Option'
 import * as Predicate from 'effect/Predicate'
+import * as Ref from 'effect/Ref'
 import * as Result from 'effect/Result'
 import { customer, people, registration, username } from './people.js'
 import * as People from './people.schema.js'
@@ -93,6 +95,27 @@ describe('Together', (it) => {
       People.WasReleased.make({}),
       People.WasClaimed.make({ by: 'ann' }),
     ])
+  })
+
+  it('Should_ReadARecordOnce_When_TwoRolesNameIt', function*({ expect }) {
+    const reads = yield* Ref.make<ReadonlyArray<string>>([])
+    yield* handle({
+      id: 'same name',
+      command: People.ChangeName.make({ customerId: 'ann', from: 'sunny', to: 'sunny' }),
+    }).pipe(
+      Effect.flip,
+      Effect.provide(
+        Layer.effect(
+          Store.Store,
+          Effect.map(Store.Store, (store) => ({
+            ...store,
+            read: (name: Store.RecordName) =>
+              Effect.andThen(Ref.update(reads, (all) => [...all, `${name.record} ${name.key}`]), store.read(name)),
+          })),
+        ).pipe(Layer.provide(MemoryStore.layer)),
+      ),
+    )
+    yield* expect(yield* Ref.get(reads)).toEqual(['People/Customer ann', 'People/Username sunny'])
   })
 
   it('Should_NameTheRule_When_TheRecordsDisagreeAfterwards', function*({ expect }) {

@@ -181,7 +181,7 @@ const people = Domain.make({ name: 'People', parts: [customer, username, registr
 ```
 
 - **Each lifecycle still decides for itself.** One refusal refuses the whole command, and nothing is saved.
-- **A forgotten record does not compile.** Neither does a domain that leaves out a lifecycle that is decided over.
+- **A forgotten record does not compile.** Neither does a domain that leaves out a lifecycle that is decided over, and `Domain.make` refuses a copy of it.
 - **`always` is optional.** Its rules see all records before and after. A broken rule fails by name, and nothing is saved.
 - **Two roles may use one lifecycle**, such as the old name and the new one. When they turn out to be one record, they are decided in turn.
 

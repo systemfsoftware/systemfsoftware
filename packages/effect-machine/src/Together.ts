@@ -1,13 +1,15 @@
 import * as Arr from 'effect/Array'
-import * as Equal from 'effect/Equal'
+import * as HashMap from 'effect/HashMap'
 import * as Option from 'effect/Option'
 import * as Result from 'effect/Result'
 import { HandlingTypeId } from './Handling.js'
+import type { RecordName } from './Handling.js'
 import { answersOf, handlerOf } from './internal/answers.js'
 import { decidedOver } from './internal/decided.js'
 import type { Decided } from './internal/decided.js'
+import { refuseSharedName } from './internal/tagged-data.js'
 import { KeepingTypeId } from './Keeping.js'
-import type { Keeping, Kept } from './Keeping.js'
+import type { Keeping } from './Keeping.js'
 import { IllegalState } from './Lifecycle.schema.js'
 import { MembersTypeId, PartTypeId } from './Part.js'
 import type { AnyPart, CommandIn, EventIn, Part, RefusalOf } from './Part.js'
@@ -54,9 +56,11 @@ export interface Together<Command, Of extends Roles, Refusal>
   ) => Result.Result<Moved<Of>, Refusal | IllegalState>
 }
 
+export type KeysOf<Sent> = Sent extends object ? keyof Sent : never
+
 export interface Declared<Command, Of extends Roles> {
   readonly sends: <const Sent extends CommandsOf<Of>>(
-    sends: (command: Command) => Sent & Leftover<Exclude<keyof Sent, keyof Of>, 'is not a record of this decision'>,
+    sends: (command: Command) => Sent & Leftover<Exclude<KeysOf<Sent>, keyof Of>, 'is not a record of this decision'>,
   ) => Together<Command, Of, RefusalsOf<Of, Sent>>
 }
 
@@ -78,12 +82,11 @@ export function make<Command extends TaggedSchema, const Of extends Roles>(
 export function make({ always = {}, command: schema, name, of }: ReflectedShape): object {
   const roles = Object.entries(of)
   const members = Arr.dedupe(Object.values(of))
+  refuseSharedName({ owner: `decision "${name}"`, parts: members })
   const answers = answersOf({
     errors: Arr.dedupe(members.flatMap((member) => member[KeepingTypeId].errors)),
     events: members.flatMap((member) => member.events),
   })
-  const byRole = (states: ReadonlyArray<Tagged>): States =>
-    Object.fromEntries(Arr.zipWith(roles, states, ([role], state) => [role, state]))
 
   return {
     sends: (sends: (command: Tagged) => Readonly<Record<string, Tagged>>) => {
@@ -92,31 +95,32 @@ export function make({ always = {}, command: schema, name, of }: ReflectedShape)
         return roles.map(([role, lifecycle]) => {
           const part = Object.hasOwn(sent, role) ? sent[role] : undefined
           if (part === undefined) throw new TypeError(`"${name}" sends nothing to "${role}"`)
-          return { lifecycle, command: part, kept: lifecycle[KeepingTypeId].recordFor(part) }
+          return { role, lifecycle, command: part, kept: lifecycle[KeepingTypeId].recordFor(part) }
         })
       }
+      type Plan = ReturnType<typeof planOf>
+
+      const stateIn = (states: HashMap.HashMap<RecordName, Tagged>, { kept, lifecycle }: Plan[number]): Tagged =>
+        Option.getOrElse(HashMap.get(states, kept.name), () => lifecycle.initial)
+      const byRole = (states: HashMap.HashMap<RecordName, Tagged>, plan: Plan): States =>
+        Object.fromEntries(plan.map((one) => [one.role, stateIn(states, one)]))
+
       const decideAll = (
         { before, command, plan }: {
-          readonly plan: ReturnType<typeof planOf>
-          readonly before: ReadonlyArray<Tagged>
+          readonly plan: Plan
+          readonly before: HashMap.HashMap<RecordName, Tagged>
           readonly command: Tagged
         },
-      ): Result.Result<Decided<ReadonlyArray<Tagged>>, Tagged> =>
+      ): Result.Result<Decided, Tagged> =>
         Result.gen(function*() {
-          const moved: Array<{ readonly name: Kept['name']; readonly state: Tagged }> = []
+          let states = before
           const events: Array<Tagged> = []
-          const latest = (kept: Kept, state: Tagged) =>
-            Option.match(Arr.findLast(moved, (one) => Equal.equals(one.name, kept.name)), {
-              onNone: () => state,
-              onSome: (one) => one.state,
-            })
-          for (const [{ command: part, kept, lifecycle }, state] of Arr.zip(plan, before)) {
-            const next = yield* lifecycle[KeepingTypeId].decide(latest(kept, state), part)
-            moved.push({ name: kept.name, state: next.state })
+          for (const one of plan) {
+            const next = yield* one.lifecycle[KeepingTypeId].decide(stateIn(states, one), one.command)
+            states = HashMap.set(states, one.kept.name, next.state)
             events.push(...next.events)
           }
-          const states = Arr.zipWith(plan, before, ({ kept }, state) => latest(kept, state))
-          const seen = { before: byRole(before), after: byRole(states), command }
+          const seen = { before: byRole(before, plan), after: byRole(states, plan), command }
           const broken = Object.entries(always).find(([, holds]) => !holds(seen))
           return broken === undefined
             ? { states, events }
@@ -142,15 +146,16 @@ export function make({ always = {}, command: schema, name, of }: ReflectedShape)
         name,
         commands: [schema],
         events: [],
-        decide: (states: States, command: Tagged) =>
-          Result.map(
-            decideAll({
-              plan: planOf(command),
-              before: roles.map(([role, { initial }]) => states[role] ?? initial),
-              command,
-            }),
-            (decided) => ({ states: byRole(decided.states), events: decided.events }),
-          ),
+        decide: (states: States, command: Tagged) => {
+          const plan = planOf(command)
+          const before = HashMap.fromIterable(
+            plan.map(({ kept, lifecycle, role }) => [kept.name, states[role] ?? lifecycle.initial]),
+          )
+          return Result.map(
+            decideAll({ plan, before, command }),
+            (decided) => ({ states: byRole(decided.states, plan), events: decided.events }),
+          )
+        },
       }
     },
   }

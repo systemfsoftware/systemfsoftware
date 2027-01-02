@@ -156,7 +156,10 @@ const carries = (schemas: ReadonlyArray<TaggedSchema>, { _tag }: Tagged): boolea
 export function make<const Parts extends readonly [AnyPart, ...ReadonlyArray<AnyPart>]>(
   shape:
     & { readonly name: string; readonly parts: Parts }
-    & Leftover<Homeless<Parts[number]>, 'comes from a lifecycle that is not a part of this domain; add it to parts'>,
+    & Leftover<
+      Homeless<Parts[number]>,
+      'belongs to a lifecycle that is decided over and is not a part; add it to parts'
+    >,
 ): Declared<Parts[number]>
 export function make({ name, parts }: ReflectedShape): object {
   const owner = `domain "${name}"`
