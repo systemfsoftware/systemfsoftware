@@ -27,4 +27,6 @@ const card = Lifecycle.make({
 })
 
 /** One stamp a day, for each card. */
-export const cafe = Domain.make({ name: 'Cafe', parts: [card] }).when(() => ({ WasStamped: Domain.publish }))
+export const cafe = Domain.make({ name: 'Cafe', asks: [Card.Visit], parts: [card] }).when(() => ({
+  WasStamped: Domain.publish,
+}))

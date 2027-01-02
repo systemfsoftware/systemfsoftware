@@ -33,14 +33,19 @@ describe('Together', () => {
 
   test('a domain holds every lifecycle that is decided over', () => {
     const made = registration.sends(() => ({ customer: enroll, name: claim }))
-    expect(Domain.make).type.toBeCallableWith({ name: 'People', parts: [customer, username, made] })
-    expect(Domain.make).type.not.toBeCallableWith({ name: 'People', parts: [customer, made] })
-    const inner = Domain.make({ name: 'Inner', parts: [customer, username] }).when(() => ({
+    const asks = [People.Register] as const
+    expect(Domain.make).type.toBeCallableWith({ name: 'People', asks, parts: [customer, username, made] })
+    expect(Domain.make).type.not.toBeCallableWith({ name: 'People', asks, parts: [customer, made] })
+    const inner = Domain.make({
+      name: 'Inner',
+      asks: [People.Enroll, People.Rename, People.Claim, People.Release],
+      parts: [customer, username],
+    }).when(() => ({
       WasEnrolled: Domain.publish,
       WasRenamed: Domain.publish,
       WasClaimed: Domain.publish,
       WasReleased: Domain.publish,
     }))
-    expect(Domain.make).type.not.toBeCallableWith({ name: 'Outer', parts: [inner, made] })
+    expect(Domain.make).type.not.toBeCallableWith({ name: 'Outer', asks, parts: [inner, made] })
   })
 })

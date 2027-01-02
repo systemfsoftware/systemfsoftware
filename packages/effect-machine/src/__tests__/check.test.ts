@@ -1,18 +1,27 @@
 import { PgliteClient } from '@effect/sql-pglite'
-import { Check, DurableObjectStore, MemoryStore, PostgresStore, Store } from '@systemfsoftware/effect-machine'
+import {
+  Check,
+  Domain,
+  DurableObjectStore,
+  MemoryStore,
+  PostgresStore,
+  Process,
+  Store,
+} from '@systemfsoftware/effect-machine'
 import { describe, layer } from '@systemfsoftware/vitest'
 import * as Arbitrary from 'effect/Arbitrary'
+import * as DateTime from 'effect/DateTime'
 import * as Duration from 'effect/Duration'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Predicate from 'effect/Predicate'
+import * as Result from 'effect/Result'
 import type * as Schema from 'effect/Schema'
 import * as SqlClient from 'effect/sql/SqlClient'
 import { objectStorage } from '../../lib/object-storage.js'
+import { Send, Stamped, Tariff, WasStamped, Weighed, Weightless } from './parcel.schema.js'
 import { cafe } from './stamp-card.js'
-import * as Card from './stamp-card.schema.js'
 import { LIMIT, right, tillWith } from './till.js'
-import * as Till from './till.schema.js'
 
 const wasPaidOut = <Event extends { readonly _tag: string }>(
   event: Event,
@@ -32,7 +41,6 @@ const checkShop = (
   return Check.run({
     domain: shop,
     draw,
-    asks: [Till.OpenTill, Till.PayIn, Till.PayOut],
     always: {
       LargeSumsNeedAManager: ({ events }) => events.filter(wasPaidOut).every(({ cents }) => cents <= LIMIT),
     },
@@ -46,6 +54,50 @@ const checkShop = (
     ...store === undefined ? {} : { store },
   })
 }
+
+const weighed = Process.stage(Weighed)
+const stamped = Process.stage(Stamped).needs(Tariff)
+
+const checkPostOfficeWithOneTariff = (
+  { examples = [], never, postage }: {
+    readonly examples?: ReadonlyArray<typeof Send.Type>
+    readonly never?: number
+    readonly postage: (parcel: { readonly grams: number; readonly centsPerGram: number }) => number
+  },
+) =>
+  Check.run({
+    domain: Domain.make({
+      name: 'PostOffice',
+      asks: [Send],
+      parts: [
+        Process.make({
+          name: 'Send',
+          command: Send,
+          stages: [weighed, stamped],
+          events: [WasStamped],
+          errors: [Weightless],
+        })
+          .steps({
+            Weighed: ({ grams }) =>
+              Number.isInteger(grams) && grams >= 1 && grams <= 1000
+                ? Result.succeed({ grams })
+                : Result.fail(Weightless.make({})),
+            Stamped: ({ grams }, { centsPerGram }) =>
+              Result.succeed({ grams, postage: postage({ grams, centsPerGram }) }),
+          })
+          .emits((last) => [WasStamped.make({ postage: last.postage })])
+          .gather({ Stamped: () => Effect.succeed({ centsPerGram: 2 }) }),
+      ],
+    }).when(() => ({ WasStamped: Domain.publish })),
+    draw,
+    examples,
+    runs: 100,
+    always: {
+      PostageIsWeightTimesTariff: ({ command: { grams }, events, heard }) =>
+        events.every((event) => event.postage === grams * (heard(stamped)?.centsPerGram ?? 0)),
+      NeverThisHeavy: ({ command: { grams } }) => grams !== never,
+    },
+  })
 
 const emptyTables = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
@@ -111,7 +163,6 @@ describe('Check', (it) => {
     const broken = yield* Effect.flip(Check.run({
       domain: cafe,
       draw,
-      asks: [Card.Visit],
       always: {
         TwoStampsAtMost: ({ command: { card }, steps }) =>
           steps.filter(({ command }) => command.card === card).flatMap(({ events }) => events).length <= 2,
@@ -122,6 +173,45 @@ describe('Check', (it) => {
       rule: 'TwoStampsAtMost',
       story: expect.arrayContaining(['wait 24 hours']),
     })
+  })
+
+  it('Should_BreakTheDeadlineRule_When_CommandIsSentTooLate', function*({ expect }) {
+    const checkPrinting = (printsAfter: Duration.Duration) =>
+      Check.run({
+        domain: tillWith({ ...right, printsAfter }).shop,
+        draw,
+        always: {
+          PrintsInTenMinutes: ({ now, sends }) =>
+            sends.every(({ due }) => DateTime.toEpochMillis(due) - DateTime.toEpochMillis(now) === 600_000),
+        },
+        runs: 100,
+      })
+    const late = yield* checkPrinting(Duration.minutes(11)).pipe(Effect.flip)
+    yield* expect(late).toMatchObject({ rule: 'PrintsInTenMinutes', issue: 'does not hold after PayOut' })
+    const report = yield* checkPrinting(Duration.minutes(10))
+    yield* expect(report.rules).toContain('PrintsInTenMinutes')
+  })
+
+  it('Should_HearOtherAnswers_When_TheOneTheTestGivesHidesTheBug', function*({ expect }) {
+    const broken = yield* Effect.flip(checkPostOfficeWithOneTariff({ postage: ({ grams }) => grams * 2 }))
+    yield* expect(broken).toMatchObject({
+      rule: 'PostageIsWeightTimesTariff',
+      story: [expect.stringContaining('the outside answers {"centsPerGram":')],
+    })
+  })
+
+  it('Should_KeepEveryRule_When_TheOutsideAnswersWhatItLikes', function*({ expect }) {
+    const report = yield* checkPostOfficeWithOneTariff({ postage: ({ centsPerGram, grams }) => grams * centsPerGram })
+    yield* expect(report).toMatchObject({ runs: 100 })
+  })
+
+  it('Should_SendWhatTheTestGives_When_ThereAreExamples', function*({ expect }) {
+    const broken = yield* Effect.flip(checkPostOfficeWithOneTariff({
+      examples: [Send.make({ grams: 777.125 })],
+      never: 777.125,
+      postage: ({ centsPerGram, grams }) => grams * centsPerGram,
+    }))
+    yield* expect(broken).toMatchObject({ rule: 'NeverThisHeavy' })
   })
 
   it('Should_KeepEveryRule_When_SavedInADurableObject', function*({ expect }) {

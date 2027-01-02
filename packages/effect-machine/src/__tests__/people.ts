@@ -75,6 +75,8 @@ const publishAll = {
   WasReleased: Domain.publish,
 }
 
-export const people = Domain.make({ name: 'People', parts: [customer, username, registration, renaming] }).when(() =>
-  publishAll
-)
+export const people = Domain.make({
+  name: 'People',
+  asks: [People.Register, People.ChangeName],
+  parts: [customer, username, registration, renaming],
+}).when(() => publishAll)

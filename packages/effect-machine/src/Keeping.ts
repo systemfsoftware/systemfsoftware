@@ -4,6 +4,7 @@ import type * as Result from 'effect/Result'
 import type * as Schema from 'effect/Schema'
 import type { RecordName, Row } from './Handling.js'
 import type { IllegalState } from './Lifecycle.schema.js'
+import type { FactsSchema } from './Process.js'
 import type { Tagged, TaggedSchema } from './TaggedData.js'
 
 export const KeepingTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Keeping')
@@ -32,8 +33,10 @@ export interface Outline {
       readonly keeping: Keeping
     }
   >
+  readonly commands: ReadonlyArray<TaggedSchema>
   readonly events: ReadonlyArray<TaggedSchema>
   readonly errors: ReadonlyArray<TaggedSchema>
+  readonly hears: ReadonlyArray<{ readonly stage: object; readonly facts: FactsSchema }>
 }
 
 export interface Keeping {

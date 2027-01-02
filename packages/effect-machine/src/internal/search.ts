@@ -37,6 +37,8 @@ const roughly = (json: Schema.Json): string => shapeOf(json).replaceAll(/[1-9]\d
 // How long a sequence may get and still be gone on from.
 const LONGEST = 60
 
+const MOST_PAIRED = 6
+
 const SIZES = [1, 10, 100, 1000, 10_000, 100_000, 1_000_000, 10_000_000]
 
 /**
@@ -45,8 +47,9 @@ const SIZES = [1, 10, 100, 1000, 10_000, 100_000, 1_000_000, 10_000_000]
  * @internal
  */
 export const searchOver = (
-  { dice, made, most, stage: { accepts, play, recordOf } }: {
+  { dice, examples, made, most, stage: { accepts, hears, play, recordOf } }: {
     readonly dice: Dice
+    readonly examples: ReadonlyArray<Schema.Json>
     /** For each command people ask, some made values of it. */
     readonly made: ReadonlyArray<ReadonlyArray<Schema.Json>>
     /** The most plays one run adds. */
@@ -68,6 +71,8 @@ export const searchOver = (
     asked += 1
     return { id: `${asked}`, command }
   }
+
+  const otherAnswers = () => hears && dice.chance(0.5) ? dice.below(2 ** 31) : undefined
 
   const note = (kind: string, snapshot: Snapshot, list: Array<Place>) => {
     const known = places.get(kind)
@@ -102,11 +107,16 @@ export const searchOver = (
 
     const left = batch.writes.map((write) => shapeOf(records.get(nameOf(write)) ?? null))
     note([step.command._tag, ...said, ...left].join(), after, states)
-    // Each waiting command and the kind of state it is about to meet: one fact at a time, or every run looks new.
-    after.scene.waiting.forEach(({ command }) => {
+    const coming = new Set([...after.scene.waiting.values()].flatMap(({ command }) => {
       const name = recordOf(command)
-      if (name === undefined) return
-      note(`${tagIn(command)} to ${roughly(after.scene.records.get(nameOf(name)) ?? null)}`, after, underway)
+      return name === undefined
+        ? []
+        : [`${tagIn(command)} to ${roughly(after.scene.records.get(nameOf(name)) ?? null)}`]
+    }))
+    const facts = [...coming].sort().slice(0, MOST_PAIRED)
+    facts.forEach((one, at) => {
+      note(one, after, underway)
+      facts.slice(at + 1).forEach((other) => note(`${one} and ${other}`, after, underway))
     })
   }
 
@@ -136,15 +146,18 @@ export const searchOver = (
       if (Predicate.isTagged(past, 'Ask')) fieldsOf(fields)(past.asks.command)
     })
     waiting.forEach(({ command }) => fieldsOf(fields)(command))
+    examples.forEach(fieldsOf(fields))
     // Half the time about a record that a waiting command is on its way to: bugs live in what happens in between.
     const coming = dice.chance(0.5) ? dice.some([...waiting.values()]) : undefined
     const meets = coming === undefined ? undefined : recordOf(coming.command)?.key
-    const again = dice.chance(0.2) ? dice.some(worked) : undefined
-    return requestOf(vary({
+    const example = examples.length > 0 && dice.chance(0.6) ? dice.some(examples) : undefined
+    const again = example === undefined && dice.chance(0.2) ? dice.some(worked) : undefined
+    const odds = example === undefined ? 1 : dice.pick([0, 0.05, 0.3])
+    const command = vary({
       accepts,
       dice,
-      json: again ?? dice.some(dice.some(made) ?? []) ?? null,
-      odds: again === undefined ? 1 : 0.3,
+      json: example ?? again ?? dice.some(dice.some(made) ?? []) ?? null,
+      odds: again === undefined ? odds : 0.3,
       seen: {
         edges: [...edges],
         fields: meets === undefined ? fields : new Map(),
@@ -152,7 +165,8 @@ export const searchOver = (
         numbers: [...seen.numbers],
         words: [...seen.words],
       },
-    }))
+    })
+    return { ...requestOf(command), hears: otherAnswers() }
   }
 
   const crash = (): Crash | undefined => dice.chance(0.08) ? dice.pick(['before', 'after']) : undefined
@@ -165,7 +179,9 @@ export const searchOver = (
       if (left < 0) return undefined
       const { now, plays, scene: { waiting }, worked } = past
       const due = [...waiting.values()].filter((each) => dueTime(each) <= now).length
-      if (due > 0 && dice.chance(0.5)) return { _tag: 'Deliver', pick: dice.below(due + 1), crash: crash() }
+      if (due > 0 && dice.chance(0.5)) {
+        return { _tag: 'Deliver', pick: dice.below(due + 1), crash: crash(), hears: otherAnswers() }
+      }
       const command = repeats.length === 0 && dice.chance(0.2) ? dice.some(worked.slice(-6)) : undefined
       if (command !== undefined) {
         const times = 1 + dice.below(3)

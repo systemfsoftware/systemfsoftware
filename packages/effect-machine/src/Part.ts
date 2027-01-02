@@ -55,6 +55,8 @@ export type RefusalOf<P extends AnyPart, Tag> = P extends AnyPart
   ? { readonly [Each in Tag & keyof RefusalsIn<P>]: RefusalsIn<P>[Each] }[Tag & keyof RefusalsIn<P>]
   : never
 
+export type Refusing<P extends AnyPart> = P extends AnyPart ? keyof RefusalsIn<P> : never
+
 export type RefusalsOf<P extends AnyPart> = {
-  readonly [Tag in TagOf<CommandIn<P>>]: RefusalOf<P, Tag>
+  readonly [Tag in Refusing<P>]: RefusalOf<P, Tag>
 }

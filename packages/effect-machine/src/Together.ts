@@ -83,7 +83,7 @@ export function make<Command extends TaggedSchema, const Of extends Roles>(
 export function make({ always = {}, command: schema, name, of }: ReflectedShape): object {
   const roles = Object.entries(of)
   const members = Arr.dedupe(Object.values(of))
-  const outline: Outline = { keeps: [], events: [], errors: [] }
+  const outline: Outline = { keeps: [], commands: [schema], events: [], errors: [], hears: [] }
   refuseSharedName({ owner: `decision "${name}"`, parts: members })
   const answers = answersOf({
     errors: Arr.dedupe(members.flatMap((member) => member[KeepingTypeId].errors)),
