@@ -3,8 +3,8 @@ import type * as Option from 'effect/Option'
 import type * as Result from 'effect/Result'
 import type * as Schema from 'effect/Schema'
 import type { RecordName, Row } from './Handling.js'
-import type { IllegalState } from './Lifecycle.schema.js'
 import type { FactsSchema } from './Process.js'
+import type { IllegalState } from './record.schema.js'
 import type { Tagged, TaggedSchema } from './TaggedData.js'
 
 export const KeepingTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Keeping')
@@ -28,7 +28,7 @@ export interface Outline {
   readonly keeps: ReadonlyArray<
     {
       readonly record: string
-      readonly lifecycle: object
+      readonly part: object
       readonly commands: ReadonlyArray<TaggedSchema>
       readonly keeping: Keeping
     }

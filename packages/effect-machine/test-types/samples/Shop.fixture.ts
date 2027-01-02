@@ -1,12 +1,12 @@
-import { Domain, Lifecycle, Process } from '@systemfsoftware/effect-machine'
+import { Domain, Machine, Process } from '@systemfsoftware/effect-machine'
 import * as Duration from 'effect/Duration'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 
 const Cents = Schema.Int.check(Schema.isGreaterThan(0))
 
-const Unpaid = Lifecycle.state(Schema.TaggedStruct('Unpaid', {}))
-const Paid = Lifecycle.state(Schema.TaggedStruct('Paid', { cents: Cents }))
+const Unpaid = Machine.state(Schema.TaggedStruct('Unpaid', {}))
+const Paid = Machine.state(Schema.TaggedStruct('Paid', { cents: Cents }))
 export const Pay = Schema.TaggedStruct('Pay', { cents: Cents })
 export const Refund = Schema.TaggedStruct('Refund', {})
 export class WasPaid extends Schema.TaggedClass<WasPaid, { readonly brand: unique symbol }>()('WasPaid', {
@@ -20,18 +20,23 @@ export class AlreadyPaid
 {}
 export class NotPaid extends Schema.TaggedError<NotPaid, { readonly brand: unique symbol }>()('NotPaid', {}) {}
 
-export const invoice = Lifecycle.make({
+export const invoice = Machine.record({
   name: 'Invoice',
   states: [Unpaid, Paid],
-  moves: { Unpaid: { Pay: [Paid] }, Paid: { Refund: [Unpaid] } },
   initial: Unpaid,
   key: () => 'only',
   commands: [Pay, Refund],
   events: [WasPaid, WasRefunded],
   errors: { Pay: [AlreadyPaid], Refund: [NotPaid] },
-}).cells({
-  Unpaid: { Pay: (_, { cents }) => Paid.enter({ cents }, [WasPaid.make({ cents })]), Refund: () => NotPaid.make({}) },
-  Paid: { Pay: () => AlreadyPaid.make({}), Refund: () => Unpaid.enter({}, [WasRefunded.make({})]) },
+}).answers({
+  Unpaid: {
+    Pay: Machine.to(Paid)((_, { cents }) => Paid.enter({ cents }, [WasPaid.make({ cents })])),
+    Refund: () => NotPaid.make({}),
+  },
+  Paid: {
+    Pay: () => AlreadyPaid.make({}),
+    Refund: Machine.to(Unpaid)(() => Unpaid.enter({}, [WasRefunded.make({})])),
+  },
 })
 
 export const Pack = Schema.TaggedStruct('Pack', { cents: Cents })

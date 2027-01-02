@@ -198,7 +198,7 @@ export function make<
     & { readonly asks: ReadonlyArray<SchemaOf<CommandIn<NoInfer<Parts>[number]>>> }
     & Leftover<
       Homeless<Parts[number]>,
-      'belongs to a lifecycle that is decided over and is not a part; add it to parts'
+      'belongs to a record that is decided over and is not a part; add it to parts'
     >,
 ): Declared<Parts[number], Asks[number]['Type']>
 export function make({ asks, name, parts }: ReflectedShape): object {

@@ -8,8 +8,8 @@ TypeScript libraries for writing a whole program the way _Domain Modeling Made F
 Say how a cancelled order answers one command, forget the other, and the program does not compile:
 
 ```typescript
-Cancelled: { Place: () => Lifecycle.stay() },
-// Property 'Cancel' is missing in type '{ Place: () => Lifecycle.Stay<never>; }'
+Cancelled: { Place: () => Machine.stay() },
+// Property 'Cancel' is missing in type '{ Place: () => Machine.Stay<never>; }'
 ```
 
 Much of today's code is written by a model, faster than anyone can review it. So what a careful reviewer used to catch is caught here by something that runs every time.
@@ -33,8 +33,8 @@ Much of today's code is written by a model, faster than anyone can review it. So
 First the words of the business: commands, events and one refusal. An amount is always above zero.
 
 ```typescript
-import { Domain, Lifecycle, MemoryStore, Process, Store } from '@systemfsoftware/effect-machine'
-import { Effect, Result, Schema } from 'effect'
+import { Domain, Machine, MemoryStore, Process, Store } from '@systemfsoftware/effect-machine'
+import { DateTime, Effect, Result, Schema } from 'effect'
 
 import { askTheBank } from './bank.js' // (total: number) => Effect<{ accepted: boolean }>
 
@@ -49,32 +49,31 @@ const WasCharged = Schema.TaggedStruct('WasCharged', { total: Cents })
 const Declined = Schema.TaggedStruct('Declined', {})
 ```
 
-An order is a lifecycle: what it can be, which command may move it where, and its answer to every command in every state. `key` says which order a command is for, `enter` moves to a state and says what happened, and `stay` changes nothing.
+An order is a saved state machine, run by [XState](https://stately.ai/docs): what it can be, and its answer to every command in every state. `key` says which order a command is for, `to` names the states an answer may lead to, `enter` moves there and says what happened, and `stay` changes nothing.
 
 ```typescript
-const Basket = Lifecycle.state(Schema.TaggedStruct('Basket', {}))
-const Placed = Lifecycle.state(Schema.TaggedStruct('Placed', { total: Cents }))
-const Cancelled = Lifecycle.state(Schema.TaggedStruct('Cancelled', {}))
+const Basket = Machine.state(Schema.TaggedStruct('Basket', {}))
+const Placed = Machine.state(Schema.TaggedStruct('Placed', { total: Cents }))
+const Cancelled = Machine.state(Schema.TaggedStruct('Cancelled', {}))
 
-const order = Lifecycle.make({
+const order = Machine.record({
   name: 'Order',
   key: ({ orderId }) => orderId,
   states: [Basket, Placed, Cancelled],
-  moves: { Basket: { Place: [Placed], Cancel: [Cancelled] }, Placed: { Cancel: [Cancelled] }, Cancelled: {} },
   initial: Basket,
   commands: [Place, Cancel],
   events: [WasPlaced, WasCancelled],
   errors: {},
-}).cells({
+}).answers({
   Basket: {
-    Place: (_, { orderId, total }) => Placed.enter({ total }, [WasPlaced.make({ orderId, total })]),
-    Cancel: () => Cancelled.enter({}, [WasCancelled.make({})]),
+    Place: Machine.to(Placed)((_, { orderId, total }) => Placed.enter({ total }, [WasPlaced.make({ orderId, total })])),
+    Cancel: Machine.to(Cancelled)(() => Cancelled.enter({}, [WasCancelled.make({})])),
   },
   Placed: {
-    Place: () => Lifecycle.stay(),
-    Cancel: () => Cancelled.enter({}, [WasCancelled.make({})]),
+    Place: () => Machine.stay(),
+    Cancel: Machine.to(Cancelled)(() => Cancelled.enter({}, [WasCancelled.make({})])),
   },
-  Cancelled: { Place: () => Lifecycle.stay(), Cancel: () => Lifecycle.stay() },
+  Cancelled: { Place: () => Machine.stay(), Cancel: () => Machine.stay() },
 })
 ```
 
@@ -98,10 +97,10 @@ const payment = Process.make({
   .gather({ Settled: ({ total }) => askTheBank(total) })
 ```
 
-The shop joins them, and says what each event causes and what happens when that is refused.
+The shop joins them. `asks` says what people may send, and every event says what it causes and what happens when that is refused.
 
 ```typescript
-export const shop = Domain.make({ name: 'Shop', parts: [order, payment] }).when(({ send }) => ({
+export const shop = Domain.make({ name: 'Shop', asks: [Place, Cancel], parts: [order, payment] }).when(({ send }) => ({
   WasPlaced: ({ orderId, total }) => [
     send({
       command: Charge.make({ total }),
@@ -116,7 +115,9 @@ export const shop = Domain.make({ name: 'Shop', parts: [order, payment] }).when(
 Each part runs on its own. You call it:
 
 ```typescript
-order.decide(order.initial, Place.make({ orderId: 'a7', total: 500 })) // Result: the next state and its events, or a refusal
+const now = DateTime.makeUnsafe('2027-01-02T12:00:00Z')
+
+order.decide(order.initial, Place.make({ orderId: 'a7', total: 500 }), { now }) // Result: the next state and its events, or a refusal
 payment.run(Charge.make({ total: 500 })) // Effect: asks the bank, then the last stage and its events
 ```
 
@@ -142,7 +143,7 @@ const program = Effect.gen(function*() {
 pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 ```
 
-Needs Node 24.11 or later. `@systemfsoftware/effect-machine` is in beta, and its API can change between releases. `Lifecycle`, `Process`, `Domain` and `Store` come with the releases after `1.0.0-beta.4`. The parts it holds, and what each one refuses, are in [its README](packages/effect-machine).
+Needs Node 24.11 or later. `@systemfsoftware/effect-machine` is in beta, and its API can change between releases. `Machine.record`, `Process`, `Domain` and `Store` come with the releases after `1.0.0-beta.4`. The parts it holds, and what each one refuses, are in [its README](packages/effect-machine).
 
 ## The rules in detail
 

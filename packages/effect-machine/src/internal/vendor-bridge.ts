@@ -1,7 +1,10 @@
 import { createEffectActor, createEffectLogic, join, send, setupEffect } from '@xstate/effect'
 import { Cause, Clock, Context, Duration, Effect, Exit, Fiber, Layer, Schema, Stream } from 'effect'
 import { isSuccess } from 'effect/Result'
+import * as Result from 'effect/Result'
+import { setup, transition } from 'xstate'
 import * as Failure from '../Failure.js'
+import type { Moment } from '../Keeping.js'
 import type { Call } from '../Machine.js'
 import { decideWithTrace } from './decision-trace.js'
 import type { TracedWorkflow } from './decision-trace.js'
@@ -254,7 +257,7 @@ type SignalEvent = { readonly signal: Tagged }
 type MachineConfig = {
   readonly context: Ctx
   readonly initial: string
-  readonly output: (args: { readonly context: Ctx }) => Tagged
+  readonly output?: (args: { readonly context: Ctx }) => Tagged
   readonly states: Readonly<Record<string, object>>
 }
 type Setup = { readonly createMachine: (config: MachineConfig) => object }
@@ -402,5 +405,61 @@ const runMachine = <Input, Signal extends Tagged>(
   })
 }
 
+interface Next {
+  readonly state: Tagged
+  readonly events: ReadonlyArray<Tagged>
+}
+type Rule = (state: Tagged, command: Tagged, moment: Moment) => Result.Result<Next, Tagged>
+type Asked = { readonly type: string; readonly answer: (rule: Rule) => Result.Result<Next, Tagged> }
+type Told = { readonly now: Tagged; readonly events: ReadonlyArray<Tagged> }
+type Reason = { readonly type: string; readonly refusal: Tagged }
+type Checked =
+  | { readonly status: 'accepted' | 'unhandled' }
+  | { readonly status: 'rejected'; readonly rejections: readonly [{ readonly reasons: readonly [Reason] }] }
+type Snapshot = { readonly context: Told; readonly check: (event: Asked) => Checked }
+type Chart = { readonly resolveState: (at: { readonly value: string; readonly context: Told }) => Snapshot }
+type Step = (chart: Chart, from: Snapshot, event: Asked) => readonly [Snapshot, ReadonlyArray<object>]
+
+/** XState finds the answer of the current state, refuses or moves. Nothing is started, and nothing keeps running. */
+const recordDecider = (
+  { first, rules }: {
+    readonly first: Tagged
+    readonly rules: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, Rule]>]>
+  },
+): Rule => {
+  const answering =
+    (rule: Rule) => ({ event, reject }: { readonly event: Asked; readonly reject: (reasons: [Reason]) => object }) => {
+      const answer = event.answer(rule)
+      if (!isSuccess(answer)) return reject([{ type: answer.failure['_tag'], refusal: answer.failure }])
+      const { events, state } = answer.success
+      return { target: state['_tag'], context: { now: state, events } }
+    }
+  const chart = (setup({}) as never as Setup).createMachine({
+    context: { now: first },
+    initial: first['_tag'],
+    states: recordOf(
+      rules.map(([tag, row]) =>
+        [tag, { on: Object.fromEntries(row.map(([command, rule]) => [command, answering(rule)])) }] as const
+      ),
+    ),
+  }) as never as Chart
+  const step = transition as never as Step
+  return (current, command, moment) => {
+    let answered: Result.Result<Next, Tagged> | undefined
+    const event = {
+      type: command['_tag'],
+      answer: (rule: Rule) => answered ??= rule(current, command, moment),
+    }
+    const from = chart.resolveState({ value: current['_tag'], context: { now: current, events: [] } })
+    const checked = from.check(event)
+    if (checked.status === 'rejected') return Result.fail(checked.rejections[0].reasons[0].refusal)
+    if (checked.status === 'unhandled') {
+      throw new TypeError(`"${current['_tag']}" has no answer to "${command['_tag']}"`)
+    }
+    const [{ context: { events, now } }] = step(chart, from, event)
+    return Result.succeed({ state: now, events })
+  }
+}
+
 /** @internal */
-export const bridge = { workState, waitState, makeMachine, callNamespace, serviceLayer, runMachine }
+export const bridge = { recordDecider, workState, waitState, makeMachine, callNamespace, serviceLayer, runMachine }

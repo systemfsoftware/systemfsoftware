@@ -36,7 +36,7 @@ export type Lacking<P extends AnyPart, Member extends AnyPart> = Member extends 
   ? [Member] extends [P] ? never : TagOf<CommandIn<Member>>
   : never
 
-/** The commands of lifecycles that a part decides over but that are not among the given parts. */
+/** The commands of records that a part decides over but that are not among the given parts. */
 export type Homeless<P extends AnyPart> = Lacking<P, MembersIn<P>>
 
 export type FailureIn<P extends AnyPart> = P extends { readonly [HandlingTypeId]: Handler<infer Failure, Top> }

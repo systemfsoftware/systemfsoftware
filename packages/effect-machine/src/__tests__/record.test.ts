@@ -1,58 +1,40 @@
-import { Lifecycle } from '@systemfsoftware/effect-machine'
+import { Machine } from '@systemfsoftware/effect-machine'
 import { describe } from '@systemfsoftware/vitest'
 import * as DateTime from 'effect/DateTime'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 import * as Schemas from './tank.schema.js'
 
-const Empty = Lifecycle.state(Schemas.Empty)
-const Filling = Lifecycle.state(Schemas.Filling)
-const Sealed = Lifecycle.state(Schemas.Sealed)
+const Empty = Machine.state(Schemas.Empty)
+const Filling = Machine.state(Schemas.Filling)
+const Sealed = Machine.state(Schemas.Sealed)
 const { Pour, Poured, Seal, TankSealed, WasSealed } = Schemas
 
 const tankSealed = () => TankSealed.make({})
 
-const tank = Lifecycle.make({
+const tank = Machine.record({
   name: 'Tank',
   states: [Empty, Filling, Sealed],
-  moves: { Empty: { Pour: [Filling] }, Filling: { Pour: [Filling], Seal: [Sealed] }, Sealed: {} },
   initial: Empty,
   key: () => 'only',
   commands: [Pour, Seal],
   events: [Poured, WasSealed],
   errors: { Pour: [TankSealed], Seal: [TankSealed] },
-}).cells({
+}).answers({
   Empty: {
-    Pour: (_, { litres }) => Filling.enter({ litres, capacity: 10 }, [Poured.make({ litres })]),
-    Seal: () => Lifecycle.stay(WasSealed.make({})),
+    Pour: Machine.to(Filling)((_, { litres }) => Filling.enter({ litres, capacity: 10 }, [Poured.make({ litres })])),
+    Seal: () => Machine.stay(WasSealed.make({})),
   },
   Filling: {
-    Pour: (filling, { litres }) =>
-      Filling.enter({ ...filling, litres: filling.litres + litres }, [Poured.make({ litres })]),
-    Seal: () => Sealed.enter({}, [WasSealed.make({})]),
+    Pour: Machine.to(Filling)((filling, { litres }) =>
+      Filling.enter({ ...filling, litres: filling.litres + litres }, [Poured.make({ litres })])
+    ),
+    Seal: Machine.to(Sealed)(() => Sealed.enter({}, [WasSealed.make({})])),
   },
   Sealed: { Pour: tankSealed, Seal: tankSealed },
 })
 
 const noon = { now: DateTime.makeUnsafe('2027-01-02T12:00:00Z') }
-const evening = { now: DateTime.makeUnsafe('2027-01-02T20:00:00Z') }
-
-const isClosing = DateTime.isGreaterThan(noon.now)
-const tankOfTheDayShift = Lifecycle.make({
-  name: 'Tank of the day shift',
-  states: [Empty, Sealed],
-  moves: { Empty: { Seal: [Sealed] }, Sealed: {} },
-  initial: Empty,
-  key: () => 'only',
-  commands: [Seal],
-  events: [WasSealed],
-  errors: { Seal: [TankSealed] },
-})
-  .guards({ Seal: (_, { now }) => isClosing(now) ? tankSealed() : undefined })
-  .cells({
-    Empty: { Seal: () => Sealed.enter({}, [WasSealed.make({})]) },
-    Sealed: { Seal: () => Lifecycle.stay() },
-  })
 const pour = (litres: number) => Pour.make({ litres })
 const seal = () => Seal.make({})
 
@@ -62,17 +44,17 @@ const after = (...commands: ReadonlyArray<typeof Schemas.TankCommand.Type>) =>
     tank.decide(tank.initial, seal(), noon),
   )
 
-const isIllegalState = Schema.is(Lifecycle.IllegalState)
+const isIllegalState = Schema.is(Machine.IllegalState)
 
 const ruleBrokenBy = <A, E>(answer: Result.Result<A, E>) =>
   answer.pipe(
     Result.match({
-      onFailure: (error) => isIllegalState(error) ? error.lifecycle : error,
+      onFailure: (error) => isIllegalState(error) ? error.record : error,
       onSuccess: (made) => made,
     }),
   )
 
-describe('Lifecycle', (it) => {
+describe('Machine.record', (it) => {
   it('Should_ReturnTheNextStateWithItsEvents_When_CellMoves', function*({ expect }) {
     yield* expect(after(pour(4), pour(3))).toEqual(
       Result.succeed({ state: { _tag: 'Filling', litres: 7, capacity: 10 }, events: [Poured.make({ litres: 3 })] }),
@@ -85,20 +67,6 @@ describe('Lifecycle', (it) => {
 
   it('Should_ReturnTheDeclaredError_When_CellRefuses', function*({ expect }) {
     yield* expect(after(pour(1), seal(), pour(1))).toEqual(Result.fail(TankSealed.make({})))
-  })
-
-  it('Should_RefuseInEveryState_When_GuardRefuses', function*({ expect }) {
-    const { decide, initial } = tankOfTheDayShift
-    const sealed = decide(initial, seal(), noon)
-    yield* expect({
-      byDay: sealed,
-      eveningWhileEmpty: decide(initial, seal(), evening),
-      eveningOnceSealed: sealed.pipe(Result.flatMap(({ state }) => decide(state, seal(), evening))),
-    }).toEqual({
-      byDay: Result.succeed({ state: { _tag: 'Sealed' }, events: [WasSealed.make({})] }),
-      eveningWhileEmpty: Result.fail(TankSealed.make({})),
-      eveningOnceSealed: Result.fail(TankSealed.make({})),
-    })
   })
 
   it('Should_RefuseToMakeTheState_When_FieldBreaksItsSchema', function*({ expect }) {
@@ -130,16 +98,15 @@ describe('Lifecycle', (it) => {
 
   it('Should_RefuseTheDeclaration_When_TwoStatesShareOneTag', function*({ expect }) {
     const declare = () =>
-      Lifecycle.make({
+      Machine.record({
         name: 'Twin',
         states: [Empty, Empty],
-        moves: { Empty: {} },
         initial: Empty,
         key: () => 'only',
         commands: [],
         events: [],
         errors: {},
       })
-    yield* expect(declare).toThrow('lifecycle "Twin": two states share the _tag "Empty"')
+    yield* expect(declare).toThrow('record "Twin": two states share the _tag "Empty"')
   })
 })

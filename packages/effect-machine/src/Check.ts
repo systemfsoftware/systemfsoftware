@@ -15,21 +15,21 @@ import { stageOf } from './internal/stage.js'
 import type { Checked, Rules, Stage as Played } from './internal/stage.js'
 import { diceOf } from './internal/vary.js'
 import { OutlineTypeId } from './Keeping.js'
-import type { AnyState, Lifecycle, Of } from './Lifecycle.js'
 import type { FactsSchema, Stage } from './Process.js'
+import type { AnySavedState, Of, SavedRecord } from './record.js'
 import type { Store } from './Store.js'
 import type { StateSchema, Tagged } from './TaggedData.js'
 
 export { Broken, NeverHappened } from './Check.schema.js'
 
 export interface Records {
-  /** Every record of a lifecycle that was saved. */
-  readonly all: <States extends AnyState, Command, Event, Refusals>(
-    lifecycle: Lifecycle<States, Command, Event, Refusals>,
+  /** Every record of this kind that was saved. */
+  readonly all: <States extends AnySavedState, Command, Event, Refusals>(
+    record: SavedRecord<States, Command, Event, Refusals>,
   ) => ReadonlyArray<{ readonly key: string; readonly state: Of<States> }>
   /** One record, in its first state when it was never saved. */
-  readonly get: <States extends AnyState, Command, Event, Refusals>(
-    lifecycle: Lifecycle<States, Command, Event, Refusals>,
+  readonly get: <States extends AnySavedState, Command, Event, Refusals>(
+    record: SavedRecord<States, Command, Event, Refusals>,
     key: string,
   ) => Of<States>
 }

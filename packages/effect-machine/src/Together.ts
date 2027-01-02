@@ -10,14 +10,14 @@ import type { Decided } from './internal/decided.js'
 import { refuseSharedName } from './internal/tagged-data.js'
 import { KeepingTypeId, OutlineTypeId } from './Keeping.js'
 import type { Keeping, Moment, Outline } from './Keeping.js'
-import { IllegalState } from './Lifecycle.schema.js'
 import { MembersTypeId, PartTypeId } from './Part.js'
 import type { AnyPart, CommandIn, EventIn, Part, RefusalOf } from './Part.js'
+import { IllegalState } from './record.schema.js'
 import type { Leftover, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
 
-export type AnyLifecycle = AnyPart & { readonly initial: Tagged; readonly [KeepingTypeId]: Keeping }
+export type AnyRecord = AnyPart & { readonly initial: Tagged; readonly [KeepingTypeId]: Keeping }
 
-export type Roles = Readonly<Record<string, AnyLifecycle>>
+export type Roles = Readonly<Record<string, AnyRecord>>
 
 export type StatesOf<Of extends Roles> = { readonly [Role in keyof Of]: Of[Role]['initial'] }
 
@@ -94,16 +94,16 @@ export function make({ always = {}, command: schema, name, of }: ReflectedShape)
     sends: (sends: (command: Tagged) => Readonly<Record<string, Tagged>>) => {
       const planOf = (command: Tagged) => {
         const sent = sends(command)
-        return roles.map(([role, lifecycle]) => {
+        return roles.map(([role, record]) => {
           const part = Object.hasOwn(sent, role) ? sent[role] : undefined
           if (part === undefined) throw new TypeError(`"${name}" sends nothing to "${role}"`)
-          return { role, lifecycle, command: part, kept: lifecycle[KeepingTypeId].recordFor(part) }
+          return { role, record, command: part, kept: record[KeepingTypeId].recordFor(part) }
         })
       }
       type Plan = ReturnType<typeof planOf>
 
-      const stateIn = (states: HashMap.HashMap<RecordName, Tagged>, { kept, lifecycle }: Plan[number]): Tagged =>
-        Option.getOrElse(HashMap.get(states, kept.name), () => lifecycle.initial)
+      const stateIn = (states: HashMap.HashMap<RecordName, Tagged>, { kept, record }: Plan[number]): Tagged =>
+        Option.getOrElse(HashMap.get(states, kept.name), () => record.initial)
       const byRole = (states: HashMap.HashMap<RecordName, Tagged>, plan: Plan): States =>
         Object.fromEntries(plan.map((one) => [one.role, stateIn(states, one)]))
 
@@ -119,7 +119,7 @@ export function make({ always = {}, command: schema, name, of }: ReflectedShape)
           let states = before
           const events: Array<Tagged> = []
           for (const one of plan) {
-            const next = yield* one.lifecycle[KeepingTypeId].decide(stateIn(states, one), one.command, moment)
+            const next = yield* one.record[KeepingTypeId].decide(stateIn(states, one), one.command, moment)
             states = HashMap.set(states, one.kept.name, next.state)
             events.push(...next.events)
           }
@@ -127,7 +127,7 @@ export function make({ always = {}, command: schema, name, of }: ReflectedShape)
           const broken = Object.entries(always).find(([, holds]) => !holds(seen))
           return broken === undefined
             ? { states, events }
-            : yield* Result.fail(IllegalState.make({ lifecycle: name, issue: `the rule "${broken[0]}" does not hold` }))
+            : yield* Result.fail(IllegalState.make({ record: name, issue: `the rule "${broken[0]}" does not hold` }))
         })
 
       return {
@@ -153,7 +153,7 @@ export function make({ always = {}, command: schema, name, of }: ReflectedShape)
         decide: (states: States, command: Tagged, moment: Moment) => {
           const plan = planOf(command)
           const before = HashMap.fromIterable(
-            plan.map(({ kept, lifecycle, role }) => [kept.name, states[role] ?? lifecycle.initial]),
+            plan.map(({ kept, record, role }) => [kept.name, states[role] ?? record.initial]),
           )
           return Result.map(
             decideAll({ plan, before, command, moment }),

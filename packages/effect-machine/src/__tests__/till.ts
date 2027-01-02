@@ -1,11 +1,11 @@
-import { Domain, Lifecycle } from '@systemfsoftware/effect-machine'
+import { Domain, Machine } from '@systemfsoftware/effect-machine'
 import * as Duration from 'effect/Duration'
 import * as Till from './till.schema.js'
 
-const Shut = Lifecycle.state(Till.Shut)
-const Open = Lifecycle.state(Till.Open)
-const Blank = Lifecycle.state(Till.Blank)
-const Printed = Lifecycle.state(Till.Printed)
+const Shut = Machine.state(Till.Shut)
+const Open = Machine.state(Till.Open)
+const Blank = Machine.state(Till.Blank)
+const Printed = Machine.state(Till.Printed)
 
 export const LIMIT = 50_000
 
@@ -24,11 +24,10 @@ export const right = {
 }
 
 export const tillWith = (ways: typeof right) => {
-  const till = Lifecycle.make({
+  const till = Machine.record({
     name: 'Till',
     key: (command) => command.till,
     states: [Shut, Open],
-    moves: { Shut: { OpenTill: [Open] }, Open: { PayIn: [Open], PayOut: [Open] } },
     initial: Shut,
     commands: [Till.OpenTill, Till.PayIn, Till.PayOut],
     events: [Till.WasOpened, Till.WasPaidIn, Till.WasPaidOut],
@@ -37,34 +36,39 @@ export const tillWith = (ways: typeof right) => {
       PayIn: [Till.IsShut],
       PayOut: [Till.IsShut, Till.TooLittle, Till.NeedsManager],
     },
-  }).cells({
+  }).answers({
     Shut: {
-      OpenTill: () => Open.enter({ cents: 0 }, [Till.WasOpened.make({})]),
+      OpenTill: Machine.to(Open)(() => Open.enter({ cents: 0 }, [Till.WasOpened.make({})])),
       PayIn: () => Till.IsShut.make({}),
       PayOut: () => Till.IsShut.make({}),
     },
     Open: {
       OpenTill: () => Till.IsOpen.make({}),
-      PayIn: ({ cents: held }, { cents }) => Open.enter({ cents: held + cents }, [Till.WasPaidIn.make({ cents })]),
-      PayOut: ({ cents: held }, { cents, slip }) => {
+      PayIn: Machine.to(Open)(({ cents: held }, { cents }) =>
+        Open.enter({ cents: held + cents }, [Till.WasPaidIn.make({ cents })])
+      ),
+      PayOut: Machine.to(Open)(({ cents: held }, { cents, slip }) => {
         if (!ways.covers({ held, cents })) return Till.TooLittle.make({})
         if (ways.needsManager(cents)) return Till.NeedsManager.make({})
         return Open.enter({ cents: ways.left({ held, cents }) }, [Till.WasPaidOut.make({ slip, cents })])
-      },
+      }),
     },
   })
-  const slip = Lifecycle.make({
+  const slip = Machine.record({
     name: 'Slip',
     key: (command) => command.slip,
     states: [Blank, Printed],
-    moves: { Blank: { Print: [Printed] }, Printed: { Print: [Printed] } },
     initial: Blank,
     commands: [Till.Print],
     events: [Till.WasPrinted],
     errors: {},
-  }).cells({
-    Blank: { Print: (_, { cents }) => Printed.enter({ cents }, [Till.WasPrinted.make({ cents })]) },
-    Printed: { Print: (_, { cents }) => Printed.enter({ cents }, [Till.WasPrinted.make({ cents })]) },
+  }).answers({
+    Blank: {
+      Print: Machine.to(Printed)((_, { cents }) => Printed.enter({ cents }, [Till.WasPrinted.make({ cents })])),
+    },
+    Printed: {
+      Print: Machine.to(Printed)((_, { cents }) => Printed.enter({ cents }, [Till.WasPrinted.make({ cents })])),
+    },
   })
   const shop = Domain.make({
     name: 'Shop',

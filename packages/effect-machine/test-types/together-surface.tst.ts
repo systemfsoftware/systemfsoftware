@@ -1,4 +1,4 @@
-import { Domain, Lifecycle, Together } from '@systemfsoftware/effect-machine'
+import { Domain, Machine, Together } from '@systemfsoftware/effect-machine'
 import type * as Result from 'effect/Result'
 import { describe, expect, test } from 'tstyche'
 import { customer, username } from '../src/__tests__/people.js'
@@ -27,11 +27,11 @@ describe('Together', () => {
     const made = registration.sends(() => ({ customer: enroll, name: claim }))
     type Refused = ReturnType<typeof made.decide> extends Result.Result<object, infer Refusal> ? Refusal : never
     expect<Refused>().type.toBe<
-      typeof People.AlreadyRegistered.Type | typeof People.NameTaken.Type | Lifecycle.IllegalState
+      typeof People.AlreadyRegistered.Type | typeof People.NameTaken.Type | Machine.IllegalState
     >()
   })
 
-  test('a domain holds every lifecycle that is decided over', () => {
+  test('a domain holds every record that is decided over', () => {
     const made = registration.sends(() => ({ customer: enroll, name: claim }))
     const asks = [People.Register] as const
     expect(Domain.make).type.toBeCallableWith({ name: 'People', asks, parts: [customer, username, made] })
