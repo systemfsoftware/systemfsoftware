@@ -49,7 +49,7 @@ export const pack = Process.make({
   .emits(() => [WasPacked.make({})])
   .gather({})
 
-export const shop = Domain.make({ name: 'Shop', parts: [invoice, pack] })
+export const shop = Domain.make({ name: 'Shop', asks: [Pay, Pack, Refund], parts: [invoice, pack] })
 
 export const sales = shop.when(({ send }) => ({
   WasPaid: ({ cents }) => [
@@ -79,9 +79,11 @@ export const remind = Process.make({
   .emits(() => [WasReminded.make({})])
   .gather({})
 
-export const mail = Domain.make({ name: 'Mail', parts: [remind] }).when(() => ({ WasReminded: Domain.publish }))
+export const mail = Domain.make({ name: 'Mail', asks: [Remind], parts: [remind] }).when(() => ({
+  WasReminded: Domain.publish,
+}))
 
-export const company = Domain.make({ name: 'Company', parts: [sales, mail] })
+export const company = Domain.make({ name: 'Company', asks: [Pay, Pack, Refund, Remind], parts: [sales, mail] })
 export const joined = company.when(({ send }) => ({
   WasPacked: () => [send({ command: Remind.make({}), after: Duration.hours(24) })],
   WasRefunded: () => [],
@@ -93,6 +95,6 @@ const takeCash = Process.make({ name: 'TakeCash', command: Pay, stages: [Taken],
   .steps({ Taken: ({ cents }) => Result.succeed({ cents }) })
   .emits(({ cents }) => [WasPaid.make({ cents })])
   .gather({})
-export const kiosk = Domain.make({ name: 'Kiosk', parts: [takeCash] })
+export const kiosk = Domain.make({ name: 'Kiosk', asks: [Pay], parts: [takeCash] })
 
 export const payOrPack = Schema.Union([Pay, Pack]).make(Pay.make({ cents: 1 }))

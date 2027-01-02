@@ -23,7 +23,8 @@ export const toNameText = (name: string): NameText =>
     Array.from(name, (sign) => unsafe(code(sign)) ? `\\u${code(sign).toString(16).padStart(4, '0')}` : sign).join(''),
   )
 
-const fromNameText = (text: string): string =>
+/** @internal */
+export const fromNameText = (text: NameText): string =>
   text.replaceAll(/\\u([0-9a-f]{4})/g, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)))
 
 /** @internal */

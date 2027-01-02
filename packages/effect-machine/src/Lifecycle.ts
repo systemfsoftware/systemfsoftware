@@ -252,7 +252,13 @@ export function make({ commands, errors, events, initial, key, name, states }: R
         restore: <Row>(stored: Row) => read(stored).pipe(Result.mapError(illegal)),
       }
       return Object.assign(lifecycle, {
-        [OutlineTypeId]: { keeps: [{ record: name, lifecycle, commands, keeping }], events, errors } satisfies Outline,
+        [OutlineTypeId]: {
+          keeps: [{ record: name, lifecycle, commands, keeping }],
+          commands,
+          events,
+          errors,
+          hears: [],
+        } satisfies Outline,
       })
     },
   }

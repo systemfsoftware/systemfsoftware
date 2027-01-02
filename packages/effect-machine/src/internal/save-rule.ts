@@ -1,6 +1,7 @@
 import * as Match from 'effect/Match'
 import core from '../save-rule/Core.bend'
 import type { Held, List, Outcome } from '../save-rule/Core.bend'
+import { fromNameText, toNameText } from './name-text.schema.js'
 
 interface Tried {
   readonly id: string
@@ -30,13 +31,16 @@ const itemsOf = <A>(list: List<A>): ReadonlyArray<A> => {
 
 const heldOf = ({ answered, waiting }: Rows): Held => ({
   $: 'Held',
-  answered: listOf(answered),
-  waiting: listOf(waiting.map(({ id, tries }) => ({ $: 'Turn', id, tries }))),
+  answered: listOf(answered.map(toNameText)),
+  waiting: listOf(waiting.map(({ id, tries }) => ({ $: 'Turn', id: toNameText(id), tries }))),
 })
 
 const answerOf = Match.type<Outcome>().pipe(
   Match.discriminatorsExhaustive('$')({
-    Saved: ({ held }): Rows => ({ answered: itemsOf(held.answered), waiting: itemsOf(held.waiting) }),
+    Saved: ({ held }): Rows => ({
+      answered: itemsOf(held.answered).map(fromNameText),
+      waiting: itemsOf(held.waiting).map(({ id, tries }) => ({ id: fromNameText(id), tries })),
+    }),
     Stale: () => 'Stale' as const,
     Clash: () => 'Clash' as const,
   }),
@@ -57,9 +61,9 @@ export const settle = (
 ): Rows | 'Stale' | 'Clash' =>
   answerOf(core.settle(heldOf(rows), {
     $: 'Batch',
-    id,
+    id: toNameText(id),
     seen: listOf(versions.map(({ now, read }) => ({ $: 'Seen', read, now }))),
-    causes: listOf(causes),
+    causes: listOf(causes.map(toNameText)),
   }))
 
 /**
@@ -74,4 +78,4 @@ export const take = (
     readonly seen: number
     readonly next: number
   },
-): Rows | 'Stale' | 'Clash' => answerOf(core.take(heldOf(rows), id, seen, next))
+): Rows | 'Stale' | 'Clash' => answerOf(core.take(heldOf(rows), toNameText(id), seen, next))

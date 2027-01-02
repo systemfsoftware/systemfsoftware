@@ -7,12 +7,14 @@ import * as Match from 'effect/Match'
 import * as Option from 'effect/Option'
 import * as Predicate from 'effect/Predicate'
 import * as Schema from 'effect/Schema'
-import type { Domain, Reaction } from './Domain.js'
+import type { Domain, Happened, Reaction } from './Domain.js'
 import { HandlingTypeId } from './Handling.js'
 import type { Answer, Handler, Handling, RecordName, Row, Write } from './Handling.js'
+import { OutlineTypeId } from './Keeping.js'
+import type { Outline } from './Keeping.js'
 import { ReusedId, Unreadable } from './Store.schema.js'
 import type { Unavailable } from './Store.schema.js'
-import type { Tagged, TaggedSchema, TagOf } from './TaggedData.js'
+import type { Tagged, TagOf } from './TaggedData.js'
 
 export type { RecordName, Row, Write } from './Handling.js'
 export { ReusedId, Unavailable, Unreadable } from './Store.schema.js'
@@ -80,7 +82,7 @@ export type Handle<Command, Refusals, Happens, Failure, Services> = <C extends C
 >
 
 interface ReflectedDomain {
-  readonly commands: ReadonlyArray<TaggedSchema>
+  readonly [OutlineTypeId]: Outline
   readonly reactionsTo: (happened: { readonly command: Tagged; readonly event: Tagged }) => ReadonlyArray<Reaction>
   readonly [HandlingTypeId]: Handler<Tagged, never>
 }
@@ -101,7 +103,7 @@ const LAST_MOMENT = 8.64e15
 const dueAt = (time: number): Until => time <= LAST_MOMENT ? { _tag: 'At', time } : { _tag: 'AskedFor' }
 
 const settlerOf = (domain: ReflectedDomain) => {
-  const commands = Schema.toCodecJson(Schema.Union(domain.commands))
+  const commands = Schema.toCodecJson(Schema.Union(domain[OutlineTypeId].commands))
 
   const unreadable = (id: string) => ({ message }: { readonly message: string }) =>
     Unreadable.make({ id, issue: message })
@@ -211,9 +213,9 @@ const settlerOf = (domain: ReflectedDomain) => {
   return { readCommand, retrace, settle, writeCommand }
 }
 
-export function handle<Command, Event, Refusals, Happens, Failure, Services>(
-  domain: Domain<Command, Event, Refusals, Happens, Failure, Services>,
-): Handle<Command, Refusals, Happens, Failure, Services>
+export function handle<Command, Event, Refusals, Inside extends Happened<Tagged, Tagged>, Failure, Services>(
+  domain: Domain<Command, Event, Refusals, Inside, Failure, Services>,
+): Handle<Command, Refusals, Inside['event'], Failure, Services>
 export function handle(domain: ReflectedDomain): object {
   const { settle } = settlerOf(domain)
   return ({ command, id }: Request<Tagged>) =>
@@ -256,8 +258,8 @@ export const retry = Effect.fnUntraced(function*(id: string) {
  * Runs one of the sent commands that have been due the longest. Its next try is put off before it runs, so a command that
  * fails or crashes never holds up another. Work outside the store may run again when it takes longer than that.
  */
-export function deliver<Command, Event, Refusals, Happens, Failure, Services>(
-  domain: Domain<Command, Event, Refusals, Happens, Failure, Services>,
+export function deliver<Command, Event, Refusals, Inside extends Happened<Tagged, Tagged>, Failure, Services>(
+  domain: Domain<Command, Event, Refusals, Inside, Failure, Services>,
 ): Effect.Effect<'Delivered' | 'Idle' | 'SetAside', Failure | ReusedId | Unreadable | Unavailable, Services | Store>
 export function deliver(domain: ReflectedDomain): object {
   const { readCommand, retrace, settle, writeCommand } = settlerOf(domain)

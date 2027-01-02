@@ -4,6 +4,7 @@ import * as Predicate from 'effect/Predicate'
 import type * as Schema from 'effect/Schema'
 import type { Batch, Move, Store, Waiting } from '../Store.js'
 import { Unavailable } from '../Store.schema.js'
+import { Hearing } from './hearing.js'
 
 /** @internal */
 export type Crash = 'before' | 'after'
@@ -17,6 +18,7 @@ export interface Saved {
   readonly before: Stored
   readonly after: Stored
   readonly sent: boolean
+  readonly heard: ReadonlyMap<object, object>
 }
 
 /** @internal */
@@ -68,7 +70,7 @@ export const worldOver = (
   let scene = from
   let meeting: Meeting = {}
 
-  const note = (batch: Batch) => {
+  const note = ({ batch, heard }: Pick<Saved, 'batch' | 'heard'>) => {
     const before = scene.records
     const waiting = new Map(scene.waiting)
     const sent = waiting.delete(batch.id)
@@ -77,17 +79,18 @@ export const worldOver = (
       ? before
       : new Map([...before, ...batch.writes.map((write) => [nameOf(write), write.state] as const)])
     scene = { records, waiting }
-    saw({ batch, before, after: records, sent })
+    saw({ batch, before, after: records, heard, sent })
   }
   const store: Store['Service'] = {
     ...real,
     save: Effect.fnUntraced(function*(batch) {
+      const { heardLast } = yield* Hearing
       const { crash, first, pick } = meeting
       meeting = pick === undefined ? {} : { pick }
       if (first !== undefined) yield* first
       if (crash === 'before') return yield* crashed
       const saved = yield* real.save(batch)
-      if (saved === 'Saved') note(batch)
+      if (saved === 'Saved') note({ batch, heard: heardLast() })
       return crash === 'after' ? yield* crashed : saved
     }),
     move: (asked: Move) =>

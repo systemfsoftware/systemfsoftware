@@ -129,7 +129,7 @@ Data that breaks its stage's schema is refused as `Process.IllegalStage`, and so
 `Domain` joins lifecycles and processes into one bounded context, and says what each event causes.
 
 ```typescript
-const sales = Domain.make({ name: 'Sales', parts: [invoice, pack] }).when(({ send }) => ({
+const sales = Domain.make({ name: 'Sales', asks: [Pay], parts: [invoice, pack] }).when(({ send }) => ({
   WasPaid: ({ cents }) => [
     send({
       command: Pack.make({ cents }),
@@ -140,12 +140,14 @@ const sales = Domain.make({ name: 'Sales', parts: [invoice, pack] }).when(({ sen
   WasRefunded: Domain.publish,
 }))
 
-const company = Domain.make({ name: 'Company', parts: [sales, mail] }).when(({ send }) => ({
+const company = Domain.make({ name: 'Company', asks: [Pay], parts: [sales, mail] }).when(({ send }) => ({
   WasPacked: () => [send({ command: Remind.make({}), after: Duration.hours(24) })],
   WasRefunded: () => [],
   WasReminded: Domain.publish,
 }))
 ```
+
+`asks` are the commands that may come from outside: from people, or from a bigger domain. Every other command, such as `Refund` here, runs only when an event sends it, and `Store.handle` does not accept it.
 
 Every event has one entry: the commands it causes, or `Domain.publish` when other domains may hear it. A sent command names its answer to every refusal it can get. A failure that is not a declared error, such as a database that is down, is not a refusal and is not asked for here.
 
@@ -158,6 +160,7 @@ These do not compile:
 - an event that nobody answers, or an answer to an event that never happens;
 - a sent command with a refusal that nobody answers;
 - a command that belongs to another domain;
+- a command that nobody sends: a forgotten refund or deadline is `"Refund is sent by nobody; send it, or add it to asks"`;
 - an outer domain that answers an event an inner one did not publish.
 
 ## Several records, one decision
@@ -178,7 +181,7 @@ const registration = Together.make({
   claim: Claim.make({ name, customerId }),
 }))
 
-const people = Domain.make({ name: 'People', parts: [customer, username, registration] })
+const people = Domain.make({ name: 'People', asks: [Register], parts: [customer, username, registration] })
 ```
 
 - **Each lifecycle still decides for itself.** One refusal refuses the whole command, and nothing is saved.
@@ -250,7 +253,6 @@ What one save may change is a rule of its own, written in [Bend](https://github.
 const checked = Check.run({
   domain: shop,
   draw: (schema) => Arbitrary.sampleEffect(Arbitrary.schema(schema), { count: 50 }),
-  asks: [OpenTill, PayIn, PayOut],
   always: {
     LargeSumsNeedAManager: ({ events }) =>
       events.every((event) => event._tag !== 'WasPaidOut' || event.cents <= 50_000),
@@ -274,9 +276,11 @@ LargeSumsNeedAManager: does not hold after PayOut
   seed "check"
 ```
 
-- **`asks`** are the commands people send. The others run only when an event causes them.
+- **The commands it sends** are the `asks` of the domain. The others run only when an event causes them.
 - **`always`** is asked after every save. **`atRest`** is asked once everything has been delivered and a week has passed.
 - **`draw`** makes values of a schema. Your test passes it, because this library ships no generator.
+- **`examples`** are commands it starts from and changes bit by bit, for a command that is hard to draw by chance.
+- **What a process hears from outside changes too.** Half the time a stage gets another answer that its `needs` schema allows instead of the one your test gives, so a pretend service cannot hide a bug. `heard(stage)` tells a rule what that stage was told. When two answers can never come together, say so in the schema.
 - **Without any rule** it already fails when the code throws, when a state does not fit its schema, when commands never stop causing commands, and when an event or refusal you declared never happens (`NeverHappened`).
 
 It also does what goes wrong in production: a worker stops just before or just after a save, another command for the same record gets in first, deliveries come out of order, and time moves on, to the next deadline or by an hour or a day. For every number in a command it looks for the exact point where the answer changes, and plays both sides of it.

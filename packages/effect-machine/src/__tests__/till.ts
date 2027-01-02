@@ -58,7 +58,11 @@ export const tillWith = (ways: typeof right) => {
     Blank: { Print: (_, { cents }) => Printed.enter({ cents }, [Till.WasPrinted.make({ cents })]) },
     Printed: { Print: (_, { cents }) => Printed.enter({ cents }, [Till.WasPrinted.make({ cents })]) },
   })
-  const shop = Domain.make({ name: 'Shop', parts: [till, slip] }).when(({ send }) => ({
+  const shop = Domain.make({
+    name: 'Shop',
+    asks: [Till.OpenTill, Till.PayIn, Till.PayOut],
+    parts: [till, slip],
+  }).when(({ send }) => ({
     WasOpened: Domain.publish,
     WasPaidIn: Domain.publish,
     WasPaidOut: ({ cents, slip: number }) =>

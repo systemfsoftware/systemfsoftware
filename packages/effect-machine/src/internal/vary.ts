@@ -121,6 +121,14 @@ export const vary = (
     readonly accepts: (json: Schema.Json) => boolean
   },
 ): Schema.Json => {
+  const resize = (at: Schema.JsonArray, whole: (at: Schema.Json) => Schema.Json): Schema.JsonArray => {
+    const one = dice.some(at)
+    if (one === undefined || !dice.chance(0.3)) return at
+    const next = dice.chance(0.3)
+      ? at.slice(0, dice.below(at.length))
+      : [...at, ...Array.from({ length: 1 + dice.below(12) }, () => one)]
+    return accepts(whole(next)) ? next : at
+  }
   const walk = (at: Schema.Json, field: string, whole: (at: Schema.Json) => Schema.Json): Schema.Json => {
     if (Predicate.isString(at) || Predicate.isNumber(at)) {
       if (!dice.chance(odds)) return at
@@ -130,12 +138,13 @@ export const vary = (
       return next !== at && accepts(whole(next)) ? next : at
     }
     if (isList(at)) {
-      return at.reduce<ReadonlyArray<Schema.Json>>(
+      const list = resize(at, whole)
+      return list.reduce<ReadonlyArray<Schema.Json>>(
         (done, each, index) =>
           done.map((old, i) =>
             i === index ? walk(each, field, (next) => whole(done.map((o, j) => j === index ? next : o))) : old
           ),
-        at,
+        list,
       )
     }
     if (isObject(at)) {

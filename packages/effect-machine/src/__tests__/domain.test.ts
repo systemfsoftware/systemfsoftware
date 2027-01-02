@@ -35,9 +35,9 @@ const parcel = Process.make({
   .emits(() => [WasDelivered.make({})])
   .gather({})
 
-const plant = Domain.make({ name: 'Plant', parts: [tank] }).when(() => ({ WasSealed: Domain.publish }))
+const plant = Domain.make({ name: 'Plant', asks: [Seal], parts: [tank] }).when(() => ({ WasSealed: Domain.publish }))
 
-const factory = Domain.make({ name: 'Factory', parts: [plant, parcel] }).when(({ send }) => ({
+const factory = Domain.make({ name: 'Factory', asks: [Seal], parts: [plant, parcel] }).when(({ send }) => ({
   WasSealed: () => [
     send({
       command: Send.make({ grams: 5 }),
@@ -80,23 +80,23 @@ describe('Domain', (it) => {
       .steps({ Weighed: ({ grams }) => Result.succeed({ grams }) })
       .emits(() => [WasSealed.make({})])
       .gather({})
-    const left = Domain.make({ name: 'Left', parts: [tank] }).when(({ send }) => ({
+    const left = Domain.make({ name: 'Left', asks: [Seal], parts: [tank] }).when(({ send }) => ({
       WasSealed: () => [send({ command: Seal.make({}), refused: { TankSealed: () => [] } })],
     }))
-    const right = Domain.make({ name: 'Right', parts: [sealer] }).when(({ send }) => ({
+    const right = Domain.make({ name: 'Right', asks: [Send], parts: [sealer] }).when(({ send }) => ({
       WasSealed: () => [send({ command: Send.make({ grams: 1 }) })],
     }))
-    const both = Domain.make({ name: 'Both', parts: [left, right] }).when(() => ({}))
+    const both = Domain.make({ name: 'Both', asks: [Seal, Send], parts: [left, right] }).when(() => ({}))
 
     yield* expect(sent(both.reactionsTo(sealed))).toEqual([{ command: Seal.make({}), hours: 0 }])
   })
 
-  it('Should_ShowItsCommandsAndOnlyPublishedEvents_When_Finished', function*({ expect }) {
-    yield* expect([factory.commands, factory.events]).toEqual([[Seal, Send], [WasDelivered]])
+  it('Should_ShowOnlyWhatMayBeAskedAndWhatIsPublished_When_Finished', function*({ expect }) {
+    yield* expect([factory.commands, factory.events]).toEqual([[Seal], [WasDelivered]])
   })
 
   it('Should_RefuseTheDeclaration_When_TwoPartsAcceptOneCommand', function*({ expect }) {
-    const declare = () => Domain.make({ name: 'Twin', parts: [plant, tank] })
+    const declare = () => Domain.make({ name: 'Twin', asks: [Seal], parts: [plant, tank] })
     yield* expect(declare).toThrow('domain "Twin": two commands share the _tag "Seal"')
   })
 })
