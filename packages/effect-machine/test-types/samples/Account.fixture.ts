@@ -35,7 +35,7 @@ export class Undeclared extends Schema.TaggedError<Undeclared, { readonly brand:
 export const account = Lifecycle.make({
   name: 'Account',
   states: [Unopened, Open, Closed],
-  moves: { Unopened: [Open], Open: [Open, Closed], Closed: [] },
+  moves: { Unopened: { OpenAccount: [Open] }, Open: { Deposit: [Open], Close: [Closed] }, Closed: {} },
   initial: Unopened,
   key: () => 'only',
   commands: [OpenAccount, Deposit, Close],
@@ -78,7 +78,7 @@ export class Stay extends Schema.TaggedError<Stay, { readonly brand: unique symb
 export const errorNamedStay = Lifecycle.make({
   name: 'Dog',
   states: [Unopened],
-  moves: { Unopened: [] },
+  moves: { Unopened: {} },
   initial: Unopened,
   key: () => 'only',
   commands: [Close],

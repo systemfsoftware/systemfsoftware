@@ -49,7 +49,7 @@ const WasCharged = Schema.TaggedStruct('WasCharged', { total: Cents })
 const Declined = Schema.TaggedStruct('Declined', {})
 ```
 
-An order is a lifecycle: what it can be, which state may follow which, and its answer to every command in every state. `key` says which order a command is for, `enter` moves to a state and says what happened, and `stay` changes nothing.
+An order is a lifecycle: what it can be, which command may move it where, and its answer to every command in every state. `key` says which order a command is for, `enter` moves to a state and says what happened, and `stay` changes nothing.
 
 ```typescript
 const Basket = Lifecycle.state(Schema.TaggedStruct('Basket', {}))
@@ -60,7 +60,7 @@ const order = Lifecycle.make({
   name: 'Order',
   key: ({ orderId }) => orderId,
   states: [Basket, Placed, Cancelled],
-  moves: { Basket: [Placed, Cancelled], Placed: [Cancelled], Cancelled: [] },
+  moves: { Basket: { Place: [Placed], Cancel: [Cancelled] }, Placed: { Cancel: [Cancelled] }, Cancelled: {} },
   initial: Basket,
   commands: [Place, Cancel],
   events: [WasPlaced, WasCancelled],

@@ -40,6 +40,9 @@ type Answer = {
 };
 
 // @public (undocumented)
+type AnswerAt<Cells, S, Command> = S extends keyof Cells ? Command extends keyof Cells[S] ? AnswerOf<Cells[S][Command]> : never : never;
+
+// @public (undocumented)
 interface Answered {
     // (undocumented)
     readonly answer: Schema.Json;
@@ -268,7 +271,7 @@ type DecisionLaw<D, E> = [D] extends [ReadonlyArray<infer Element>] ? EventListL
 type DecisionSchema = Schema.Constraint;
 
 // @public (undocumented)
-interface Declared$1<States extends AnyState$1, Command, Event, Refusals, Moves extends MoveTable<States>> extends Guarded<States, Command, Event, Refusals, Moves, object> {
+interface Declared$1<States extends AnyState$1, Command, Event, Refusals, Moves extends MoveTable<States, Command>> extends Guarded<States, Command, Event, Refusals, Moves, object> {
     // (undocumented)
     readonly guards: <Given extends Guards<Command, Refusals>>(guards: Given & Leftover<Exclude<keyof Given, TagOf$1<Command>>, 'is not a command of this lifecycle'>) => Guarded<States, Command, Event, Refusals, Moves, GuardedBy<Given>>;
 }
@@ -462,9 +465,9 @@ interface Gathering<Command, All extends Stages, Event, Refusal, StepRefusal> {
 type GatherTable<Command, All extends Stages> = { readonly [S in NeedingFacts<All[number]> as StageTag<S>]: (input: InputOf<Command, All, StageTag<S>>) => Effect.Effect<FactsOf<S>, Tagged$1, Top>; };
 
 // @public (undocumented)
-interface Guarded<States extends AnyState$1, Command, Event, Refusals, Moves extends MoveTable<States>, ByGuards> {
+interface Guarded<States extends AnyState$1, Command, Event, Refusals, Moves extends MoveTable<States, Command>, ByGuards> {
     // (undocumented)
-    readonly cells: <Cells extends Table<States, Command, Event, Refusals, Moves>>(cells: Cells & NeverRecorded<Event, Cells> & { readonly [Word in NeverRefused<Refusals, Cells, ByGuards> | NeverMade<States, Moves, Cells>]: never; }) => Lifecycle_2<States, Command, Event, Refusals>;
+    readonly cells: <Cells extends Table<States, Command, Event, Refusals, Moves>>(cells: Cells & NeverRecorded<Event, Cells> & { readonly [Word in NeverRefused<Refusals, Cells, ByGuards> | NeverMade<States, Command, Moves, Cells>]: never; }) => Lifecycle_2<States, Command, Event, Refusals>;
 }
 
 // @public (undocumented)
@@ -682,7 +685,7 @@ type Leftover<Tags extends PropertyKey, Message extends string> = [Tags] extends
 
 // @public (undocumented)
 export namespace Lifecycle {
-    export { AnswerOf, AnswersIn, AnswersTo, AnyChange, AnyState$1 as AnyState, Change, ChangeTypeId, DataOf, Declared$1 as Declared, ErrorTable, EventIn, Guarded, GuardedBy, Guards, IllegalState, Keeping, KeepingTypeId, Kept, Leftover, Lifecycle_2 as Lifecycle, Made, Moment, Move$1 as Move, MoveTable, Moved$1 as Moved, MovedTo, MovesTo, Named, NeverMade, NeverRecorded, NeverRefused, Of, OneTag, RefusalIn, RefusalsOf$1 as RefusalsOf, RowAnswers, Shape$1 as Shape, State$1 as State, StateNamed, StateSchema, Stay, Storable, Table, TagOf$1 as TagOf, TagOfState, Tagged$1 as Tagged, TaggedSchema$1 as TaggedSchema, WithoutData, make$2 as make, state, stay };
+    export { AnswerAt, AnswerOf, AnswersIn, AnswersTo, AnyChange, AnyState$1 as AnyState, Change, ChangeTypeId, DataOf, Declared$1 as Declared, ErrorTable, EventIn, Guarded, GuardedBy, Guards, IllegalState, Keeping, KeepingTypeId, Kept, Leftover, Lifecycle_2 as Lifecycle, Made, Moment, Move$1 as Move, MoveTable, Moved$1 as Moved, MovedTo, MovesNoCommand, MovesTo, Named, NeverMade, NeverRecorded, NeverRefused, Of, OneTag, RefusalIn, RefusalsOf$1 as RefusalsOf, Shape$1 as Shape, State$1 as State, StateNamed, StateSchema, Stay, Storable, Table, TagOf$1 as TagOf, TagOfState, Tagged$1 as Tagged, TaggedSchema$1 as TaggedSchema, Target, WithoutData, make$2 as make, state, stay };
 }
 
 // @public (undocumented)
@@ -761,7 +764,7 @@ const make$1: <Input, const Outcomes extends ReadonlyArray<SingleTaggedSchema>, 
 } & LiveTagGuard<Outcomes[number]['Type']> & StartGuard<Start, Known<NoInfer<States>, NoInfer<Outcomes>[number]['Type']>>) => BuiltMachine<Input, Outcomes, States>;
 
 // @public (undocumented)
-function make$2<const States extends ReadonlyArray<AnyState$1>, const Commands extends ReadonlyArray<TaggedSchema$1>, const Events extends ReadonlyArray<TaggedSchema$1>, const Errors extends ErrorTable, const Moves extends MoveTable<States[number]>>(shape: Shape$1<States, Commands, Events, Errors, Moves>): Declared$1<States[number], Commands[number]['Type'], Events[number]['Type'], RefusalsOf$1<Errors, Commands[number]['Type']>, Moves>;
+function make$2<const States extends ReadonlyArray<AnyState$1>, const Commands extends ReadonlyArray<TaggedSchema$1>, const Events extends ReadonlyArray<TaggedSchema$1>, const Errors extends ErrorTable, const Moves extends MoveTable<States[number], Commands[number]['Type']>>(shape: Shape$1<States, Commands, Events, Errors, Moves>): Declared$1<States[number], Commands[number]['Type'], Events[number]['Type'], RefusalsOf$1<Errors, Commands[number]['Type']>, Moves>;
 
 // @public (undocumented)
 function make$3<const Parts extends readonly [AnyPart, ...ReadonlyArray<AnyPart>], const Asks extends readonly [TaggedSchema$1, ...ReadonlyArray<TaggedSchema$1>]>(shape: {
@@ -869,10 +872,13 @@ type MovedTo<Answer> = Answer extends AnyChange & {
 } ? TagOf$1<Next> : never;
 
 // @public (undocumented)
+type MovesNoCommand<Moves, Command> = { readonly [S in keyof Moves]: Leftover<Exclude<keyof Moves[S], TagOf$1<Command>>, 'is not a command of this lifecycle'>; };
+
+// @public (undocumented)
 type MovesTo<S extends AnyState$1, Event> = S extends AnyState$1 ? Move$1<S['schema'], Event> : never;
 
 // @public (undocumented)
-type MoveTable<States extends AnyState$1> = { readonly [S in TagOfState<States>]: ReadonlyArray<States>; };
+type MoveTable<States extends AnyState$1, Command> = { readonly [S in TagOfState<States>]: { readonly [C in TagOf$1<Command>]?: ReadonlyArray<States>; }; };
 
 // @public (undocumented)
 type Named<T, Tag> = Extract<T, {
@@ -897,7 +903,7 @@ const NeverHappened_base: Schema.Class<NeverHappened, Schema.TaggedStruct<"Never
 }>;
 
 // @public (undocumented)
-type NeverMade<States extends AnyState$1, Moves extends MoveTable<States>, Cells> = { readonly [S in TagOfState<States>]: `no cell moves ${S} to ${Exclude<TagOfState<Moves[S][number]>, MovedTo<RowAnswers<Cells, S>>>}; make that move or remove it`; }[TagOfState<States>];
+type NeverMade<States extends AnyState$1, Command, Moves extends MoveTable<States, Command>, Cells> = { readonly [S in TagOfState<States>]: { readonly [C in TagOf$1<Command>]: `${C} never moves ${S} to ${Exclude<TagOfState<Target<Moves[S], C>>, MovedTo<AnswerAt<Cells, S, C>>>}; make that move or remove it`; }[TagOf$1<Command>]; }[TagOfState<States>];
 
 // @public (undocumented)
 type NeverRecorded<Event, Cells> = { readonly [Tag in Exclude<TagOf$1<Event>, TagOf$1<EventIn<AnswersIn<Cells>>>> as `no cell answers with the event ${Tag}; return it or remove it`]: never; };
@@ -1186,9 +1192,6 @@ interface Row {
     readonly version: number;
 }
 
-// @public (undocumented)
-type RowAnswers<Cells, S> = S extends keyof Cells ? { [C in keyof Cells[S]]: AnswerOf<Cells[S][C]>; }[keyof Cells[S]] : never;
-
 // @public
 function run$1<Command, Event, Refusals, Inside extends Happened<Tagged$1, Tagged$1>, Failure, Services, DrawFailure = never>(options: Options<Command, Event, Refusals, Inside, Failure, Services, DrawFailure>): Effect.Effect<Report, Broken | NeverHappened | DrawFailure, Services>;
 
@@ -1281,7 +1284,7 @@ type ServicesIn<P extends AnyPart> = P extends {
 const setUp: Effect.Effect<void, SqlError, SqlClient.SqlClient>;
 
 // @public (undocumented)
-interface Shape$1<States extends ReadonlyArray<AnyState$1>, Commands extends ReadonlyArray<TaggedSchema$1>, Events extends ReadonlyArray<TaggedSchema$1>, Errors extends ErrorTable, Moves extends MoveTable<States[number]>> {
+interface Shape$1<States extends ReadonlyArray<AnyState$1>, Commands extends ReadonlyArray<TaggedSchema$1>, Events extends ReadonlyArray<TaggedSchema$1>, Errors extends ErrorTable, Moves extends MoveTable<States[number], Commands[number]['Type']>> {
     // (undocumented)
     readonly commands: Commands;
     // (undocumented)
@@ -1293,7 +1296,7 @@ interface Shape$1<States extends ReadonlyArray<AnyState$1>, Commands extends Rea
     // (undocumented)
     readonly key: (command: NoInfer<Commands[number]['Type']>) => string;
     // (undocumented)
-    readonly moves: Moves & Leftover<Exclude<keyof Moves, TagOfState<States[number]>>, 'is not a state of this lifecycle'>;
+    readonly moves: Moves & Leftover<Exclude<keyof Moves, TagOfState<States[number]>>, 'is not a state of this lifecycle'> & MovesNoCommand<Moves, NoInfer<Commands[number]['Type']>>;
     // (undocumented)
     readonly name: string;
     // (undocumented)
@@ -1491,7 +1494,7 @@ const Store_base: Context.ServiceClass<Store_2, "@systemfsoftware/effect-machine
 type Supplies<Provided, Service> = true extends (Provided extends (infer Member) ? Same<Member, Service> : never) ? true : false;
 
 // @public (undocumented)
-type Table<States extends AnyState$1, Command, Event, Refusals, Moves extends MoveTable<States>> = { readonly [S in TagOfState<States>]: { readonly [C in TagOf$1<Command>]: (state: Of<StateNamed<States, S>>, command: Named<Command, C>, moment: Moment) => MovesTo<Moves[S][number], Event> | Stay<Event> | Refusals[C & keyof Refusals]; }; };
+type Table<States extends AnyState$1, Command, Event, Refusals, Moves extends MoveTable<States, Command>> = { readonly [S in TagOfState<States>]: { readonly [C in TagOf$1<Command>]: (state: Of<StateNamed<States, S>>, command: Named<Command, C>, moment: Moment) => MovesTo<Target<Moves[S], C>, Event> | Stay<Event> | Refusals[C & keyof Refusals]; }; };
 
 // @public
 const tables: ReadonlyArray<string>;
@@ -1549,6 +1552,9 @@ type TagsSentBy<Answer> = Answer extends ReadonlyArray<infer One> ? One extends 
 
 // @public (undocumented)
 type TagsSentIn<Table> = Table extends object ? { readonly [Key in keyof Table]: TagsSentBy<AnswerOf<Table[Key]>>; }[keyof Table] : never;
+
+// @public (undocumented)
+type Target<Row, Command> = Command extends keyof Row ? Row[Command] extends ReadonlyArray<infer To extends AnyState$1> ? To : never : never;
 
 // @public
 type TimedOut = {
