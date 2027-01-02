@@ -205,7 +205,7 @@ const ChangeTypeId: unique symbol;
 
 // @public (undocumented)
 export namespace Check {
-    export { Broken, Heard, NeverHappened, Options, Records, Report, Rest$1 as Rest, Seen$1 as Seen, Step, run$1 as run };
+    export { Broken, Heard, NeverHappened, Options, Records, Report, Rest$1 as Rest, Seen$1 as Seen, Sends, Step, run$1 as run };
 }
 
 // @public
@@ -1207,6 +1207,14 @@ interface Seen<Of extends Roles, Command> {
 }
 
 // @public (undocumented)
+interface Sends<Command> {
+    // (undocumented)
+    readonly command: Command;
+    // (undocumented)
+    readonly due: DateTime.Utc;
+}
+
+// @public (undocumented)
 interface Sent<P extends AnyPart, Tag = string> extends Reaction<CommandIn<P>> {
     // (undocumented)
     readonly [CausesTypeId]: Types.Covariant<Tag>;
@@ -1394,6 +1402,8 @@ interface Step<Command, Event, Refusal> {
     readonly now: DateTime.Utc;
     // (undocumented)
     readonly refusal: Refusal | undefined;
+    // (undocumented)
+    readonly sends: ReadonlyArray<Sends<Command>>;
     readonly sent: boolean;
 }
 

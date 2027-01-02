@@ -279,6 +279,7 @@ LargeSumsNeedAManager: does not hold after PayOut
 - **The commands it sends** are the `asks` of the domain. The others run only when an event causes them.
 - **`always`** is asked after every save. **`atRest`** is asked once everything has been delivered and a week has passed.
 - **`draw`** makes values of a schema. Your test passes it, because this library ships no generator.
+- **`sends`** tells a rule which commands a step causes and when each is `due`, so a deadline that is an hour off breaks a rule.
 - **`examples`** are commands it starts from and changes bit by bit, for a command that is hard to draw by chance.
 - **What a process hears from outside changes too.** Half the time a stage gets another answer that its `needs` schema allows instead of the one your test gives, so a pretend service cannot hide a bug. `heard(stage)` tells a rule what that stage was told. When two answers can never come together, say so in the schema.
 - **Without any rule** it already fails when the code throws, when a state does not fit its schema, when commands never stop causing commands, and when an event or refusal you declared never happens (`NeverHappened`).

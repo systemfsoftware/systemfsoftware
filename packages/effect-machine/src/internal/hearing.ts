@@ -20,12 +20,12 @@ export interface Gathered {
 /** @internal */
 export interface Ear {
   readonly hear: (gathered: Gathered) => Effect.Effect<object>
-  readonly heardLast: () => ReadonlyMap<object, object>
+  readonly handOver: () => ReadonlyMap<object, object>
 }
 
 /** @internal */
 export const Hearing = Context.Reference<Ear>('@systemfsoftware/effect-machine/Hearing', {
-  defaultValue: () => ({ hear: ({ facts }) => Effect.succeed(facts), heardLast: () => new Map() }),
+  defaultValue: () => ({ hear: ({ facts }) => Effect.succeed(facts), handOver: () => new Map() }),
 })
 
 /** @internal */
@@ -118,11 +118,19 @@ const otherFacts = ({ dice, gathered: { facts, input }, spoken: { made, read, wr
 
 /** @internal */
 export const earOf = (
-  { seed, spoken }: { readonly spoken: ReadonlyMap<object, Spoken>; readonly seed: number | undefined },
+  { heardAll, seed, spoken }: {
+    readonly spoken: ReadonlyMap<object, Spoken>
+    readonly seed: number | undefined
+    readonly heardAll: (facts: object) => void
+  },
 ): Ear => {
-  const heard = new Map<object, object>()
+  let heard = new Map<object, object>()
   return {
-    heardLast: () => new Map(heard),
+    handOver: () => {
+      const handed = heard
+      heard = new Map()
+      return handed
+    },
     hear: Effect.fnUntraced(function*(gathered) {
       const known = spoken.get(gathered.stage)
       const random = yield* Random.Random.pipe(Random.withSeed(`${seed} ${heard.size}`))
@@ -130,6 +138,7 @@ export const earOf = (
         ? gathered.facts
         : otherFacts({ dice: diceOf(() => random.nextDoubleUnsafe()), gathered, spoken: known })
       heard.set(gathered.stage, facts)
+      heardAll(facts)
       return facts
     }),
   }

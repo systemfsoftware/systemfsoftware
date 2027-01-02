@@ -84,13 +84,13 @@ export const worldOver = (
   const store: Store['Service'] = {
     ...real,
     save: Effect.fnUntraced(function*(batch) {
-      const { heardLast } = yield* Hearing
+      const heard = (yield* Hearing).handOver()
       const { crash, first, pick } = meeting
       meeting = pick === undefined ? {} : { pick }
       if (first !== undefined) yield* first
       if (crash === 'before') return yield* crashed
       const saved = yield* real.save(batch)
-      if (saved === 'Saved') note({ batch, heard: heardLast() })
+      if (saved === 'Saved') note({ batch, heard })
       return crash === 'after' ? yield* crashed : saved
     }),
     move: (asked: Move) =>

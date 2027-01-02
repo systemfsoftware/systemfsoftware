@@ -193,8 +193,15 @@ export const stageOf = (
       const { answers } = yield* domain[HandlingTypeId](command)
       const answer = yield* Schema.decodeOption(answers)(batch.answer)
       yield* readAll(batch)
+      const sends = yield* Option.all(batch.causes.map(({ command: caused, until }) =>
+        Option.map(readCommand(caused), (read) => ({
+          command: read,
+          due: DateTime.makeUnsafe(Predicate.isTagged(until, 'At') ? until.time : now),
+        }))
+      ))
       return {
         command,
+        sends,
         sent,
         heard: heardIn(heard),
         now: DateTime.makeUnsafe(now),
@@ -220,10 +227,9 @@ export const stageOf = (
     const clock = clockOver(time)
 
     const heardBy = new Map<Play, ReadonlyArray<object>>()
-    const noteHeard = ({ heard, hears }: { readonly heard: Saved['heard']; readonly hears: number | undefined }) => {
+    const noteHeard = (facts: object) => {
       const play = plays.at(-1)
-      if (play === undefined || hears === undefined || heard.size === 0) return
-      heardBy.set(play, [...heardBy.get(play) ?? [], ...heard.values()])
+      if (play !== undefined) heardBy.set(play, [...heardBy.get(play) ?? [], facts])
     }
 
     const settled = <A, E>({ effect, hears, mayRefuse }: {
@@ -231,14 +237,13 @@ export const stageOf = (
       readonly hears: number | undefined
       readonly effect: Effect.Effect<A, E, Store>
     }) => {
-      const ear = earOf({ spoken, seed: hears })
+      const ear = earOf({ spoken, seed: hears, heardAll: hears === undefined ? () => undefined : noteHeard })
       return effect.pipe(
         Effect.provideService(Store, world.store),
         Effect.provideService(Clock.Clock, clock),
         Effect.provideService(Hearing, ear),
         Effect.exit,
         Effect.map((exit) => {
-          noteHeard({ hears, heard: ear.heardLast() })
           fault ??= faultIn({ exit, mayRefuse })
         }),
       )

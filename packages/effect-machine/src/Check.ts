@@ -38,10 +38,16 @@ export type Heard = <S extends StateSchema, Facts extends FactsSchema>(
   stage: Stage<S, Facts>,
 ) => Facts['Type'] | undefined
 
+export interface Sends<Command> {
+  readonly command: Command
+  readonly due: DateTime.Utc
+}
+
 export interface Step<Command, Event, Refusal> {
   readonly command: Command
   readonly events: ReadonlyArray<Event>
   readonly refusal: Refusal | undefined
+  readonly sends: ReadonlyArray<Sends<Command>>
   /** An event caused it; nobody asked for it. */
   readonly sent: boolean
   readonly heard: Heard

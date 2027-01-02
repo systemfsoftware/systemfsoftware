@@ -10,6 +10,7 @@ import {
 } from '@systemfsoftware/effect-machine'
 import { describe, layer } from '@systemfsoftware/vitest'
 import * as Arbitrary from 'effect/Arbitrary'
+import * as DateTime from 'effect/DateTime'
 import * as Duration from 'effect/Duration'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
@@ -172,6 +173,23 @@ describe('Check', (it) => {
       rule: 'TwoStampsAtMost',
       story: expect.arrayContaining(['wait 24 hours']),
     })
+  })
+
+  it('Should_BreakTheDeadlineRule_When_CommandIsSentTooLate', function*({ expect }) {
+    const checkPrinting = (printsAfter: Duration.Duration) =>
+      Check.run({
+        domain: tillWith({ ...right, printsAfter }).shop,
+        draw,
+        always: {
+          PrintsInTenMinutes: ({ now, sends }) =>
+            sends.every(({ due }) => DateTime.toEpochMillis(due) - DateTime.toEpochMillis(now) === 600_000),
+        },
+        runs: 100,
+      })
+    const late = yield* checkPrinting(Duration.minutes(11)).pipe(Effect.flip)
+    yield* expect(late).toMatchObject({ rule: 'PrintsInTenMinutes', issue: 'does not hold after PayOut' })
+    const report = yield* checkPrinting(Duration.minutes(10))
+    yield* expect(report.rules).toContain('PrintsInTenMinutes')
   })
 
   it('Should_HearOtherAnswers_When_TheOneTheTestGivesHidesTheBug', function*({ expect }) {

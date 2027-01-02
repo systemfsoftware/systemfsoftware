@@ -13,7 +13,8 @@ describe('Check', () => {
       domain: people,
       draw,
       always: {
-        Typed: ({ after, command, events, heard, refusal }) => {
+        Typed: ({ after, command, events, heard, refusal, sends }) => {
+          expect(sends[0]?.command._tag).type.toBe<typeof command._tag | undefined>()
           expect(heard(Priced)?.each).type.toBe<number | undefined>()
           expect(command._tag).type.toBe<'Register' | 'ChangeName' | 'Enroll' | 'Rename' | 'Claim' | 'Release'>()
           expect(events[0]?._tag).type.toBe<'WasEnrolled' | 'WasRenamed' | 'WasClaimed' | 'WasReleased' | undefined>()
