@@ -17,6 +17,7 @@ Needs `effect` 4 and Node 24.11 or later. `Lifecycle`, `Process`, `Domain` and `
 | ----------- | -------------------------------------------------------------------------------------------- |
 | `Lifecycle` | a thing with states, and its answer to every command in each                                 |
 | `Process`   | work that goes through typed stages, with the outside facts gathered apart from the steps    |
+| `Together`  | one command that changes several records, all of them or none                                |
 | `Domain`    | lifecycles and processes joined, with what each event and each refusal causes                |
 | `Store`     | saving what a domain decides, and delivering the commands its events cause                   |
 | `Workflow`  | one pure decision: decoded data in, one of a closed set of outcomes or a typed error out     |
@@ -157,6 +158,34 @@ These do not compile:
 - a sent command with a refusal that nobody answers;
 - a command that belongs to another domain;
 - an outer domain that answers an event an inner one did not publish.
+
+## Several records, one decision
+
+Sometimes one command changes two records, and either both change or neither does: a customer registers and claims a username. Give each record a role, and each role the command it gets:
+
+```typescript
+const registration = Together.make({
+  name: 'Registration',
+  command: Register,
+  of: { customer, claim: username },
+  always: {
+    TheNameGoesToWhoRegistered: ({ after, command }) =>
+      Predicate.isTagged(after.claim, 'Held') && after.claim.by === command.customerId,
+  },
+}).sends(({ customerId, name }) => ({
+  customer: Enroll.make({ customerId, name }),
+  claim: Claim.make({ name, customerId }),
+}))
+
+const people = Domain.make({ name: 'People', parts: [customer, username, registration] })
+```
+
+- **Each lifecycle still decides for itself.** One refusal refuses the whole command, and nothing is saved.
+- **A forgotten record does not compile.** Neither does a domain that leaves out a lifecycle that is decided over, and `Domain.make` refuses a copy of it.
+- **`always` is optional.** Its rules see all records before and after. A broken rule fails by name, and nothing is saved.
+- **Two roles may use one lifecycle**, such as the old name and the new one. When they turn out to be one record, they are decided in turn.
+
+All records are saved in one store. For a change that spans two databases, send commands from one event to the next.
 
 ## Saving and delivering
 
