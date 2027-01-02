@@ -6,8 +6,10 @@ import type * as Types from 'effect/Types'
 import { HandlingTypeId } from './Handling.js'
 import type { Answer, Handled } from './Handling.js'
 import { answersOf, handlerOf } from './internal/answers.js'
+import { Hearing } from './internal/hearing.js'
 import { oneTagOf, refuseSharedTag } from './internal/tagged-data.js'
 import { OutlineTypeId } from './Keeping.js'
+import type { Outline } from './Keeping.js'
 import { PartTypeId } from './Part.js'
 import type { Part, SchemaOf } from './Part.js'
 import { IllegalStage, NoFacts } from './Process.schema.js'
@@ -25,7 +27,11 @@ import type {
 
 export { IllegalStage } from './Process.schema.js'
 
-export type FactsSchema = Schema.Constraint & { readonly Type: object; readonly DecodingServices: never }
+export type FactsSchema = Schema.Constraint & {
+  readonly Type: object
+  readonly DecodingServices: never
+  readonly EncodingServices: never
+}
 
 export interface Stage<S extends StateSchema, Facts extends FactsSchema> {
   readonly schema: S
@@ -109,6 +115,7 @@ export interface Done<Last, Event> {
 
 export interface Following<Last, NextLast, Event, Failure, Services, Refusal> {
   readonly [PartTypeId]: Types.Covariant<Readonly<Record<string, Refusal>>>
+  readonly [OutlineTypeId]: Outline
   readonly name: string
   readonly events: ReadonlyArray<SchemaOf<Event>>
   readonly errors: ReadonlyArray<SchemaOf<Refusal>>
@@ -209,8 +216,9 @@ const processOf = <
   Services,
   Refusal extends Tagged,
 >(
-  { commands, errors, events, name, run }: {
+  { commands, errors, events, hears, name, run }: {
     readonly name: string
+    readonly hears: Outline['hears']
     readonly commands: ReadonlyArray<SchemaOf<Command>>
     readonly events: ReadonlyArray<SchemaOf<Event>>
     readonly errors: ReadonlyArray<SchemaOf<Refusal>>
@@ -228,7 +236,7 @@ const processOf = <
     )
   return {
     [PartTypeId]: (refusals: never) => refusals,
-    [OutlineTypeId]: { keeps: [], events, errors },
+    [OutlineTypeId]: { keeps: [], commands, events, errors, hears },
     [HandlingTypeId]: handlerOf({ commands, handle: (command) => ({ answers, run: () => settled(command) }) }),
     name,
     commands,
@@ -247,6 +255,7 @@ const processOf = <
         Refusal | NextRefusal
       >({
         name: `${name}, then ${next.name}`,
+        hears: [...hears, ...next[OutlineTypeId].hears],
         commands,
         events: [...new Set([...events, ...next.events])],
         errors: [...new Set([...errors, ...next.errors])],
@@ -270,7 +279,11 @@ const advancerOf = ({ facts, name, schema }: AnyStage & { readonly name: string 
   return ({ gathers, steps }: { readonly gathers: ReflectedGathers; readonly steps: ReflectedSteps }) => {
     const step = steps[tag] ?? (() => Result.fail(illegal('it has no step')))
     return (input: Tagged) =>
-      (gathers[tag]?.(input) ?? Effect.succeed({})).pipe(
+      (gathers[tag]?.(input).pipe(
+        Effect.flatMap((gathered) =>
+          Effect.flatMap(Hearing, ({ hear }) => hear({ stage: schema, input, facts: gathered }))
+        ),
+      ) ?? Effect.succeed({})).pipe(
         Effect.flatMap((gathered) =>
           Effect.fromResult(
             readFacts(gathered).pipe(
@@ -309,6 +322,10 @@ export function make({ command: accepted, errors, events, name, stages }: Reflec
           const start = (command: Tagged): Effect.Effect<Tagged, Tagged> => Effect.succeed(command)
           return processOf({
             name,
+            hears: stages.filter(({ facts }) => facts !== NoFacts).map(({ facts, schema }) => ({
+              stage: schema,
+              facts,
+            })),
             commands: [accepted],
             events,
             errors,

@@ -13,8 +13,7 @@ import * as People from './people.schema.js'
 const handle = Store.handle(people)
 const register = (customerId: string, wanted: string) =>
   handle({ id: `register ${customerId}`, command: People.Register.make({ customerId, username: wanted }) })
-const claimAgain = (wanted: string) =>
-  handle({ id: `claim ${wanted}`, command: People.Claim.make({ username: wanted, customerId: 'somebody' }) })
+const claimAgain = (wanted: string) => register('somebody', wanted)
 
 describe('Together', (it) => {
   it('Should_SaveBothRecords_When_EachOneAccepts', function*({ expect }) {
@@ -56,7 +55,11 @@ describe('Together', (it) => {
   })
 
   it('Should_SendWhatItsEventsCause_When_JointDecisionIsSaved', function*({ expect }) {
-    const welcoming = Domain.make({ name: 'People', parts: [customer, username, registration] }).when(({ send }) => ({
+    const welcoming = Domain.make({
+      name: 'People',
+      asks: [People.Register, People.Rename, People.Release],
+      parts: [customer, username, registration],
+    }).when(({ send }) => ({
       WasEnrolled: ({ username: taken }) => [
         send({
           command: People.Claim.make({ username: `${taken} 2`, customerId: 'spare' }),
@@ -143,7 +146,9 @@ describe('Together', (it) => {
 
   it('Should_RefuseTheDomain_When_DecidedLifecycleIsMissing', function*({ expect }) {
     const other = { ...username }
-    yield* expect(() => Domain.make({ name: 'People', parts: [customer, other, registration] })).toThrow(
+    yield* expect(() =>
+      Domain.make({ name: 'People', asks: [People.Register], parts: [customer, other, registration] })
+    ).toThrow(
       'domain "People": "Username" is decided over and is not a part',
     )
   })

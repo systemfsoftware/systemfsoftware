@@ -7,6 +7,9 @@ export const Send = Schema.TaggedStruct('Send', { grams: Schema.Finite })
 export const Weighed = Schema.TaggedStruct('Weighed', { grams: Grams })
 export const Stamped = Schema.TaggedStruct('Stamped', { grams: Grams, postage: Cents })
 export const Rate = Schema.Struct({ centsPerGram: Cents })
+export const Tariff = Schema.Struct({
+  centsPerGram: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
+})
 export const Delivered = Schema.TaggedStruct('Delivered', { postage: Cents })
 
 export class WasStamped extends Schema.TaggedClass<WasStamped, { readonly brand: unique symbol }>()('WasStamped', {

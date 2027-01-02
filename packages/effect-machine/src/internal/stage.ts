@@ -1,5 +1,6 @@
 import * as Cause from 'effect/Cause'
 import * as Clock from 'effect/Clock'
+import * as DateTime from 'effect/DateTime'
 import * as Duration from 'effect/Duration'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
@@ -10,12 +11,14 @@ import * as Predicate from 'effect/Predicate'
 import * as Ref from 'effect/Ref'
 import * as Schema from 'effect/Schema'
 import type { Records, Rest, Seen, Step } from '../Check.js'
-import type { Domain } from '../Domain.js'
+import type * as Domain from '../Domain.js'
 import { HandlingTypeId } from '../Handling.js'
 import { OutlineTypeId } from '../Keeping.js'
 import type { Outline } from '../Keeping.js'
 import { deliver, handle, Store } from '../Store.js'
 import type { Tagged } from '../TaggedData.js'
+import { earOf, Hearing } from './hearing.js'
+import type { Spoken } from './hearing.js'
 import { isObject } from './json.js'
 import { empty, storeIn } from './memory.js'
 import type { Held } from './memory.js'
@@ -35,7 +38,14 @@ export interface Rules {
 }
 
 /** @internal */
-export type Checked = Domain<Tagged, Tagged, Readonly<Record<string, Tagged>>, Tagged, Tagged, never>
+export type Checked = Domain.Domain<
+  Tagged,
+  Tagged,
+  Readonly<Record<string, Tagged>>,
+  Domain.Happened<Tagged, Tagged>,
+  Tagged,
+  never
+>
 
 /** @internal */
 export interface Fault {
@@ -77,6 +87,7 @@ interface Ended {
   readonly fault: Fault | undefined
   readonly plays: ReadonlyArray<Play>
   readonly steps: ReadonlyArray<AnyStep>
+  readonly heardBy: ReadonlyMap<Play, ReadonlyArray<object>>
 }
 
 const WEEK = Duration.toMillis(Duration.weeks(1))
@@ -98,6 +109,11 @@ const faultIn = <A, E>({ exit, mayRefuse }: {
   return Cause.hasDies(exit.cause) || wrong.includes(tag) || !mayRefuse
     ? { rule: tag === '' ? 'the code throws' : tag, issue: Predicate.isError(error) ? error.message : tag }
     : undefined
+}
+
+function heardIn(heard: Saved['heard']): AnyStep['heard']
+function heardIn(heard: Saved['heard']): object {
+  return ({ schema }: { readonly schema: object }) => heard.get(schema)
 }
 
 const clockOver = (time: { now: number }): Clock.Clock => {
@@ -154,25 +170,41 @@ const viewer = (keeps: Outline['keeps']) => {
  * @internal
  */
 export const stageOf = (
-  { domain, rules: { always, atRest } }: { readonly domain: Checked; readonly rules: Rules },
+  { domain, rules: { always, atRest }, spoken: spokenList }: {
+    readonly domain: Checked
+    readonly rules: Rules
+    readonly spoken: ReadonlyArray<readonly [stage: object, spoken: Spoken]>
+  },
 ) => {
-  const { keeps } = domain[OutlineTypeId]
-  const commands = Schema.toCodecJson(Schema.Union(domain.commands))
+  const spoken = new Map(spokenList)
+  const { commands: taken, keeps } = domain[OutlineTypeId]
+  const commands = Schema.toCodecJson(Schema.Union(taken))
   const readCommand = Schema.decodeOption(commands)
   const { readAll, viewOf } = viewer(keeps)
   const ask = handle(domain)
   const send = deliver(domain)
   const keepers = new Map(keeps.flatMap((kept) => kept.commands.flatMap(tagsOf).map((tag) => [tag, kept] as const)))
 
-  const stepOf = ({ after, batch, before, sent }: Saved): Option.Option<AnyStep> =>
+  const stepOf = (
+    { now, saved: { after, batch, before, heard, sent } }: { readonly now: number; readonly saved: Saved },
+  ): Option.Option<AnyStep> =>
     Option.gen(function*() {
       const command = yield* readCommand(batch.asked)
       const { answers } = yield* domain[HandlingTypeId](command)
       const answer = yield* Schema.decodeOption(answers)(batch.answer)
       yield* readAll(batch)
+      const sends = yield* Option.all(batch.causes.map(({ command: caused, until }) =>
+        Option.map(readCommand(caused), (read) => ({
+          command: read,
+          due: DateTime.makeUnsafe(Predicate.isTagged(until, 'At') ? until.time : now),
+        }))
+      ))
       return {
         command,
+        sends,
         sent,
+        heard: heardIn(heard),
+        now: DateTime.makeUnsafe(now),
         before: viewOf(before),
         after: viewOf(after),
         ...Match.valueTags(answer, {
@@ -194,28 +226,42 @@ export const stageOf = (
     const world = worldOver({ real, from: from.scene, saw: (saved) => fresh.push(saved) })
     const clock = clockOver(time)
 
-    const settled = <A, E>(mayRefuse: boolean, effect: Effect.Effect<A, E, Store>) =>
-      effect.pipe(
+    const heardBy = new Map<Play, ReadonlyArray<object>>()
+    const noteHeard = (facts: object) => {
+      const play = plays.at(-1)
+      if (play !== undefined) heardBy.set(play, [...heardBy.get(play) ?? [], facts])
+    }
+
+    const settled = <A, E>({ effect, hears, mayRefuse }: {
+      readonly mayRefuse: boolean
+      readonly hears: number | undefined
+      readonly effect: Effect.Effect<A, E, Store>
+    }) => {
+      const ear = earOf({ spoken, seed: hears, heardAll: hears === undefined ? () => undefined : noteHeard })
+      return effect.pipe(
         Effect.provideService(Store, world.store),
         Effect.provideService(Clock.Clock, clock),
+        Effect.provideService(Hearing, ear),
         Effect.exit,
         Effect.map((exit) => {
           fault ??= faultIn({ exit, mayRefuse })
         }),
       )
-    const asking = ({ command, id }: Request) =>
+    }
+    const asking = ({ command, hears, id }: Request) =>
       Option.match(readCommand(command), {
         onNone: () => Effect.void,
-        onSome: (read) => settled(true, Effect.suspend(() => ask({ id, command: read }))),
+        onSome: (read) => settled({ hears, mayRefuse: true, effect: Effect.suspend(() => ask({ id, command: read })) }),
       })
-    const sending = settled(false, Effect.suspend(() => send))
+    const sending = (hears: number | undefined) =>
+      settled({ hears, mayRefuse: false, effect: Effect.suspend(() => send) })
     const dueAfter = (moment: number) =>
       Math.min(...[...world.scene().waiting.values()].map(dueTime).filter((each) => each > moment))
 
     const look = () => {
       const all = fresh.splice(0)
       const seen = all.flatMap((saved) =>
-        Option.match(stepOf(saved), { onNone: () => [], onSome: (step) => [{ saved, step }] })
+        Option.match(stepOf({ now: time.now, saved }), { onNone: () => [], onSome: (step) => [{ saved, step }] })
       )
       if (seen.length < all.length) {
         fault ??= { rule: 'what is saved can be read', issue: 'a saved row cannot be read back' }
@@ -237,9 +283,9 @@ export const stageOf = (
         world.meet({ crash, first: first === undefined ? undefined : asking(first) })
         return asking(asks)
       },
-      Deliver: ({ crash, pick }) => {
+      Deliver: ({ crash, hears, pick }) => {
         world.meet({ crash, pick })
-        return sending
+        return sending(hears)
       },
       Wait: ({ hours }) =>
         Effect.sync(() => {
@@ -273,7 +319,7 @@ export const stageOf = (
       const broken = Object.entries(atRest).find(([, holds]) => !holds({ steps, records }))
       if (broken !== undefined) fault = { rule: broken[0], issue: 'does not hold once all work is done' }
     }
-    return { fault, plays: told, steps: steps.slice(from.steps.length) } satisfies Ended
+    return { fault, heardBy, plays: told, steps: steps.slice(from.steps.length) } satisfies Ended
   })
 
   const play = (run: Run): Effect.Effect<Ended> => {
@@ -333,6 +379,7 @@ export const stageOf = (
 
   return {
     accepts: (json: Schema.Json) => Option.isSome(readCommand(json)),
+    hears: spoken.size > 0,
     play,
     recordOf,
     replay,

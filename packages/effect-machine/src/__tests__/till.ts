@@ -1,4 +1,5 @@
 import { Domain, Lifecycle } from '@systemfsoftware/effect-machine'
+import * as Duration from 'effect/Duration'
 import * as Till from './till.schema.js'
 
 const Shut = Lifecycle.state(Till.Shut)
@@ -19,6 +20,7 @@ export const right = {
   needsManager: (cents: number) => cents > LIMIT,
   left: ({ cents, held }: Payment) => held - cents,
   prints: true,
+  printsAfter: Duration.zero,
 }
 
 export const tillWith = (ways: typeof right) => {
@@ -58,11 +60,15 @@ export const tillWith = (ways: typeof right) => {
     Blank: { Print: (_, { cents }) => Printed.enter({ cents }, [Till.WasPrinted.make({ cents })]) },
     Printed: { Print: (_, { cents }) => Printed.enter({ cents }, [Till.WasPrinted.make({ cents })]) },
   })
-  const shop = Domain.make({ name: 'Shop', parts: [till, slip] }).when(({ send }) => ({
+  const shop = Domain.make({
+    name: 'Shop',
+    asks: [Till.OpenTill, Till.PayIn, Till.PayOut],
+    parts: [till, slip],
+  }).when(({ send }) => ({
     WasOpened: Domain.publish,
     WasPaidIn: Domain.publish,
     WasPaidOut: ({ cents, slip: number }) =>
-      ways.prints ? [send({ command: Till.Print.make({ slip: number, cents }) })] : [],
+      ways.prints ? [send({ command: Till.Print.make({ slip: number, cents }), after: ways.printsAfter })] : [],
     WasPrinted: Domain.publish,
   }))
   return { shop, slip, till }

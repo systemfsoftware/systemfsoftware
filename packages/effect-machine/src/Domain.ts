@@ -16,12 +16,14 @@ import type {
   EventIn,
   FailureIn,
   Homeless,
+  MembersIn,
   Part,
   RefusalOf,
   RefusalsOf,
+  SchemaOf,
   ServicesIn,
 } from './Part.js'
-import type { Leftover, Named, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
+import type { AnswerOf, Leftover, Named, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
 
 export type { Answer, Handled, Handler, Handling, HandlingTypeId, Read } from './Handling.js'
 export type { Outline, OutlineTypeId } from './Keeping.js'
@@ -39,6 +41,7 @@ export type {
   RefusalOf,
   RefusalsIn,
   RefusalsOf,
+  Refusing,
   SchemaOf,
   SentTypeId,
   ServicesIn,
@@ -58,8 +61,11 @@ export interface Reaction<Command = Tagged> {
   refused<Refusal extends Tagged>(this: void, refusal: Refusal): ReadonlyArray<Reaction<Command>>
 }
 
-export interface Sent<P extends AnyPart> extends Reaction<CommandIn<P>> {
+const CausesTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Domain/causes')
+
+export interface Sent<P extends AnyPart, Tag = string> extends Reaction<CommandIn<P>> {
   readonly [SentTypeId]: Types.Invariant<P>
+  readonly [CausesTypeId]: Types.Covariant<Tag>
 }
 
 type Answering<Refusal, P extends AnyPart> = {
@@ -69,12 +75,24 @@ type Answering<Refusal, P extends AnyPart> = {
 type Answers<Refusal, P extends AnyPart> = [Refusal] extends [never] ? { readonly refused?: never }
   : { readonly refused: Answering<Refusal, P> }
 
-export type Message<P extends AnyPart, Command> =
-  & { readonly command: Command; readonly after?: Duration.Duration }
+type TagsSentBy<Answer> = Answer extends ReadonlyArray<infer One>
+  ? One extends { readonly [CausesTypeId]: Types.Covariant<infer Tag> } ? Tag : never
+  : never
+
+type TagsSentIn<Table> = Table extends object
+  ? { readonly [Key in keyof Table]: TagsSentBy<AnswerOf<Table[Key]>> }[keyof Table]
+  : never
+
+export type Message<P extends AnyPart, Command, Refused = object> =
+  & { readonly command: Command; readonly after?: Duration.Duration; readonly refused?: Refused }
   & Answers<RefusalOf<P, TagOf<Command>>, P>
 
 export interface Reacting<P extends AnyPart> {
-  readonly send: <Command extends CommandIn<P>>(message: Message<P, Command>) => Sent<P>
+  readonly send: <Command extends CommandIn<P>, Refused = Record<never, never>>(
+    message:
+      & Message<P, Command, Refused>
+      & Leftover<Exclude<keyof Refused, TagOf<RefusalOf<P, TagOf<Command>>>>, 'is not a refusal of this command'>,
+  ) => Sent<P, TagOf<Command> | TagsSentIn<Refused>>
 }
 
 type Reactions<P extends AnyPart> = {
@@ -92,22 +110,33 @@ export interface Happened<Command, Event> {
   readonly event: Event
 }
 
-type HappensIn<P extends AnyPart> = P extends
-  { readonly reactionsTo: (happened: Happened<never, infer Event>) => object } ? Event
-  : EventIn<P>
+type InsideOf<P extends AnyPart> = P extends { readonly reactionsTo: (happened: infer Inside) => object } ? Inside
+  : Happened<CommandIn<P>, EventIn<P>>
 
-export interface Domain<Command, Event, Refusals, Happens, Failure, Services>
+type Joined<Inside> = Inside extends Happened<infer Command, infer Event> ? [command: Command, event: Event] : never
+
+export type HappensIn<P extends AnyPart> = Happened<Joined<InsideOf<P>>[0], Joined<InsideOf<P>>[1]>
+
+export interface Domain<Command, Event, Refusals, Inside extends Happened<Tagged, Tagged>, Failure, Services>
   extends Part<Command, Event, Refusals, Failure, Services>
 {
-  readonly reactionsTo: (happened: Happened<Command, Happens>) => ReadonlyArray<Reaction<Command>>
+  readonly reactionsTo: (happened: Inside) => ReadonlyArray<Reaction<Inside['command']>>
 }
 
-export interface Declared<P extends AnyPart> {
+export type Unsent<P extends AnyPart, Asked, Table> = Exclude<
+  TagOf<CommandIn<P>>,
+  TagOf<Asked> | TagOf<CommandIn<MembersIn<P>>> | TagsSentIn<Table>
+>
+
+export interface Declared<P extends AnyPart, Asked> {
   readonly when: <Table extends Reactions<P>>(
     react: (
       to: Reacting<P>,
-    ) => Table & Leftover<Exclude<KeysOf<Table>, TagOf<EventIn<P>>>, 'is not an event of this domain'>,
-  ) => Domain<CommandIn<P>, Published<EventIn<P>, Table>, RefusalsOf<P>, HappensIn<P>, FailureIn<P>, ServicesIn<P>>
+    ) =>
+      & Table
+      & Leftover<Exclude<KeysOf<Table>, TagOf<EventIn<P>>>, 'is not an event of this domain'>
+      & Leftover<Unsent<P, Asked, Table>, 'is sent by nobody; send it, or add it to asks'>,
+  ) => Domain<Asked, Published<EventIn<P>, Table>, RefusalsOf<P>, HappensIn<P>, FailureIn<P>, ServicesIn<P>>
 }
 
 type ReflectedAnswer = (said: Tagged) => ReadonlyArray<Reaction>
@@ -123,13 +152,16 @@ interface ReflectedMessage {
 }
 interface ReflectedShape {
   readonly name: string
+  readonly asks: ReadonlyArray<TaggedSchema>
   readonly parts: ReadonlyArray<ReflectedPart>
 }
 
 const invariant = (part: AnyPart) => part
+const covariant = (tag: never) => tag
 
 const send = ({ after = Duration.zero, command, refused = {} }: ReflectedMessage): Sent<AnyPart> => ({
   [SentTypeId]: invariant,
+  [CausesTypeId]: covariant,
   command,
   after,
   refused: (refusal) => {
@@ -157,17 +189,22 @@ const within = (name: string) =>
 const carries = (schemas: ReadonlyArray<TaggedSchema>, { _tag }: Tagged): boolean =>
   schemas.some((schema) => tagsOf(schema).includes(_tag))
 
-export function make<const Parts extends readonly [AnyPart, ...ReadonlyArray<AnyPart>]>(
+export function make<
+  const Parts extends readonly [AnyPart, ...ReadonlyArray<AnyPart>],
+  const Asks extends readonly [TaggedSchema, ...ReadonlyArray<TaggedSchema>],
+>(
   shape:
-    & { readonly name: string; readonly parts: Parts }
+    & { readonly name: string; readonly asks: Asks; readonly parts: Parts }
+    & { readonly asks: ReadonlyArray<SchemaOf<CommandIn<NoInfer<Parts>[number]>>> }
     & Leftover<
       Homeless<Parts[number]>,
       'belongs to a lifecycle that is decided over and is not a part; add it to parts'
     >,
-): Declared<Parts[number]>
-export function make({ name, parts }: ReflectedShape): object {
+): Declared<Parts[number], Asks[number]['Type']>
+export function make({ asks, name, parts }: ReflectedShape): object {
   const owner = `domain "${name}"`
-  const commands = parts.flatMap((part) => part.commands)
+  const outlines = parts.map((part) => part[OutlineTypeId])
+  const commands = outlines.flatMap((own) => own.commands)
   const events = parts.flatMap((part) => part.events)
   refuseSharedName({ owner, parts })
   const missing = parts.flatMap((part) => part[MembersTypeId] ?? []).find((member) => !parts.includes(member))
@@ -175,11 +212,12 @@ export function make({ name, parts }: ReflectedShape): object {
   refuseSharedTag({ owner, kind: 'commands', schemas: commands })
   refuseSharedTag({ owner, kind: 'events', schemas: events })
 
-  const outlines = parts.map((part) => part[OutlineTypeId])
   const outline: Outline = {
+    commands,
     keeps: outlines.flatMap(({ keeps }) => keeps.map((kept) => ({ ...kept, record: `${name}/${kept.record}` }))),
     events: outlines.flatMap(({ events: own }) => own),
     errors: outlines.flatMap(({ errors }) => errors),
+    hears: outlines.flatMap(({ hears }) => hears),
   }
 
   return {
@@ -194,11 +232,11 @@ export function make({ name, parts }: ReflectedShape): object {
         [HandlingTypeId]: (command: Tagged) =>
           Option.map(Option.firstSomeOf(parts.map((part) => part[HandlingTypeId](command))), within(name)),
         name,
-        commands,
+        commands: asks,
         events: events.filter((event) => tagsOf(event).some((tag) => table[tag] === publish)),
         [OutlineTypeId]: outline,
         reactionsTo: (happened: Happened<Tagged, Tagged>) =>
-          parts.filter((part) => carries(part.commands, happened.command)).flatMap((part) => [
+          parts.filter((part) => carries(part[OutlineTypeId].commands, happened.command)).flatMap((part) => [
             ...part.reactionsTo?.(happened) ?? [],
             ...carries([part, ...part[MembersTypeId] ?? []].flatMap(({ events: own }) => own), happened.event)
               ? answer(happened.event)
@@ -209,4 +247,16 @@ export function make({ name, parts }: ReflectedShape): object {
   }
 }
 
-export type { Answering, Answers, HappensIn, KeysOf, Published, PublishTypeId, Reactions }
+export type {
+  Answering,
+  Answers,
+  CausesTypeId,
+  InsideOf,
+  Joined,
+  KeysOf,
+  Published,
+  PublishTypeId,
+  Reactions,
+  TagsSentBy,
+  TagsSentIn,
+}

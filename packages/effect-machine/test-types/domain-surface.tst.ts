@@ -1,9 +1,10 @@
-import { Domain } from '@systemfsoftware/effect-machine'
+import { Domain, Store } from '@systemfsoftware/effect-machine'
 import * as Duration from 'effect/Duration'
 import { describe, expect, it } from 'tstyche'
 
 import {
   company,
+  invoice,
   type joined,
   kiosk,
   type mail,
@@ -11,6 +12,7 @@ import {
   pack,
   Pay,
   payOrPack,
+  Refund,
   Remind,
   sales,
   shop,
@@ -126,8 +128,51 @@ describe('Domain', () => {
   })
 
   it('Should_Refuse_When_DomainHasNoPart', () => {
-    expect(Domain.make).type.toBeCallableWith({ name: 'One', parts: [pack] })
-    expect(Domain.make).type.toBeCallableWith({ name: 'Nested', parts: [sales] })
-    expect(Domain.make).type.not.toBeCallableWith({ name: 'None', parts: [] })
+    expect(Domain.make).type.toBeCallableWith({ name: 'One', asks: [Pack], parts: [pack] })
+    expect(Domain.make).type.toBeCallableWith({ name: 'Nested', asks: [Pay], parts: [sales] })
+    expect(Domain.make).type.not.toBeCallableWith({ name: 'None', asks: [Pay], parts: [] })
+  })
+
+  it('Should_Refuse_When_WhatMayBeAskedIsNotACommandOfAPart', () => {
+    expect(Domain.make).type.not.toBeCallableWith({ name: 'One', asks: [], parts: [pack] })
+    expect(Domain.make).type.not.toBeCallableWith({ name: 'One', asks: [Remind], parts: [pack] })
+  })
+
+  it('Should_Refuse_When_ACommandIsSentByNobody', () => {
+    const counter = Domain.make({ name: 'Counter', asks: [Pay], parts: [invoice, pack] })
+    expect(counter.when(() => ({ ...rest, WasPaid: Domain.publish }))).type.toRaiseError(
+      'Pack is sent by nobody; send it, or add it to asks',
+    )
+    expect(counter.when(({ send }) => ({
+      ...rest,
+      WasPaid: ({ cents }) => [send({ command: Pack.make({ cents }), refused: { TooHeavy: () => [] } })],
+    }))).type.toRaiseError('Refund is sent by nobody; send it, or add it to asks')
+  })
+
+  it('Should_TakeACommandAsSent_When_OnlyAnAnswerToARefusalSendsIt', () => {
+    const counter = Domain.make({ name: 'Counter', asks: [Pay], parts: [invoice, pack] })
+    counter.when(({ send }) => ({
+      ...rest,
+      WasPaid: ({ cents }) => [
+        send({
+          command: Pack.make({ cents }),
+          refused: { TooHeavy: () => [send({ command: Refund.make({}), refused: { NotPaid: () => [] } })] },
+        }),
+      ],
+    }))
+  })
+
+  it('Should_TakeOnlyWhatMayBeAsked_When_CommandComesFromOutside', () => {
+    const counter = Domain.make({ name: 'Counter', asks: [Pay], parts: [invoice, pack] }).when(({ send }) => ({
+      ...rest,
+      WasPaid: ({ cents }) => [
+        send({
+          command: Pack.make({ cents }),
+          refused: { TooHeavy: () => [send({ command: Refund.make({}), refused: { NotPaid: () => [] } })] },
+        }),
+      ],
+    }))
+    expect(Store.handle(counter)).type.toBeCallableWith({ id: 'one', command: Pay.make({ cents: 1 }) })
+    expect(Store.handle(counter)).type.not.toBeCallableWith({ id: 'one', command: Refund.make({}) })
   })
 })

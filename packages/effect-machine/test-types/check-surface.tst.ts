@@ -3,26 +3,20 @@ import type * as Effect from 'effect/Effect'
 import type * as Schema from 'effect/Schema'
 import { describe, expect, test } from 'tstyche'
 import { customer, people } from '../src/__tests__/people.js'
-import * as People from '../src/__tests__/people.schema.js'
-import * as Till from '../src/__tests__/till.schema.js'
+import { Priced } from './samples/Order.fixture.js'
 
 declare const draw: <S extends Schema.Constraint>(schema: S) => Effect.Effect<ReadonlyArray<S['Type']>>
 
 describe('Check', () => {
-  test('people ask only commands of the domain', () => {
-    expect(Check.run).type.toBeCallableWith({ domain: people, draw, asks: [People.Register] })
-    expect(Check.run).type.not.toBeCallableWith({ domain: people, draw, asks: [Till.OpenTill] })
-    expect(Check.run).type.not.toBeCallableWith({ domain: people, draw, asks: [] })
-  })
-
   test('a rule sees the commands, events, refusals and states of the domain', () => {
     const checked = Check.run({
       domain: people,
       draw,
-      asks: [People.Register],
       always: {
-        Typed: ({ after, command, events, refusal }) => {
-          expect(command).type.toBe<(typeof people.commands)[number]['Type']>()
+        Typed: ({ after, command, events, heard, refusal, sends }) => {
+          expect(sends[0]?.command._tag).type.toBe<typeof command._tag | undefined>()
+          expect(heard(Priced)?.each).type.toBe<number | undefined>()
+          expect(command._tag).type.toBe<'Register' | 'ChangeName' | 'Enroll' | 'Rename' | 'Claim' | 'Release'>()
           expect(events[0]?._tag).type.toBe<'WasEnrolled' | 'WasRenamed' | 'WasClaimed' | 'WasReleased' | undefined>()
           expect(refusal?._tag).type.toBe<
             'AlreadyRegistered' | 'NotRegistered' | 'NameTaken' | undefined
@@ -36,7 +30,7 @@ describe('Check', () => {
   })
 
   test('a check fails with what broke or what never happened', () => {
-    const checked = Check.run({ domain: people, draw, asks: [People.Register] })
+    const checked = Check.run({ domain: people, draw })
     expect(checked).type.toBe<Effect.Effect<Check.Report, Check.Broken | Check.NeverHappened>>()
   })
 })

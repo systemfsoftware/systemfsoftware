@@ -56,6 +56,7 @@ const tank = Lifecycle.make({
 
 const orders = Domain.make({
   name: 'Orders',
+  asks: [Pour],
   parts: [
     tank,
     Process.make({
@@ -90,6 +91,7 @@ const pour = (litres: number) => Pour.make({ litres })
 const shopWithABrokenScale = ({ weighed }: { readonly weighed: Ref.Ref<ReadonlyArray<number>> }) =>
   Domain.make({
     name: 'Shop',
+    asks: [Pour, Seal],
     parts: [
       tank,
       Process.make({
@@ -206,6 +208,27 @@ layer(PgliteClient.layer(), { shared: true, timeout: Duration.minutes(1) })('Sto
       username,
     ) => [People.WasEnrolled.make({ username }), People.WasClaimed.make({ by: username })])
     yield* expect(answers).toEqual([all, all])
+  })
+
+  it.each(stores)('Should_FindARecordAndAWaitingCommand_When_TheirNamesHoldUnusualSigns', function*(
+    { store },
+    { expect },
+  ) {
+    const names = ['\0', '\\', String.fromCharCode(0xd800)]
+    const seen = yield* Effect.forEach(names, (username) =>
+      Effect.gen(function*() {
+        yield* Store.handle(people)({ id: username, command: People.Register.make({ customerId: username, username }) })
+        const taken = yield* Effect.flip(
+          Store.handle(people)({
+            id: `again ${username}`,
+            command: People.Register.make({ customerId: 'other', username }),
+          }),
+        )
+        yield* handle({ id: `pour ${username}`, command: pour(3) })
+        yield* TestClock.adjust(Duration.hours(24))
+        return [taken, yield* deliver, yield* deliver]
+      })).pipe(Effect.provide(store))
+    yield* expect(seen).toEqual(names.map(() => [People.NameTaken.make({}), 'Delivered', 'Idle']))
   })
 
   it.each(stores)('Should_SaveEveryRecordOrNone_When_ManyClaimOneName', function*({ store }, { expect }) {
