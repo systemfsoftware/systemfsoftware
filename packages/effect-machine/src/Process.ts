@@ -7,6 +7,7 @@ import { HandlingTypeId } from './Handling.js'
 import type { Answer, Handled } from './Handling.js'
 import { answersOf, handlerOf } from './internal/answers.js'
 import { oneTagOf, refuseSharedTag } from './internal/tagged-data.js'
+import { OutlineTypeId } from './Keeping.js'
 import { PartTypeId } from './Part.js'
 import type { Part, SchemaOf } from './Part.js'
 import { IllegalStage, NoFacts } from './Process.schema.js'
@@ -227,6 +228,7 @@ const processOf = <
     )
   return {
     [PartTypeId]: (refusals: never) => refusals,
+    [OutlineTypeId]: { keeps: [], events, errors },
     [HandlingTypeId]: handlerOf({ commands, handle: (command) => ({ answers, run: () => settled(command) }) }),
     name,
     commands,
