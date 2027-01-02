@@ -15,6 +15,7 @@ const tankSealed = () => TankSealed.make({})
 const tank = Lifecycle.make({
   name: 'Tank',
   states: [Empty, Filling, Sealed],
+  moves: { Empty: [Filling], Filling: [Filling, Sealed], Sealed: [] },
   initial: Empty,
   key: () => 'only',
   commands: [Pour, Seal],
@@ -40,6 +41,7 @@ const isClosing = DateTime.isGreaterThan(noon.now)
 const tankOfTheDayShift = Lifecycle.make({
   name: 'Tank of the day shift',
   states: [Empty, Sealed],
+  moves: { Empty: [Sealed], Sealed: [] },
   initial: Empty,
   key: () => 'only',
   commands: [Seal],
@@ -131,6 +133,7 @@ describe('Lifecycle', (it) => {
       Lifecycle.make({
         name: 'Twin',
         states: [Empty, Empty],
+        moves: { Empty: [] },
         initial: Empty,
         key: () => 'only',
         commands: [],
