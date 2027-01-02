@@ -1,1 +1,242 @@
-[]
+[
+  {
+    "id": "N01",
+    "domain": "bank",
+    "kind": "limit",
+    "title": "Daily limit is checked per withdrawal instead of against the day's total",
+    "now": "Each withdrawal is compared with 100000 cents on its own, so the day's withdrawals pass 100000 cents.",
+    "right": "Withdrawals from one account in one UTC day never exceed 100000 cents in total; a withdrawal above what remains is refused.",
+    "seen_when": "An open, unfrozen account owned by customer C holds 150000 cents and has withdrawn 0 cents today. C sends Withdraw 60000 twice in the same UTC day. Both succeed and leave 30000 cents; the second should be refused, leaving 90000 cents.",
+    "promise": "daily-limit"
+  },
+  {
+    "id": "N02",
+    "domain": "bank",
+    "kind": "limit",
+    "title": "Transfer threshold excludes exactly 10000 cents from approval",
+    "now": "Transfers of 10000 cents or less are treated as small and clear immediately.",
+    "right": "Only transfers below 10000 cents clear at once; a transfer of 10000 cents waits for an agent.",
+    "seen_when": "Source S is open with 20000 cents, destination D is open with 0, and S's owner asks for a new transfer of 10000 cents from S to D. It completes at once with no approval, debiting S to 10000 and crediting D to 10000. It should still be waiting with both balances unchanged.",
+    "promise": "large-needs-approval"
+  },
+  {
+    "id": "N03",
+    "domain": "bank",
+    "kind": "permission",
+    "title": "A customer can freeze an account they do not own",
+    "now": "Freeze checks only that the account is open and lets any customer freeze it.",
+    "right": "Freeze is refused when the sender is a customer who does not own the account.",
+    "seen_when": "Account A is open and owned by customer C2. Customer C1 sends Freeze on A. A becomes frozen with C1's reason instead of refusing the command and staying unfrozen.",
+    "promise": "own-account-only"
+  },
+  {
+    "id": "N04",
+    "domain": "bank",
+    "kind": "permission",
+    "title": "Owner is allowed to perform Change owner",
+    "now": "Change owner accepts the current owner as sender and transfers ownership without an agent.",
+    "right": "Change owner is refused whenever the sender is not an agent.",
+    "seen_when": "Account A is open and belongs to customer C1. C1, who is not an agent, sends Change owner naming C2. A now belongs to C2; it should be refused and still belong to C1.",
+    "promise": "agents-change-owners"
+  },
+  {
+    "id": "N05",
+    "domain": "bank",
+    "kind": "order-of-events",
+    "title": "Destination is credited before the source debit is attempted",
+    "now": "Clearing credits the destination first; if the debit is then refused, the credit stays and the transfer is marked failed.",
+    "right": "The destination is credited only after the source is debited; a refused debit fails the transfer with no credit.",
+    "seen_when": "Source S has 5000 cents and destination D has 0. S's owner asks for a 10000-cent transfer S to D and an agent approves. D becomes 10000, S stays 5000, and the transfer is failed; it should fail with D still 0.",
+    "promise": "outcome-tells-the-truth"
+  },
+  {
+    "id": "N06",
+    "domain": "bank",
+    "kind": "order-of-events",
+    "title": "Approval does not check the 24-hour deadline before clearing",
+    "now": "Approving checks only that the transfer is still marked waiting, so an approval can beat a delayed timeout job after 24 hours.",
+    "right": "A waiting transfer fails 24 hours after it was asked for, and an approval at or after that failure is refused.",
+    "seen_when": "A 10000-cent transfer S to D is asked for at time T and S has 20000 cents. The timeout job has not run yet when an agent sends Approve at T plus 24 hours and 10 seconds. The transfer clears and S falls to 10000; it should already have failed and the approval should be refused.",
+    "promise": "approval-lasts-a-day"
+  },
+  {
+    "id": "N07",
+    "domain": "bank",
+    "kind": "race",
+    "title": "Concurrent withdrawals both pass the balance check before either debits",
+    "now": "Balance checking and debiting are not atomic, so two withdrawals can together push the balance below zero.",
+    "right": "An open account's balance is never negative; after one withdrawal leaves too little, the other is refused.",
+    "seen_when": "An account has 10000 cents. Its owner sends two Withdraw commands with different request ids for 8000 cents at the same time. Both pass the balance check, both debit, and the balance becomes -6000. At most one should succeed and the balance should never be below 0.",
+    "promise": "never-overdrawn"
+  },
+  {
+    "id": "N08",
+    "domain": "bank",
+    "kind": "race",
+    "title": "Username availability check races so two customers claim one name",
+    "now": "Two registrations both read the username as free, both succeed, and the second overwrites who holds it.",
+    "right": "One registration claims the username and the other is refused because the username is taken; a held name never changes hands.",
+    "seen_when": "Unregistered customers C1 and C2 concurrently send Register for themselves with names A and B and the same username U. Both commands succeed and U ends mapped to C2 after first belonging to C1. The second command should be refused and U should remain C1's.",
+    "promise": "name-held-by-its-customer"
+  },
+  {
+    "id": "N09",
+    "domain": "bank",
+    "kind": "lost-or-doubled",
+    "title": "Destination-credit event handler is not idempotent",
+    "now": "When the event that causes a transfer's destination credit is delivered twice, it credits the destination twice.",
+    "right": "What an event causes takes effect once, and a transfer credits its destination with the amount at most once.",
+    "seen_when": "Source S has 20000 cents and destination D has 1000 cents. A 12000-cent transfer from S to D is approved and clears. S is debited once to 8000, the credit event is delivered twice, and D rises to 25000 instead of 13000.",
+    "promise": "money-goes-where-asked"
+  },
+  {
+    "id": "N10",
+    "domain": "bank",
+    "kind": "lost-or-doubled",
+    "title": "Late settlement is recorded but its repayment is never sent",
+    "now": "A settlement on a non-open account is saved as a late settlement, but the task to pay it back is dropped.",
+    "right": "Each late settlement is paid back through the payment service once, with its own amount, and its refund id is recorded.",
+    "seen_when": "An account is closed at balance 0 and Record a settlement of 700 cents is sent. The bank stores a late settlement of 700, makes no payment-service refund call, and records no refund id. The payment service should be asked once to return 700.",
+    "promise": "settlement-returned"
+  },
+  {
+    "id": "N11",
+    "domain": "bank",
+    "kind": "missing-case",
+    "title": "No branch handles a destination that closed before clearing",
+    "now": "After debiting the source, the code neither credits, refunds, nor records stranded money when the destination is closed, and leaves the transfer waiting.",
+    "right": "When the destination is not open after the debit, the source gets the amount back and the transfer ends as failed.",
+    "seen_when": "Source S has 20000 cents and destination D has 0. S's owner asks for a 12000-cent transfer S to D, which waits. D is closed at balance 0, then an agent approves. S falls to 8000 with no refund, no stranded record, and a still-waiting transfer. D should get nothing, S should return to 20000, and the transfer should fail.",
+    "promise": "no-money-lost"
+  },
+  {
+    "id": "N12",
+    "domain": "bank",
+    "kind": "missing-case",
+    "title": "Settlement on a closed account is handled like an ordinary deposit",
+    "now": "Record a settlement adds the amount to the balance even when the account is closed, creating no late settlement.",
+    "right": "Only an open account's balance rises; for an unopened or closed account a late settlement is recorded and paid back.",
+    "seen_when": "An account is closed with balance 0 and Record a settlement of 500 cents arrives. Its stored balance becomes 500 with no late settlement and no refund; its balance should stay 0 and a 500-cent late settlement should be recorded and refunded once.",
+    "promise": "settlement-returned"
+  },
+  {
+    "id": "N13",
+    "domain": "bank",
+    "kind": "wrong-amount",
+    "title": "Transfer credit converts cents into whole units",
+    "now": "The source is debited in cents but the credit step divides the transfer amount by 100 before crediting the destination.",
+    "right": "The destination is credited with exactly the amount asked for in cents.",
+    "seen_when": "Source S has 20000 cents and destination D has 0. S's owner makes a 5000-cent transfer S to D, which clears at once. S falls to 15000 while D rises only to 50 instead of 5000.",
+    "promise": "money-goes-where-asked"
+  },
+  {
+    "id": "N14",
+    "domain": "bank",
+    "kind": "wrong-amount",
+    "title": "Withdrawal event gets the new balance in its amount field",
+    "now": "After subtracting the withdrawal, the code passes the updated balance as the event's amount.",
+    "right": "The event's amount is the amount the command asked for, and its balance is the balance stored.",
+    "seen_when": "An account holds 10000 cents and its owner sends Withdraw 2500. The stored balance becomes 7500 and the event records balance 7500 but amount 7500. The event amount should be 2500.",
+    "promise": "event-tells-the-truth"
+  },
+  {
+    "id": "N15",
+    "domain": "bank",
+    "kind": "outside-answer",
+    "title": "Refund id returned by the payment service is ignored",
+    "now": "The repayment request is sent and answered, but the answer's refund id is never stored on the late settlement.",
+    "right": "The refund id that the payment service gives is recorded for the late settlement.",
+    "seen_when": "A late settlement of 600 cents on a closed account is paid back through the payment service, which answers with refund id R1. The late settlement remains recorded with no refund id instead of R1.",
+    "promise": "settlement-returned"
+  },
+  {
+    "id": "N16",
+    "domain": "bank",
+    "kind": "outside-answer",
+    "title": "All refund answers are written into one shared account slot",
+    "now": "Each payment-service refund id overwrites a single account-level field, so the later answer replaces the first settlement's refund id.",
+    "right": "Each late settlement keeps the refund id the payment service gave for that settlement.",
+    "seen_when": "Two settlements of 300 and 700 cents are recorded late on the same closed account. The payment service answers R1 for the 300 and R2 for the 700. Both late settlement records end showing R2; the first should keep R1 and the second should keep R2.",
+    "promise": "settlement-returned"
+  },
+  {
+    "id": "N17",
+    "domain": "order-taking",
+    "kind": "limit",
+    "title": "Widget quantity upper bound is not enforced",
+    "now": "Validation accepts widget quantities above 1000 and the order proceeds through pricing and recording.",
+    "right": "A widget quantity above 1000 is not a whole number in range, so the order is refused as invalid.",
+    "seen_when": "Submit an order with existing shipping and billing addresses and one widget line of quantity 1001. The shop knows the product and gives unit price 10 cents, and the letter is sent. The software places it with a 10010-cent bill; it should refuse it as invalid and record nothing.",
+    "promise": "units-in-range"
+  },
+  {
+    "id": "N18",
+    "domain": "order-taking",
+    "kind": "permission",
+    "title": "Order continues to pricing after validation finds an unknown product",
+    "now": "A failed product check is noted but does not stop the pipeline, so the software asks the shop for the product's price and records the order.",
+    "right": "An order with an unknown product is refused at Validate, and a price is worked out only from an order that passed validation.",
+    "seen_when": "Submit an order with existing addresses and a line for product P, which the shop's validation answer says is unknown. The software still asks the shop for P's price, receives 100 cents, and records a 100-cent order. No price request should be made and no order should be recorded.",
+    "promise": "only-valid-orders-are-priced"
+  },
+  {
+    "id": "N19",
+    "domain": "order-taking",
+    "kind": "order-of-events",
+    "title": "Placed order is recorded before pricing finishes",
+    "now": "Record runs optimistically before the price answer arrives, and the early placed-order record is left behind when pricing fails.",
+    "right": "Pricing comes before Record, and a refused order records no placed order, no bill and no acknowledgment.",
+    "seen_when": "Submit an order whose addresses exist and whose product the shop knows, but the shop's price answer says the product has no price. The software refuses the order for pricing but leaves a recorded placed order. It should refuse and record nothing.",
+    "promise": "failure-is-said"
+  },
+  {
+    "id": "N20",
+    "domain": "order-taking",
+    "kind": "race",
+    "title": "Concurrent product price answers share one unkeyed price slot",
+    "now": "Price lookups run concurrently into one shared last-price variable, so a later answer overwrites the price used for another line.",
+    "right": "Each line costs its quantity times the price the shop gave for that line's product.",
+    "seen_when": "Place one valid order with two widget lines: L1 for product A quantity 1 and L2 for product B quantity 1. Price calls for A and B run concurrently; A's answer is 200 cents, B's answer is 300 cents, and A's answer arrives last into the shared slot. Both lines are charged 200 for a total of 400 instead of 200 plus 300 = 500.",
+    "promise": "total-is-the-sum"
+  },
+  {
+    "id": "N21",
+    "domain": "order-taking",
+    "kind": "lost-or-doubled",
+    "title": "Loop building recorded lines overwrites instead of appending",
+    "now": "The placed order stores only the last line processed, although the bill was calculated from all lines.",
+    "right": "The placed order holds the lines the customer ordered, with the same ids, products and quantities, each once.",
+    "seen_when": "Place a valid order with line L1 (product A, quantity 2, unit price 100 cents) and line L2 (product B, quantity 3, unit price 200 cents). A 800-cent bill is recorded, but the placed order contains only L2. It should contain both L1 and L2 once each.",
+    "promise": "lines-kept"
+  },
+  {
+    "id": "N22",
+    "domain": "order-taking",
+    "kind": "missing-case",
+    "title": "Order with no lines is treated as invalid",
+    "now": "Validation refuses an empty lines list instead of letting an order with no lines cost nothing.",
+    "right": "An order may have no lines and then costs nothing; with valid addresses it is placed with amount 0 and no bill.",
+    "seen_when": "Submit an order with existing addresses and no lines. The software refuses it and records nothing. It should record a placed order with no lines and amount 0, record no bill, and, if the shop says the letter was sent, record the acknowledgment.",
+    "promise": "failure-is-said"
+  },
+  {
+    "id": "N23",
+    "domain": "order-taking",
+    "kind": "wrong-amount",
+    "title": "Line cost adds price once instead of multiplying by quantity",
+    "now": "A line is priced as its unit price rather than quantity times unit price, and the bill uses that smaller sum.",
+    "right": "Each line costs its quantity times the price the shop gave, and the amount to bill is the sum of the lines.",
+    "seen_when": "Submit a valid order with one widget line of quantity 4 for which the shop gives a unit price of 250 cents, and let the letter be sent. The software records amount 250 and a 250-cent bill instead of amount 1000 and a 1000-cent bill.",
+    "promise": "total-is-the-sum"
+  },
+  {
+    "id": "N24",
+    "domain": "order-taking",
+    "kind": "outside-answer",
+    "title": "Zero price answer is mistaken for a missing price",
+    "now": "The pricing code tests the price for truthiness, so a returned price of 0 is treated as no price and the order is refused.",
+    "right": "A price may be zero; a price of 0 is valid and makes a line cost 0, failing only when a product has no price.",
+    "seen_when": "Submit an order with valid addresses and one widget line of quantity 2; the shop knows the product and answers its price as 0. The software refuses pricing and records nothing. It should place an order of amount 0, record no bill, and record the acknowledgment if the shop says the letter was sent.",
+    "promise": "failure-is-said"
+  }
+]
