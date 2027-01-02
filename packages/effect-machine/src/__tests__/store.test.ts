@@ -22,6 +22,8 @@ import { objectStorage } from '../../lib/object-storage.js'
 import * as Parcel from './parcel.schema.js'
 import { people } from './people.js'
 import * as People from './people.schema.js'
+import { cafe } from './stamp-card.js'
+import * as Card from './stamp-card.schema.js'
 import * as Tank from './tank.schema.js'
 
 const Empty = Lifecycle.state(Tank.Empty)
@@ -142,6 +144,19 @@ const stores: ReadonlyArray<{
 ]
 
 layer(PgliteClient.layer(), { shared: true, timeout: Duration.minutes(1) })('Store', (it) => {
+  it.each(stores)('Should_DecideByTheClock_When_TheDayChanges', function*({ store }, { expect }) {
+    const visit = (id: string) =>
+      Store.handle(cafe)({ id, command: Card.Visit.make({ card: 'ann' }) }).pipe(
+        Effect.match({ onFailure: ({ _tag }) => _tag, onSuccess: (events) => events.map(({ _tag }) => _tag) }),
+      )
+    const seen = yield* Effect.all([
+      visit('a'),
+      visit('b'),
+      Effect.andThen(TestClock.adjust(Duration.days(1)), visit('c')),
+    ]).pipe(Effect.provide(store))
+    yield* expect(seen).toEqual([['WasStamped'], 'AlreadyToday', ['WasStamped']])
+  })
+
   it.each(stores)('Should_ContinueFromTheSavedState_When_CommandsFollowEachOther', function*({ store }, { expect }) {
     const events = yield* handle({ id: 'a', command: pour(3) }).pipe(
       Effect.andThen(handle({ id: 'b', command: pour(4) })),
@@ -177,6 +192,20 @@ layer(PgliteClient.layer(), { shared: true, timeout: Duration.minutes(1) })('Sto
       Effect.provide(store),
     )
     yield* expect(last).toEqual([Poured.make({ litres: 20 })])
+  })
+
+  it.each(stores)('Should_KeepKeysApart_When_TheyHoldUnusualSigns', function*({ store }, { expect }) {
+    const names = ['\0', '\\u0000', '\\', String.fromCharCode(0xd800), '\ufffd', '\u{1f600}']
+    const registerAll = Effect.forEach(
+      names,
+      (username) =>
+        Store.handle(people)({ id: username, command: People.Register.make({ customerId: username, username }) }),
+    )
+    const answers = yield* Effect.all([registerAll, registerAll]).pipe(Effect.provide(store))
+    const all = names.map((
+      username,
+    ) => [People.WasEnrolled.make({ username }), People.WasClaimed.make({ by: username })])
+    yield* expect(answers).toEqual([all, all])
   })
 
   it.each(stores)('Should_SaveEveryRecordOrNone_When_ManyClaimOneName', function*({ store }, { expect }) {

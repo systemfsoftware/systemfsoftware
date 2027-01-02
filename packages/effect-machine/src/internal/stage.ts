@@ -241,9 +241,9 @@ export const stageOf = (
         world.meet({ crash, pick })
         return sending
       },
-      Wait: () =>
+      Wait: ({ hours }) =>
         Effect.sync(() => {
-          const due = dueAfter(time.now)
+          const due = hours === undefined ? dueAfter(time.now) : time.now + Duration.toMillis(Duration.hours(hours))
           if (Number.isFinite(due)) time.now = due
         }),
     })
@@ -258,9 +258,13 @@ export const stageOf = (
     const told = plays
     for (let turn = 0; fault === undefined && Number.isFinite(dueAfter(-1)); turn += 1) {
       if (dueAfter(-1) > time.now) yield* perhaps({ _tag: 'Wait' })
+      const waiting = world.scene()
       yield* perhaps({ _tag: 'Deliver', pick: 0 })
+      if (world.scene() === waiting) {
+        fault ??= { rule: 'what is due is delivered', issue: 'the store gives out no command' }
+      }
       if (turn > MOST_TURNS) {
-        fault ??= { rule: 'the work ends', issue: 'commands keep causing commands, or one is never delivered' }
+        fault ??= { rule: 'the work ends', issue: 'commands keep causing commands' }
       }
     }
     if (fault === undefined) {

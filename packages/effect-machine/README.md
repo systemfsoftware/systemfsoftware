@@ -28,7 +28,7 @@ Needs `effect` 4 and Node 24.11 or later. `Lifecycle`, `Process`, `Domain` and `
 ## How to think about them
 
 - **Start with the business.** Name its states, commands, events and refusals as schemas. A rule on a value is a check on its schema, and a state or stage that breaks it is refused when it is entered.
-- **Keep decisions pure.** A rule gets plain data and returns plain data. It is tested by calling it, with no mock and no clock.
+- **Keep decisions pure.** A rule gets plain data and returns plain data. It is tested by calling it, with no mock and no clock: the time is one of its inputs.
 - **Keep input and output at the edge.** A process gathers outside facts in one place, and its steps only see the result. Change where a fact comes from without touching a step.
 - **Everything is a plugin.** These parts name no database, queue or cloud. Choose those yourself and replace them when you like. There is no registry to join: each part is an ordinary value with a typed contract.
 - **Join parts into bigger ones.** Two processes make a process, and a finished domain is a part of a bigger domain.
@@ -65,10 +65,10 @@ const tank = Lifecycle.make({
   Sealed: { Pour: tankSealed, Seal: tankSealed },
 })
 
-const answer = tank.decide(tank.initial, Pour.make({ tankId: 'north', litres: 4 }))
+const answer = tank.decide(tank.initial, Pour.make({ tankId: 'north', litres: 4 }), { now })
 ```
 
-`key` reads from a command which tank it is for. A cell receives only its own state's data, and answers with the next state and its events together. `decide` is pure and returns a `Result`: the next state with its events, or a refusal that the command's own cells can give, or `Lifecycle.IllegalState`. `restore` reads a stored state back, and its `Result` fails with `Lifecycle.IllegalState` when the stored value is not one of the states.
+`key` reads from a command which tank it is for. A cell receives only its own state's data, the command and `{ now }`, the time of the decision, and answers with the next state and its events together. Take a day or a deadline from `now` and not from the command: a caller can send any day it likes. `decide` is pure and returns a `Result`: the next state with its events, or a refusal that the command's own cells can give, or `Lifecycle.IllegalState`. `restore` reads a stored state back, and its `Result` fails with `Lifecycle.IllegalState` when the stored value is not one of the states.
 
 These do not compile:
 
@@ -279,7 +279,7 @@ LargeSumsNeedAManager: does not hold after PayOut
 - **`draw`** makes values of a schema. Your test passes it, because this library ships no generator.
 - **Without any rule** it already fails when the code throws, when a state does not fit its schema, when commands never stop causing commands, and when an event or refusal you declared never happens (`NeverHappened`).
 
-It also does what goes wrong in production: a worker stops just before or just after a save, another command for the same record gets in first, deliveries come out of order, and time moves to the next deadline. For every number in a command it looks for the exact point where the answer changes, and plays both sides of it.
+It also does what goes wrong in production: a worker stops just before or just after a save, another command for the same record gets in first, deliveries come out of order, and time moves on, to the next deadline or by an hour or a day. For every number in a command it looks for the exact point where the answer changes, and plays both sides of it.
 
 Pass `store` to play the rarest sequences again on a real one, such as `PostgresStore.layer`. The search itself runs in memory.
 

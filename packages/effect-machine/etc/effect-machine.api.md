@@ -11,6 +11,7 @@ import * as Brand from 'effect/Brand';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import { Context } from 'effect';
+import * as DateTime from 'effect/DateTime';
 import * as Duration from 'effect/Duration';
 import { Duration } from 'effect';
 import * as Effect from 'effect/Effect';
@@ -568,7 +569,7 @@ type IsUnknown<T> = IsAny<T> extends true ? false : Widened extends T ? true : f
 // @public (undocumented)
 interface Keeping {
     // (undocumented)
-    readonly decide: (state: Tagged$1, command: Tagged$1) => Result.Result<{
+    readonly decide: (state: Tagged$1, command: Tagged$1, moment: Moment) => Result.Result<{
         readonly state: Tagged$1;
         readonly events: ReadonlyArray<Tagged$1>;
     }, Tagged$1>;
@@ -651,7 +652,7 @@ type Leftover<Tags extends PropertyKey, Message extends string> = [Tags] extends
 
 // @public (undocumented)
 export namespace Lifecycle {
-    export { AnswerOf, AnswersIn, AnswersTo, AnyChange, AnyState$1 as AnyState, Change, ChangeTypeId, DataOf, Declared$2 as Declared, EventIn, IllegalState, Keeping, KeepingTypeId, Kept, Leftover, Lifecycle_2 as Lifecycle, Made, Move$1 as Move, Moved$1 as Moved, Named, NeverAnswered, Of$1 as Of, OneTag, RefusalIn, RefusalsIn$1 as RefusalsIn, Shape$2 as Shape, State$1 as State, StateNamed, StateSchema, Stay, Storable, Table, TagOf$1 as TagOf, TagOfState, Tagged$1 as Tagged, TaggedSchema$1 as TaggedSchema, WithoutData, make$3 as make, state, stay };
+    export { AnswerOf, AnswersIn, AnswersTo, AnyChange, AnyState$1 as AnyState, Change, ChangeTypeId, DataOf, Declared$2 as Declared, EventIn, IllegalState, Keeping, KeepingTypeId, Kept, Leftover, Lifecycle_2 as Lifecycle, Made, Moment, Move$1 as Move, Moved$1 as Moved, Named, NeverAnswered, Of$1 as Of, OneTag, RefusalIn, RefusalsIn$1 as RefusalsIn, Shape$2 as Shape, State$1 as State, StateNamed, StateSchema, Stay, Storable, Table, TagOf$1 as TagOf, TagOfState, Tagged$1 as Tagged, TaggedSchema$1 as TaggedSchema, WithoutData, make$3 as make, state, stay };
 }
 
 // @public (undocumented)
@@ -659,7 +660,7 @@ interface Lifecycle_2<States extends AnyState$1, Command, Event, Refusals> exten
     // (undocumented)
     readonly [KeepingTypeId]: Keeping;
     // (undocumented)
-    decide<C extends Command>(this: void, state: Of$1<States>, command: C): Result.Result<Moved$1<States, Event>, Refusals[TagOf$1<C> & keyof Refusals] | IllegalState>;
+    decide<C extends Command>(this: void, state: Of$1<States>, command: C, moment: Moment): Result.Result<Moved$1<States, Event>, Refusals[TagOf$1<C> & keyof Refusals] | IllegalState>;
     // (undocumented)
     readonly initial: Of$1<States>;
     // (undocumented)
@@ -789,6 +790,12 @@ type MissingTargets<States, Outcome, K extends keyof States> = Exclude<Parts<Sta
 
 // @public (undocumented)
 type MissingTargetTags<States, Outcome, K extends keyof States> = TagOf<MissingTargets<States, Outcome, K>>;
+
+// @public
+interface Moment {
+    // (undocumented)
+    readonly now: DateTime.Utc;
+}
 
 // @public (undocumented)
 interface Move$1<S extends StateSchema, Event> extends Change<'Move', Event> {
@@ -1401,7 +1408,7 @@ const Store_base: Context.ServiceClass<Store_2, "@systemfsoftware/effect-machine
 type Supplies<Provided, Service> = true extends (Provided extends (infer Member) ? Same<Member, Service> : never) ? true : false;
 
 // @public (undocumented)
-type Table<States extends AnyState$1, Command, Event, Refusal> = { readonly [S in TagOfState<States>]: { readonly [C in TagOf$1<Command>]: (state: Of$1<StateNamed<States, S>>, command: Named<Command, C>) => Move$1<States['schema'], Event> | Stay<Event> | Refusal; }; };
+type Table<States extends AnyState$1, Command, Event, Refusal> = { readonly [S in TagOfState<States>]: { readonly [C in TagOf$1<Command>]: (state: Of$1<StateNamed<States, S>>, command: Named<Command, C>, moment: Moment) => Move$1<States['schema'], Event> | Stay<Event> | Refusal; }; };
 
 // @public
 const tables: ReadonlyArray<string>;
@@ -1468,7 +1475,7 @@ interface Together_2<Command, Of extends Roles, Refusal> extends Part<Command, n
     // (undocumented)
     readonly [MembersTypeId]: ReadonlyArray<Of[keyof Of]>;
     // (undocumented)
-    readonly decide: (states: StatesOf<Of>, command: Command) => Result.Result<Moved<Of>, Refusal | IllegalState>;
+    readonly decide: (states: StatesOf<Of>, command: Command, moment: Moment) => Result.Result<Moved<Of>, Refusal | IllegalState>;
 }
 
 // @public (undocumented)

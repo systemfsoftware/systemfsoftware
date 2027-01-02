@@ -10,6 +10,7 @@ import {
   closedWithoutClose,
   Deposit,
   deposited,
+  moment,
   NeverDeclared,
   NotOpen,
   Open,
@@ -97,8 +98,8 @@ describe('Lifecycle', () => {
   })
 
   it('Should_Refuse_When_StateIsWrittenByHand', () => {
-    expect(accounts.decide).type.toBeCallableWith(accounts.initial, Deposit.make({ amount: 1 }))
-    expect(accounts.decide).type.not.toBeCallableWith({ _tag: 'Open', balance: 5 }, Deposit.make({ amount: 1 }))
+    expect(accounts.decide).type.toBeCallableWith(accounts.initial, Deposit.make({ amount: 1 }), moment)
+    expect(accounts.decide).type.not.toBeCallableWith({ _tag: 'Open', balance: 5 }, Deposit.make({ amount: 1 }), moment)
   })
 
   it('Should_NameOnlyItsOwnRefusals_When_CommandIsDecided', () => {

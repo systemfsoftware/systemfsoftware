@@ -1,3 +1,4 @@
+import type * as DateTime from 'effect/DateTime'
 import type * as Option from 'effect/Option'
 import type * as Result from 'effect/Result'
 import type * as Schema from 'effect/Schema'
@@ -6,6 +7,11 @@ import type { IllegalState } from './Lifecycle.schema.js'
 import type { Tagged, TaggedSchema } from './TaggedData.js'
 
 export const KeepingTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Keeping')
+
+/** When a command is decided. A decision takes it as input, so that it stays pure. */
+export interface Moment {
+  readonly now: DateTime.Utc
+}
 
 /** One saved record, and how its state is read from a row and written to one. */
 export interface Kept {
@@ -37,5 +43,6 @@ export interface Keeping {
   readonly decide: (
     state: Tagged,
     command: Tagged,
+    moment: Moment,
   ) => Result.Result<{ readonly state: Tagged; readonly events: ReadonlyArray<Tagged> }, Tagged>
 }

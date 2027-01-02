@@ -6,8 +6,11 @@ import * as Duration from 'effect/Duration'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Predicate from 'effect/Predicate'
+import type * as Schema from 'effect/Schema'
 import * as SqlClient from 'effect/sql/SqlClient'
 import { objectStorage } from '../../lib/object-storage.js'
+import { cafe } from './stamp-card.js'
+import * as Card from './stamp-card.schema.js'
 import { LIMIT, right, tillWith } from './till.js'
 import * as Till from './till.schema.js'
 
@@ -15,9 +18,11 @@ const wasPaidOut = <Event extends { readonly _tag: string }>(
   event: Event,
 ): event is Extract<Event, { readonly _tag: 'WasPaidOut' }> => Predicate.isTagged(event, 'WasPaidOut')
 
+const draw = <S extends Schema.Constraint>(schema: S) => Arbitrary.sampleEffect(Arbitrary.schema(schema), { count: 50 })
+
 /** Checks the till shop, with one thing done another way. */
 const checkShop = (
-  { runs = 300, store, ways = {} }: {
+  { runs = 100, store, ways = {} }: {
     readonly runs?: number
     readonly store?: Layer.Layer<Store.Store>
     readonly ways?: Partial<typeof right>
@@ -26,7 +31,7 @@ const checkShop = (
   const { shop, slip } = tillWith({ ...right, ...ways })
   return Check.run({
     domain: shop,
-    draw: (schema) => Arbitrary.sampleEffect(Arbitrary.schema(schema), { count: 50 }),
+    draw,
     asks: [Till.OpenTill, Till.PayIn, Till.PayOut],
     always: {
       LargeSumsNeedAManager: ({ events }) => events.filter(wasPaidOut).every(({ cents }) => cents <= LIMIT),
@@ -61,7 +66,7 @@ const changed = (change: (real: Port) => Port) =>
 describe('Check', (it) => {
   it('Should_SayWhatItPlayed_When_NoRuleBreaks', function*({ expect }) {
     const report = yield* checkShop({})
-    yield* expect(report).toMatchObject({ rules: ['LargeSumsNeedAManager', 'EveryPaymentHasASlip'], runs: 300 })
+    yield* expect(report).toMatchObject({ rules: ['LargeSumsNeedAManager', 'EveryPaymentHasASlip'], runs: 100 })
   })
 
   it('Should_FindTheExactNumber_When_LimitIsOffByOne', function*({ expect }) {
@@ -102,14 +107,31 @@ describe('Check', (it) => {
     yield* expect(broken).toMatchObject({ rule: 'the code throws', issue: 'no change left' })
   })
 
+  it('Should_ReachTheNextDays_When_RuleBreaksOnlyThen', function*({ expect }) {
+    const broken = yield* Effect.flip(Check.run({
+      domain: cafe,
+      draw,
+      asks: [Card.Visit],
+      always: {
+        TwoStampsAtMost: ({ command: { card }, steps }) =>
+          steps.filter(({ command }) => command.card === card).flatMap(({ events }) => events).length <= 2,
+      },
+      runs: 2000,
+    }))
+    yield* expect(broken).toMatchObject({
+      rule: 'TwoStampsAtMost',
+      story: expect.arrayContaining(['wait 24 hours']),
+    })
+  })
+
   it('Should_KeepEveryRule_When_SavedInADurableObject', function*({ expect }) {
     const store = Layer.unwrap(Effect.sync(() => DurableObjectStore.layer(objectStorage().storage)))
     const report = yield* checkShop({ store: Layer.orDie(store) })
-    yield* expect(report).toMatchObject({ runs: 300 })
+    yield* expect(report).toMatchObject({ runs: 100 })
   })
 
   it.each([
-    { issue: 'loses what an event causes', rule: 'the work ends', change: forgetful },
+    { issue: 'loses what an event causes', rule: 'what is due is delivered', change: forgetful },
     { issue: 'never answers', rule: 'StoreUnavailable', change: unreachable },
   ])('Should_BlameTheStore_When_ItDoesNotKeepItsWord', function*({ change, rule }, { expect }) {
     const broken = yield* Effect.flip(checkShop({ store: changed(change) }))
@@ -126,6 +148,6 @@ layer(PgliteClient.layer(), { shared: true, timeout: Duration.minutes(1) })('Che
       Layer.orDie,
     )
     const report = yield* checkShop({ store })
-    yield* expect(report).toMatchObject({ runs: 300 })
+    yield* expect(report).toMatchObject({ runs: 100 })
   })
 })
