@@ -1,5 +1,43 @@
 # @systemfsoftware/effect-machine
 
+## 1.0.0-beta.5
+
+### Minor Changes
+
+- **A decision knows what time it is.** Every answer of a `Machine.record` gets `{ now }` as its third argument, so a daily limit or a deadline no longer depends on a day that the caller sends. `Store.handle` and `Store.deliver` take it from the clock. Calling `decide` yourself needs it too: `tank.decide(state, command, { now })`. `Check.run` also lets hours and days pass between commands.
+
+  Fixed: a key or an id that holds a zero character made the Postgres store unavailable for that command, and half a surrogate pair could make two keys one. Both are saved and read back exactly now. In memory and in a Durable Object, delivering a command whose id held half a surrogate pair never returned; that is fixed too. In tables that an earlier beta wrote, a key or an id with a backslash in it is no longer found.
+
+- Add `Domain`: records and processes joined into one bounded context, where every event is answered. `when` takes one entry for each event: the commands it causes, or `Domain.publish` for an event that other domains may hear. A sent command names its answer to every refusal it can get, and may be sent after a delay. These do not compile: an event nobody answers, a refusal nobody answers, a command of another domain, an answer to an event that never happens. A finished domain is a part like any other, so domains join into a bigger one that hears only what they publish. `Machine.record` and `Process` values carry the schemas of their commands and events, and the `Process` type takes its declared errors as a sixth parameter.
+
+- **A command that nobody sends does not compile.** `Domain.make` takes `asks`, the commands that may come from outside. Every other command of its parts has to be sent by an event, so a forgotten refund or deadline is now a compile error: `"Refund is sent by nobody; send it, or add it to asks"`. `Store.handle` accepts only what may be asked, so nobody outside can send a command that only an event may cause.
+
+  `Check.run` no longer takes `asks`; it sends the ones of the domain. Each step it shows a rule now has `now`, so a rule can speak of a day, and `sends`, the commands it causes and when each is `due`.
+
+  **A pretend service can no longer hide a bug from the check.** Half the time `Check.run` gives a stage of a process another answer that its `needs` schema allows, instead of the one the test gives. A rule reads what a stage was told with `heard(stage)`. It also takes `examples`, commands to start from, and it looks harder for two commands that race. A facts schema may no longer need services to be encoded.
+
+- **`Check.run` looks for the sequence of commands that breaks your domain.** Give it the domain, the commands people send and the rules that must always hold. It plays thousands of sequences on the real code, with crashes, races, late deliveries and deadlines, and fails with the shortest one it found that breaks a rule. Without any rule it still finds code that throws, a state that does not fit its schema, and an event or refusal that you declared but that never happens.
+
+  It is a search, not a proof: passing means that no sequence it played broke a rule.
+
+- Add `Process`: a whole business process as typed stages. Each stage is a tagged schema. Each step is a pure function that gets the stage before it and the facts its own stage needs, and answers with the next stage's data or a declared error. Facts are read in `gather`, the only part that does I/O, so the steps never learn where they come from. These do not compile: a skipped stage, a step that takes an earlier stage or does I/O, a stage value written by hand, a needed fact nobody gathers or a step ignores, an undeclared event or error, and a declared one that never happens. Two processes join with `andThen` when the last stage of one is the command of the next, and the result is a process again. Data that breaks its stage's schema, or a gathered fact that breaks its own, is refused as `Process.IllegalStage`.
+
+- Add `Store` and `MemoryStore`: a domain that is saved and delivered. `Store.handle(domain)` saves the new state, the answer and the commands its events cause together or not at all, and gives a repeated id its first answer. `Store.deliver(domain)` runs one waiting command; a command that fails is tried again later and holds up no other, and after ten tries `Store.aside` lists it until `Store.retry`. What a save may change is written and proved in Bend: a waiting command is never lost, and none is answered twice. `key` in `Machine.record` reads from a command which record it is for.
+
+- Add `Machine.record`: a thing with states that is saved between commands, with one answer for every state and every command. XState holds the states, refuses and moves; the types of `Machine` refuse what was forgotten. An answer gets its own state's data and ends with `State.enter(data, events)` inside `Machine.to(State)(…)`, with `Machine.stay(...events)`, or with an error that its command declares in `errors`. These do not compile: a command left unanswered in one state, a move to a state that the answer does not name, a named state that is never entered, an undeclared error or event, a declared one that never happens, and a state value written by hand. A next state that breaks its schema is refused as `Machine.IllegalState`.
+
+- Export every type that the `Machine`, `Process` and `Domain` signatures name, so each can be written down. The declaration files are now written by `@systemfsoftware/api-extractor`.
+
+- Add `PostgresStore` and `DurableObjectStore`: a domain that runs on `MemoryStore` runs on either with no change. `PostgresStore.layer` needs the `SqlClient` of `effect/sql`, and `PostgresStore.setUp` makes its tables. `DurableObjectStore.layer(ctx.storage)` makes its own tables and sets the object's alarm to the time the next command is due.
+
+- Add `Together`: one command decided over several records, all saved or none. Give each record a role and each role its command; a forgotten record does not compile, each lifecycle still decides for itself, and optional `always` rules see all records before and after.
+
+### Patch Changes
+
+- The package's README now opens with the install command, a table of its parts and how to think about them, and describes lifecycles, processes and domains before machines.
+
+- `Check.run` shows a rule the records that a refusal was decided on. When another command got in first, `before` held what that command left, so a rule such as "an account says it is not open only while it is not open" broke on a correct domain.
+
 ## 1.0.0-beta.4
 
 ### Minor Changes

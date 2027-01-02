@@ -1,5 +1,11 @@
 # @systemfsoftware/tsdown-config
 
+## 0.3.0-beta.0
+
+### Minor Changes
+
+- Add `staged-declarations`, which builds raw declarations to `temp/declarations` for `@systemfsoftware/api-extractor` to read.
+
 ## 0.2.5-beta.3
 
 ### Patch Changes

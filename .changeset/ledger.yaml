@@ -860,6 +860,21 @@
   dir: packages/effect-machine
   intents:
     - fair-monkeys-knock
+"@systemfsoftware/effect-machine@1.0.0-beta.5":
+  dir: packages/effect-machine
+  intents:
+    - decision-time
+    - domain-answers
+    - domain-asks
+    - domain-check
+    - domain-process
+    - domain-store
+    - machine-record
+    - own-api-extractor-effect-machine
+    - readme-how-to-think
+    - refusal-view
+    - sql-stores
+    - together
 "@systemfsoftware/effect-memfs@1.2.0":
   dir: packages/effect-memfs
   intents:
@@ -1956,6 +1971,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
   intents:
     - oxlint-plugins-load-without-effect
+"@systemfsoftware/oxlint-plugin-cell-architecture@8.0.0-beta.3":
+  dir: packages/oxlint-plugin/oxlint-plugin-cell-architecture
+  intents:
+    - own-api-extractor-plugins
 "@systemfsoftware/oxlint-plugin-cell-vocabulary@1.1.0":
   dir: packages/oxlint-plugins/cell-vocabulary
   intents:
@@ -2066,6 +2085,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
   intents:
     - oxlint-plugins-load-without-effect
+"@systemfsoftware/oxlint-plugin-dmmf-workflow@9.0.0-beta.9":
+  dir: packages/oxlint-plugin/oxlint-plugin-dmmf-workflow
+  intents:
+    - own-api-extractor-plugins
 "@systemfsoftware/oxlint-plugin-effect-dmmf@2.0.0":
   dir: packages/oxlint-plugins/effect-dmmf
   intents:
@@ -2236,6 +2259,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
   intents:
     - oxlint-plugins-load-without-effect
+"@systemfsoftware/oxlint-plugin-effect-platform@4.0.0-beta.3":
+  dir: packages/oxlint-plugin/oxlint-plugin-effect-platform
+  intents:
+    - own-api-extractor-plugins
 "@systemfsoftware/oxlint-plugin-effect-schema@2.0.0":
   dir: packages/oxlint-plugins/effect-schema
   intents:
@@ -2518,6 +2545,10 @@
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
     - nis-exclude-pathspecs
+"@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.14":
+  dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
+  intents:
+    - own-api-extractor-plugins
 "@systemfsoftware/oxlint-plugin-test-discipline@11.0.0-beta.2":
   dir: packages/oxlint-plugin/oxlint-plugin-test-discipline
   intents:
@@ -3834,6 +3865,10 @@
   dir: packages/toolchain/tsdown-config
   intents:
     - libraries-without-test-folders
+"@systemfsoftware/tsdown-config@0.3.0-beta.0":
+  dir: packages/toolchain/tsdown-config
+  intents:
+    - own-api-extractor-tsdown-config
 "@systemfsoftware/vitest-config@0.1.0":
   dir: packages/toolchain/vitest-config
   intents:

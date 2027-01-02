@@ -1,5 +1,11 @@
 # @systemfsoftware/oxlint-plugin-cell-architecture
 
+## 8.0.0-beta.3
+
+### Patch Changes
+
+- The published declaration file is now `dist/index.d.ts`, written by `@systemfsoftware/api-extractor`.
+
 ## 8.0.0-beta.2
 
 ### Patch Changes
