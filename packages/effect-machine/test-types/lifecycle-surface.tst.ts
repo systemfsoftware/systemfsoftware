@@ -6,6 +6,7 @@ import { describe, expect, it } from 'tstyche'
 import {
   account,
   accounts,
+  BalanceNotZero,
   closed,
   closedWithoutClose,
   Deposit,
@@ -63,6 +64,28 @@ describe('Lifecycle', () => {
     expect(
       cells({ Unopened: { ...unopened, ...deposits }, Open: open, Closed: { ...closed, ...deposits } }),
     ).type.toRaiseError('no cell answers Deposit with the error NotOpen; return it or remove it')
+  })
+
+  it('Should_Accept_When_GuardGivesTheErrorNoCellGives', () => {
+    const rows = { Unopened: unopened, Open: openNeverRefusesClose, Closed: closed }
+    const guarded = account.guards({ Close: () => BalanceNotZero.make({ balance: 1 }) })
+    expect(guarded.cells).type.toBeCallableWith(rows)
+  })
+
+  it('Should_Refuse_When_GuardMayNotGiveTheErrorNoCellGives', () => {
+    const rows = { Unopened: unopened, Open: openNeverRefusesClose, Closed: closed }
+    const perhaps: { readonly Close?: () => BalanceNotZero } = {}
+    expect(account.guards({ Close: () => undefined }).cells(rows)).type.toRaiseError(
+      'no cell answers Close with the error BalanceNotZero; return it or remove it',
+    )
+    expect(account.guards(perhaps).cells(rows)).type.toRaiseError(
+      'no cell answers Close with the error BalanceNotZero; return it or remove it',
+    )
+  })
+
+  it('Should_Refuse_When_GuardIsForNoCommandOrGivesAnotherCommandsError', () => {
+    expect(account.guards).type.not.toBeCallableWith({ Withdraw: () => undefined })
+    expect(account.guards).type.not.toBeCallableWith({ Deposit: () => BalanceNotZero.make({ balance: 1 }) })
   })
 
   it('Should_Refuse_When_CellAnswersWithTheErrorOfAnotherCommand', () => {

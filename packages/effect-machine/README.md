@@ -70,12 +70,25 @@ const answer = tank.decide(tank.initial, Pour.make({ tankId: 'north', litres: 4 
 
 `errors` says, for each command, everything that can go wrong with it; a command that is left out never refuses. `key` reads from a command which tank it is for. A cell receives only its own state's data, the command and `{ now }`, the time of the decision, and answers with the next state and its events together. Take a day or a deadline from `now` and not from the command: a caller can send any day it likes. `decide` is pure and returns a `Result`: the next state with its events, or a refusal that the command's own cells can give, or `Lifecycle.IllegalState`. `restore` reads a stored state back, and its `Result` fails with `Lifecycle.IllegalState` when the stored value is not one of the states.
 
+A rule that holds in every state is said once, in `guards`, before the cells. A guard gets the command and `{ now }`, and returns one of that command's errors, or `undefined` to go on to the cell. Who may send a command is such a rule:
+
+```typescript
+const parcel = Lifecycle.make({ ...shape, errors: { Release: [NotAnOfficer, AlreadyReleased] } })
+  .guards({ Release: ({ by }) => by === 'officer' ? undefined : NotAnOfficer.make({}) })
+  .cells({
+    Held: { Release: () => Released.enter({}, [WasReleased.make({})]) },
+    Released: { Release: () => AlreadyReleased.make({}) },
+  })
+```
+
+Written in each cell instead, the check could be forgotten in `Held`, and it would still compile because `Released` gives the error.
+
 These do not compile:
 
 - a state with no cells, or a command left undecided in one state;
 - a cell that reads data its state does not hold;
 - a cell that answers with an undeclared event, or with an error its command does not declare;
-- a declared event that no cell answers with, or an error that none of its command's cells answers with, and the message names it: dropping the sealed check from `Pour` is refused even while `Seal` still has one;
+- a declared event that no cell answers with, or an error that neither a guard nor a cell of its command answers with, and the message names it: dropping the sealed check from `Pour` is refused even while `Seal` still has one;
 - a first state that already holds data;
 - a state value written by hand instead of entered.
 
