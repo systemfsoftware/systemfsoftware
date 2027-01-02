@@ -468,7 +468,7 @@ interface Guarded<States extends AnyState$1, Command, Event, Refusals, ByGuards>
 }
 
 // @public (undocumented)
-type GuardedBy<Given> = { readonly [C in keyof Given]: Exclude<AnswerOf<Given[C]>, undefined>; };
+type GuardedBy<Given> = { readonly [C in keyof Given as undefined extends Given[C] ? never : C]: Exclude<AnswerOf<Given[C]>, undefined>; };
 
 // @public (undocumented)
 type Guards<Command, Refusals> = { readonly [C in TagOf$1<Command>]?: (command: Named<Command, C>, moment: Moment) => Refusals[C & keyof Refusals] | undefined; };

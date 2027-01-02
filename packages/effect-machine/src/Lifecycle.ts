@@ -136,7 +136,9 @@ type Guards<Command, Refusals> = {
     moment: Moment,
   ) => Refusals[C & keyof Refusals] | undefined
 }
-type GuardedBy<Given> = { readonly [C in keyof Given]: Exclude<AnswerOf<Given[C]>, undefined> }
+type GuardedBy<Given> = {
+  readonly [C in keyof Given as undefined extends Given[C] ? never : C]: Exclude<AnswerOf<Given[C]>, undefined>
+}
 
 export interface Moved<States extends AnyState, Event> {
   readonly state: Of<States>

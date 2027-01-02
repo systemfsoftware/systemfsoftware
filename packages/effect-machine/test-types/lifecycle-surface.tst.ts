@@ -70,7 +70,17 @@ describe('Lifecycle', () => {
     const rows = { Unopened: unopened, Open: openNeverRefusesClose, Closed: closed }
     const guarded = account.guards({ Close: () => BalanceNotZero.make({ balance: 1 }) })
     expect(guarded.cells).type.toBeCallableWith(rows)
-    expect(account.guards({ Close: () => undefined }).cells).type.not.toBeCallableWith(rows)
+  })
+
+  it('Should_Refuse_When_GuardMayNotGiveTheErrorNoCellGives', () => {
+    const rows = { Unopened: unopened, Open: openNeverRefusesClose, Closed: closed }
+    const perhaps: { readonly Close?: () => BalanceNotZero } = {}
+    expect(account.guards({ Close: () => undefined }).cells(rows)).type.toRaiseError(
+      'no cell answers Close with the error BalanceNotZero; return it or remove it',
+    )
+    expect(account.guards(perhaps).cells(rows)).type.toRaiseError(
+      'no cell answers Close with the error BalanceNotZero; return it or remove it',
+    )
   })
 
   it('Should_Refuse_When_GuardIsForNoCommandOrGivesAnotherCommandsError', () => {
