@@ -95,7 +95,10 @@ interface Settling extends Request<Tagged> {
   readonly sent: Option.Option<Sent>
 }
 
-const dueAt = (time: number): Until => ({ _tag: 'At', time })
+// The last moment a date can name. A command that is due later waits until somebody asks for it.
+const LAST_MOMENT = 8.64e15
+
+const dueAt = (time: number): Until => time <= LAST_MOMENT ? { _tag: 'At', time } : { _tag: 'AskedFor' }
 
 const settlerOf = (domain: ReflectedDomain) => {
   const commands = Schema.toCodecJson(Schema.Union(domain.commands))
@@ -250,7 +253,7 @@ export const retry = Effect.fnUntraced(function*(id: string) {
 })
 
 /**
- * Runs the sent command that has been due the longest. Its next try is put off before it runs, so a command that
+ * Runs one of the sent commands that have been due the longest. Its next try is put off before it runs, so a command that
  * fails or crashes never holds up another. Work outside the store may run again when it takes longer than that.
  */
 export function deliver<Command, Event, Refusals, Happens, Failure, Services>(

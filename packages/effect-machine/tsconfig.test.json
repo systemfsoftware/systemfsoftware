@@ -12,6 +12,7 @@
       "@systemfsoftware/source"
     ],
     "emitDeclarationOnly": true,
+    "types": ["node"],
     "outDir": "node_modules/.cache/tsc/test",
     "paths": {
       "xstate": ["../../repos/xstate/packages/core/src/index.ts"],
@@ -20,6 +21,7 @@
     }
   },
   "include": [
+    "lib/object-storage.ts",
     "src/**/*.test.ts",
     "tests/**/*.test.ts"
   ],
