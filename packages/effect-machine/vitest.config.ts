@@ -1,5 +1,6 @@
 import { defineConfig, sharedConfig } from '@systemfsoftware/vitest-config'
 import { fileURLToPath } from 'node:url'
+import { bend } from './lib/bend-plugin.ts'
 
 const xstateCore = fileURLToPath(new URL('../../repos/xstate/packages/core/src/index.ts', import.meta.url))
 const xstateDurable = fileURLToPath(new URL('../../repos/xstate/packages/core/src/durable/index.ts', import.meta.url))
@@ -7,6 +8,7 @@ const xstateEffect = fileURLToPath(new URL('../../repos/xstate/packages/xstate-e
 
 export default defineConfig({
   ...sharedConfig,
+  plugins: [bend],
   resolve: {
     ...sharedConfig.resolve,
     alias: [

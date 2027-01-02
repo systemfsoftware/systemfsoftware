@@ -3,6 +3,9 @@ import * as Effect from 'effect/Effect'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 import type * as Types from 'effect/Types'
+import { HandlingTypeId } from './Handling.js'
+import type { Answer, Handled } from './Handling.js'
+import { answersOf, handlerOf } from './internal/answers.js'
 import { oneTagOf, refuseSharedTag } from './internal/tagged-data.js'
 import { PartTypeId } from './Part.js'
 import type { Part, SchemaOf } from './Part.js'
@@ -107,14 +110,18 @@ export interface Following<Last, NextLast, Event, Failure, Services, Refusal> {
   readonly [PartTypeId]: Types.Covariant<Readonly<Record<string, Refusal>>>
   readonly name: string
   readonly events: ReadonlyArray<SchemaOf<Event>>
+  readonly errors: ReadonlyArray<SchemaOf<Refusal>>
   readonly run: (last: Last) => Effect.Effect<Done<NextLast, Event>, Failure, Services>
 }
 
+type FaultOf<Failure, Refusal> = Exclude<Failure, Failure & Refusal>
+
 export interface Process<Command, Last, Event, Failure, Services, Refusal>
-  extends Part<Command, Event, { readonly [Tag in TagOf<Command>]: Refusal }>
+  extends Part<Command, Event, { readonly [Tag in TagOf<Command>]: Refusal }, FaultOf<Failure, Refusal>, Services>
 {
+  readonly errors: ReadonlyArray<SchemaOf<Refusal>>
   readonly run: (command: Command) => Effect.Effect<Done<Last, Event>, Failure, Services>
-  readonly andThen: <NextLast, NextEvent, NextFailure, NextServices, NextRefusal>(
+  readonly andThen: <NextLast, NextEvent extends Tagged, NextFailure, NextServices, NextRefusal extends Tagged>(
     next: Following<Last, NextLast, NextEvent, NextFailure, NextServices, NextRefusal>,
   ) => Process<
     Command,
@@ -193,43 +200,65 @@ type ReflectedSteps = Readonly<Record<string, ReflectedStep>>
 type ReflectedEmit = (last: Tagged) => ReadonlyArray<Tagged>
 type ReflectedGathers = Readonly<Record<string, (input: Tagged) => Effect.Effect<object, Tagged>>>
 
-const processOf = <Command, Last, Event, Failure, Services, Refusal>(
-  { commands, events, name, run }: {
+const processOf = <
+  Command extends Tagged,
+  Last,
+  Event extends Tagged,
+  Failure,
+  Services,
+  Refusal extends Tagged,
+>(
+  { commands, errors, events, name, run }: {
     readonly name: string
     readonly commands: ReadonlyArray<SchemaOf<Command>>
     readonly events: ReadonlyArray<SchemaOf<Event>>
+    readonly errors: ReadonlyArray<SchemaOf<Refusal>>
     readonly run: (command: Command) => Effect.Effect<Done<Last, Event>, Failure, Services>
   },
-): Process<Command, Last, Event, Failure, Services, Refusal> => ({
-  [PartTypeId]: (refusals: never) => refusals,
-  name,
-  commands,
-  events,
-  run,
-  andThen: <NextLast, NextEvent, NextFailure, NextServices, NextRefusal>(
-    next: Following<Last, NextLast, NextEvent, NextFailure, NextServices, NextRefusal>,
-  ) =>
-    processOf<
-      Command,
-      NextLast,
-      Event | NextEvent,
-      Failure | NextFailure,
-      Services | NextServices,
-      Refusal | NextRefusal
-    >({
-      name: `${name}, then ${next.name}`,
-      commands,
-      events: [...new Set([...events, ...next.events])],
-      run: (command) =>
-        run(command).pipe(
-          Effect.flatMap(({ events: happened, stage: last }) =>
-            next.run(last).pipe(
-              Effect.map((done) => ({ stage: done.stage, events: [...happened, ...done.events] })),
-            )
+): Process<Command, Last, Event, Failure, Services, Refusal> => {
+  const answers = answersOf({ errors, events })
+  const declared = Schema.is(Schema.Union(errors))
+  const isRefusal = (failure: Failure): failure is Failure & Refusal => declared(failure)
+  const settled = (command: Command): Effect.Effect<Handled, FaultOf<Failure, Refusal>, Services> =>
+    run(command).pipe(
+      Effect.map(({ events: happened }): Answer => ({ _tag: 'Accepted', events: happened })),
+      Effect.catchIf(isRefusal, (refusal) => Effect.succeed<Answer>({ _tag: 'Refused', refusal })),
+      Effect.map((answer) => ({ answer, writes: [] })),
+    )
+  return {
+    [PartTypeId]: (refusals: never) => refusals,
+    [HandlingTypeId]: handlerOf({ commands, handle: (command) => ({ answers, run: () => settled(command) }) }),
+    name,
+    commands,
+    events,
+    errors,
+    run,
+    andThen: <NextLast, NextEvent extends Tagged, NextFailure, NextServices, NextRefusal extends Tagged>(
+      next: Following<Last, NextLast, NextEvent, NextFailure, NextServices, NextRefusal>,
+    ) =>
+      processOf<
+        Command,
+        NextLast,
+        Event | NextEvent,
+        Failure | NextFailure,
+        Services | NextServices,
+        Refusal | NextRefusal
+      >({
+        name: `${name}, then ${next.name}`,
+        commands,
+        events: [...new Set([...events, ...next.events])],
+        errors: [...new Set([...errors, ...next.errors])],
+        run: (command) =>
+          run(command).pipe(
+            Effect.flatMap(({ events: happened, stage: last }) =>
+              next.run(last).pipe(
+                Effect.map((done) => ({ stage: done.stage, events: [...happened, ...done.events] })),
+              )
+            ),
           ),
-        ),
-    }),
-})
+      }),
+  }
+}
 
 const advancerOf = ({ facts, name, schema }: AnyStage & { readonly name: string }) => {
   const tag = oneTagOf(schema)
@@ -280,6 +309,7 @@ export function make({ command: accepted, errors, events, name, stages }: Reflec
             name,
             commands: [accepted],
             events,
+            errors,
             run: (command: Tagged) =>
               advances.reduce((reached, advance) => Effect.flatMap(reached, advance), start(command)).pipe(
                 Effect.map((last) => ({ stage: last, events: emit(last) })),
@@ -297,6 +327,7 @@ export type {
   FactsOf,
   FactsTaken,
   FailuresIn,
+  FaultOf,
   GatherTable,
   IgnoredFacts,
   InputOf,

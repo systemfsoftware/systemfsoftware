@@ -33,23 +33,23 @@ Much of today's code is written by a model, faster than anyone can review it. So
 First the words of the business: commands, events and one refusal. An amount is always above zero.
 
 ```typescript
-import { Domain, Lifecycle, Process } from '@systemfsoftware/effect-machine'
-import { Result, Schema } from 'effect'
+import { Domain, Lifecycle, MemoryStore, Process, Store } from '@systemfsoftware/effect-machine'
+import { Effect, Result, Schema } from 'effect'
 
 import { askTheBank } from './bank.js' // (total: number) => Effect<{ accepted: boolean }>
 
 const Cents = Schema.Int.check(Schema.isGreaterThan(0))
 
-const Place = Schema.TaggedStruct('Place', { total: Cents })
-const Cancel = Schema.TaggedStruct('Cancel', {})
+const Place = Schema.TaggedStruct('Place', { orderId: Schema.String, total: Cents })
+const Cancel = Schema.TaggedStruct('Cancel', { orderId: Schema.String })
 const Charge = Schema.TaggedStruct('Charge', { total: Cents })
-const WasPlaced = Schema.TaggedStruct('WasPlaced', { total: Cents })
+const WasPlaced = Schema.TaggedStruct('WasPlaced', { orderId: Schema.String, total: Cents })
 const WasCancelled = Schema.TaggedStruct('WasCancelled', {})
 const WasCharged = Schema.TaggedStruct('WasCharged', { total: Cents })
 const Declined = Schema.TaggedStruct('Declined', {})
 ```
 
-An order is a lifecycle: what it can be, and its answer to every command in every state. `enter` moves to a state and says what happened; `stay` changes nothing.
+An order is a lifecycle: what it can be, and its answer to every command in every state. `key` says which order a command is for, `enter` moves to a state and says what happened, and `stay` changes nothing.
 
 ```typescript
 const Basket = Lifecycle.state(Schema.TaggedStruct('Basket', {}))
@@ -58,6 +58,7 @@ const Cancelled = Lifecycle.state(Schema.TaggedStruct('Cancelled', {}))
 
 const order = Lifecycle.make({
   name: 'Order',
+  key: ({ orderId }) => orderId,
   states: [Basket, Placed, Cancelled],
   initial: Basket,
   commands: [Place, Cancel],
@@ -65,7 +66,7 @@ const order = Lifecycle.make({
   errors: [],
 }).cells({
   Basket: {
-    Place: (_, { total }) => Placed.enter({ total }, [WasPlaced.make({ total })]),
+    Place: (_, { orderId, total }) => Placed.enter({ total }, [WasPlaced.make({ orderId, total })]),
     Cancel: () => Cancelled.enter({}, [WasCancelled.make({})]),
   },
   Placed: {
@@ -100,18 +101,21 @@ The shop joins them, and says what each event causes and what happens when that 
 
 ```typescript
 export const shop = Domain.make({ name: 'Shop', parts: [order, payment] }).when(({ send }) => ({
-  WasPlaced: ({ total }) => [
-    send({ command: Charge.make({ total }), refused: { Declined: () => [send({ command: Cancel.make({}) })] } }),
+  WasPlaced: ({ orderId, total }) => [
+    send({
+      command: Charge.make({ total }),
+      refused: { Declined: () => [send({ command: Cancel.make({ orderId }) })] },
+    }),
   ],
   WasCharged: Domain.publish,
   WasCancelled: Domain.publish,
 }))
 ```
 
-Nothing here runs by itself. You call it:
+Each part runs on its own. You call it:
 
 ```typescript
-order.decide(order.initial, Place.make({ total: 500 })) // Result: the next state and its events, or a refusal
+order.decide(order.initial, Place.make({ orderId: 'a7', total: 500 })) // Result: the next state and its events, or a refusal
 payment.run(Charge.make({ total: 500 })) // Effect: asks the bank, then the last stage and its events
 ```
 
@@ -119,8 +123,17 @@ payment.run(Charge.make({ total: 500 })) // Effect: asks the bank, then the last
 
 Leave out `refused`, and the compiler says `Property 'refused' is missing` and names `Declined`. Leave out `WasCancelled`, and it names the event.
 
+`Store` runs the whole shop. It saves the new state, the answer and the next commands together or not at all, and delivers what is due:
+
+```typescript
+const program = Effect.gen(function*() {
+  yield* Store.handle(shop)({ id: 'request-1', command: Place.make({ orderId: 'a7', total: 500 }) })
+  yield* Store.deliver(shop) // runs the Charge that WasPlaced caused
+}).pipe(Effect.provide(MemoryStore.layer))
+```
+
 > [!NOTE]
-> Saving state and delivering reactions are not part of the library yet. `shop.reactionsTo({ command, event })` returns what to send and when, and your own code sends it.
+> Memory is the only store today. A store is a plugin like the rest: a database of yours needs six calls with plain data.
 
 ## Install
 
@@ -128,7 +141,7 @@ Leave out `refused`, and the compiler says `Property 'refused' is missing` and n
 pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 ```
 
-Needs Node 24.11 or later. `@systemfsoftware/effect-machine` is in beta, and its API can change between releases. `Lifecycle`, `Process` and `Domain` come with the releases after `1.0.0-beta.4`. The parts it holds, and what each one refuses, are in [its README](packages/effect-machine).
+Needs Node 24.11 or later. `@systemfsoftware/effect-machine` is in beta, and its API can change between releases. `Lifecycle`, `Process`, `Domain` and `Store` come with the releases after `1.0.0-beta.4`. The parts it holds, and what each one refuses, are in [its README](packages/effect-machine).
 
 ## The rules in detail
 

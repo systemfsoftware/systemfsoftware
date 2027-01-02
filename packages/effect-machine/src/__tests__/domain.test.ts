@@ -15,6 +15,7 @@ const tank = Lifecycle.make({
   name: 'Tank',
   states: [Empty, Sealed],
   initial: Empty,
+  key: () => 'only',
   commands: [Seal],
   events: [WasSealed],
   errors: [TankSealed],

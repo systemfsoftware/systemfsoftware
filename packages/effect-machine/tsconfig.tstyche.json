@@ -8,6 +8,7 @@
     "composite": false,
     "noEmit": true,
     "tsBuildInfoFile": "node_modules/.cache/tsconfig.tstyche.tsbuildinfo",
+    "allowArbitraryExtensions": true,
     "customConditions": [
       "@systemfsoftware/source"
     ],

@@ -39,6 +39,10 @@ runs:
       if: inputs.lane == 'static'
     - uses: ./.github/actions/stryker-from-flake
       if: inputs.lane == 'static'
+    - name: Bend from the flake, for packages/effect-machine/src/save-rule
+      if: inputs.lane == 'static'
+      shell: bash -e {0}
+      run: echo "$(nix build --no-link --print-out-paths .#bend)/bin" >> "$GITHUB_PATH"
     - name: dprint from the flake
       if: inputs.lane == 'static'
       shell: bash -e {0}
@@ -224,6 +228,10 @@ runs:
       if: inputs.lane == 'test'
     - uses: ./.github/actions/stryker-from-flake
       if: inputs.lane == 'test'
+    - name: Bend from the flake, for packages/effect-machine/src/save-rule
+      if: inputs.lane == 'test'
+      shell: bash -e {0}
+      run: echo "$(nix build --no-link --print-out-paths .#bend)/bin" >> "$GITHUB_PATH"
     - uses: denoland/setup-deno@v2
       if: inputs.lane == 'test'
     - name: Turbo cache
