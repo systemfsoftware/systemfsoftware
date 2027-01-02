@@ -3,6 +3,7 @@ import * as Match from 'effect/Match'
 import * as Predicate from 'effect/Predicate'
 import type { Move, RecordName, Until, Waiting } from '../Store.js'
 import { idsOf, mayTake, settle } from './keeping.js'
+import { toNameText } from './name-text.schema.js'
 import type { Rows } from './save-rule.js'
 import type { Found, Save, WaitingRows } from './tables.schema.js'
 
@@ -81,11 +82,12 @@ export const waitingOf = ({ due, ...row }: typeof WaitingRows.Type[number]): Wai
 })
 
 /** @internal */
-export const answerWith = (id: string): Line => line`select asked, answer from domain_answer where id = ${id}`
+export const answerWith = (id: string): Line =>
+  line`select asked, answer from domain_answer where id = ${toNameText(id)}`
 
 /** @internal */
 export const recordAt = ({ key, record }: RecordName): Line =>
-  line`select version, state from domain_record where record = ${record} and key = ${key}`
+  line`select version, state from domain_record where record = ${toNameText(record)} and key = ${toNameText(key)}`
 
 /** @internal */
 export const dueBy = (now: number): Line =>
@@ -156,18 +158,21 @@ export const saving = (batch: Save): Change<'Saved' | 'Stale' | 'Clash'> => {
 }
 
 /** @internal */
-export const moving = (move: Move): Change<'Moved' | 'Stale'> => ({
-  names: [`id ${move.id}`],
-  reads: waitingWith([move.id]),
-  decide: (found) =>
-    mayTake({ move, rows: rowsOf(found) })
-      ? {
-        answer: 'Moved',
-        writes: [
-          line`update domain_waiting set tries = ${move.turn.tries}, due = ${
-            dueOf(move.turn.until)
-          } where id = ${move.id}`,
-        ],
-      }
-      : { answer: 'Stale', writes: [] },
-})
+export const moving = ({ id: name, ...rest }: Move): Change<'Moved' | 'Stale'> => {
+  const move = { ...rest, id: toNameText(name) }
+  return {
+    names: [`id ${move.id}`],
+    reads: waitingWith([move.id]),
+    decide: (found) =>
+      mayTake({ move, rows: rowsOf(found) })
+        ? {
+          answer: 'Moved',
+          writes: [
+            line`update domain_waiting set tries = ${move.turn.tries}, due = ${
+              dueOf(move.turn.until)
+            } where id = ${move.id}`,
+          ],
+        }
+        : { answer: 'Stale', writes: [] },
+  }
+}

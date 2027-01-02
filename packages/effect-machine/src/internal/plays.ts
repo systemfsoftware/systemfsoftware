@@ -18,7 +18,8 @@ export type Play =
     readonly crash?: Crash | undefined
   }
   | { readonly _tag: 'Deliver'; readonly pick: number; readonly crash?: Crash | undefined }
-  | { readonly _tag: 'Wait' }
+  /** Until the next command is due, or for some hours. */
+  | { readonly _tag: 'Wait'; readonly hours?: number }
 
 const stopped = (crash: Crash | undefined) => crash === undefined ? '' : `; the worker stops ${crash} the save`
 
@@ -30,7 +31,7 @@ export const sayPlay = Match.typeTags<Play>()({
     }${stopped(crash)}`,
   Deliver: ({ crash, pick }) =>
     `deliver ${pick === 0 ? 'the longest due command' : 'another due command'}${stopped(crash)}`,
-  Wait: () => 'wait until a command is due',
+  Wait: ({ hours }) => hours === undefined ? 'wait until a command is due' : `wait ${hours} hours`,
 })
 
 /**

@@ -1,5 +1,6 @@
 import { Lifecycle } from '@systemfsoftware/effect-machine'
 import { describe } from '@systemfsoftware/vitest'
+import * as DateTime from 'effect/DateTime'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 import * as Schemas from './tank.schema.js'
@@ -32,13 +33,14 @@ const tank = Lifecycle.make({
   Sealed: { Pour: tankSealed, Seal: tankSealed },
 })
 
+const noon = { now: DateTime.makeUnsafe('2027-01-02T12:00:00Z') }
 const pour = (litres: number) => Pour.make({ litres })
 const seal = () => Seal.make({})
 
 const after = (...commands: ReadonlyArray<typeof Schemas.TankCommand.Type>) =>
   commands.reduce(
-    (answer, command) => answer.pipe(Result.flatMap(({ state }) => tank.decide(state, command))),
-    tank.decide(tank.initial, seal()),
+    (answer, command) => answer.pipe(Result.flatMap(({ state }) => tank.decide(state, command, noon))),
+    tank.decide(tank.initial, seal(), noon),
   )
 
 const isIllegalState = Schema.is(Lifecycle.IllegalState)
@@ -87,7 +89,7 @@ describe('Lifecycle', (it) => {
 
   it('Should_GoOnFromTheStoredState_When_RestoredStateIsGivenACommand', function*({ expect }) {
     const restored = tank.restore({ _tag: 'Filling', litres: 2, capacity: 10 })
-    const answer = restored.pipe(Result.flatMap((state) => tank.decide(state, pour(3))))
+    const answer = restored.pipe(Result.flatMap((state) => tank.decide(state, pour(3), noon)))
     yield* expect(answer).toEqual(
       Result.succeed({ state: { _tag: 'Filling', litres: 5, capacity: 10 }, events: [Poured.make({ litres: 3 })] }),
     )

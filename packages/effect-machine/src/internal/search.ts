@@ -163,7 +163,7 @@ export const searchOver = (
     return (past: Past): Play | undefined => {
       left -= 1
       if (left < 0) return undefined
-      const { now, scene: { waiting }, worked } = past
+      const { now, plays, scene: { waiting }, worked } = past
       const due = [...waiting.values()].filter((each) => dueTime(each) <= now).length
       if (due > 0 && dice.chance(0.5)) return { _tag: 'Deliver', pick: dice.below(due + 1), crash: crash() }
       const command = repeats.length === 0 && dice.chance(0.2) ? dice.some(worked.slice(-6)) : undefined
@@ -174,6 +174,7 @@ export const searchOver = (
       const repeat = repeats.pop()
       if (repeat !== undefined) return repeat
       if (waiting.size > due && dice.chance(due === 0 ? 0.15 : 0.1)) return { _tag: 'Wait' }
+      if (plays.length > 0 && dice.chance(0.04)) return { _tag: 'Wait', hours: dice.pick([1, 24]) }
       return {
         _tag: 'Ask',
         asks: askOf(past),

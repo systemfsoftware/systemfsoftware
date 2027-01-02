@@ -9,13 +9,13 @@ import { answersOf, handlerOf } from './internal/answers.js'
 import { decidedOver } from './internal/decided.js'
 import { oneTagOf, refuseSharedTag } from './internal/tagged-data.js'
 import { KeepingTypeId, OutlineTypeId } from './Keeping.js'
-import type { Keeping, Kept, Outline } from './Keeping.js'
+import type { Keeping, Kept, Moment, Outline } from './Keeping.js'
 import { IllegalState } from './Lifecycle.schema.js'
 import { PartTypeId } from './Part.js'
 import type { Part } from './Part.js'
 import type { AnswerOf, DataOf, Named, OneTag, StateSchema, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
 
-export type { Keeping, KeepingTypeId, Kept } from './Keeping.js'
+export type { Keeping, KeepingTypeId, Kept, Moment } from './Keeping.js'
 export { IllegalState } from './Lifecycle.schema.js'
 
 export type {
@@ -80,6 +80,7 @@ type Table<States extends AnyState, Command, Event, Refusal> = {
     readonly [C in TagOf<Command>]: (
       state: Of<StateNamed<States, S>>,
       command: Named<Command, C>,
+      moment: Moment,
     ) => Move<States['schema'], Event> | Stay<Event> | Refusal
   }
 }
@@ -120,6 +121,7 @@ export interface Lifecycle<States extends AnyState, Command, Event, Refusals>
     this: void,
     state: Of<States>,
     command: C,
+    moment: Moment,
   ): Result.Result<Moved<States, Event>, Refusals[TagOf<C> & keyof Refusals] | IllegalState>
   restore<Row>(this: void, stored: Row): Result.Result<Of<States>, IllegalState>
 }
@@ -153,7 +155,7 @@ export interface Declared<States extends AnyState, Command, Event, Refusal> {
 }
 
 type ReflectedChange = Move<StateSchema, Tagged> | Stay<Tagged>
-type ReflectedCell = (state: Tagged, command: Tagged) => ReflectedChange | Tagged
+type ReflectedCell = (state: Tagged, command: Tagged, moment: Moment) => ReflectedChange | Tagged
 type ReflectedCells = Readonly<Record<string, Readonly<Record<string, ReflectedCell>>>>
 
 interface ReflectedShape {
@@ -206,8 +208,8 @@ export function make({ commands, errors, events, initial, key, name, states }: R
   return {
     cells: (cells: ReflectedCells) => {
       const table = new Map(Object.entries(cells).map(([tag, row]) => [tag, new Map(Object.entries(row))]))
-      const decide = (current: Tagged, command: Tagged) => {
-        const answer = table.get(current._tag)?.get(command._tag)?.(current, command)
+      const decide = (current: Tagged, command: Tagged, moment: Moment) => {
+        const answer = table.get(current._tag)?.get(command._tag)?.(current, command, moment)
         if (answer === undefined) {
           return Result.fail(illegal({ message: `${current._tag} has no cell for ${command._tag}` }))
         }
@@ -225,9 +227,9 @@ export function make({ commands, errors, events, initial, key, name, states }: R
         const record = recordFor(command)
         return decidedOver({
           records: [record],
-          decide: (states) =>
+          decide: (states, moment) =>
             Result.map(
-              decide(Option.getOrElse(HashMap.get(states, record.name), () => first.success), command),
+              decide(Option.getOrElse(HashMap.get(states, record.name), () => first.success), command, moment),
               ({ events: happened, state: next }) => ({ states: HashMap.make([record.name, next]), events: happened }),
             ),
         })

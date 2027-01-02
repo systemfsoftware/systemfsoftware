@@ -1,4 +1,5 @@
 import * as Schema from 'effect/Schema'
+import { Name } from './name-text.schema.js'
 
 const Stored = Schema.fromJsonString(Schema.Json)
 
@@ -33,14 +34,14 @@ const StoredTrail = Schema.fromJsonString(Schema.Struct({
  * @internal
  */
 export const Save = Schema.Struct({
-  id: Schema.String,
+  id: Name,
   asked: Stored,
   answer: Stored,
   writes: Schema.Array(
-    Schema.Struct({ record: Schema.String, key: Schema.String, version: Schema.Finite, state: Stored }),
+    Schema.Struct({ record: Name, key: Name, version: Schema.Finite, state: Stored }),
   ),
   causes: Schema.Array(Schema.Struct({
-    id: Schema.String,
+    id: Name,
     until: Schema.Union([
       Schema.TaggedStruct('At', { time: Schema.Finite }),
       Schema.TaggedStruct('AskedFor', {}),
@@ -55,7 +56,7 @@ export type Save = typeof Save.Encoded
 
 /** @internal */
 export const WaitingRows = Schema.Array(Schema.Struct({
-  id: Schema.String,
+  id: Name,
   tries: Schema.Finite,
   due: Schema.NullOr(Schema.Finite),
   command: Stored,
