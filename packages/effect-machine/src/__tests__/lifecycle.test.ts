@@ -19,7 +19,7 @@ const tank = Lifecycle.make({
   key: () => 'only',
   commands: [Pour, Seal],
   events: [Poured, WasSealed],
-  errors: [TankSealed],
+  errors: { Pour: [TankSealed], Seal: [TankSealed] },
 }).cells({
   Empty: {
     Pour: (_, { litres }) => Filling.enter({ litres, capacity: 10 }, [Poured.make({ litres })]),
@@ -104,7 +104,7 @@ describe('Lifecycle', (it) => {
         key: () => 'only',
         commands: [],
         events: [],
-        errors: [],
+        errors: {},
       })
     yield* expect(declare).toThrow('lifecycle "Twin": two states share the _tag "Empty"')
   })

@@ -31,7 +31,11 @@ export const tillWith = (ways: typeof right) => {
     initial: Shut,
     commands: [Till.OpenTill, Till.PayIn, Till.PayOut],
     events: [Till.WasOpened, Till.WasPaidIn, Till.WasPaidOut],
-    errors: [Till.IsShut, Till.IsOpen, Till.TooLittle, Till.NeedsManager],
+    errors: {
+      OpenTill: [Till.IsOpen],
+      PayIn: [Till.IsShut],
+      PayOut: [Till.IsShut, Till.TooLittle, Till.NeedsManager],
+    },
   }).cells({
     Shut: {
       OpenTill: () => Open.enter({ cents: 0 }, [Till.WasOpened.make({})]),
@@ -55,7 +59,7 @@ export const tillWith = (ways: typeof right) => {
     initial: Blank,
     commands: [Till.Print],
     events: [Till.WasPrinted],
-    errors: [],
+    errors: {},
   }).cells({
     Blank: { Print: (_, { cents }) => Printed.enter({ cents }, [Till.WasPrinted.make({ cents })]) },
     Printed: { Print: (_, { cents }) => Printed.enter({ cents }, [Till.WasPrinted.make({ cents })]) },

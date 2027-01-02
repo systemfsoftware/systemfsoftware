@@ -14,7 +14,7 @@ export const customer = Lifecycle.make({
   key: ({ customerId }) => customerId,
   commands: [People.Enroll, People.Rename],
   events: [People.WasEnrolled, People.WasRenamed],
-  errors: [People.AlreadyRegistered, People.NotRegistered],
+  errors: { Enroll: [People.AlreadyRegistered], Rename: [People.NotRegistered] },
 }).cells({
   Unknown: {
     Enroll: (_, { username }) => Registered.enter({ username }, [People.WasEnrolled.make({ username })]),
@@ -33,7 +33,7 @@ export const username = Lifecycle.make({
   key: ({ username }) => username,
   commands: [People.Claim, People.Release],
   events: [People.WasClaimed, People.WasReleased],
-  errors: [People.NameTaken],
+  errors: { Claim: [People.NameTaken] },
 }).cells({
   Free: {
     Claim: (_, { customerId }) => Held.enter({ by: customerId }, [People.WasClaimed.make({ by: customerId })]),

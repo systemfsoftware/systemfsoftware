@@ -1,3 +1,4 @@
+import * as Arr from 'effect/Array'
 import type * as Brand from 'effect/Brand'
 import * as HashMap from 'effect/HashMap'
 import * as Option from 'effect/Option'
@@ -13,7 +14,17 @@ import type { Keeping, Kept, Moment, Outline } from './Keeping.js'
 import { IllegalState } from './Lifecycle.schema.js'
 import { PartTypeId } from './Part.js'
 import type { Part } from './Part.js'
-import type { AnswerOf, DataOf, Named, OneTag, StateSchema, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
+import type {
+  AnswerOf,
+  DataOf,
+  Leftover,
+  Named,
+  OneTag,
+  StateSchema,
+  Tagged,
+  TaggedSchema,
+  TagOf,
+} from './TaggedData.js'
 
 export type { Keeping, KeepingTypeId, Kept, Moment } from './Keeping.js'
 export { IllegalState } from './Lifecycle.schema.js'
@@ -75,13 +86,13 @@ export const stay = <const Events extends ReadonlyArray<Tagged>>(...events: Even
   events,
 })
 
-type Table<States extends AnyState, Command, Event, Refusal> = {
+type Table<States extends AnyState, Command, Event, Refusals> = {
   readonly [S in TagOfState<States>]: {
     readonly [C in TagOf<Command>]: (
       state: Of<StateNamed<States, S>>,
       command: Named<Command, C>,
       moment: Moment,
-    ) => Move<States['schema'], Event> | Stay<Event> | Refusal
+    ) => Move<States['schema'], Event> | Stay<Event> | Refusals[C & keyof Refusals]
   }
 }
 
@@ -95,17 +106,29 @@ type AnyChange = { readonly [ChangeTypeId]: 'Move' | 'Stay' }
 type RefusalIn<Answer> = Exclude<Answer, AnyChange>
 type EventIn<Answer> = Answer extends AnyChange & { readonly events: ReadonlyArray<infer Event> } ? Event : never
 
-export type RefusalsIn<Cells, Command> = {
-  readonly [C in TagOf<Command>]: RefusalIn<AnswersTo<Cells, C>>
+type ErrorTable = Readonly<Record<string, ReadonlyArray<TaggedSchema>>>
+
+export type RefusalsOf<Errors, Command> = {
+  readonly [C in TagOf<Command>]: C extends keyof Errors
+    ? Errors[C] extends ReadonlyArray<infer One extends TaggedSchema> ? One['Type'] : never
+    : never
 }
 
-type NeverAnswered<Word extends string, Declared, Used> = [Exclude<TagOf<Declared>, TagOf<Used>>] extends [never]
-  ? object
-  : {
-    readonly [
-      Tag in Exclude<TagOf<Declared>, TagOf<Used>> as `no cell answers with the ${Word} ${Tag}; return it or remove it`
-    ]: never
-  }
+type NeverRecorded<Event, Cells> = {
+  readonly [
+    Tag in Exclude<
+      TagOf<Event>,
+      TagOf<EventIn<AnswersIn<Cells>>>
+    > as `no cell answers with the event ${Tag}; return it or remove it`
+  ]: never
+}
+
+type NeverRefused<Refusals, Cells> = {
+  readonly [C in keyof Refusals & string]: `no cell answers ${C} with the error ${Exclude<
+    TagOf<Refusals[C]>,
+    TagOf<RefusalIn<AnswersTo<Cells, C>>>
+  >}; return it or remove it`
+}[keyof Refusals & string]
 
 export interface Moved<States extends AnyState, Event> {
   readonly state: Of<States>
@@ -134,7 +157,7 @@ interface Shape<
   States extends ReadonlyArray<AnyState>,
   Commands extends ReadonlyArray<TaggedSchema>,
   Events extends ReadonlyArray<TaggedSchema>,
-  Errors extends ReadonlyArray<TaggedSchema>,
+  Errors extends ErrorTable,
 > {
   readonly name: string
   readonly states: States
@@ -142,16 +165,15 @@ interface Shape<
   readonly key: (command: NoInfer<Commands[number]['Type']>) => string
   readonly commands: Commands
   readonly events: Events
-  readonly errors: Errors
+  readonly errors:
+    & Errors
+    & Leftover<Exclude<keyof Errors, TagOf<NoInfer<Commands[number]['Type']>>>, 'is not a command of this lifecycle'>
 }
 
-export interface Declared<States extends AnyState, Command, Event, Refusal> {
-  readonly cells: <Cells extends Table<States, Command, Event, Refusal>>(
-    cells:
-      & Cells
-      & NeverAnswered<'event', Event, EventIn<AnswersIn<Cells>>>
-      & NeverAnswered<'error', Refusal, RefusalIn<AnswersIn<Cells>>>,
-  ) => Lifecycle<States, Command, Event, RefusalsIn<Cells, Command>>
+export interface Declared<States extends AnyState, Command, Event, Refusals> {
+  readonly cells: <Cells extends Table<States, Command, Event, Refusals>>(
+    cells: Cells & NeverRecorded<Event, Cells> & { readonly [Word in NeverRefused<Refusals, Cells>]: never },
+  ) => Lifecycle<States, Command, Event, Refusals>
 }
 
 type ReflectedChange = Move<StateSchema, Tagged> | Stay<Tagged>
@@ -165,7 +187,7 @@ interface ReflectedShape {
   readonly key: (command: Tagged) => string
   readonly commands: ReadonlyArray<TaggedSchema>
   readonly events: ReadonlyArray<TaggedSchema>
-  readonly errors: ReadonlyArray<TaggedSchema>
+  readonly errors: ErrorTable
 }
 
 const isChange = (answer: ReflectedChange | Tagged): answer is ReflectedChange =>
@@ -177,12 +199,18 @@ export function make<
   const States extends ReadonlyArray<AnyState>,
   const Commands extends ReadonlyArray<TaggedSchema>,
   const Events extends ReadonlyArray<TaggedSchema>,
-  const Errors extends ReadonlyArray<TaggedSchema>,
+  const Errors extends ErrorTable,
 >(
   shape: Shape<States, Commands, Events, Errors>,
-): Declared<States[number], Commands[number]['Type'], Events[number]['Type'], Errors[number]['Type']>
-export function make({ commands, errors, events, initial, key, name, states }: ReflectedShape): object {
+): Declared<
+  States[number],
+  Commands[number]['Type'],
+  Events[number]['Type'],
+  RefusalsOf<Errors, Commands[number]['Type']>
+>
+export function make({ commands, errors: errorsOf, events, initial, key, name, states }: ReflectedShape): object {
   const owner = `lifecycle "${name}"`
+  const errors = Arr.dedupe(Object.values(errorsOf).flat())
   refuseSharedTag({ owner, kind: 'states', schemas: states.map(({ schema }) => schema) })
   refuseSharedTag({ owner, kind: 'commands', schemas: commands })
   refuseSharedTag({ owner, kind: 'events', schemas: events })
@@ -271,9 +299,11 @@ export type {
   AnyState,
   Change,
   ChangeTypeId,
+  ErrorTable,
   EventIn,
   Made,
-  NeverAnswered,
+  NeverRecorded,
+  NeverRefused,
   RefusalIn,
   Shape,
   StateNamed,
