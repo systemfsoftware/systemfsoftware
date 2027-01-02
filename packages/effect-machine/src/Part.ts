@@ -2,6 +2,7 @@ import type * as Schema from 'effect/Schema'
 import type * as Types from 'effect/Types'
 import type { Top } from './Failure.js'
 import type { Handler, HandlingTypeId } from './Handling.js'
+import type { Outline, OutlineTypeId } from './Keeping.js'
 import type { Storable, Tagged, TagOf } from './TaggedData.js'
 
 export const PartTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Part')
@@ -15,6 +16,7 @@ export type SchemaOf<T> = Schema.Constraint & Storable & { readonly Type: T }
 export interface Part<Command, Event, Refusals, Failure, Services> {
   readonly [PartTypeId]: Types.Covariant<Refusals>
   readonly [HandlingTypeId]: Handler<Failure, Services>
+  readonly [OutlineTypeId]: Outline
   readonly name: string
   readonly commands: ReadonlyArray<SchemaOf<Command>>
   readonly events: ReadonlyArray<SchemaOf<Event>>

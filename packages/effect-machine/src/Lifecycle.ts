@@ -8,8 +8,8 @@ import { HandlingTypeId } from './Handling.js'
 import { answersOf, handlerOf } from './internal/answers.js'
 import { decidedOver } from './internal/decided.js'
 import { oneTagOf, refuseSharedTag } from './internal/tagged-data.js'
-import { KeepingTypeId } from './Keeping.js'
-import type { Keeping, Kept } from './Keeping.js'
+import { KeepingTypeId, OutlineTypeId } from './Keeping.js'
+import type { Keeping, Kept, Outline } from './Keeping.js'
 import { IllegalState } from './Lifecycle.schema.js'
 import { PartTypeId } from './Part.js'
 import type { Part } from './Part.js'
@@ -232,10 +232,16 @@ export function make({ commands, errors, events, initial, key, name, states }: R
             ),
         })
       }
-      return {
+      const keeping: Keeping = {
+        errors,
+        restore: (stored) => Result.mapError(readSaved(stored), illegal),
+        recordFor,
+        decide,
+      }
+      const lifecycle = {
         [PartTypeId]: (refusals: never) => refusals,
         [HandlingTypeId]: handlerOf({ commands, handle: (command) => ({ answers, run: run(command) }) }),
-        [KeepingTypeId]: { errors, recordFor, decide },
+        [KeepingTypeId]: keeping,
         name,
         commands,
         events,
@@ -243,6 +249,9 @@ export function make({ commands, errors, events, initial, key, name, states }: R
         decide,
         restore: <Row>(stored: Row) => read(stored).pipe(Result.mapError(illegal)),
       }
+      return Object.assign(lifecycle, {
+        [OutlineTypeId]: { keeps: [{ record: name, lifecycle, commands, keeping }], events, errors } satisfies Outline,
+      })
     },
   }
 }

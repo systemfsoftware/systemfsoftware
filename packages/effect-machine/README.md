@@ -13,16 +13,17 @@ Needs `effect` 4 and Node 24.11 or later. `Lifecycle`, `Process`, `Domain` and `
 
 ## The parts
 
-| Part        | Use it for                                                                                   |
-| ----------- | -------------------------------------------------------------------------------------------- |
-| `Lifecycle` | a thing with states, and its answer to every command in each                                 |
-| `Process`   | work that goes through typed stages, with the outside facts gathered apart from the steps    |
-| `Together`  | one command that changes several records, all of them or none                                |
-| `Domain`    | lifecycles and processes joined, with what each event and each refusal causes                |
-| `Store`     | saving what a domain decides, and delivering the commands its events cause                   |
-| `Workflow`  | one pure decision: decoded data in, one of a closed set of outcomes or a typed error out     |
-| `Machine`   | a program that waits on outside work, a signal or a deadline                                 |
-| `Failure`   | passing a failure on with its cause, reporting lost optional work, and marking your own bugs |
+| Part        | Use it for                                                                                    |
+| ----------- | --------------------------------------------------------------------------------------------- |
+| `Lifecycle` | a thing with states, and its answer to every command in each                                  |
+| `Process`   | work that goes through typed stages, with the outside facts gathered apart from the steps     |
+| `Together`  | one command that changes several records, all of them or none                                 |
+| `Domain`    | lifecycles and processes joined, with what each event and each refusal causes                 |
+| `Store`     | saving what a domain decides, and delivering the commands its events cause                    |
+| `Check`     | playing many sequences of commands in a test, and showing the shortest one that breaks a rule |
+| `Workflow`  | one pure decision: decoded data in, one of a closed set of outcomes or a typed error out      |
+| `Machine`   | a program that waits on outside work, a signal or a deadline                                  |
+| `Failure`   | passing a failure on with its cause, reporting lost optional work, and marking your own bugs  |
 
 ## How to think about them
 
@@ -240,6 +241,49 @@ class Sales extends DurableObject {
 **Something else.** `Store.Store` is the port: six calls with plain data.
 
 What one save may change is a rule of its own, written in [Bend](https://github.com/systemfsoftware/bend), a language whose compiler checks proofs. [`LAWS.bend`](src/save-rule/LAWS.bend) says what is proved for every number of workers and every order of saves: a waiting command is never lost, and none is answered twice or waits after its answer. The compiled rule is the code that all three stores run. The proof covers that rule. It does not cover the code around it, which has to read and write the rows in one transaction.
+
+## Checking a domain
+
+`Check.run` plays thousands of sequences of commands on the real code, in a test. You say what must always hold; it answers with the shortest sequence it found that breaks it.
+
+```typescript
+const checked = Check.run({
+  domain: shop,
+  draw: (schema) => Arbitrary.sampleEffect(Arbitrary.schema(schema), { count: 50 }),
+  asks: [OpenTill, PayIn, PayOut],
+  always: {
+    LargeSumsNeedAManager: ({ events }) =>
+      events.every((event) => event._tag !== 'WasPaidOut' || event.cents <= 50_000),
+  },
+  atRest: {
+    EveryPaymentHasASlip: ({ records, steps }) =>
+      steps.flatMap(({ events }) => events).every((event) =>
+        event._tag !== 'WasPaidOut' || records.get(slip, event.slip)._tag === 'Printed'
+      ),
+  },
+})
+```
+
+A failure reads as a story:
+
+```text
+LargeSumsNeedAManager: does not hold after PayOut
+  1. ask {"_tag":"OpenTill","till":"c"}
+  2. ask {"_tag":"PayIn","till":"c","cents":154234}
+  3. ask {"_tag":"PayOut","till":"c","slip":"1w61uFT","cents":50001}
+  seed "check"
+```
+
+- **`asks`** are the commands people send. The others run only when an event causes them.
+- **`always`** is asked after every save. **`atRest`** is asked once everything has been delivered and a week has passed.
+- **`draw`** makes values of a schema. Your test passes it, because this library ships no generator.
+- **Without any rule** it already fails when the code throws, when a state does not fit its schema, when commands never stop causing commands, and when an event or refusal you declared never happens (`NeverHappened`).
+
+It also does what goes wrong in production: a worker stops just before or just after a save, another command for the same record gets in first, deliveries come out of order, and time moves to the next deadline. For every number in a command it looks for the exact point where the answer changes, and plays both sides of it.
+
+Pass `store` to play the rarest sequences again on a real one, such as `PostgresStore.layer`. The search itself runs in memory.
+
+**This is a search, not a proof.** Passing means that no sequence it played broke a rule, and `Check.Report` says how many it played. It does not send the same command twice with one id; that rule is the store's, and its save rule is proved.
 
 ## Decisions
 

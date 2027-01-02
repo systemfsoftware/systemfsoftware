@@ -7,6 +7,8 @@ import { HandlingTypeId } from './Handling.js'
 import type { Handling } from './Handling.js'
 import { tagsOf } from './internal/schema-tags.js'
 import { refuseSharedName, refuseSharedTag } from './internal/tagged-data.js'
+import { OutlineTypeId } from './Keeping.js'
+import type { Outline } from './Keeping.js'
 import { MembersTypeId, PartTypeId, SentTypeId } from './Part.js'
 import type {
   AnyPart,
@@ -22,6 +24,7 @@ import type {
 import type { Leftover, Named, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
 
 export type { Answer, Handled, Handler, Handling, HandlingTypeId, Read } from './Handling.js'
+export type { Outline, OutlineTypeId } from './Keeping.js'
 export type {
   AnyPart,
   CommandIn,
@@ -172,6 +175,13 @@ export function make({ name, parts }: ReflectedShape): object {
   refuseSharedTag({ owner, kind: 'commands', schemas: commands })
   refuseSharedTag({ owner, kind: 'events', schemas: events })
 
+  const outlines = parts.map((part) => part[OutlineTypeId])
+  const outline: Outline = {
+    keeps: outlines.flatMap(({ keeps }) => keeps.map((kept) => ({ ...kept, record: `${name}/${kept.record}` }))),
+    events: outlines.flatMap(({ events: own }) => own),
+    errors: outlines.flatMap(({ errors }) => errors),
+  }
+
   return {
     when: (react: (to: { readonly send: typeof send }) => ReflectedTable) => {
       const table = react({ send })
@@ -186,6 +196,7 @@ export function make({ name, parts }: ReflectedShape): object {
         name,
         commands,
         events: events.filter((event) => tagsOf(event).some((tag) => table[tag] === publish)),
+        [OutlineTypeId]: outline,
         reactionsTo: (happened: Happened<Tagged, Tagged>) =>
           parts.filter((part) => carries(part.commands, happened.command)).flatMap((part) => [
             ...part.reactionsTo?.(happened) ?? [],
