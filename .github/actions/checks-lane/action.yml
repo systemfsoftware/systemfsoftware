@@ -2,7 +2,7 @@ name: systemfsoftware checks lane
 description: systemfsoftware's steps for each phase of reusable-checks.yml
 inputs:
   lane:
-    description: plan, static, gritlint, layers, bakeoff, test, test-after, timings, gate or docs
+    description: plan, static, gritlint, layers, bakeoff, bakeoff-practice, test, test-after, timings, gate or docs
     required: true
   job:
     description: The test job from the plan, as JSON
@@ -77,7 +77,7 @@ runs:
           exit 1
         fi
     - uses: ./.github/actions/install-deps
-      if: inputs.lane == 'layers' || inputs.lane == 'bakeoff'
+      if: inputs.lane == 'layers' || startsWith(inputs.lane, 'bakeoff')
     - uses: cachix/install-nix-action@v31
       with:
         extra_nix_config: |

@@ -167,8 +167,7 @@
       "dependsOn": [
         "build"
       ],
-      "outputLogs": "full",
-      "cache": false
+      "outputLogs": "full"
     },
     "lint:tsgo": {
       "inputs": [

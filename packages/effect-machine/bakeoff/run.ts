@@ -27,6 +27,12 @@ const DOMAINS: ReadonlyArray<DomainName> = ['bank', 'order-taking']
 const STORES = ['memory', 'postgres', 'durable-object']
 const AT_LEAST = Duration.minutes(10)
 
+// A refusal by the types, and not a file that is missing, a setting that is wrong or an edit that does not parse.
+const refusedByTypes = (said: string) => {
+  const codes = [...said.matchAll(/\): error TS(\d+):/g)].map(([, code]) => Number(code))
+  return codes.length > 0 && codes.every((code) => code >= 2000 && (code < 5000 || code >= 7000) && code !== 2307)
+}
+
 const sha256 = (text: string) =>
   Effect.map(
     Effect.promise(() => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))),
@@ -46,7 +52,20 @@ const contest = Effect.fnUntraced(function*({ jobs, list, only, opponent }: {
     ? yield* Schema.decodeEffect(UnseenBugs)(yield* fs.readFileString(path.join(here, 'unseen-bugs.json')))
     : (yield* Schema.decodeEffect(KnownBugs)(yield* fs.readFileString(path.join(here, 'bugs.json')))).bugs
       .map(({ bug, domain, id }) => ({ id, domain, title: bug }))
-  const plants = list === 'unseen' ? PLANTS : KNOWN
+  const plants = new Map((list === 'unseen' ? PLANTS : KNOWN).map((plant) => [plant.id, plant]))
+  const wrong = [
+    ...plants.size === bugs.length && bugs.every(({ id }) => plants.has(id)) ? [] : ['a bug has no plant, or two'],
+    ...[...plants.values()].flatMap(({ domain, id, ours }) =>
+      [ours, domain].flatMap((edits) =>
+        'because' in edits || edits.length > 0 && edits.every(({ find, put }) => find !== put)
+          ? []
+          : [`the plant of ${id} changes nothing`]
+      )
+    ),
+  ]
+  if (wrong.length > 0) return yield* ContestBroken.make({ reasons: wrong })
+  const nothing: CannotBeWritten = { because: 'no plant' }
+  const editsFor = (id: string) => plants.get(id) ?? { id, ours: nothing, domain: nothing }
 
   const sides = {
     ours: {
@@ -66,8 +85,11 @@ const contest = Effect.fnUntraced(function*({ jobs, list, only, opponent }: {
   const run = ({ args, command }: { readonly command: string; readonly args: ReadonlyArray<string> }) =>
     Effect.scoped(Effect.gen(function*() {
       const child = yield* ChildProcess.make(command, args)
-      const said = yield* child.all.pipe(Stream.decodeText(), Stream.mkString)
-      return { code: yield* child.exitCode, said }
+      const [said, warned] = yield* Effect.all(
+        [child.stdout, child.stderr].map((out) => out.pipe(Stream.decodeText(), Stream.mkString)),
+        { concurrency: 2 },
+      )
+      return { code: yield* child.exitCode, said: (said ?? '').trim(), warned: (warned ?? '').trim() }
     }))
 
   const plant = ({ copy, edit: { file, find, put }, id }: {
@@ -86,7 +108,7 @@ const contest = Effect.fnUntraced(function*({ jobs, list, only, opponent }: {
   const answersAt = path.join(sides.domain.home, 'answers', `${list}.json`)
   const reportsAt = path.join(sides.domain.home, 'answers', list)
   const askedOf = Effect.gen(function*() {
-    const { home, parts } = sides.domain
+    const { home, parts, tsconfig } = sides.domain
     const listed = yield* Effect.forEach(
       ['package.json', 'pnpm-lock.yaml', 'tsconfig.json', ...parts],
       (part) =>
@@ -97,18 +119,19 @@ const contest = Effect.fnUntraced(function*({ jobs, list, only, opponent }: {
         }),
     )
     const texts = yield* Effect.forEach(
-      listed.flat().filter((file) => /\.(ts|json|yaml)$/.test(file)).sort(),
+      listed.flat().filter((file) => path.extname(file) !== '').sort(),
       (file) => Effect.map(fs.readFileString(path.join(home, file)), (text) => `${file}\n${text}`),
     )
+    const settings = [...tsconfig.include, tsconfig.extends, Duration.format(AT_LEAST)].join('\n')
     const edits = bugs.map(({ domain, id }) => {
-      const planted = plants.find((plant) => plant.id === id)?.domain ?? []
+      const planted = editsFor(id).domain
       return [
         id,
         domain,
         ...'because' in planted ? [planted.because] : planted.flatMap(({ file, find, put }) => [file, find, put]),
       ].join('\n')
     })
-    return yield* sha256([...texts, ...edits].join('\n\n'))
+    return yield* sha256([settings, ...texts, ...edits].join('\n\n'))
   })
 
   const play = Effect.fnUntraced(function*(
@@ -130,14 +153,20 @@ const contest = Effect.fnUntraced(function*({ jobs, list, only, opponent }: {
 
     const [took, result] = yield* Effect.timed(Effect.gen(function*() {
       const typed = yield* run({ command: tsc, args: ['-p', copy, '--noEmit', '--pretty', 'false'] })
-      if (typed.code !== 0) return { level: 'typing' as const, said: typed.said.split('\n')[0] ?? '' }
+      if (typed.code !== 0) {
+        const [first] = typed.said.split('\n')
+        return refusedByTypes(typed.said)
+          ? { level: 'typing' as const, said: first ?? '' }
+          : { level: 'broken run' as const, said: `tsc ended with ${typed.code}: ${first} ${typed.warned}` }
+      }
       const played = yield* run({ command: 'node', args: [path.join(copy, 'play.ts'), ...args] }).pipe(
         Effect.timeoutOption(limit),
       )
-      const said = Option.match(played, {
-        onNone: () => `no answer in ${Duration.format(limit)}`,
-        onSome: (out) => out.said.trim(),
+      const { code, said, warned } = Option.match(played, {
+        onNone: () => ({ code: 0, said: `no answer in ${Duration.format(limit)}`, warned: '' }),
+        onSome: (out) => out,
       })
+      if (code !== 0) return { level: 'broken run' as const, said: `play ended with ${code}: ${said} ${warned}` }
       if (said.startsWith('Found')) return { level: 'check' as const, said }
       const proverGaveUp = side === 'domain' && !said.startsWith('Passed')
       return { level: proverGaveUp ? 'inconclusive' as const : 'never' as const, said }
@@ -153,15 +182,9 @@ const contest = Effect.fnUntraced(function*({ jobs, list, only, opponent }: {
     ),
     ...DOMAINS.map((domain) => ({ id: `unbroken-${domain}`, side: 'domain' as const, args: [domain] })),
   ].filter(({ side }) => only === '' && (side === 'ours' || opponent === 'live'))
-  const planted = yield* Effect.forEach(
-    bugs.filter(({ id }) => only === '' || only.split(',').includes(id)),
-    (bug) => {
-      const edits = plants.find(({ id }) => id === bug.id)
-      return edits === undefined
-        ? PlantDoesNotFit.make({ id: bug.id, file: 'plants.ts', times: 0 })
-        : Effect.succeed({ bug, edits })
-    },
-  )
+  const planted = bugs
+    .filter(({ id }) => only === '' || only.split(',').includes(id))
+    .map((bug) => ({ bug, edits: editsFor(bug.id) }))
 
   yield* Effect.forEach(
     Object.values(sides),
@@ -169,6 +192,11 @@ const contest = Effect.fnUntraced(function*({ jobs, list, only, opponent }: {
   )
   yield* fs.copy(path.join(here, '../lib'), path.join(here, '__tmp__/lib'))
 
+  const passedIn = (answers: ReadonlyArray<Answer>) =>
+    DOMAINS.filter((domain) => answers.some(({ id, said }) => id === `unbroken-${domain}` && said.startsWith('Passed')))
+  const withoutPass = (answers: ReadonlyArray<Answer>) =>
+    DOMAINS.filter((domain) => !passedIn(answers).includes(domain))
+      .map((domain) => `${domain} without a bug does not pass on Alchemy Domain`)
   const asked = yield* askedOf
   const recorded = opponent === 'live'
     ? []
@@ -176,10 +204,13 @@ const contest = Effect.fnUntraced(function*({ jobs, list, only, opponent }: {
       const { answers, asked: before } = yield* Schema.decodeEffect(Answers)(yield* fs.readFileString(answersAt))
       if (before !== asked) {
         return yield* ContestBroken.make({
-          reasons: ['the recorded answers of Alchemy Domain are to other code; run again with --opponent live'],
+          reasons: [
+            `the recorded answers of Alchemy Domain are to ${before}, not ${asked}; run again with --opponent live`,
+          ],
         })
       }
-      return answers
+      const unproved = withoutPass(answers)
+      return unproved.length > 0 ? yield* ContestBroken.make({ reasons: unproved }) : answers
     })
   const answerTo = (id: string) => {
     const found = recorded.find((answer) => answer.id === id)
@@ -223,18 +254,14 @@ const contest = Effect.fnUntraced(function*({ jobs, list, only, opponent }: {
     ? passes.filter(({ side }) => side === 'domain')
       .map(({ id, said, seconds }): Answer => ({ id, level: 'never', said, seconds }))
     : recorded
-  const passesAt = new Set(
-    DOMAINS.filter((domain) =>
-      unbrokenAnswers.some(({ id, said }) => id === `unbroken-${domain}` && said.startsWith('Passed'))
+  const broken = [
+    ...only === '' ? withoutPass(unbrokenAnswers) : [],
+    ...measured.flatMap(({ bug, domain, ours }) =>
+      [ours, domain].filter(({ level }) => level === 'broken run').map(({ said }) => `${bug.id}: ${said}`)
     ),
-  )
-  const rows = measured.map(({ bug, domain, ours }) => ({
-    bug,
-    ours,
-    domain: only !== '' || passesAt.has(bug.domain) || domain.level === 'cannot be written'
-      ? domain
-      : { ...domain, level: 'inconclusive' as const },
-  }))
+  ]
+  if (broken.length > 0) return yield* ContestBroken.make({ reasons: broken })
+  const rows = measured
   const comparable = rows.filter(({ domain, ours }) => LEVELS.includes(domain.level) && LEVELS.includes(ours.level))
 
   if (opponent === 'live' && only === '') {
@@ -252,7 +279,9 @@ const contest = Effect.fnUntraced(function*({ jobs, list, only, opponent }: {
   const count = (when: (row: typeof rows[number]) => boolean) => rows.filter(when).length
   const shipped = yield* fs.readFileString(path.join(here, '../dist/index.mjs'))
   const coreImports = [
-    ...new Set([...shipped.matchAll(/^import .*?["']((?:@[^/"']+\/)?[^/"']+)/gm)].map(([, name]) => name)),
+    ...new Set(
+      [...shipped.matchAll(/^(?:import|export)\b[^;"']*?["']((?:@[^/"']+\/)?[^/"']+)/gm)].map(([, name]) => name),
+    ),
   ]
   const falseAlarms = passes.filter(({ passed }) => !passed).map(({ id }) => id)
   const later = comparable.filter(({ domain, ours }) => rank(ours) > rank(domain)).length
@@ -275,7 +304,7 @@ const contest = Effect.fnUntraced(function*({ jobs, list, only, opponent }: {
     `earlier=${comparable.filter(({ domain, ours }) => ours.level === 'typing' && domain.level === 'check').length}`,
     `domains=${[...new Set(rows.map(({ bug }) => bug.domain))].sort().reverse().join(',')}`,
     `stores=${storesPassed.join(',')}`,
-    `domain_ran=${passesAt.size === DOMAINS.length ? 'prover' : 'nothing'}`,
+    `domain_ran=${passedIn(unbrokenAnswers).length === DOMAINS.length ? 'prover' : 'nothing'}`,
     `domain_ahead=${later}`,
     `core_imports=${coreImports.join(',')}`,
     `opponent_source=${opponent === 'live' ? 'live_prover' : 'cached_verified'}`,

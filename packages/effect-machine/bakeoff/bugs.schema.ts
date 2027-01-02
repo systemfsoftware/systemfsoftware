@@ -22,7 +22,7 @@ export const KnownBugs = Schema.fromJsonString(Schema.Struct({
   })),
 }))
 
-const Level = Schema.Literals(['typing', 'check', 'never', 'inconclusive', 'cannot be written'])
+const Level = Schema.Literals(['typing', 'check', 'never', 'inconclusive', 'broken run', 'cannot be written'])
 export type Level = typeof Level.Type
 
 export const Answers = Schema.fromJsonString(Schema.Struct({
