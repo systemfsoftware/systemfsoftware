@@ -14,8 +14,25 @@ export interface Kept {
   readonly write: (state: Tagged) => Result.Result<Schema.Json, IllegalState>
 }
 
+export const OutlineTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Outline')
+
+/** What a part keeps and may answer, for a check that looks at it from outside. */
+export interface Outline {
+  readonly keeps: ReadonlyArray<
+    {
+      readonly record: string
+      readonly lifecycle: object
+      readonly commands: ReadonlyArray<TaggedSchema>
+      readonly keeping: Keeping
+    }
+  >
+  readonly events: ReadonlyArray<TaggedSchema>
+  readonly errors: ReadonlyArray<TaggedSchema>
+}
+
 export interface Keeping {
   readonly errors: ReadonlyArray<TaggedSchema>
+  readonly restore: (stored: Schema.Json) => Result.Result<Tagged, IllegalState>
   readonly recordFor: (command: Tagged) => Kept
   readonly decide: (
     state: Tagged,

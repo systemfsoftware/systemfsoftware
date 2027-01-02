@@ -8,8 +8,8 @@ import { answersOf, handlerOf } from './internal/answers.js'
 import { decidedOver } from './internal/decided.js'
 import type { Decided } from './internal/decided.js'
 import { refuseSharedName } from './internal/tagged-data.js'
-import { KeepingTypeId } from './Keeping.js'
-import type { Keeping } from './Keeping.js'
+import { KeepingTypeId, OutlineTypeId } from './Keeping.js'
+import type { Keeping, Outline } from './Keeping.js'
 import { IllegalState } from './Lifecycle.schema.js'
 import { MembersTypeId, PartTypeId } from './Part.js'
 import type { AnyPart, CommandIn, EventIn, Part, RefusalOf } from './Part.js'
@@ -82,6 +82,7 @@ export function make<Command extends TaggedSchema, const Of extends Roles>(
 export function make({ always = {}, command: schema, name, of }: ReflectedShape): object {
   const roles = Object.entries(of)
   const members = Arr.dedupe(Object.values(of))
+  const outline: Outline = { keeps: [], events: [], errors: [] }
   refuseSharedName({ owner: `decision "${name}"`, parts: members })
   const answers = answersOf({
     errors: Arr.dedupe(members.flatMap((member) => member[KeepingTypeId].errors)),
@@ -130,6 +131,7 @@ export function make({ always = {}, command: schema, name, of }: ReflectedShape)
       return {
         [PartTypeId]: (refusals: never) => refusals,
         [MembersTypeId]: members,
+        [OutlineTypeId]: outline,
         [HandlingTypeId]: handlerOf({
           commands: [schema],
           handle: (command) => {

@@ -1,3 +1,4 @@
+export * as Check from './Check.js'
 export * as Domain from './Domain.js'
 export * as DurableObjectStore from './DurableObjectStore.js'
 export * as Failure from './Failure.js'
