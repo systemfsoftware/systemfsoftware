@@ -268,9 +268,9 @@ type DecisionLaw<D, E> = [D] extends [ReadonlyArray<infer Element>] ? EventListL
 type DecisionSchema = Schema.Constraint;
 
 // @public (undocumented)
-interface Declared$1<States extends AnyState$1, Command, Event, Refusals> {
+interface Declared$1<States extends AnyState$1, Command, Event, Refusals> extends Guarded<States, Command, Event, Refusals, object> {
     // (undocumented)
-    readonly cells: <Cells extends Table<States, Command, Event, Refusals>>(cells: Cells & NeverRecorded<Event, Cells> & { readonly [Word in NeverRefused<Refusals, Cells>]: never; }) => Lifecycle_2<States, Command, Event, Refusals>;
+    readonly guards: <Given extends Guards<Command, Refusals>>(guards: Given & Leftover<Exclude<keyof Given, TagOf$1<Command>>, 'is not a command of this lifecycle'>) => Guarded<States, Command, Event, Refusals, GuardedBy<Given>>;
 }
 
 // @public (undocumented)
@@ -460,6 +460,18 @@ interface Gathering<Command, All extends Stages, Event, Refusal, StepRefusal> {
 
 // @public (undocumented)
 type GatherTable<Command, All extends Stages> = { readonly [S in NeedingFacts<All[number]> as StageTag<S>]: (input: InputOf<Command, All, StageTag<S>>) => Effect.Effect<FactsOf<S>, Tagged$1, Top>; };
+
+// @public (undocumented)
+interface Guarded<States extends AnyState$1, Command, Event, Refusals, ByGuards> {
+    // (undocumented)
+    readonly cells: <Cells extends Table<States, Command, Event, Refusals>>(cells: Cells & NeverRecorded<Event, Cells> & { readonly [Word in NeverRefused<Refusals, Cells, ByGuards>]: never; }) => Lifecycle_2<States, Command, Event, Refusals>;
+}
+
+// @public (undocumented)
+type GuardedBy<Given> = { readonly [C in keyof Given]: Exclude<AnswerOf<Given[C]>, undefined>; };
+
+// @public (undocumented)
+type Guards<Command, Refusals> = { readonly [C in TagOf$1<Command>]?: (command: Named<Command, C>, moment: Moment) => Refusals[C & keyof Refusals] | undefined; };
 
 // @public (undocumented)
 type Handle<Command, Refusals, Happens, Failure, Services> = <C extends Command>(request: Request<C>) => Effect.Effect<ReadonlyArray<Happens>, Refusals[TagOf$1<C> & keyof Refusals] | Failure | ReusedId | Unreadable | Unavailable, Services | Store_2>;
@@ -670,7 +682,7 @@ type Leftover<Tags extends PropertyKey, Message extends string> = [Tags] extends
 
 // @public (undocumented)
 export namespace Lifecycle {
-    export { AnswerOf, AnswersIn, AnswersTo, AnyChange, AnyState$1 as AnyState, Change, ChangeTypeId, DataOf, Declared$1 as Declared, ErrorTable, EventIn, IllegalState, Keeping, KeepingTypeId, Kept, Leftover, Lifecycle_2 as Lifecycle, Made, Moment, Move$1 as Move, Moved$1 as Moved, Named, NeverRecorded, NeverRefused, Of, OneTag, RefusalIn, RefusalsOf$1 as RefusalsOf, Shape$1 as Shape, State$1 as State, StateNamed, StateSchema, Stay, Storable, Table, TagOf$1 as TagOf, TagOfState, Tagged$1 as Tagged, TaggedSchema$1 as TaggedSchema, WithoutData, make$2 as make, state, stay };
+    export { AnswerOf, AnswersIn, AnswersTo, AnyChange, AnyState$1 as AnyState, Change, ChangeTypeId, DataOf, Declared$1 as Declared, ErrorTable, EventIn, Guarded, GuardedBy, Guards, IllegalState, Keeping, KeepingTypeId, Kept, Leftover, Lifecycle_2 as Lifecycle, Made, Moment, Move$1 as Move, Moved$1 as Moved, Named, NeverRecorded, NeverRefused, Of, OneTag, RefusalIn, RefusalsOf$1 as RefusalsOf, Shape$1 as Shape, State$1 as State, StateNamed, StateSchema, Stay, Storable, Table, TagOf$1 as TagOf, TagOfState, Tagged$1 as Tagged, TaggedSchema$1 as TaggedSchema, WithoutData, make$2 as make, state, stay };
 }
 
 // @public (undocumented)
@@ -877,7 +889,7 @@ const NeverHappened_base: Schema.Class<NeverHappened, Schema.TaggedStruct<"Never
 type NeverRecorded<Event, Cells> = { readonly [Tag in Exclude<TagOf$1<Event>, TagOf$1<EventIn<AnswersIn<Cells>>>> as `no cell answers with the event ${Tag}; return it or remove it`]: never; };
 
 // @public (undocumented)
-type NeverRefused<Refusals, Cells> = { readonly [C in keyof Refusals & string]: `no cell answers ${C} with the error ${Exclude<TagOf$1<Refusals[C]>, TagOf$1<RefusalIn<AnswersTo<Cells, C>>>>}; return it or remove it`; }[keyof Refusals & string];
+type NeverRefused<Refusals, Cells, Guarded> = { readonly [C in keyof Refusals & string]: `no cell answers ${C} with the error ${Exclude<TagOf$1<Refusals[C]>, TagOf$1<RefusalIn<AnswersTo<Cells, C>> | Guarded[C & keyof Guarded]>>}; return it or remove it`; }[keyof Refusals & string];
 
 // @public (undocumented)
 type NextOf<On> = { readonly [K in keyof On]: HandlerReturn<On[K]>; }[keyof On];

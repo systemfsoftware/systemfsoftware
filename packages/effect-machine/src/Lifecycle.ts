@@ -123,12 +123,20 @@ type NeverRecorded<Event, Cells> = {
   ]: never
 }
 
-type NeverRefused<Refusals, Cells> = {
+type NeverRefused<Refusals, Cells, Guarded> = {
   readonly [C in keyof Refusals & string]: `no cell answers ${C} with the error ${Exclude<
     TagOf<Refusals[C]>,
-    TagOf<RefusalIn<AnswersTo<Cells, C>>>
+    TagOf<RefusalIn<AnswersTo<Cells, C>> | Guarded[C & keyof Guarded]>
   >}; return it or remove it`
 }[keyof Refusals & string]
+
+type Guards<Command, Refusals> = {
+  readonly [C in TagOf<Command>]?: (
+    command: Named<Command, C>,
+    moment: Moment,
+  ) => Refusals[C & keyof Refusals] | undefined
+}
+type GuardedBy<Given> = { readonly [C in keyof Given]: Exclude<AnswerOf<Given[C]>, undefined> }
 
 export interface Moved<States extends AnyState, Event> {
   readonly state: Of<States>
@@ -170,15 +178,24 @@ interface Shape<
     & Leftover<Exclude<keyof Errors, TagOf<NoInfer<Commands[number]['Type']>>>, 'is not a command of this lifecycle'>
 }
 
-export interface Declared<States extends AnyState, Command, Event, Refusals> {
+export interface Guarded<States extends AnyState, Command, Event, Refusals, ByGuards> {
   readonly cells: <Cells extends Table<States, Command, Event, Refusals>>(
-    cells: Cells & NeverRecorded<Event, Cells> & { readonly [Word in NeverRefused<Refusals, Cells>]: never },
+    cells: Cells & NeverRecorded<Event, Cells> & { readonly [Word in NeverRefused<Refusals, Cells, ByGuards>]: never },
   ) => Lifecycle<States, Command, Event, Refusals>
+}
+
+export interface Declared<States extends AnyState, Command, Event, Refusals>
+  extends Guarded<States, Command, Event, Refusals, object>
+{
+  readonly guards: <Given extends Guards<Command, Refusals>>(
+    guards: Given & Leftover<Exclude<keyof Given, TagOf<Command>>, 'is not a command of this lifecycle'>,
+  ) => Guarded<States, Command, Event, Refusals, GuardedBy<Given>>
 }
 
 type ReflectedChange = Move<StateSchema, Tagged> | Stay<Tagged>
 type ReflectedCell = (state: Tagged, command: Tagged, moment: Moment) => ReflectedChange | Tagged
 type ReflectedCells = Readonly<Record<string, Readonly<Record<string, ReflectedCell>>>>
+type ReflectedGuards = Readonly<Record<string, (command: Tagged, moment: Moment) => Tagged | undefined>>
 
 interface ReflectedShape {
   readonly name: string
@@ -233,11 +250,13 @@ export function make({ commands, errors: errorsOf, events, initial, key, name, s
       )
       : Result.succeed({ state: current, events: change.events })
 
-  return {
+  const guardedBy = (guards: ReflectedGuards) => ({
     cells: (cells: ReflectedCells) => {
       const table = new Map(Object.entries(cells).map(([tag, row]) => [tag, new Map(Object.entries(row))]))
+      const guarding = new Map(Object.entries(guards))
       const decide = (current: Tagged, command: Tagged, moment: Moment) => {
-        const answer = table.get(current._tag)?.get(command._tag)?.(current, command, moment)
+        const answer = guarding.get(command._tag)?.(command, moment) ??
+          table.get(current._tag)?.get(command._tag)?.(current, command, moment)
         if (answer === undefined) {
           return Result.fail(illegal({ message: `${current._tag} has no cell for ${command._tag}` }))
         }
@@ -289,7 +308,8 @@ export function make({ commands, errors: errorsOf, events, initial, key, name, s
         } satisfies Outline,
       })
     },
-  }
+  })
+  return { ...guardedBy({}), guards: guardedBy }
 }
 
 export type {
@@ -301,6 +321,8 @@ export type {
   ChangeTypeId,
   ErrorTable,
   EventIn,
+  GuardedBy,
+  Guards,
   Made,
   NeverRecorded,
   NeverRefused,
