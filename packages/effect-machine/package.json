@@ -55,7 +55,8 @@
     "api:check": "api-extractor check --declarations temp/declarations --tsconfig tsconfig.api.json",
     "api:update": "api-extractor update --declarations temp/declarations --tsconfig tsconfig.api.json",
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
-    "attw": "attw --pack ."
+    "attw": "attw --pack .",
+    "bakeoff": "node bakeoff/run.ts"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",

@@ -1,0 +1,115 @@
+{
+  "asked": "0520b82a1d53aac1b8f781d53824d8dc7cd1116e4c21b47afd52318f517a3f7f",
+  "answers": [
+    { "id": "unbroken-bank", "level": "never", "said": "Passed 18,748 sequences, 12,546 states", "seconds": 273 },
+    {
+      "id": "unbroken-order-taking",
+      "level": "never",
+      "said": "Passed 46,439 sequences, 31,032 states",
+      "seconds": 376
+    },
+    { "id": "B01", "level": "check", "said": "Found Account.NeverOverdrawn", "seconds": 244 },
+    { "id": "B02", "level": "check", "said": "Found Account.NeverOverdrawn", "seconds": 263 },
+    { "id": "B03", "level": "check", "said": "Found Account.WithinDailyLimit", "seconds": 229 },
+    {
+      "id": "B04",
+      "level": "check",
+      "said": "Found by its prover, in a run that passed: Account.WithinDailyLimit, Account.TheDayCountsEveryWithdrawal",
+      "seconds": 243
+    },
+    {
+      "id": "B05",
+      "level": "check",
+      "said": "Found Account.NeverOverdrawn, Account.MoneyLeavesOnlyByWithdrawalOrTransfer, Account.AFrozenAccountPaysNothing, Account.EventsTellTheTruth",
+      "seconds": 228
+    },
+    {
+      "id": "B06",
+      "level": "check",
+      "said": "Found by its prover, in a run that passed: Account.CustomersUseOnlyTheirOwn",
+      "seconds": 266
+    },
+    { "id": "B07", "level": "check", "said": "Found Account.OnlyAnAgentChangesTheOwner", "seconds": 254 },
+    {
+      "id": "B08",
+      "level": "check",
+      "said": "Found by its prover, in a run that passed: Account.AFrozenAccountPaysNothing",
+      "seconds": 279
+    },
+    { "id": "B09", "level": "check", "said": "Found Account.AClosedAccountStaysClosed", "seconds": 264 },
+    { "id": "B10", "level": "check", "said": "Found Account.ClosingLosesNoMoney", "seconds": 255 },
+    { "id": "B11", "level": "never", "said": "Passed 18,748 sequences, 12,546 states", "seconds": 319 },
+    { "id": "B12", "level": "check", "said": "Found Account.EventsTellTheTruth", "seconds": 284 },
+    { "id": "B13", "level": "check", "said": "Found Account.WithinDailyLimit", "seconds": 298 },
+    { "id": "B14", "level": "check", "said": "Found Bank.LateSettlementsAreReturned", "seconds": 265 },
+    {
+      "id": "B15",
+      "level": "check",
+      "said": "Found Account.AClosedAccountStaysClosed, Account.AFrozenAccountPaysNothing, Account.ANewAccountIsEmpty",
+      "seconds": 319
+    },
+    { "id": "B16", "level": "never", "said": "Passed 18,748 sequences, 12,546 states", "seconds": 269 },
+    { "id": "B17", "level": "never", "said": "Passed 18,748 sequences, 12,546 states", "seconds": 288 },
+    { "id": "B18", "level": "never", "said": "Passed 18,748 sequences, 12,546 states", "seconds": 259 },
+    { "id": "B19", "level": "never", "said": "Passed 18,748 sequences, 12,708 states", "seconds": 263 },
+    { "id": "B20", "level": "never", "said": "Passed 18,748 sequences, 12,546 states", "seconds": 279 },
+    { "id": "B21", "level": "check", "said": "Found Bank.EveryTransferEnds", "seconds": 196 },
+    {
+      "id": "B22",
+      "level": "check",
+      "said": "Found UsernameClaim.AClaimedNameStaysWithItsHolder, RegisterCustomer.OnlyAFreeNameIsClaimed, Bank.ARegisteredCustomerHoldsTheirName",
+      "seconds": 271
+    },
+    {
+      "id": "B23",
+      "level": "check",
+      "said": "Found RegisterCustomer.TheNameGoesToWhoRegistered, Bank.ARegisteredCustomerHoldsTheirName",
+      "seconds": 215
+    },
+    { "id": "B24", "level": "never", "said": "Passed 18,748 sequences, 12,546 states", "seconds": 211 },
+    {
+      "id": "B25",
+      "level": "check",
+      "said": "Found Bank.TransfersLoseNoMoney, Bank.AFailedTransferMovedNoMoney",
+      "seconds": 263
+    },
+    { "id": "B26", "level": "check", "said": "Found Account.EventsTellTheTruth", "seconds": 216 },
+    { "id": "B27", "level": "check", "said": "Found Account.WithinDailyLimit", "seconds": 263 },
+    {
+      "id": "B28",
+      "level": "check",
+      "said": "Found by its prover, in a run that passed: Account.OnlyAWithdrawalChangesTheDay",
+      "seconds": 261
+    },
+    {
+      "id": "O01",
+      "level": "typing",
+      "said": "bakeoff/alchemy-domain/__tmp__/O01/order-taking/Order.aggregate.ts(223,65): error TS2339: Property 'item' does not exist on type '{ readonly lineId: string; readonly kind: \"gizmo\" | \"widget\"; readonly product: string; readonly quantity: number; }'.",
+      "seconds": 2
+    },
+    { "id": "O02", "level": "check", "said": "Found Order.OnlyValidOrdersArePriced", "seconds": 465 },
+    {
+      "id": "O03",
+      "level": "check",
+      "said": "Found Order.WidgetsAreOneToAThousand, Order.OnlyValidOrdersArePriced",
+      "seconds": 383
+    },
+    {
+      "id": "O04",
+      "level": "check",
+      "said": "Found Order.GizmosAreFiveHundredthsToAHundred, Order.OnlyValidOrdersArePriced",
+      "seconds": 640
+    },
+    { "id": "O05", "level": "never", "said": "Passed 46,439 sequences, 31,032 states", "seconds": 380 },
+    { "id": "O06", "level": "never", "said": "Passed 46,439 sequences, 31,032 states", "seconds": 377 },
+    { "id": "O07", "level": "check", "said": "Found Order.BilledWhenOwed", "seconds": 235 },
+    { "id": "O08", "level": "check", "said": "Found Order.AcknowledgedWhenSent", "seconds": 224 },
+    { "id": "O09", "level": "check", "said": "Found Order.TheBillingAddressIsKept", "seconds": 392 },
+    {
+      "id": "O10",
+      "level": "check",
+      "said": "Found Order.EachLineIsQuantityTimesPrice, Order.AFailureIsSaid",
+      "seconds": 785
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": [
+    "@systemfsoftware/tsconfig/tsc/dom/library-monorepo",
+    "@systemfsoftware/tsconfig/effect/entrypoint"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    "allowImportingTsExtensions": true,
+    "emitDeclarationOnly": true,
+    "outDir": "node_modules/.cache/tsc/bakeoff",
+    "tsBuildInfoFile": "node_modules/.cache/tsconfig.bakeoff.tsbuildinfo",
+    "paths": {
+      "xstate": ["../../repos/xstate/packages/core/src/index.ts"],
+      "xstate/durable": ["../../repos/xstate/packages/core/src/durable/index.ts"],
+      "@xstate/effect": ["../../repos/xstate/packages/xstate-effect/src/index.ts"]
+    }
+  },
+  "include": ["bakeoff/settings.ts", "bakeoff/effect-machine/**/*.ts"]
+}
