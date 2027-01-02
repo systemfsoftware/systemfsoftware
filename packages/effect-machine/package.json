@@ -50,7 +50,7 @@
     "clean": "rimraf dist",
     "build": "tsdown -l warn && pnpm api:check",
     "typecheck": "tsc -b",
-    "test": "vitest run",
+    "test": "vitest run && bend src/save-rule/PROOF.bend --verdict",
     "test:types": "tstyche",
     "api:check": "api-extractor check --declarations temp/declarations --tsconfig tsconfig.api.json",
     "api:update": "api-extractor update --declarations temp/declarations --tsconfig tsconfig.api.json",

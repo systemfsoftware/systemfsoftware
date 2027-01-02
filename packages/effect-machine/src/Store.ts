@@ -34,16 +34,21 @@ export interface Turn {
   readonly until: Until
 }
 
-export interface Waiting extends Turn {
+export interface Planned {
   readonly id: string
+  readonly until: Until
   readonly command: Schema.Json
   readonly trail: Trail
+}
+
+export interface Waiting extends Planned {
+  readonly tries: number
 }
 
 export interface Batch extends Answered {
   readonly id: string
   readonly writes: ReadonlyArray<Write>
-  readonly waiting: ReadonlyArray<Waiting>
+  readonly causes: ReadonlyArray<Planned>
 }
 
 export interface Move {
@@ -55,7 +60,7 @@ export interface Move {
 export class Store extends Context.Service<Store, {
   readonly answer: (id: string) => Effect.Effect<Option.Option<Answered>, Unavailable>
   readonly read: (name: RecordName) => Effect.Effect<Option.Option<Row>, Unavailable>
-  readonly save: (batch: Batch) => Effect.Effect<'Saved' | 'Stale', Unavailable>
+  readonly save: (batch: Batch) => Effect.Effect<'Saved' | 'Stale' | 'Clash', Unavailable>
   readonly next: (now: number) => Effect.Effect<Option.Option<Waiting>, Unavailable>
   readonly move: (move: Move) => Effect.Effect<'Moved' | 'Stale', Unavailable>
   readonly aside: Effect.Effect<ReadonlyArray<Waiting>, Unavailable>
@@ -175,20 +180,22 @@ const settlerOf = (domain: ReflectedDomain) => {
         onSome: ({ trail }) => ({ ...trail, refusals: [...trail.refusals, { answer: answered, at }] }),
       })
     const reactions = follow({ answer, command, sent: Option.map(sent, ({ reaction }) => reaction) })
-    const waiting = yield* Effect.forEach(
+    const causes = yield* Effect.forEach(
       reactions,
       (reaction, at) =>
         writeCommand({ id, command: reaction.command }).pipe(
           Effect.map((stored) => ({
             id: `${row}/${at}`,
-            tries: 0,
             until: dueAt(now + Duration.toMillis(reaction.after)),
             command: stored,
             trail: trailOf(at),
           })),
         ),
     )
-    const saved = yield* store.save({ id: row, asked, answer: answered, writes, waiting })
+    const saved = yield* store.save({ id: row, asked, answer: answered, writes, causes })
+    if (saved === 'Clash') {
+      return yield* Unreadable.make({ id, issue: 'it causes a command whose id is already in use' })
+    }
     return saved === 'Saved' ? Option.some(answer) : Option.none()
   })
 

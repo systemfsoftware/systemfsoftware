@@ -2,6 +2,7 @@ import { quietBuild } from '@systemfsoftware/tsdown-config/quiet-build'
 import { stagedDeclarations } from '@systemfsoftware/tsdown-config/staged-declarations'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'tsdown'
+import { bend } from './lib/bend-plugin.ts'
 
 type ExportEntry = string | Record<string, string | undefined>
 
@@ -35,6 +36,7 @@ const injectTypes = (
 const library = stagedDeclarations({
   ...quietBuild,
   entry: { index: './src/mod.ts' },
+  plugins: [bend],
   format: 'esm',
   exports: {
     devExports: '@systemfsoftware/source',

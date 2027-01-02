@@ -327,6 +327,7 @@ export type {
   FactsOf,
   FactsTaken,
   FailuresIn,
+  FaultOf,
   GatherTable,
   IgnoredFacts,
   InputOf,

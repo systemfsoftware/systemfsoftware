@@ -11,10 +11,12 @@ import { PartTypeId, SentTypeId } from './Part.js'
 import type { AnyPart, CommandIn, EventIn, FailureIn, Part, RefusalOf, RefusalsOf, ServicesIn } from './Part.js'
 import type { Leftover, Named, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
 
+export type { Answer, Handled, Handler, Handling, HandlingTypeId, Read } from './Handling.js'
 export type {
   AnyPart,
   CommandIn,
   EventIn,
+  FailureIn,
   Part,
   PartTypeId,
   RefusalOf,
@@ -22,6 +24,7 @@ export type {
   RefusalsOf,
   SchemaOf,
   SentTypeId,
+  ServicesIn,
 } from './Part.js'
 
 const PublishTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Domain/publish')

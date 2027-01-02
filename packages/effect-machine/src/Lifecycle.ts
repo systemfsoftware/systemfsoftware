@@ -22,6 +22,7 @@ export type {
   Named,
   OneTag,
   StateSchema,
+  Storable,
   Tagged,
   TaggedSchema,
   TagOf,

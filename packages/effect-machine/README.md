@@ -6,10 +6,10 @@ Write the business part of an [Effect](https://effect.website) program as types 
 pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 ```
 
-Needs `effect` 4 and Node 24.11 or later. `Lifecycle`, `Process` and `Domain` come with the releases after `1.0.0-beta.4`.
+Needs `effect` 4 and Node 24.11 or later. `Lifecycle`, `Process`, `Domain` and `Store` come with the releases after `1.0.0-beta.4`.
 
 > [!NOTE]
-> Nothing here saves state or delivers a command yet. Your own code does that with the values these parts return.
+> `Store` is young. It saves in memory today; the Postgres and Durable Object stores are not here yet.
 
 ## The parts
 
@@ -18,6 +18,7 @@ Needs `effect` 4 and Node 24.11 or later. `Lifecycle`, `Process` and `Domain` co
 | `Lifecycle` | a thing with states, and its answer to every command in each                                 |
 | `Process`   | work that goes through typed stages, with the outside facts gathered apart from the steps    |
 | `Domain`    | lifecycles and processes joined, with what each event and each refusal causes                |
+| `Store`     | saving what a domain decides, and delivering the commands its events cause                   |
 | `Workflow`  | one pure decision: decoded data in, one of a closed set of outcomes or a typed error out     |
 | `Machine`   | a program that waits on outside work, a signal or a deadline                                 |
 | `Failure`   | passing a failure on with its cause, reporting lost optional work, and marking your own bugs |
@@ -44,6 +45,7 @@ const tankSealed = () => TankSealed.make({})
 
 const tank = Lifecycle.make({
   name: 'Tank',
+  key: ({ tankId }) => tankId,
   states: [Empty, Filling, Sealed],
   initial: Empty,
   commands: [Pour, Seal],
@@ -61,10 +63,10 @@ const tank = Lifecycle.make({
   Sealed: { Pour: tankSealed, Seal: tankSealed },
 })
 
-const answer = tank.decide(tank.initial, Pour.make({ litres: 4 }))
+const answer = tank.decide(tank.initial, Pour.make({ tankId: 'north', litres: 4 }))
 ```
 
-A cell receives only its own state's data, and answers with the next state and its events together. `decide` is pure and returns a `Result`: the next state with its events, or a refusal that the command's own cells can give. `restore` reads a stored state back.
+`key` reads from a command which tank it is for. A cell receives only its own state's data, and answers with the next state and its events together. `decide` is pure and returns a `Result`: the next state with its events, or a refusal that the command's own cells can give, or `Lifecycle.IllegalState`. `restore` reads a stored state back, and its `Result` fails with `Lifecycle.IllegalState` when the stored value is not one of the states.
 
 These do not compile:
 
@@ -113,7 +115,7 @@ These do not compile:
 - a step that returns an Effect;
 - a stage value written by hand;
 - a needed fact that nobody gathers, or that its step ignores;
-- an undeclared event or error;
+- an undeclared event, or a step that fails with an undeclared error;
 - a declared event or error that never happens, and the error names it.
 
 The last check reads the type of an answer. Let TypeScript infer it: a return type written wider than the answer hides an event that never happens.
@@ -145,9 +147,9 @@ const company = Domain.make({ name: 'Company', parts: [sales, mail] }).when(({ s
 
 Every event has one entry: the commands it causes, or `Domain.publish` when other domains may hear it. A sent command names its answer to every refusal it can get. A failure that is not a declared error, such as a database that is down, is not a refusal and is not asked for here.
 
-A finished domain is a part like any other. Domains join into a bigger one, which hears only what they publish. `make` throws when two parts accept the same command or show an event of the same name.
+A finished domain is a part like any other. Domains join into a bigger one, which hears only what they publish. `make` throws when two parts have the same name, accept the same command or show an event of the same name.
 
-`Domain` decides what follows and does nothing itself: `reactionsTo({ command, event })` takes a command with an event it caused, returns the reactions: each has the `command` to send, how long to wait in `after`, and `refused(refusal)` for what follows when it is refused. A runtime of your choice sends them. An event goes only to the domain whose command caused it and to the ones around it that may hear it, so two domains can each keep a private event of the same name.
+`Domain` decides what follows and does nothing itself. `reactionsTo({ command, event })` takes a command with an event it caused and returns the reactions: each has the `command` to send, how long to wait in `after`, and `refused(refusal)` for what follows when it is refused. `refused` throws for a refusal that the command cannot give. `Store` sends them, or a runtime of your choice. An event goes only to the domain whose command caused it and to the ones around it that may hear it, so two domains can each keep a private event of the same name.
 
 These do not compile:
 
@@ -155,6 +157,33 @@ These do not compile:
 - a sent command with a refusal that nobody answers;
 - a command that belongs to another domain;
 - an outer domain that answers an event an inner one did not publish.
+
+## Saving and delivering
+
+`Store` runs a domain: it saves what a command changes, and delivers the commands that its events cause.
+
+```typescript
+const handle = Store.handle(sales)
+const deliver = Store.deliver(sales)
+
+const program = Effect.gen(function*() {
+  const events = yield* handle({ id: 'payment-81', command: Pay.make({ invoiceId: 'a7', cents: 900 }) })
+  yield* deliver
+  return events
+}).pipe(Effect.provide(MemoryStore.layer))
+```
+
+One save holds the new state, the answer, and every command the events cause. Either all of it is kept or none of it, so a crash leaves nothing half done.
+
+- **Give each command its own id.** The same command with the same id gets its first answer back and changes nothing. Another command with that id fails as `Store.ReusedId`.
+- **Two writers cannot overwrite each other.** A save decided on a state that changed since is thrown away, and the command is decided again on the new one.
+- **`deliver` runs one waiting command** and answers `Delivered`, `Idle` or `SetAside`. Call it in a loop, from as many workers as you like.
+- **A failing command holds up only itself.** It is tried again after 1 minute, then 2, then 4, at most a day apart. After ten tries it is set aside: `Store.aside` lists those, and `Store.retry(id)` makes one due again.
+- **Outside work can happen twice.** What a `gather` does, such as charging a card, runs before the save. When a worker crashes in between, the next try does it again, so give the other side an id that it can recognise.
+
+`Store.Store` is the port: six calls with plain data. `MemoryStore.layer` is one implementation of it, and your own database can be another.
+
+What one save may change is a rule of its own, written in [Bend](https://github.com/systemfsoftware/bend), a language whose compiler checks proofs. [`LAWS.bend`](src/save-rule/LAWS.bend) says what is proved for every number of workers and every order of saves: a waiting command is never lost, and none is answered twice or waits after its answer. The compiled rule is the code `MemoryStore` runs. The proof covers that rule. It does not cover the code around it, which has to read and write the rows in one transaction.
 
 ## Decisions
 

@@ -19,6 +19,8 @@
     # gritlint's own repository builds and gates the binary, and its rule
     # packs are compiled into it; this flake re-exports both variants.
     gritlint.url = "github:systemfsoftware/gritlint";
+    # The compiler and proof checker packages/effect-machine builds and tests src/save-rule with. nix.systemfsoftware.com carries it.
+    bend.url = "github:systemfsoftware/bend/5838603c692e02cd8c368b988394e34bf328cb0e";
     dprint-fork = {
       url = "github:systemfsoftware/dprint/3dac8fdad07a5d9acee28d0ddc50502e1a275cff";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -39,7 +41,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, comment-checker, gritlint, tool-sandbox, dprint-fork, pnpm-release-management, stryker-js-effect }:
+  outputs = { self, nixpkgs, comment-checker, gritlint, tool-sandbox, bend, dprint-fork, pnpm-release-management, stryker-js-effect }:
     let
       lib = nixpkgs.lib;
       systems = [ "x86_64-linux" "aarch64-linux" ];
@@ -55,6 +57,7 @@
           src = self;
           pname = "systemfsoftware";
           pnpm = pkgs.pnpm_12;
+          nativeBuildInputs = [ bend.packages.${pkgs.stdenv.hostPlatform.system}.default ];
         };
     in
     {
@@ -82,6 +85,7 @@
               runtimeInputs = [ pkgs.pnpm_12 ];
             };
             inherit (pkgs) postgresql_17;
+            bend = bend.packages.${pkgs.stdenv.hostPlatform.system}.default;
             # Bun runs the tooling/* packages; nixpkgs pinned by flake.lock fixes its version
             # for the dev shell and for CI, which puts this output on PATH.
             inherit (pkgs) bun;
@@ -108,6 +112,7 @@
             self.packages.${pkgs.stdenv.hostPlatform.system}.stryker
             self.packages.${pkgs.stdenv.hostPlatform.system}.comment-checker
             self.packages.${pkgs.stdenv.hostPlatform.system}.fallow
+            self.packages.${pkgs.stdenv.hostPlatform.system}.bend
             pnpm-release-management.packages.${pkgs.stdenv.hostPlatform.system}.sandbox
             pkgs.nodejs_26
             pkgs.pnpm_12
