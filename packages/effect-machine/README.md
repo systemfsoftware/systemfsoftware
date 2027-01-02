@@ -84,6 +84,19 @@ const parcel = Lifecycle.make({ ...shape, errors: { Release: [NotAnOfficer, Alre
 
 Written in each cell instead, the check could be forgotten in `Held`, and it would still compile because `Released` gives the error.
 
+A rule that holds in every state is said once, in `guards`, before the cells. A guard gets the command and `{ now }`, and returns one of that command's errors, or `undefined` to go on to the cell. Who may send a command is such a rule:
+
+```typescript
+const parcel = Lifecycle.make({ ...shape, errors: { Release: [NotAnOfficer, AlreadyReleased] } })
+  .guards({ Release: ({ by }) => by === 'officer' ? undefined : NotAnOfficer.make({}) })
+  .cells({
+    Held: { Release: () => Released.enter({}, [WasReleased.make({})]) },
+    Released: { Release: () => AlreadyReleased.make({}) },
+  })
+```
+
+Written in each cell instead, the check could be forgotten in `Held`, and it would still compile because `Released` gives the error.
+
 These do not compile:
 
 - a state with no cells, or a command left undecided in one state;
