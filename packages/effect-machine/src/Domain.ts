@@ -28,6 +28,7 @@ export type {
   EventIn,
   FailureIn,
   Homeless,
+  Lacking,
   MembersIn,
   MembersTypeId,
   Part,

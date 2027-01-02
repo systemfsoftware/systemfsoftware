@@ -257,13 +257,13 @@ interface Declared$2<States extends AnyState$1, Command, Event, Refusal> {
 // @public (undocumented)
 interface Declared$3<P extends AnyPart> {
     // (undocumented)
-    readonly when: <Table extends Reactions<P>>(react: (to: Reacting<P>) => Table & Leftover<Exclude<KeysOf<Table>, TagOf$1<EventIn$1<P>>>, 'is not an event of this domain'>) => Domain_2<CommandIn<P>, Published<EventIn$1<P>, Table>, RefusalsOf$1<P>, HappensIn<P>, FailureIn<P>, ServicesIn$1<P>>;
+    readonly when: <Table extends Reactions<P>>(react: (to: Reacting<P>) => Table & Leftover<Exclude<KeysOf$1<Table>, TagOf$1<EventIn$1<P>>>, 'is not an event of this domain'>) => Domain_2<CommandIn<P>, Published<EventIn$1<P>, Table>, RefusalsOf$1<P>, HappensIn<P>, FailureIn<P>, ServicesIn$1<P>>;
 }
 
 // @public (undocumented)
 interface Declared<Command, Of extends Roles> {
     // (undocumented)
-    readonly sends: <const Sent extends CommandsOf<Of>>(sends: (command: Command) => Sent & Leftover<Exclude<keyof Sent, keyof Of>, 'is not a record of this decision'>) => Together_2<Command, Of, RefusalsOf<Of, Sent>>;
+    readonly sends: <const Sent extends CommandsOf<Of>>(sends: (command: Command) => Sent & Leftover<Exclude<KeysOf<Sent>, keyof Of>, 'is not a record of this decision'>) => Together_2<Command, Of, RefusalsOf<Of, Sent>>;
 }
 
 // @public
@@ -304,7 +304,7 @@ function die(defect: {
 
 // @public (undocumented)
 export namespace Domain {
-    export { Answer, Answering, Answers, AnyPart, CommandIn, Declared$3 as Declared, Domain_2 as Domain, EventIn$1 as EventIn, FailureIn, Handled, Handler, Handling, HandlingTypeId, Happened, HappensIn, Homeless, KeysOf, MembersIn, MembersTypeId, Message, Part, PartTypeId, Publish, PublishTypeId, Published, Reacting, Reaction, Reactions, Read, RefusalOf, RefusalsIn$2 as RefusalsIn, RefusalsOf$1 as RefusalsOf, SchemaOf, Sent, SentTypeId, ServicesIn$1 as ServicesIn, make$4 as make, publish };
+    export { Answer, Answering, Answers, AnyPart, CommandIn, Declared$3 as Declared, Domain_2 as Domain, EventIn$1 as EventIn, FailureIn, Handled, Handler, Handling, HandlingTypeId, Happened, HappensIn, Homeless, KeysOf$1 as KeysOf, Lacking, MembersIn, MembersTypeId, Message, Part, PartTypeId, Publish, PublishTypeId, Published, Reacting, Reaction, Reactions, Read, RefusalOf, RefusalsIn$2 as RefusalsIn, RefusalsOf$1 as RefusalsOf, SchemaOf, Sent, SentTypeId, ServicesIn$1 as ServicesIn, make$4 as make, publish };
 }
 
 // @public (undocumented)
@@ -484,7 +484,7 @@ type HasLiteralTag<Member> = '_tag' extends keyof Member ? string extends keyof 
 type HasThreeMembers<D, U = D, V = D, W = D> = U extends U ? V extends V ? W extends W ? [U] extends [V] ? false : [U] extends [W] ? false : [V] extends [W] ? false : true : never : never : never;
 
 // @public
-type Homeless<P extends AnyPart> = Exclude<TagOf$1<EventIn$1<MembersIn<P>>>, TagOf$1<EventIn$1<P>>>;
+type Homeless<P extends AnyPart> = Lacking<P, MembersIn<P>>;
 
 // @public (undocumented)
 type IgnoredFacts<Steps, Needing extends AnyStage> = Needing extends AnyStage ? StageTag<Needing> extends keyof Steps ? `${StageTag<Needing>}.${Exclude<keyof FactsOf<Needing>, FactsTaken<Steps[StageTag<Needing>]>> & string}` : never : never;
@@ -571,13 +571,19 @@ interface Kept {
 }
 
 // @public (undocumented)
-type KeysOf<Table> = Table extends object ? keyof Table : never;
+type KeysOf$1<Table> = Table extends object ? keyof Table : never;
+
+// @public (undocumented)
+type KeysOf<Sent> = Sent extends object ? keyof Sent : never;
 
 // @public (undocumented)
 type Known<States, Outcome> = { readonly [K in keyof States]: Parts<States[K]>['state']; }[keyof States] | Outcome;
 
 // @public (undocumented)
 type LabelledFieldRefusal<Field extends string> = { readonly [K in Field as `"${K}" is named in [Workflow.InstrumentationBrand] but is not a field of its schema; add the field to the schema or remove the label`]: never; };
+
+// @public (undocumented)
+type Lacking<P extends AnyPart, Member extends AnyPart> = Member extends AnyPart ? [Member] extends [P] ? never : TagOf$1<CommandIn<Member>> : never;
 
 // @public (undocumented)
 type LastOf<All extends ReadonlyArray<AnyStage>> = All extends readonly [...ReadonlyArray<AnyStage>, infer Last extends AnyStage] ? Of<Last> : never;
@@ -710,7 +716,7 @@ function make$3<const States extends ReadonlyArray<AnyState$1>, const Commands e
 function make$4<const Parts extends readonly [AnyPart, ...ReadonlyArray<AnyPart>]>(shape: {
     readonly name: string;
     readonly parts: Parts;
-} & Leftover<Homeless<Parts[number]>, 'comes from a lifecycle that is not a part of this domain; add it to parts'>): Declared$3<Parts[number]>;
+} & Leftover<Homeless<Parts[number]>, 'belongs to a lifecycle that is decided over and is not a part; add it to parts'>): Declared$3<Parts[number]>;
 
 // @public (undocumented)
 const make$5: <Command extends CommandSchema, Decision extends DecisionSchema, Error extends DecisionSchema>(options: {
@@ -1329,7 +1335,7 @@ type TimedOut = {
 
 // @public (undocumented)
 export namespace Together {
-    export { AnyLifecycle, CommandsOf, Declared, Moved, RefusalsOf, Roles, Seen, Shape, StatesOf, Together_2 as Together, make };
+    export { AnyLifecycle, CommandsOf, Declared, KeysOf, Moved, RefusalsOf, Roles, Seen, Shape, StatesOf, Together_2 as Together, make };
 }
 
 // @public (undocumented)

@@ -30,7 +30,7 @@ export type CommandIn<P extends AnyPart> = P['commands'][number]['Type']
 
 export type EventIn<P extends AnyPart> = P['events'][number]['Type']
 
-type Lacking<P extends AnyPart, Member extends AnyPart> = Member extends AnyPart
+export type Lacking<P extends AnyPart, Member extends AnyPart> = Member extends AnyPart
   ? [Member] extends [P] ? never : TagOf<CommandIn<Member>>
   : never
 
