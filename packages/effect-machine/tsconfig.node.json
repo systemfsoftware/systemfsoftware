@@ -9,6 +9,7 @@
   "include": [
     "bakeoff/bugs.schema.ts",
     "bakeoff/edit.ts",
+    "bakeoff/judge.ts",
     "bakeoff/plants.ts",
     "bakeoff/play.ts",
     "bakeoff/practice-plants.ts",

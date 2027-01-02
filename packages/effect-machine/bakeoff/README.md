@@ -96,7 +96,7 @@ We win when we miss none, are later than Alchemy Domain on none, raise no false 
 
 ### How CI runs it
 
-The first contest's rules asked for both sides in one job. Alchemy Domain's prover needs longer than a CI job has, so this contest changes that rule. Our side runs on every commit, on every bug. Alchemy Domain's full reports are committed in `alchemy-domain/answers/`, with a hash of its version, domains, rules, settings and planted edits. A change to any of these fails CI until its prover has run again. The result line says `opponent_source=cached_verified`, or `live_prover` when its prover ran in that job.
+The first contest's rules asked for both sides in one job. Alchemy Domain's prover needs longer than a CI job has, so this contest changes that rule. Our side runs on every commit, on every bug. Alchemy Domain's full reports are committed in `alchemy-domain/answers/`, with a hash of its version, domains, rules, settings, planted edits and `judge.ts`, which says what counts as found. A change to any of these fails CI until its prover has run again. The result line says `opponent_source=cached_verified`, or `live_prover` when its prover ran in that job.
 
 ### Result: lost, by one bug
 
