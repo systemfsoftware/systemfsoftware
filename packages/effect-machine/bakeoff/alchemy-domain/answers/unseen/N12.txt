@@ -1,0 +1,60 @@
+Bank: 47 outcomes, 1 decision, 4 policies, 1 saga, 1 external system
+
+Proved: for every state and every input, after any number of commands
+  ✓ UsernameClaim.AClaimedNameStaysWithItsHolder
+  ✓ Account.NeverOverdrawn
+  ✓ Account.WithinDailyLimit
+  ✓ Account.AClosedAccountStaysClosed
+  ✓ Account.MoneyLeavesOnlyByWithdrawalOrTransfer
+  ✓ Account.OnlyAWithdrawalChangesTheDay
+  ✓ Account.TheDayCountsEveryWithdrawal
+  ✓ Account.AFrozenAccountPaysNothing
+  ✓ Account.ANewAccountIsEmpty
+  ✓ Account.AnEventHoldsTheAmountAskedFor
+  ✓ Account.NothingIsIgnored
+  ✓ Account.ClosingLosesNoMoney
+  ✓ Account.EventsTellTheTruth
+  ✓ Account.CustomersUseOnlyTheirOwn
+  ✓ Account.OnlyAnAgentChangesTheOwner
+  ✓ Transfer.AnEndedTransferStaysEnded
+  ✓ Transfer.NothingIsIgnored
+  ✓ Transfer.OnlyAWaitingTransferIsApproved
+  ✓ Transfer.OnlyANewTransferIsAskedFor
+  ✓ Settlement.TheRefundIsRecorded
+  ✓ RegisterCustomer.TheNameGoesToWhoRegistered
+  ✓ RegisterCustomer.CustomersRegisterThemselves
+  ✓ RegisterCustomer.OnlyAFreeNameIsClaimed
+  ✓ Bank.AClaimedNameBelongsToItsCustomer
+  ✓ Bank.ARegisteredCustomerHoldsTheirName
+
+Checked: in every sequence of up to 2 commands through CustomerApi, SupportApi, with each event delivered twice, each reaction also run behind the others that wait, each step of a saga run twice, every answer Payments can give
+18,475 sequences, 12,627 states
+  ✓ Bank.TransfersLoseNoMoney
+  ✓ Bank.MoneyGoesWhereAsked
+  ✓ Bank.ACompletedTransferWasCredited
+  ✓ Bank.NoTransferLeftPending
+  ✓ Bank.LargeTransfersAreApproved
+  ✓ Bank.AFailedTransferMovedNoMoney
+  ✓ Bank.RegisteredCustomersHaveAnAccount
+  ✓ Bank.LateSettlementsAreReturned
+  ✓ Bank.EveryTransferEnds  holds at the end of the 8,114 sequences that ran their course
+
+Sampled: 200 longer sequences, of up to 12 commands picked at random (seed 1)
+  ✓ none breaks a rule
+
+Run on the real model: 43 sequences the explorer found and 147 walks of commands picked at random, as stories (53 more need an event delivered twice, a step run twice or a schedule that runs late, which a story does not do)
+  ✓ the model does what the explorer read in each
+
+Agreed with the real code: inputs picked for each of 148 paths through the commands did what the prover read
+
+Called again when an event is delivered again: each has to be safe to repeat
+  Payments.refund, by SettlementRefund
+
+Assumed
+  - whole numbers are exact: a number stays within ±2^53, and a bigint has no limit
+  - a duration an input holds is a whole number of milliseconds
+  - a list, a hash set or a hash map an input holds has up to 2 items more than its schema asks for
+  - an external system answers what its schema allows, and nothing else
+  - middleware lets every caller in: who sends a command is anyone its request context allows
+  - what a projection writes, and what a stream or a query gives, is not checked: only what a projection is given
+  - a decision's events commit on every instance it recorded on, or on none: how a platform commits them is not checked

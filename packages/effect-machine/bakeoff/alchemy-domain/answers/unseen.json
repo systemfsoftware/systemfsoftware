@@ -1,0 +1,81 @@
+{
+  "asked": "b96524e362ac76f972cf41e91358d76288ea9b3288f201c42b0f2e668ad05baa",
+  "answers": [
+    { "id": "unbroken-bank", "level": "never", "said": "Passed 18,748 sequences, 12,546 states", "seconds": 171 },
+    {
+      "id": "unbroken-order-taking",
+      "level": "never",
+      "said": "Passed 46,439 sequences, 31,032 states",
+      "seconds": 218
+    },
+    { "id": "N01", "level": "check", "said": "Found Account.WithinDailyLimit", "seconds": 200 },
+    { "id": "N02", "level": "never", "said": "Passed 18,748 sequences, 12,546 states", "seconds": 195 },
+    { "id": "N03", "level": "check", "said": "Found Account.CustomersUseOnlyTheirOwn", "seconds": 191 },
+    { "id": "N04", "level": "check", "said": "Found Account.OnlyAnAgentChangesTheOwner", "seconds": 195 },
+    {
+      "id": "N05",
+      "level": "check",
+      "said": "Found Bank.TransfersLoseNoMoney, Bank.AFailedTransferMovedNoMoney",
+      "seconds": 221
+    },
+    {
+      "id": "N06",
+      "level": "cannot be written",
+      "said": "neither domain compares an approval with the clock, so there is no check to take out",
+      "seconds": 0
+    },
+    {
+      "id": "N07",
+      "level": "cannot be written",
+      "said": "a command is decided on the stored state and saved in one step",
+      "seconds": 0
+    },
+    {
+      "id": "N08",
+      "level": "cannot be written",
+      "said": "the customer and the username are decided and saved in one step",
+      "seconds": 0
+    },
+    {
+      "id": "N09",
+      "level": "typing",
+      "said": "bakeoff/alchemy-domain/__tmp__/N09/bank/Transfer/ExecuteTransfer.saga.ts(116,9): error TS2322: Type 'Effect<Receipt<AccountClosed | AccountFrozen | AccountOpened | MoneyDeposited | MoneyWithdrawn | OwnerChanged | ... 5 more ... | TransferRefunded, void>, CommandIdReused | DestinationClosed, never>' is not assignable to type 'Effect<void, { readonly _tag: \"DestinationClosed\"; } & {} & YieldableError, never>'.",
+      "seconds": 1
+    },
+    { "id": "N10", "level": "check", "said": "Found Bank.LateSettlementsAreReturned", "seconds": 158 },
+    { "id": "N11", "level": "never", "said": "Passed 18,748 sequences, 12,546 states", "seconds": 166 },
+    { "id": "N12", "level": "never", "said": "Passed 18,475 sequences, 12,627 states", "seconds": 153 },
+    {
+      "id": "N13",
+      "level": "check",
+      "said": "Found by its prover, in a run that passed: Account.EventsTellTheTruth",
+      "seconds": 165
+    },
+    {
+      "id": "N14",
+      "level": "check",
+      "said": "Found Account.WithinDailyLimit, Account.AnEventHoldsTheAmountAskedFor, Account.EventsTellTheTruth",
+      "seconds": 215
+    },
+    { "id": "N15", "level": "check", "said": "Found Bank.LateSettlementsAreReturned", "seconds": 347 },
+    {
+      "id": "N16",
+      "level": "cannot be written",
+      "said": "each refund id is an event of its own settlement, so there is no stored field to overwrite",
+      "seconds": 0
+    },
+    { "id": "N17", "level": "inconclusive", "said": "no answer in 10m 54s", "seconds": 666 },
+    { "id": "N18", "level": "check", "said": "Found Order.OnlyValidOrdersArePriced", "seconds": 559 },
+    {
+      "id": "N19",
+      "level": "typing",
+      "said": "bakeoff/alchemy-domain/__tmp__/N19/order-taking/Order.aggregate.ts(221,5): error TS2322: Type '(order: { readonly _tag: \"New\"; } | { readonly _tag: \"Placed\"; readonly total: number; } | { readonly _tag: \"Priced\"; readonly shipTo: { readonly line1: string; readonly city: string; readonly zip: string; }; readonly billTo: ...; readonly email: string; readonly lines: ...; readonly total: number; } | ... | ... | ....' is not assignable to type '(state: { readonly _tag: \"New\"; } | { readonly _tag: \"Placed\"; readonly total: number; } | { readonly _tag: \"Priced\"; readonly shipTo: { readonly line1: string; readonly city: string; readonly zip: string; }; readonly billTo: ...; readonly email: string; readonly lines: ...; readonly total: number; } | ... | ... | ....'.",
+      "seconds": 1
+    },
+    { "id": "N20", "level": "inconclusive", "said": "no answer in 10m 54s", "seconds": 658 },
+    { "id": "N21", "level": "check", "said": "Found Order.ThePlacedOrderIsThePricedOne", "seconds": 460 },
+    { "id": "N22", "level": "never", "said": "Passed 46,403 sequences, 30,880 states", "seconds": 519 },
+    { "id": "N23", "level": "check", "said": "Found Order.EachLineIsQuantityTimesPrice", "seconds": 490 },
+    { "id": "N24", "level": "inconclusive", "said": "no answer in 10m 54s", "seconds": 665 }
+  ]
+}

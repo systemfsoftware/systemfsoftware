@@ -96,6 +96,55 @@ We win when we miss none, are later than Alchemy Domain on none, raise no false 
 
 The first contest's rules asked for both sides in one job. Alchemy Domain's prover needs longer than a CI job has, so this contest changes that rule. Our side runs on every commit, on every bug. Alchemy Domain's full reports are committed in `alchemy-domain/answers/`, with a hash of its version, domains, rules, settings and planted edits. A change to any of these fails CI until its prover has run again. The result line says `opponent_source=cached_verified`, or `live_prover` when its prover ran in that job.
 
+### Result: lost, by one bug
+
+| what the rules ask for                                                                           | needed | got   |
+| ------------------------------------------------------------------------------------------------ | ------ | ----- |
+| bugs we miss                                                                                     | 0      | 0     |
+| bugs we report later than Alchemy Domain                                                         | 0      | 0     |
+| false alarms                                                                                     | 0      | 0     |
+| bugs that do not compile here and that Alchemy Domain finds in its check (N03, N10, N15 and N18) | 5      | **4** |
+
+There was one run, after the list and the planted edits were committed. Eighteen of the 24 bugs count.
+
+- Alchemy Domain's check passed four bugs that this package reported: N02, N11, N12 and N22. It gave no answer in time for three more: N17, N20 and N24.
+- Thirteen of our eighteen were found by playing commands, not by the types.
+
+| bug | what was planted                                                         | effect-machine    | Alchemy Domain      |
+| --- | ------------------------------------------------------------------------ | ----------------- | ------------------- |
+| N01 | Daily limit is checked per withdrawal instead of against the day's total | check, 3 s        | check, 200 s        |
+| N02 | Transfer threshold excludes exactly 10000 cents from approval            | check, 12 s       | never, 195 s        |
+| N03 | A customer can freeze an account they do not own                         | typing, 1 s       | check, 191 s        |
+| N04 | Owner is allowed to perform Change owner                                 | check, 2 s        | check, 195 s        |
+| N05 | Destination is credited before the source debit is attempted             | check, 2 s        | check, 221 s        |
+| N06 | Approval does not check the 24-hour deadline before clearing             | cannot be written | cannot be written   |
+| N07 | Concurrent withdrawals both pass the balance check before either debits  | cannot be written | cannot be written   |
+| N08 | Username availability check races so two customers claim one name        | cannot be written | cannot be written   |
+| N09 | Destination-credit event handler is not idempotent                       | cannot be written | typing, 1 s         |
+| N10 | Late settlement is recorded but its repayment is never sent              | typing, 2 s       | check, 158 s        |
+| N11 | No branch handles a destination that closed before clearing              | typing, 1 s       | never, 166 s        |
+| N12 | Settlement on a closed account is handled like an ordinary deposit       | check, 2 s        | never, 153 s        |
+| N13 | Transfer credit converts cents into whole units                          | check, 2 s        | check, 165 s        |
+| N14 | Withdrawal event gets the new balance in its amount field                | check, 2 s        | check, 215 s        |
+| N15 | Refund id returned by the payment service is ignored                     | typing, 1 s       | check, 347 s        |
+| N16 | All refund answers are written into one shared account slot              | cannot be written | cannot be written   |
+| N17 | Widget quantity upper bound is not enforced                              | check, 1 s        | inconclusive, 666 s |
+| N18 | Order continues to pricing after validation finds an unknown product     | typing, 2 s       | check, 559 s        |
+| N19 | Placed order is recorded before pricing finishes                         | cannot be written | typing, 1 s         |
+| N20 | Concurrent product price answers share one unkeyed price slot            | check, 15 s       | inconclusive, 658 s |
+| N21 | Loop building recorded lines overwrites instead of appending             | check, 20 s       | check, 460 s        |
+| N22 | Order with no lines is treated as invalid                                | check, 6 s        | never, 519 s        |
+| N23 | Line cost adds price once instead of multiplying by quantity             | check, 7 s        | check, 490 s        |
+| N24 | Zero price answer is mistaken for a missing price                        | check, 12 s       | inconclusive, 665 s |
+
+Six bugs count for nobody. This was decided before the run, and not by us.
+
+- **N06 is a hole in both of our domains.** An approval that overtakes a late 24-hour timer still goes through, which `behaviour.md` forbids. Neither side's rules said so, so neither check named it.
+- N07 and N08 describe a race. In both libraries a command is decided on the saved state and saved in one step, so the race cannot be written.
+- N09 and N19 cannot be written on our side, and N16 on neither.
+
+The author of the list also read the planted edits on both sides before the run. N12 was planted again because of that reading. N05 is planted less exactly on our side: both commands go out together, where Alchemy Domain's side sends one after the other.
+
 ## What a win would not say
 
 - Alchemy Domain's solver proves a record's rules for every state and input it can model. Our check searches and proves nothing.
