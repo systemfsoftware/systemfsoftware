@@ -6,10 +6,10 @@ Write the business part of an [Effect](https://effect.website) program as types 
 pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 ```
 
-Needs `effect` 4 and Node 24.11 or later. `Machine.record`, `Process`, `Domain` and `Store` come with the releases after `1.0.0-beta.4`.
+Needs `effect` 4 and Node 24.11 or later. `Machine.record`, `Process`, `Domain`, `Store` and `Program` come with the releases after `1.0.0-beta.4`.
 
 > [!NOTE]
-> `Store` is young. It saves in memory today; the Postgres and Durable Object stores are not here yet.
+> `Store` and `Program` are young. Their names and shapes may still change before `1.0.0`.
 
 ## The parts
 
@@ -19,6 +19,7 @@ Needs `effect` 4 and Node 24.11 or later. `Machine.record`, `Process`, `Domain` 
 | `Together` | one command that changes several records, all of them or none                                       |
 | `Domain`   | records and processes joined, with what each event and each refusal causes                          |
 | `Store`    | saving what a domain decides, and delivering the commands its events cause                          |
+| `Program`  | a whole program: a domain, the HTTP API in front of it, and the layers it needs                     |
 | `Check`    | playing many sequences of commands in a test, and showing the shortest one that breaks a rule       |
 | `Workflow` | one pure decision: decoded data in, one of a closed set of outcomes or a typed error out            |
 | `Machine`  | a thing with states: saved between commands, or running and waiting on work, a signal or a deadline |
@@ -253,6 +254,66 @@ class Sales extends DurableObject {
 
 What one save may change is a rule of its own, written in [Bend](https://github.com/systemfsoftware/bend), a language whose compiler checks proofs. [`LAWS.bend`](src/save-rule/LAWS.bend) says what is proved for every number of workers and every order of saves: a waiting command is never lost, and none is answered twice or waits after its answer. The compiled rule is the code that all three stores run. The proof covers that rule. It does not cover the code around it, which has to read and write the rows in one transaction.
 
+## A whole program
+
+`Program` is the place where everything comes together. It names no server and no database, so the same program runs in every place. It has one domain, machines that run for as long as it does, or both.
+
+### A process
+
+Measure a fridge, warn when it is too warm, rest, and begin again. This is [`examples/keep-cool.ts`](https://github.com/systemfsoftware/systemfsoftware/blob/main/packages/effect-machine/examples/keep-cool.ts), which runs as it is.
+
+```typescript
+const keepCool = Program.make({
+  runs: { watch: Program.run({ machine: watch, input: { fridge: 'kitchen' } }) },
+})
+
+NodeRuntime.runMain(Layer.launch(Program.layer({ program: keepCool, uses })))
+```
+
+`watch` is a machine with `outcomes: []`, so it never ends. Its pause is a state that waits, its time limits belong to its states, and it reaches the outside only through `Machine.Service`. There is no loop of your own.
+
+`Program.layer({ program, uses })` is a Layer that asks for nothing more. Start it with `Layer.launch` and `runMain` of Bun or Node. While it lives it
+
+- runs every machine in `runs`. One that stops by a bug is reported and starts again after a second, then two, up to a minute. The others keep running;
+- runs the commands of the domain that are due, each second;
+- listens, when the program has doors, on the `HttpServer` in `uses`, such as `BunHttpServer.layerServer({ port })`.
+
+When the process gets `SIGTERM`, all of it stops and every layer is closed.
+
+### Doors on the web
+
+```typescript
+const program = Web.open({ program: Program.make({ domain: sales }), api })(({ to }) => ({
+  invoices: {
+    pay: to(Pay)({
+      asks: ({ payload }) => ({ id: payload.id, command: Pay.make({ cents: payload.cents }) }),
+      happened: (events) => ({ paid: events.length > 0 }),
+      refused: { AlreadyPaid: (refusal) => refusal },
+    }),
+  },
+}))
+
+const { close, deliver, fetch } = Web.serve({ program, uses: MemoryStore.layer })
+```
+
+A door says which command a request is, and what each answer replies. It is made of plain functions, so there is no place in it for a query, a charge or a rule that needs one. The API itself stays Effect's `HttpApi`: paths, payloads, status codes, middleware, documentation and clients.
+
+`Web.serve` is for a host that hands over requests, such as a Worker or a Durable Object. It gives `fetch`, `deliver`, which runs every command that is due, and `close`. A Durable Object calls `deliver` from `alarm`. Pass the same program to `Program.layer` to run it as a process.
+
+An id that is used again for another command gets status 409, a store that is down 503, and any other failure 500. Those failures go to the `ErrorReporter` in `uses` with severity `Error`, or to the log when there is none. A refusal is an answer: a reporter sees it as `Info`, and the log does not show it.
+
+### What does not compile
+
+- a loop, a handler or any other Effect of your own in place of a domain or a machine;
+- a program that does nothing, and a record or process that is in no domain;
+- a machine in `runs` that can end, or that waits for a signal nobody sends;
+- starting a program with a command that no door sends: `"Refund has no door; open one, or stop asking it"`;
+- an endpoint without a door, and a door that leaves out a refusal, sends another command, or returns an Effect;
+- `Web.serve` for a program with machines that keep running, because its host stops between requests;
+- a layer that is missing, and a layer that nothing asks for.
+
+Three things are not refused yet. A file that never goes through `Program` can still start an Effect of its own. A layer in `uses` can start work in the background. And every door sends a command: reading something without changing it needs its own way in, which is not here yet.
+
 ## Checking a domain
 
 `Check.run` plays thousands of sequences of commands on the real code, in a test. You say what must always hold; it answers with the shortest sequence it found that breaks it.
@@ -474,7 +535,7 @@ The `signals` stream passed to `Machine.run` feeds the waiting states. A signal 
 
 `Machine.make({ outcomes, start, states })` builds a complete machine:
 
-- `outcomes` lists every outcome schema;
+- `outcomes` lists every outcome schema. Leave it empty for a machine that never ends, such as one in `Program.make({ runs })`;
 - `start(input)` returns the first state, or an outcome, which ends the run at once;
 - `states` maps each state's tag to its `Machine.work` or `Machine.wait` declaration.
 

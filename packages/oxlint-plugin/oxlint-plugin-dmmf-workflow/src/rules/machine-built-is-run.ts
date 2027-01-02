@@ -49,13 +49,25 @@ const staticMemberName = (node: ESTree.MemberExpression): string | null => {
 const machineMemberOf = (node: ESTree.Node, context: Context): string | null => {
   const origin = resolveImportOrigin(node, context.sourceCode.getScope)
   if (origin === null || origin.source !== WORKFLOW_SOURCE) return null
-  if (originFirstMember(origin) !== MACHINE_IMPORT_NAME) return null
-  return originFinalMember(origin)
+  const namespace = originFirstMember(origin)
+  const member = originFinalMember(origin)
+  // Program.run takes a machine too, and its host runs it.
+  return namespace === MACHINE_IMPORT_NAME || (namespace === 'Program' && member === 'run') ? member : null
 }
 
 const isFunctionNode = (node: ESTree.Node): boolean =>
   node.type === 'ArrowFunctionExpression' || node.type === 'FunctionDeclaration' ||
   node.type === 'FunctionExpression'
+
+// Machine.run takes the machine itself, Program.run takes { machine, input }.
+const machineIn = (argument: ESTree.Node): ESTree.Node => {
+  if (argument.type !== 'ObjectExpression') return argument
+  for (const property of argument.properties) {
+    if (property.type !== 'Property' || property.computed || property.key.type !== 'Identifier') continue
+    if (property.key.name === 'machine') return property.value
+  }
+  return argument
+}
 
 const invocationOf = (call: ESTree.CallExpression, context: Context): MachineInvocation | null => {
   const callee = unwrapExpression(call.callee)
@@ -77,7 +89,7 @@ const invocationOf = (call: ESTree.CallExpression, context: Context): MachineInv
   }
   const member = machineMemberOf(callee, context)
   if (member !== 'make' && member !== 'run') return null
-  return { member, args }
+  return { member, args: member === 'run' ? args.map(machineIn) : args }
 }
 
 const addCalls = (

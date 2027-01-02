@@ -18,6 +18,10 @@ type LiveTagGuard<Value> = [Value] extends [never]
   : string extends TagOfFacts<Value> ? { readonly 'each schema must carry a literal tag, not string': never }
   : object
 
+// A machine without outcomes runs until its host stops it.
+type OutcomesGuard<Outcomes extends ReadonlyArray<SingleTaggedSchema>> = Outcomes extends readonly [] ? object
+  : LiveTagGuard<Outcomes[number]['Type']>
+
 type AnswerTagGuard<Answer extends TaggedSchema> = LiveTagGuard<Answer['Type']>
 
 /** A state's own time ran out, and when. */
@@ -421,7 +425,7 @@ export const make = <
       readonly states: States
       readonly start: (input: Input) => Start
     }
-    & LiveTagGuard<Outcomes[number]['Type']>
+    & OutcomesGuard<Outcomes>
     & StartGuard<Start, Known<NoInfer<States>, NoInfer<Outcomes>[number]['Type']>>,
 ): BuiltMachine<Input, Outcomes, States> =>
   bridge.makeMachine({
@@ -509,6 +513,7 @@ export type {
   MissingTargets,
   MissingTargetTags,
   NextOf,
+  OutcomesGuard,
   Parts,
   Sealed,
   ServiceGuard,
