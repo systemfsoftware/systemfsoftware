@@ -6,10 +6,10 @@ Write the business part of an [Effect](https://effect.website) program as types 
 pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 ```
 
-Needs `effect` 4 and Node 24.11 or later. `Machine.record`, `Process`, `Domain` and `Store` come with the releases after `1.0.0-beta.4`.
+Needs `effect` 4 and Node 24.11 or later. `Machine.record`, `Process`, `Domain`, `Store` and `Program` come with the releases after `1.0.0-beta.4`.
 
 > [!NOTE]
-> `Store` is young. It saves in memory today; the Postgres and Durable Object stores are not here yet.
+> `Store` and `Program` are young. Their names and shapes may still change before `1.0.0`.
 
 ## The parts
 
@@ -19,6 +19,7 @@ Needs `effect` 4 and Node 24.11 or later. `Machine.record`, `Process`, `Domain` 
 | `Together` | one command that changes several records, all of them or none                                       |
 | `Domain`   | records and processes joined, with what each event and each refusal causes                          |
 | `Store`    | saving what a domain decides, and delivering the commands its events cause                          |
+| `Program`  | a whole program: a domain, the HTTP API in front of it, and the layers it needs                     |
 | `Check`    | playing many sequences of commands in a test, and showing the shortest one that breaks a rule       |
 | `Workflow` | one pure decision: decoded data in, one of a closed set of outcomes or a typed error out            |
 | `Machine`  | a thing with states: saved between commands, or running and waiting on work, a signal or a deadline |
@@ -252,6 +253,38 @@ class Sales extends DurableObject {
 **Something else.** `Store.Store` is the port: six calls with plain data.
 
 What one save may change is a rule of its own, written in [Bend](https://github.com/systemfsoftware/bend), a language whose compiler checks proofs. [`LAWS.bend`](src/save-rule/LAWS.bend) says what is proved for every number of workers and every order of saves: a waiting command is never lost, and none is answered twice or waits after its answer. The compiled rule is the code that all three stores run. The proof covers that rule. It does not cover the code around it, which has to read and write the rows in one transaction.
+
+## A whole program
+
+`Program` is the place where everything comes together. It takes one domain, an `HttpApi` of Effect, and the layers, and it is the value you start.
+
+```typescript
+const program = Program.make({ domain: sales, api, uses: MemoryStore.layer }).doors(({ to }) => ({
+  invoices: {
+    pay: to(Pay)({
+      asks: ({ payload }) => ({ id: payload.id, command: Pay.make({ cents: payload.cents }) }),
+      happened: (events) => ({ paid: events.length > 0 }),
+      refused: { AlreadyPaid: (refusal) => refusal },
+    }),
+  },
+}))
+
+const { close, deliver, fetch } = Program.serve(program)
+```
+
+A door says which command a request is, and what each answer replies. It is made of plain functions, so there is no place in it for a query, a charge or a rule that needs one. The API itself stays Effect's: paths, payloads, status codes, middleware, documentation and clients.
+
+`serve` gives `fetch`, which takes a web `Request`, `deliver`, which runs every command that is due, and `close`. A Worker and a Durable Object can use them as they are; a Durable Object calls `deliver` from `alarm`. An id that is used again for another command gets status 409, a store that is down 503, and any other failure 500. Those failures go to the `ErrorReporter` in `uses` with severity `Error`, or to the log when there is none. A refusal is an answer: a reporter sees it as `Info`, and the log does not show it.
+
+These do not compile:
+
+- a loop, a handler or any other Effect of your own in place of a domain;
+- a record or process that is in no domain;
+- an endpoint without a door, and a command in `asks` that no door sends: `"Refund has no door; open one, or stop asking it"`;
+- a door that leaves out a refusal, sends another command, or returns an Effect;
+- a layer that is missing, and a layer that nothing asks for.
+
+Two things are not refused yet. A file that never goes through `Program` can still start an Effect of its own. And every door sends a command: reading something without changing it needs its own way in, which is not here yet.
 
 ## Checking a domain
 
