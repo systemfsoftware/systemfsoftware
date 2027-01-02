@@ -85,10 +85,11 @@ export const worldOver = (
   }
   const store: Store['Service'] = {
     ...real,
-    read: (name) => {
-      read = scene.records
-      return real.read(name)
-    },
+    read: (name) =>
+      Effect.suspend(() => {
+        read = scene.records
+        return real.read(name)
+      }),
     save: Effect.fnUntraced(function*(batch) {
       const heard = (yield* Hearing).handOver()
       const decidedOn = read
