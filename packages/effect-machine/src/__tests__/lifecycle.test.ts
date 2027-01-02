@@ -34,6 +34,23 @@ const tank = Lifecycle.make({
 })
 
 const noon = { now: DateTime.makeUnsafe('2027-01-02T12:00:00Z') }
+const evening = { now: DateTime.makeUnsafe('2027-01-02T20:00:00Z') }
+
+const isClosing = DateTime.isGreaterThan(noon.now)
+const tankOfTheDayShift = Lifecycle.make({
+  name: 'Tank of the day shift',
+  states: [Empty, Sealed],
+  initial: Empty,
+  key: () => 'only',
+  commands: [Seal],
+  events: [WasSealed],
+  errors: { Seal: [TankSealed] },
+})
+  .guards({ Seal: (_, { now }) => isClosing(now) ? tankSealed() : undefined })
+  .cells({
+    Empty: { Seal: () => Sealed.enter({}, [WasSealed.make({})]) },
+    Sealed: { Seal: () => Lifecycle.stay() },
+  })
 const pour = (litres: number) => Pour.make({ litres })
 const seal = () => Seal.make({})
 
@@ -66,6 +83,20 @@ describe('Lifecycle', (it) => {
 
   it('Should_ReturnTheDeclaredError_When_CellRefuses', function*({ expect }) {
     yield* expect(after(pour(1), seal(), pour(1))).toEqual(Result.fail(TankSealed.make({})))
+  })
+
+  it('Should_RefuseInEveryState_When_GuardRefuses', function*({ expect }) {
+    const { decide, initial } = tankOfTheDayShift
+    const sealed = decide(initial, seal(), noon)
+    yield* expect({
+      byDay: sealed,
+      eveningWhileEmpty: decide(initial, seal(), evening),
+      eveningOnceSealed: sealed.pipe(Result.flatMap(({ state }) => decide(state, seal(), evening))),
+    }).toEqual({
+      byDay: Result.succeed({ state: { _tag: 'Sealed' }, events: [WasSealed.make({})] }),
+      eveningWhileEmpty: Result.fail(TankSealed.make({})),
+      eveningOnceSealed: Result.fail(TankSealed.make({})),
+    })
   })
 
   it('Should_RefuseToMakeTheState_When_FieldBreaksItsSchema', function*({ expect }) {
