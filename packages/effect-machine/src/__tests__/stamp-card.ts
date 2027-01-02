@@ -1,29 +1,29 @@
-import { Domain, Lifecycle } from '@systemfsoftware/effect-machine'
+import { Domain, Machine } from '@systemfsoftware/effect-machine'
 import * as DateTime from 'effect/DateTime'
 import * as Card from './stamp-card.schema.js'
 
-const Fresh = Lifecycle.state(Card.Fresh)
-const Started = Lifecycle.state(Card.Started)
+const Fresh = Machine.state(Card.Fresh)
+const Started = Machine.state(Card.Started)
 
-const stamp = (stamps: number, { now }: Lifecycle.Moment) => {
+const stamp = (stamps: number, { now }: Machine.Moment) => {
   const day = DateTime.formatIsoDateUtc(now)
   return Started.enter({ day, stamps }, [Card.WasStamped.make({ day })])
 }
 
-const card = Lifecycle.make({
+const card = Machine.record({
   name: 'Card',
   key: (command) => command.card,
   states: [Fresh, Started],
-  moves: { Fresh: { Visit: [Started] }, Started: { Visit: [Started] } },
   initial: Fresh,
   commands: [Card.Visit],
   events: [Card.WasStamped],
   errors: { Visit: [Card.AlreadyToday] },
-}).cells({
-  Fresh: { Visit: (_state, _command, moment) => stamp(1, moment) },
+}).answers({
+  Fresh: { Visit: Machine.to(Started)((_state, _command, moment) => stamp(1, moment)) },
   Started: {
-    Visit: ({ day, stamps }, _command, moment) =>
-      day === DateTime.formatIsoDateUtc(moment.now) ? Card.AlreadyToday.make({}) : stamp(stamps + 1, moment),
+    Visit: Machine.to(Started)(({ day, stamps }, _command, moment) =>
+      day === DateTime.formatIsoDateUtc(moment.now) ? Card.AlreadyToday.make({}) : stamp(stamps + 1, moment)
+    ),
   },
 })
 
