@@ -39,7 +39,7 @@ export const account = Lifecycle.make({
   key: () => 'only',
   commands: [OpenAccount, Deposit, Close],
   events: [Opened, Deposited, WasClosed],
-  errors: [NotOpen, AlreadyOpen, BalanceNotZero],
+  errors: { OpenAccount: [AlreadyOpen], Deposit: [NotOpen], Close: [NotOpen, BalanceNotZero] },
 })
 
 const notOpen = () => NotOpen.make({})
@@ -81,7 +81,7 @@ export const errorNamedStay = Lifecycle.make({
   key: () => 'only',
   commands: [Close],
   events: [],
-  errors: [Stay],
+  errors: { Close: [Stay] },
 }).cells({ Unopened: { Close: () => Stay.make({}) } })
 export declare const moment: Lifecycle.Moment
 export const told = errorNamedStay.decide(errorNamedStay.initial, Close.make({}), moment)

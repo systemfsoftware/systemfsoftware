@@ -18,7 +18,7 @@ const tank = Lifecycle.make({
   key: () => 'only',
   commands: [Seal],
   events: [WasSealed],
-  errors: [TankSealed],
+  errors: { Seal: [TankSealed] },
 }).cells({
   Empty: { Seal: () => Sealed.enter({}, [WasSealed.make({})]) },
   Sealed: { Seal: () => TankSealed.make({}) },

@@ -40,7 +40,7 @@ const tank = Lifecycle.make({
   initial: Empty,
   commands: [Pour, Seal],
   events: [Poured, WasSealed],
-  errors: [TankSealed],
+  errors: { Pour: [TankSealed], Seal: [TankSealed] },
 }).cells({
   Empty: {
     Pour: (_, { litres }) => Filling.enter({ litres, capacity: 1000 }, [Poured.make({ litres })]),
