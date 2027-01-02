@@ -1,4 +1,4 @@
-import { MemoryStore, Program } from '@systemfsoftware/effect-machine'
+import { Program, Web } from '@systemfsoftware/effect-machine'
 import * as HttpApi from 'effect/http-api/HttpApi'
 import * as HttpApiEndpoint from 'effect/http-api/HttpApiEndpoint'
 import * as HttpApiGroup from 'effect/http-api/HttpApiGroup'
@@ -16,7 +16,7 @@ export const api = HttpApi.make('Sales').add(
   ),
 )
 
-export const program = Program.make({ domain: sales, api, uses: MemoryStore.layer })
+export const program = Program.make({ domain: sales })
 
 interface Asked {
   readonly payload: { readonly id: string; readonly cents: number }
@@ -24,7 +24,7 @@ interface Asked {
 
 const happened = () => ({ done: true })
 
-export const everyDoor = ({ to }: Program.Opening<typeof sales>) => ({
+export const everyDoor = ({ to }: Web.Opening<typeof sales>) => ({
   sales: {
     pay: to(Pay)({
       asks: ({ payload: { cents, id } }: Asked) => ({ id, command: Pay.make({ cents }) }),
@@ -44,4 +44,4 @@ export const everyDoor = ({ to }: Program.Opening<typeof sales>) => ({
   },
 })
 
-export const declared = program.doors(everyDoor)
+export const declared = Web.open({ program, api })(everyDoor)

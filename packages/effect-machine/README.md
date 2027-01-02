@@ -256,10 +256,34 @@ What one save may change is a rule of its own, written in [Bend](https://github.
 
 ## A whole program
 
-`Program` is the place where everything comes together. It takes one domain, an `HttpApi` of Effect, and the layers, and it is the value you start.
+`Program` is the place where everything comes together. It names no server and no database, so the same program runs in every place. It has one domain, machines that run for as long as it does, or both.
+
+### A process
+
+Measure a fridge, warn when it is too warm, rest, and begin again. This is [`examples/keep-cool.ts`](https://github.com/systemfsoftware/systemfsoftware/blob/main/packages/effect-machine/examples/keep-cool.ts), which runs as it is.
 
 ```typescript
-const program = Program.make({ domain: sales, api, uses: MemoryStore.layer }).doors(({ to }) => ({
+const keepCool = Program.make({
+  runs: { watch: Program.run({ machine: watch, input: { fridge: 'kitchen' } }) },
+})
+
+NodeRuntime.runMain(Layer.launch(Program.layer({ program: keepCool, uses })))
+```
+
+`watch` is a machine with `outcomes: []`, so it never ends. Its pause is a state that waits, its time limits belong to its states, and it reaches the outside only through `Machine.Service`. There is no loop of your own.
+
+`Program.layer({ program, uses })` is a Layer that asks for nothing more. Start it with `Layer.launch` and `runMain` of Bun or Node. While it lives it
+
+- runs every machine in `runs`. One that stops by a bug is reported and starts again after a second, then two, up to a minute. The others keep running;
+- runs the commands of the domain that are due, each second;
+- listens, when the program has doors, on the `HttpServer` in `uses`, such as `BunHttpServer.layerServer({ port })`.
+
+When the process gets `SIGTERM`, all of it stops and every layer is closed.
+
+### Doors on the web
+
+```typescript
+const program = Web.open({ program: Program.make({ domain: sales }), api })(({ to }) => ({
   invoices: {
     pay: to(Pay)({
       asks: ({ payload }) => ({ id: payload.id, command: Pay.make({ cents: payload.cents }) }),
@@ -269,22 +293,26 @@ const program = Program.make({ domain: sales, api, uses: MemoryStore.layer }).do
   },
 }))
 
-const { close, deliver, fetch } = Program.serve(program)
+const { close, deliver, fetch } = Web.serve({ program, uses: MemoryStore.layer })
 ```
 
-A door says which command a request is, and what each answer replies. It is made of plain functions, so there is no place in it for a query, a charge or a rule that needs one. The API itself stays Effect's: paths, payloads, status codes, middleware, documentation and clients.
+A door says which command a request is, and what each answer replies. It is made of plain functions, so there is no place in it for a query, a charge or a rule that needs one. The API itself stays Effect's `HttpApi`: paths, payloads, status codes, middleware, documentation and clients.
 
-`serve` gives `fetch`, which takes a web `Request`, `deliver`, which runs every command that is due, and `close`. A Worker and a Durable Object can use them as they are; a Durable Object calls `deliver` from `alarm`. An id that is used again for another command gets status 409, a store that is down 503, and any other failure 500. Those failures go to the `ErrorReporter` in `uses` with severity `Error`, or to the log when there is none. A refusal is an answer: a reporter sees it as `Info`, and the log does not show it.
+`Web.serve` is for a host that hands over requests, such as a Worker or a Durable Object. It gives `fetch`, `deliver`, which runs every command that is due, and `close`. A Durable Object calls `deliver` from `alarm`. Pass the same program to `Program.layer` to run it as a process.
 
-These do not compile:
+An id that is used again for another command gets status 409, a store that is down 503, and any other failure 500. Those failures go to the `ErrorReporter` in `uses` with severity `Error`, or to the log when there is none. A refusal is an answer: a reporter sees it as `Info`, and the log does not show it.
 
-- a loop, a handler or any other Effect of your own in place of a domain;
-- a record or process that is in no domain;
-- an endpoint without a door, and a command in `asks` that no door sends: `"Refund has no door; open one, or stop asking it"`;
-- a door that leaves out a refusal, sends another command, or returns an Effect;
+### What does not compile
+
+- a loop, a handler or any other Effect of your own in place of a domain or a machine;
+- a program that does nothing, and a record or process that is in no domain;
+- a machine in `runs` that can end, or that waits for a signal nobody sends;
+- starting a program with a command that no door sends: `"Refund has no door; open one, or stop asking it"`;
+- an endpoint without a door, and a door that leaves out a refusal, sends another command, or returns an Effect;
+- `Web.serve` for a program with machines that keep running, because its host stops between requests;
 - a layer that is missing, and a layer that nothing asks for.
 
-Two things are not refused yet. A file that never goes through `Program` can still start an Effect of its own. And every door sends a command: reading something without changing it needs its own way in, which is not here yet.
+Three things are not refused yet. A file that never goes through `Program` can still start an Effect of its own. A layer in `uses` can start work in the background. And every door sends a command: reading something without changing it needs its own way in, which is not here yet.
 
 ## Checking a domain
 
@@ -507,7 +535,7 @@ The `signals` stream passed to `Machine.run` feeds the waiting states. A signal 
 
 `Machine.make({ outcomes, start, states })` builds a complete machine:
 
-- `outcomes` lists every outcome schema;
+- `outcomes` lists every outcome schema. Leave it empty for a machine that never ends, such as one in `Program.make({ runs })`;
 - `start(input)` returns the first state, or an outcome, which ends the run at once;
 - `states` maps each state's tag to its `Machine.work` or `Machine.wait` declaration.
 

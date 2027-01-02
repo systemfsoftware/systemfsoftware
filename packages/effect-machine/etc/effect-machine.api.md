@@ -20,6 +20,7 @@ import * as ErrorReporter from 'effect/ErrorReporter';
 import * as HttpApi from 'effect/http-api/HttpApi';
 import * as HttpApiEndpoint from 'effect/http-api/HttpApiEndpoint';
 import * as HttpApiGroup from 'effect/http-api/HttpApiGroup';
+import * as HttpServer from 'effect/http/HttpServer';
 import * as Layer from 'effect/Layer';
 import { Layer } from 'effect';
 import * as Option from 'effect/Option';
@@ -220,7 +221,7 @@ const ChangeTypeId: unique symbol;
 
 // @public (undocumented)
 export namespace Check {
-    export { Broken, Heard, NeverHappened, Options, Records, Report, Rest$1 as Rest, Seen$1 as Seen, Sends, Step, run$1 as run };
+    export { Broken, Heard, NeverHappened, Options, Records, Report, Rest$1 as Rest, Seen$1 as Seen, Sends, Step, run$2 as run };
 }
 
 // @public
@@ -283,25 +284,19 @@ type DecisionLaw<D, E> = [D] extends [ReadonlyArray<infer Element>] ? EventListL
 type DecisionSchema = Schema.Constraint;
 
 // @public (undocumented)
-interface Declared$1<D extends AnyPart, Groups extends HttpApiGroup.Constraint> {
-    // (undocumented)
-    readonly doors: <Table extends Doors<Groups, TagOf<CommandIn<D>>>>(open: (opening: Opening<D>) => Table & Leftover<Exclude<TagOf<CommandIn<D>>, OpenedTag<Table>>, 'has no door; open one, or stop asking it'>) => Program_2;
-}
-
-// @public (undocumented)
-interface Declared$2<States extends AnySavedState, Command, Event, Refusals> {
+interface Declared$1<States extends AnySavedState, Command, Event, Refusals> {
     // (undocumented)
     readonly answers: <Rows extends Cells<States, Command, Event, Refusals>>(answers: Rows & NeverRecorded<Event, Rows> & { readonly [Word in NeverRefused<Refusals, Rows> | NeverEntered<Rows>]: never; }) => SavedRecord<States, Command, Event, Refusals>;
 }
 
 // @public (undocumented)
-interface Declared$3<P extends AnyPart, Asked> {
+interface Declared$2<P extends AnyPart, Asked> {
     // (undocumented)
     readonly when: <Table extends Reactions<P>>(react: (to: Reacting<P>) => Table & Leftover<Exclude<KeysOf$1<Table>, TagOf<EventIn$1<P>>>, 'is not an event of this domain'> & Leftover<Unsent<P, Asked, Table>, 'is sent by nobody; send it, or add it to asks'>) => Domain_2<Asked, Published<EventIn$1<P>, Table>, RefusalsOf$2<P>, HappensIn<P>, FailureIn<P>, ServicesIn<P>>;
 }
 
 // @public (undocumented)
-interface Declared$4<Command, All extends Stages, Event, Refusal> {
+interface Declared$3<Command, All extends Stages, Event, Refusal> {
     // (undocumented)
     readonly steps: <Steps extends StepTable<Command, All, Refusal>>(steps: Steps & Leftover<Exclude<keyof Steps, StageTag<All[number]>>, 'is not a stage of this process'> & Leftover<IgnoredFacts<Steps, NeedingFacts<All[number]>>, 'is a fact its step never takes; take it or stop needing it'>) => Emitting<Command, All, Event, Refusal, RefusalsIn$1<Steps>>;
 }
@@ -350,7 +345,7 @@ function die(defect: {
 
 // @public (undocumented)
 export namespace Domain {
-    export { Answer$1 as Answer, Answering, Answers, AnyPart, CausesTypeId, CommandIn, Declared$3 as Declared, Domain_2 as Domain, EventIn$1 as EventIn, FailureIn, Handled, Handler, Handling, HandlingTypeId, Happened, HappensIn, Homeless, InsideOf, Joined, KeysOf$1 as KeysOf, Lacking, MembersIn, MembersTypeId, Message, Outline, OutlineTypeId, Part, PartTypeId, Publish, PublishTypeId, Published, Reacting, Reaction, Reactions, Read, RefusalOf, RefusalsIn, RefusalsOf$2 as RefusalsOf, Refusing$1 as Refusing, SchemaOf, Sent, SentTypeId, ServicesIn, TagsSentBy, TagsSentIn, Unsent, make$3 as make, publish };
+    export { Answer$1 as Answer, Answering, Answers, AnyPart, CausesTypeId, CommandIn, Declared$2 as Declared, Domain_2 as Domain, EventIn$1 as EventIn, FailureIn, Handled, Handler, Handling, HandlingTypeId, Happened, HappensIn, Homeless, InsideOf, Joined, KeysOf$1 as KeysOf, Lacking, MembersIn, MembersTypeId, Message, Outline, OutlineTypeId, Part, PartTypeId, Publish, PublishTypeId, Published, Reacting, Reaction, Reactions, Read, RefusalOf, RefusalsIn, RefusalsOf$2 as RefusalsOf, Refusing$1 as Refusing, SchemaOf, Sent, SentTypeId, ServicesIn, TagsSentBy, TagsSentIn, Unsent, make$3 as make, publish };
 }
 
 // @public (undocumented)
@@ -387,7 +382,7 @@ const DoorTypeId: unique symbol;
 
 // @public (undocumented)
 export namespace DurableObjectStore {
-    export { Storage, layer$2 as layer };
+    export { Storage, layer$3 as layer };
 }
 
 // @public (undocumented)
@@ -395,6 +390,11 @@ interface Emitting<Command, All extends Stages, Event, Refusal, StepRefusal> {
     // (undocumented)
     readonly emits: <Emit extends (last: LastOf<All>) => ReadonlyArray<Event>>(emit: Emit & Leftover<Exclude<TagOf<Event>, TagOf<EventsIn<Emit>>>, 'is a declared event that never happens; emit it or remove it'>) => Gathering<Command, All, EventsIn<Emit>, Refusal, StepRefusal>;
 }
+
+// @public (undocumented)
+type Empty<D, Running> = [D | keyof Running] extends [never] ? {
+    readonly 'this program does nothing; give it a domain or a machine that runs': never;
+} : object;
 
 // @public (undocumented)
 type EmptyMembers<D> = D extends D ? [OwnFields<D>] extends [never] ? D : never : never;
@@ -611,6 +611,9 @@ type InsideOf<P extends AnyPart> = P extends {
     readonly reactionsTo: (happened: infer Inside) => object;
 } ? Inside : Happened<CommandIn<P>, EventIn$1<P>>;
 
+// @public (undocumented)
+const InsideTypeId: unique symbol;
+
 // @public
 const InstrumentationBrand: unique symbol;
 
@@ -675,14 +678,20 @@ type Lacking<P extends AnyPart, Member extends AnyPart> = Member extends AnyPart
 // @public (undocumented)
 type LastOf<All extends ReadonlyArray<AnyStage>> = All extends readonly [...ReadonlyArray<AnyStage>, infer Last extends AnyStage] ? Of$1<Last> : never;
 
+// @public
+const layer$1: Layer.Layer<Store_2, never, SqlClient.SqlClient>;
+
 // @public (undocumented)
-const layer$1: Layer.Layer<Store_2>;
+const layer$2: Layer.Layer<Store_2>;
 
 // @public
-const layer$2: (storage: Storage) => Layer.Layer<Store_2, Unavailable>;
+const layer$3: (storage: Storage) => Layer.Layer<Store_2, Unavailable>;
 
 // @public
-const layer: Layer.Layer<Store_2, never, SqlClient.SqlClient>;
+function layer<D extends AnyPart, Unopened, Needs, Running, Gives, Fails>(options: {
+    readonly program: Program_2<D, Unopened, Needs, Running> & Whole<NoInfer<Unopened>>;
+    readonly uses: Layer.Layer<Gives, Fails> & Fits<NoInfer<Needs>, NoInfer<Gives>>;
+}): Layer.Layer<never, Fails>;
 
 // @public (undocumented)
 type LayerAnyGuard<L extends Layer.Layer<never, object, object>> = IsAny<Layer.Success<L>> extends true ? LayerAnyRefusal : IsAny<Layer.Error<L>> extends true ? LayerAnyRefusal : IsAny<Layer.Services<L>> extends true ? LayerAnyRefusal : object;
@@ -746,7 +755,7 @@ type LiveTagGuard<Value> = [Value] extends [never] ? {
 
 // @public (undocumented)
 export namespace Machine {
-    export { AnswerIn, AnswerOf, AnswerTagGuard, AnswersIn, AnswersTo, AnyChange, AnySavedState, AnyState, AnyTaggedFailure, AnyWorkflow, BadNameKeys, BuiltMachine, Call, CallId, CallPartsGuard, CallRefusal, Cell, Cells, Change, ChangeTypeId, Closed, CollidingFailureTags, CollidingWorkflowTags, CurriedRunOptions, DataOf, Declared$2 as Declared, TaggedSchema$1 as DeclaredSchema, ErrorTable, EventIn, FactOfTag, FailureFallback, FailureGuard, HandlerReturn, Handlers, IllegalState, InputGuard, IsAny, IsUnknown, Keeping, KeepingTypeId, Kept, Known, LayerAnyGuard, LayerAnyRefusal, LayerFailsRefusal, LayerGuard, LayerNeedsRefusal, LayerRefusal, Leftover, LiveTagGuard, Machine_2 as Machine, Made, Method, MissingServices, MissingTargetRefusal, MissingTargetRefusalFor, MissingTargetTags, MissingTargets, Moment, Move$1 as Move, Moved$1 as Moved, MovedTo, MovesTo, Named, NeverEntered, NeverRecorded, NeverRefused, NextOf, Of, OneTag, Parts, PlainName, RecordShape, RefusalIn, RefusalsOf$1 as RefusalsOf, Run, RunOptions, Same, SavedRecord, SavedState, Sealed, Service, ServiceGuard, Shut, SignalFits, SignalGuard, SignalsTagGuard, SingleTaggedSchema, StartGuard, State, StateMapGuard, StateNamed, StateSchema, Stay, Storable, Supplies, TagGuard, TagOf, TagOfFacts, TagOfState, Tagged, TaggedSchema, TagsOf, TimedOut, To$1 as To, ToTypeId, Undecodable, Unentered, Wait, WaitOptions, WaitState, WholeGuard, WideTagRefusal, Widened, WithoutData, Work, WorkCollisionGuard, WorkFacts, WorkFailure, WorkFailureCollisionGuard, WorkFlowCommand, WorkGuard, WorkOptions, WorkState, WorkStateSchemaGuard, WorkflowTypes, WrongNameGuard, make$2 as make, record, run, state, stay, to, wait, work };
+    export { AnswerIn, AnswerOf, AnswerTagGuard, AnswersIn, AnswersTo, AnyChange, AnySavedState, AnyState, AnyTaggedFailure, AnyWorkflow, BadNameKeys, BuiltMachine, Call, CallId, CallPartsGuard, CallRefusal, Cell, Cells, Change, ChangeTypeId, Closed, CollidingFailureTags, CollidingWorkflowTags, CurriedRunOptions, DataOf, Declared$1 as Declared, TaggedSchema$1 as DeclaredSchema, ErrorTable, EventIn, FactOfTag, FailureFallback, FailureGuard, HandlerReturn, Handlers, IllegalState, InputGuard, IsAny, IsUnknown, Keeping, KeepingTypeId, Kept, Known, LayerAnyGuard, LayerAnyRefusal, LayerFailsRefusal, LayerGuard, LayerNeedsRefusal, LayerRefusal, Leftover, LiveTagGuard, Machine_2 as Machine, Made, Method, MissingServices, MissingTargetRefusal, MissingTargetRefusalFor, MissingTargetTags, MissingTargets, Moment, Move$1 as Move, Moved$1 as Moved, MovedTo, MovesTo, Named, NeverEntered, NeverRecorded, NeverRefused, NextOf, Of, OneTag, OutcomesGuard, Parts, PlainName, RecordShape, RefusalIn, RefusalsOf$1 as RefusalsOf, Run$1 as Run, RunOptions, Same, SavedRecord, SavedState, Sealed, Service, ServiceGuard, Shut, SignalFits, SignalGuard, SignalsTagGuard, SingleTaggedSchema, StartGuard, State, StateMapGuard, StateNamed, StateSchema, Stay, Storable, Supplies, TagGuard, TagOf, TagOfFacts, TagOfState, Tagged, TaggedSchema, TagsOf, TimedOut, To$1 as To, ToTypeId, Undecodable, Unentered, Wait, WaitOptions, WaitState, WholeGuard, WideTagRefusal, Widened, WithoutData, Work, WorkCollisionGuard, WorkFacts, WorkFailure, WorkFailureCollisionGuard, WorkFlowCommand, WorkGuard, WorkOptions, WorkState, WorkStateSchemaGuard, WorkflowTypes, WrongNameGuard, make$2 as make, record, run$1 as run, state, stay, to, wait, work };
 }
 
 // @public
@@ -770,14 +779,17 @@ interface MadeWorkflow<Command extends CommandSchema, Decision extends DecisionS
 }
 
 // @public
-function make$1<D extends AnyPart, Id extends string, Groups extends HttpApiGroup.Constraint, Gives, Fails>(shape: Shape$1<D, Id, Groups, Gives, Fails>): Declared$1<D, Groups>;
+function make$1<D extends AnyPart = never, const Running extends Runs = Record<never, never>>(parts: {
+    readonly domain?: D & OnlyDomain<D>;
+    readonly runs?: Running;
+} & Empty<NoInfer<D>, NoInfer<Running>>): Program_2<D, TagOf<CommandIn<D>>, NeedsOfDomain<D> | NeedsOf<Running>, keyof Running>;
 
 // @public (undocumented)
 const make$2: <Input, const Outcomes extends ReadonlyArray<SingleTaggedSchema>, const States extends Readonly<Record<string, AnyState>> & StateMapGuard<States> & WholeGuard<States, Outcomes[number]['Type']>, Start extends Tagged>(machine: {
     readonly outcomes: Outcomes;
     readonly states: States;
     readonly start: (input: Input) => Start;
-} & LiveTagGuard<Outcomes[number]['Type']> & StartGuard<Start, Known<NoInfer<States>, NoInfer<Outcomes>[number]['Type']>>) => BuiltMachine<Input, Outcomes, States>;
+} & OutcomesGuard<Outcomes> & StartGuard<Start, Known<NoInfer<States>, NoInfer<Outcomes>[number]['Type']>>) => BuiltMachine<Input, Outcomes, States>;
 
 // @public (undocumented)
 function make$3<const Parts extends readonly [AnyPart, ...ReadonlyArray<AnyPart>], const Asks extends readonly [TaggedSchema$1, ...ReadonlyArray<TaggedSchema$1>]>(shape: {
@@ -786,10 +798,10 @@ function make$3<const Parts extends readonly [AnyPart, ...ReadonlyArray<AnyPart>
     readonly parts: Parts;
 } & {
     readonly asks: ReadonlyArray<SchemaOf<CommandIn<NoInfer<Parts>[number]>>>;
-} & Leftover<Homeless<Parts[number]>, 'belongs to a record that is decided over and is not a part; add it to parts'>): Declared$3<Parts[number], Asks[number]['Type']>;
+} & Leftover<Homeless<Parts[number]>, 'belongs to a record that is decided over and is not a part; add it to parts'>): Declared$2<Parts[number], Asks[number]['Type']>;
 
 // @public (undocumented)
-function make$4<const Command extends TaggedSchema$1, const All extends Stages, const Events extends ReadonlyArray<TaggedSchema$1>, const Errors extends ReadonlyArray<TaggedSchema$1>>(shape: Shape$2<Command, All, Events, Errors>): Declared$4<Command['Type'], All, Events[number]['Type'], Errors[number]['Type']>;
+function make$4<const Command extends TaggedSchema$1, const All extends Stages, const Events extends ReadonlyArray<TaggedSchema$1>, const Errors extends ReadonlyArray<TaggedSchema$1>>(shape: Shape$1<Command, All, Events, Errors>): Declared$3<Command['Type'], All, Events[number]['Type'], Errors[number]['Type']>;
 
 // @public (undocumented)
 const make$5: <Command extends CommandSchema, Decision extends DecisionSchema, Error extends DecisionSchema>(options: {
@@ -813,7 +825,7 @@ const MembersTypeId: unique symbol;
 
 // @public (undocumented)
 export namespace MemoryStore {
-    export { layer$1 as layer };
+    export { layer$2 as layer };
 }
 
 // @public (undocumented)
@@ -893,10 +905,16 @@ type Named<T, Tag> = Extract<T, {
 }>;
 
 // @public (undocumented)
-type Needed<D extends AnyPart, Groups extends HttpApiGroup.Constraint> = Store_2 | ServicesIn<D> | HttpApiEndpoint.Middleware<HttpApiGroup.Endpoints<Groups>>;
+type Needed<Needs, Groups extends HttpApiGroup.Constraint> = Needs | HttpServer.HttpServer | HttpApiEndpoint.Middleware<HttpApiGroup.Endpoints<Groups>>;
 
 // @public (undocumented)
 type NeedingFacts<S extends AnyStage> = S extends AnyStage ? [keyof FactsOf<S>] extends [never] ? never : S : never;
+
+// @public (undocumented)
+type NeedsOf<Running> = { readonly [Name in keyof Running]: Running[Name] extends Run<infer Needs> ? Needs : never; }[keyof Running];
+
+// @public (undocumented)
+type NeedsOfDomain<D extends AnyPart> = [D] extends [never] ? never : Store_2 | ServicesIn<D>;
 
 // @public (undocumented)
 type NeverEntered<Rows> = { readonly [S in keyof Rows & string]: { readonly [C in keyof Rows[S] & string]: `${C} never moves ${S} to ${Unentered<Rows[S][C]>}; make that move or remove it`; }[keyof Rows[S] & string]; }[keyof Rows & string];
@@ -956,6 +974,12 @@ type OnlyDomain<Given extends AnyPart> = Given extends {
     readonly 'is a part and not a domain; give it to Domain.make': Given['name'];
 };
 
+// @public
+function open<D extends AnyPart, Unopened, Needs, Running, Id extends string, Groups extends HttpApiGroup.Constraint>(options: {
+    readonly program: Program_2<D, Unopened, Needs, Running>;
+    readonly api: HttpApi.HttpApi<Id, Groups>;
+}): <Table extends Doors<Groups, TagOf<CommandIn<D>>>>(doors: (opening: Opening<D>) => Table & Whole<Exclude<Unopened, OpenedTag<Table>>>) => Program_2<D, never, Needed<Needs, Groups>, Running>;
+
 // @public (undocumented)
 type OpenedTag<Table> = { readonly [Group in keyof Table]: { readonly [Name in keyof Table[Group]]: Table[Group][Name] extends {
             readonly [DoorTypeId]: Types.Covariant<infer Tag>;
@@ -992,6 +1016,9 @@ type OutcomeFieldsGuard<Schema> = [BadOutcomeFields<Schema>] extends [never] ? o
 type OutcomeMemberBadFields<Variant> = Variant extends {
     readonly [InstrumentationBrand]: infer Map extends InstrumentationMap;
 } ? Exclude<keyof Map & string, SchemaFieldNames<Variant>> : never;
+
+// @public (undocumented)
+type OutcomesGuard<Outcomes extends ReadonlyArray<SingleTaggedSchema>> = Outcomes extends readonly [] ? object : LiveTagGuard<Outcomes[number]['Type']>;
 
 // @public (undocumented)
 type OutcomeVariants<Schema> = Schema extends {
@@ -1074,12 +1101,12 @@ interface Planned {
 
 // @public (undocumented)
 export namespace PostgresStore {
-    export { layer, setUp, tables };
+    export { layer$1 as layer, setUp, tables };
 }
 
 // @public (undocumented)
 export namespace Process {
-    export { AnyStage, Declared$4 as Declared, Done, Emitting, EventsIn, FactsOf, FactsSchema, FactsTaken, FailuresIn, FaultOf, Following, GatherTable, Gathering, IgnoredFacts, IllegalStage, InputOf, LastOf, NeedingFacts, NoFacts, Of$1 as Of, Process_2 as Process, RefusalsIn$1 as RefusalsIn, ServicesIn$1 as ServicesIn, Shape$2 as Shape, Stage, StageTag, Stages, StepTable, Top$1 as Top, make$4 as make, stage };
+    export { AnyStage, Declared$3 as Declared, Done, Emitting, EventsIn, FactsOf, FactsSchema, FactsTaken, FailuresIn, FaultOf, Following, GatherTable, Gathering, IgnoredFacts, IllegalStage, InputOf, LastOf, NeedingFacts, NoFacts, Of$1 as Of, Process_2 as Process, RefusalsIn$1 as RefusalsIn, ServicesIn$1 as ServicesIn, Shape$1 as Shape, Stage, StageTag, Stages, StepTable, Top$1 as Top, make$4 as make, stage };
 }
 
 // @public (undocumented)
@@ -1094,13 +1121,18 @@ interface Process_2<Command, Last, Event, Failure, Services, Refusal> extends Pa
 
 // @public (undocumented)
 export namespace Program {
-    export { Declared$1 as Declared, Door, DoorTypeId, Doors, EndpointsIn, Fits, Needed, OnlyDomain, OpenedTag, Opening, Program_2 as Program, ProgramTypeId, RefusalsTo, Refused, Refusing, Replies, Served, Serving, Shape$1 as Shape, Top, make$1 as make, serve };
+    export { Empty, Fits, InsideTypeId, NeedsOf, NeedsOfDomain, OnlyDomain, Program_2 as Program, ProgramTypeId, Refused, Run, RunTypeId, Runs, Whole, layer, make$1 as make, run };
 }
 
 // @public
-interface Program_2 {
+interface Program_2<D extends AnyPart, Unopened, Needs, Running> {
     // (undocumented)
-    readonly [ProgramTypeId]: Serving;
+    readonly [ProgramTypeId]: {
+        readonly domain: Types.Covariant<D>;
+        readonly unopened: Types.Covariant<Unopened>;
+        readonly needs: Types.Covariant<Needs>;
+        readonly running: Types.Covariant<Running>;
+    };
 }
 
 // @public (undocumented)
@@ -1144,7 +1176,7 @@ type Reactions<P extends AnyPart> = { readonly [Tag in TagOf<EventIn$1<P>>]: Pub
 type Read<Failure, Services> = (name: RecordName) => Effect.Effect<Option.Option<Row>, Failure, Services>;
 
 // @public
-function record<const States extends ReadonlyArray<AnySavedState>, const Commands extends ReadonlyArray<TaggedSchema$1>, const Events extends ReadonlyArray<TaggedSchema$1>, const Errors extends ErrorTable>(shape: RecordShape<States, Commands, Events, Errors>): Declared$2<States[number], Commands[number]['Type'], Events[number]['Type'], RefusalsOf$1<Errors, Commands[number]['Type']>>;
+function record<const States extends ReadonlyArray<AnySavedState>, const Commands extends ReadonlyArray<TaggedSchema$1>, const Events extends ReadonlyArray<TaggedSchema$1>, const Errors extends ErrorTable>(shape: RecordShape<States, Commands, Events, Errors>): Declared$1<States[number], Commands[number]['Type'], Events[number]['Type'], RefusalsOf$1<Errors, Commands[number]['Type']>>;
 
 // @public (undocumented)
 interface RecordName {
@@ -1278,18 +1310,30 @@ interface Row {
     readonly version: number;
 }
 
-// @public
-function run$1<Command, Event, Refusals, Inside extends Happened<Tagged, Tagged>, Failure, Services, DrawFailure = never>(options: Options<Command, Event, Refusals, Inside, Failure, Services, DrawFailure>): Effect.Effect<Report, Broken | NeverHappened | DrawFailure, Services>;
-
 // @public (undocumented)
-type Run = {
+type Run$1 = {
     <Input, Signals extends Stream.Stream<Tagged, never, never>, L extends Layer.Layer<never, object, object> = Layer.Layer<never, object, object>>(options: CurriedRunOptions<Input, Signals, L>): <Outcome, Signal extends Tagged, R>(machine: Machine_2<Input, Outcome, Signal, R> & LayerGuard<L, R> & SignalFits<Signals, Signal>) => Effect.Effect<Outcome, never, never>;
     <Input, Outcome, Signal extends Tagged, R, L extends Layer.Layer<never, object, object> = Layer.Layer<never, object, object>>(options: RunOptions<Input, Signal, R, L>): (machine: Machine_2<Input, Outcome, Signal, R>) => Effect.Effect<Outcome, never, never>;
     <Input, Outcome, Signal extends Tagged, R, L extends Layer.Layer<never, object, object> = Layer.Layer<never, object, object>>(machine: Machine_2<Input, Outcome, Signal, R>, options: RunOptions<Input, Signal, R, L>): Effect.Effect<Outcome, never, never>;
 };
 
 // @public (undocumented)
-const run: Run;
+const run$1: Run$1;
+
+// @public
+function run$2<Command, Event, Refusals, Inside extends Happened<Tagged, Tagged>, Failure, Services, DrawFailure = never>(options: Options<Command, Event, Refusals, Inside, Failure, Services, DrawFailure>): Effect.Effect<Report, Broken | NeverHappened | DrawFailure, Services>;
+
+// @public
+interface Run<Needs> {
+    // (undocumented)
+    readonly [RunTypeId]: Types.Covariant<Needs>;
+}
+
+// @public
+function run<Input, Outcome, Signal extends Tagged, Needs>(options: {
+    readonly machine: Machine_2<Input, Outcome, Signal, Needs> & Refused<'this machine can end; give it no outcomes, so that it runs as long as the program', Outcome> & Refused<'this machine waits for a signal, and nothing in a program sends one', Signal>;
+    readonly input: NoInfer<Input>;
+}): Run<Needs>;
 
 // @public (undocumented)
 type RunOptions<Input, Signal extends Tagged, R, L extends Layer.Layer<never, object, object>> = {
@@ -1297,6 +1341,12 @@ type RunOptions<Input, Signal extends Tagged, R, L extends Layer.Layer<never, ob
     readonly signals: Stream.Stream<Signal, never, never>;
     readonly layer: L & LayerGuard<L, R>;
 } & InputGuard<Input> & SignalGuard<Signal>;
+
+// @public (undocumented)
+type Runs = Readonly<Record<string, Run<object>>>;
+
+// @public (undocumented)
+const RunTypeId: unique symbol;
 
 // @public (undocumented)
 type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
@@ -1370,7 +1420,10 @@ interface Sent<P extends AnyPart, Tag = string> extends Reaction<CommandIn<P>> {
 const SentTypeId: unique symbol;
 
 // @public
-const serve: (program: Program_2) => Served;
+function serve<D extends AnyPart, Unopened, Needs, Running, Gives, Fails>(options: {
+    readonly program: Program_2<D, Unopened, Needs, Running> & Whole<NoInfer<Unopened>> & Still<NoInfer<Running>>;
+    readonly uses: Layer.Layer<Gives, Fails> & Fits<Exclude<Needs, HttpServer.HttpServer>, NoInfer<Gives>>;
+}): Served;
 
 // @public
 interface Served {
@@ -1398,26 +1451,11 @@ type ServicesIn<P extends AnyPart> = P extends {
     readonly [HandlingTypeId]: Handler<Top$2, infer Services>;
 } ? Services : never;
 
-// @public (undocumented)
-interface Serving {
-    // (undocumented)
-    readonly open: () => Served;
-}
-
 // @public
 const setUp: Effect.Effect<void, SqlError, SqlClient.SqlClient>;
 
 // @public (undocumented)
-interface Shape$1<D extends AnyPart, Id extends string, Groups extends HttpApiGroup.Constraint, Gives, Fails> {
-    // (undocumented)
-    readonly api: HttpApi.HttpApi<Id, Groups>;
-    readonly domain: D & OnlyDomain<D>;
-    // (undocumented)
-    readonly uses: Layer.Layer<Gives, Fails> & Fits<Needed<NoInfer<D>, NoInfer<Groups>>, NoInfer<Gives>>;
-}
-
-// @public (undocumented)
-interface Shape$2<Command extends TaggedSchema$1, All extends Stages, Events extends ReadonlyArray<TaggedSchema$1>, Errors extends ReadonlyArray<TaggedSchema$1>> {
+interface Shape$1<Command extends TaggedSchema$1, All extends Stages, Events extends ReadonlyArray<TaggedSchema$1>, Errors extends ReadonlyArray<TaggedSchema$1>> {
     // (undocumented)
     readonly command: Command;
     // (undocumented)
@@ -1554,6 +1592,9 @@ interface Step<Command, Event, Refusal> {
 
 // @public (undocumented)
 type StepTable<Command, All extends Stages, Refusal> = { readonly [S in All[number] as StageTag<S>]: (input: InputOf<Command, All, StageTag<S>>, facts: FactsOf<S>) => Result.Result<DataOf<S['schema']>, Refusal>; };
+
+// @public (undocumented)
+type Still<Running> = Leftover<Running & string, 'keeps running, and this host stops between requests; use Program.layer'>;
 
 // @public (undocumented)
 interface Storable {
@@ -1806,6 +1847,14 @@ type WaitOptions<S extends Tagged, Signals extends ReadonlyArray<SingleTaggedSch
 
 // @public (undocumented)
 type WaitState<S extends Tagged, Signal extends Tagged, On extends object> = State<S, Signal, Extract<NextOf<On>, Tagged>, never>;
+
+// @public (undocumented)
+export namespace Web {
+    export { Door, DoorTypeId, Doors, EndpointsIn, Needed, OpenedTag, Opening, RefusalsTo, Refusing, Replies, Served, Still, Top, open, serve };
+}
+
+// @public (undocumented)
+type Whole<Unopened> = Leftover<Unopened & string, 'has no door; open one, or stop asking it'>;
 
 // @public (undocumented)
 type WholeGuard<States, Outcome> = [MissingTargetRefusal<States, Outcome>] extends [never] ? WrongNameGuard<States> : MissingTargetRefusal<States, Outcome> & WrongNameGuard<States>;
