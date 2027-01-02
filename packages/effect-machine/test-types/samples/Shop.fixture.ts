@@ -27,7 +27,7 @@ export const invoice = Lifecycle.make({
   key: () => 'only',
   commands: [Pay, Refund],
   events: [WasPaid, WasRefunded],
-  errors: [AlreadyPaid, NotPaid],
+  errors: { Pay: [AlreadyPaid], Refund: [NotPaid] },
 }).cells({
   Unpaid: { Pay: (_, { cents }) => Paid.enter({ cents }, [WasPaid.make({ cents })]), Refund: () => NotPaid.make({}) },
   Paid: { Pay: () => AlreadyPaid.make({}), Refund: () => Unpaid.enter({}, [WasRefunded.make({})]) },

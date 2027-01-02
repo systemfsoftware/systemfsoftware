@@ -63,7 +63,7 @@ const order = Lifecycle.make({
   initial: Basket,
   commands: [Place, Cancel],
   events: [WasPlaced, WasCancelled],
-  errors: [],
+  errors: {},
 }).cells({
   Basket: {
     Place: (_, { orderId, total }) => Placed.enter({ total }, [WasPlaced.make({ orderId, total })]),

@@ -17,7 +17,7 @@ const card = Lifecycle.make({
   initial: Fresh,
   commands: [Card.Visit],
   events: [Card.WasStamped],
-  errors: [Card.AlreadyToday],
+  errors: { Visit: [Card.AlreadyToday] },
 }).cells({
   Fresh: { Visit: (_state, _command, moment) => stamp(1, moment) },
   Started: {

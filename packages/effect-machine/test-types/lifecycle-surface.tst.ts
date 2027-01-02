@@ -54,8 +54,20 @@ describe('Lifecycle', () => {
 
   it('Should_Refuse_When_DeclaredErrorIsNeverReturned', () => {
     expect(cells({ Unopened: unopened, Open: openNeverRefusesClose, Closed: closed })).type.toRaiseError(
-      'no cell answers with the error BalanceNotZero; return it or remove it',
+      'no cell answers Close with the error BalanceNotZero; return it or remove it',
     )
+  })
+
+  it('Should_Refuse_When_CommandForgetsARefusalAnotherCommandStillGives', () => {
+    const deposits = { Deposit: () => Lifecycle.stay() }
+    expect(
+      cells({ Unopened: { ...unopened, ...deposits }, Open: open, Closed: { ...closed, ...deposits } }),
+    ).type.toRaiseError('no cell answers Deposit with the error NotOpen; return it or remove it')
+  })
+
+  it('Should_Refuse_When_CellAnswersWithTheErrorOfAnotherCommand', () => {
+    const borrowed = { ...closed, Deposit: closed.OpenAccount }
+    expect(cells).type.not.toBeCallableWith({ Unopened: unopened, Open: open, Closed: borrowed })
   })
 
   it('Should_Refuse_When_DeclaredEventNeverHappens', () => {
@@ -91,10 +103,11 @@ describe('Lifecycle', () => {
       key: () => 'only',
       commands: [Deposit],
       events: [Opened],
-      errors: [NotOpen],
+      errors: { Deposit: [NotOpen] },
     } as const
     expect(Lifecycle.make).type.toBeCallableWith({ ...shape, initial: Unopened })
     expect(Lifecycle.make).type.not.toBeCallableWith({ ...shape, initial: Open })
+    expect(Lifecycle.make).type.not.toBeCallableWith({ ...shape, initial: Unopened, errors: { Withdraw: [NotOpen] } })
   })
 
   it('Should_Refuse_When_StateIsWrittenByHand', () => {

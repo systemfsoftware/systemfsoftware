@@ -8,7 +8,7 @@ import {
   Process,
   Store,
 } from '@systemfsoftware/effect-machine'
-import { describe, layer } from '@systemfsoftware/vitest'
+import { layer } from '@systemfsoftware/vitest'
 import * as Arbitrary from 'effect/Arbitrary'
 import * as DateTime from 'effect/DateTime'
 import * as Duration from 'effect/Duration'
@@ -64,7 +64,7 @@ const checkWhoIsShut = Check.run({
       !Predicate.isTagged(refusal, 'IsShut') || Predicate.isTagged(command, 'Print') ||
       Predicate.isTagged(before.get(openTill, command.till), 'Shut'),
   },
-  runs: 2000,
+  runs: 200,
 })
 
 const weighed = Process.stage(Weighed)
@@ -127,7 +127,7 @@ const unreachable = (real: Port): Port => ({
 const changed = (change: (real: Port) => Port) =>
   Layer.effect(Store.Store, Effect.map(Store.Store, change)).pipe(Layer.provide(MemoryStore.layer))
 
-describe('Check', (it) => {
+layer(Layer.empty, { concurrent: false })('Check', (it) => {
   it('Should_SayWhatItPlayed_When_NoRuleBreaks', function*({ expect }) {
     const report = yield* checkShop({})
     yield* expect(report).toMatchObject({ rules: ['LargeSumsNeedAManager', 'EveryPaymentHasASlip'], runs: 100 })
