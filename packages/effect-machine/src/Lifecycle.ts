@@ -1,18 +1,21 @@
+import * as Arr from 'effect/Array'
 import type * as Brand from 'effect/Brand'
-import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
 import * as Predicate from 'effect/Predicate'
 import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 import { HandlingTypeId } from './Handling.js'
-import type { Handled, Read } from './Handling.js'
 import { answersOf, handlerOf } from './internal/answers.js'
+import { decidedOver } from './internal/decided.js'
 import { oneTagOf, refuseSharedTag } from './internal/tagged-data.js'
+import { KeepingTypeId } from './Keeping.js'
+import type { Keeping, Kept } from './Keeping.js'
 import { IllegalState } from './Lifecycle.schema.js'
 import { PartTypeId } from './Part.js'
 import type { Part } from './Part.js'
 import type { AnswerOf, DataOf, Named, OneTag, StateSchema, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
 
+export type { Keeping, KeepingTypeId, Kept } from './Keeping.js'
 export { IllegalState } from './Lifecycle.schema.js'
 
 export type {
@@ -112,6 +115,7 @@ export interface Lifecycle<States extends AnyState, Command, Event, Refusals>
   extends Part<Command, Event, Refusals, IllegalState, never>
 {
   readonly initial: Of<States>
+  readonly [KeepingTypeId]: Keeping
   decide<C extends Command>(
     this: void,
     state: Of<States>,
@@ -165,8 +169,6 @@ interface ReflectedShape {
 const isChange = (answer: ReflectedChange | Tagged): answer is ReflectedChange =>
   Predicate.hasProperty(answer, ChangeTypeId)
 
-const isIllegal = Schema.is(IllegalState)
-
 const isMove = (change: ReflectedChange): change is Move<StateSchema, Tagged> => change[ChangeTypeId] === 'Move'
 
 export function make<
@@ -211,34 +213,27 @@ export function make({ commands, errors, events, initial, key, name, states }: R
         }
         return isChange(answer) ? follow(current, answer) : Result.fail(answer)
       }
+      const recordFor = (command: Tagged): Kept => ({
+        name: { record: name, key: key(command) },
+        read: Option.match({
+          onNone: () => Result.succeed(first.success),
+          onSome: ({ state: stored }) => Result.mapError(readSaved(stored), illegal),
+        }),
+        write: (next) => Result.mapError(writeSaved(next), illegal),
+      })
       const run = (command: Tagged) =>
-      <Failure, Services>(
-        readRow: Read<Failure, Services>,
-      ): Effect.Effect<Handled, Failure | IllegalState, Services> =>
-        Effect.gen(function*() {
-          const record = { record: name, key: key(command) }
-          const row = yield* readRow(record)
-          const current = yield* Option.match(row, {
-            onNone: () => Effect.succeed(first.success),
-            onSome: ({ state: stored }) => Effect.fromResult(Result.mapError(readSaved(stored), illegal)),
-          })
-          const decided = decide(current, command)
-          if (Result.isFailure(decided)) {
-            return isIllegal(decided.failure)
-              ? yield* decided.failure
-              : { answer: { _tag: 'Refused', refusal: decided.failure }, writes: [] }
-          }
-          const { events: happened, state: next } = decided.success
-          const version = Option.match(row, { onNone: () => 0, onSome: (found) => found.version })
-          const written = yield* Effect.fromResult(Result.mapError(writeSaved(next), illegal))
-          return {
-            answer: { _tag: 'Accepted', events: happened },
-            writes: [{ ...record, version, state: written }],
-          }
+        decidedOver({
+          records: [recordFor(command)],
+          decide: (states) =>
+            Result.map(
+              decide(Option.getOrElse(Arr.head(states), () => first.success), command),
+              (moved) => ({ states: [moved.state], events: moved.events }),
+            ),
         })
       return {
         [PartTypeId]: (refusals: never) => refusals,
         [HandlingTypeId]: handlerOf({ commands, handle: (command) => ({ answers, run: run(command) }) }),
+        [KeepingTypeId]: { errors, recordFor, decide },
         name,
         commands,
         events,

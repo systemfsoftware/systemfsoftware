@@ -20,6 +20,8 @@ import type { SqlError } from 'effect/sql/SqlError'
 import * as TestClock from 'effect/testing/TestClock'
 import { objectStorage } from '../../lib/object-storage.js'
 import * as Parcel from './parcel.schema.js'
+import { people } from './people.js'
+import * as People from './people.schema.js'
 import * as Tank from './tank.schema.js'
 
 const Empty = Lifecycle.state(Tank.Empty)
@@ -175,6 +177,23 @@ layer(PgliteClient.layer(), { shared: true, timeout: Duration.minutes(1) })('Sto
       Effect.provide(store),
     )
     yield* expect(last).toEqual([Poured.make({ litres: 20 })])
+  })
+
+  it.each(stores)('Should_SaveEveryRecordOrNone_When_ManyClaimOneName', function*({ store }, { expect }) {
+    const register = (customerId: string, username: string) =>
+      Store.handle(people)({
+        id: `${customerId} as ${username}`,
+        command: People.Register.make({ customerId, username }),
+      })
+    const names = ['ann', 'bob', 'cas', 'dee', 'eve']
+    const answers = yield* Effect.forEach(names, (name) => Effect.result(register(name, 'sunny')), {
+      concurrency: 'unbounded',
+    }).pipe(
+      Effect.andThen(Effect.forEach(names, (name) => Effect.result(register(name, `${name}'s own`)))),
+      Effect.provide(store),
+    )
+    const refused = answers.filter(Result.isFailure).map(({ failure }) => failure)
+    yield* expect(refused).toEqual([People.AlreadyRegistered.make({})])
   })
 
   it.each(stores)('Should_DeliverOnceAndOnlyWhenDue_When_CommandWasSentLater', function*({ store }, { expect }) {

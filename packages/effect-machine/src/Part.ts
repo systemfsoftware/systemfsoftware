@@ -6,6 +6,8 @@ import type { Storable, Tagged, TagOf } from './TaggedData.js'
 
 export const PartTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Part')
 
+export const MembersTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Members')
+
 export const SentTypeId: unique symbol = Symbol.for('@systemfsoftware/effect-machine/Sent')
 
 export type SchemaOf<T> = Schema.Constraint & Storable & { readonly Type: T }
@@ -20,9 +22,16 @@ export interface Part<Command, Event, Refusals, Failure, Services> {
 
 export type AnyPart = Part<Tagged, Tagged, object, Top, Top>
 
+export type MembersIn<P extends AnyPart> = P extends
+  { readonly [MembersTypeId]: ReadonlyArray<infer Member extends AnyPart> } ? Member
+  : never
+
 export type CommandIn<P extends AnyPart> = P['commands'][number]['Type']
 
 export type EventIn<P extends AnyPart> = P['events'][number]['Type']
+
+/** The events of records that a part decides over but that no given part keeps. */
+export type Homeless<P extends AnyPart> = Exclude<TagOf<EventIn<MembersIn<P>>>, TagOf<EventIn<P>>>
 
 export type FailureIn<P extends AnyPart> = P extends { readonly [HandlingTypeId]: Handler<infer Failure, Top> }
   ? Failure
