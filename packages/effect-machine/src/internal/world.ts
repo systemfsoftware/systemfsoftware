@@ -69,8 +69,9 @@ export const worldOver = (
 ) => {
   let scene = from
   let meeting: Meeting = {}
+  let read: Stored | undefined
 
-  const note = ({ batch, heard }: Pick<Saved, 'batch' | 'heard'>) => {
+  const note = ({ batch, decidedOn, heard }: Pick<Saved, 'batch' | 'heard'> & { readonly decidedOn: Stored }) => {
     const before = scene.records
     const waiting = new Map(scene.waiting)
     const sent = waiting.delete(batch.id)
@@ -79,18 +80,26 @@ export const worldOver = (
       ? before
       : new Map([...before, ...batch.writes.map((write) => [nameOf(write), write.state] as const)])
     scene = { records, waiting }
-    saw({ batch, before, after: records, heard, sent })
+    const isChecked = batch.writes.length > 0
+    saw({ batch, before: isChecked ? before : decidedOn, after: isChecked ? records : decidedOn, heard, sent })
   }
   const store: Store['Service'] = {
     ...real,
+    read: (name) =>
+      Effect.suspend(() => {
+        read = scene.records
+        return real.read(name)
+      }),
     save: Effect.fnUntraced(function*(batch) {
       const heard = (yield* Hearing).handOver()
+      const decidedOn = read
+      read = undefined
       const { crash, first, pick } = meeting
       meeting = pick === undefined ? {} : { pick }
       if (first !== undefined) yield* first
       if (crash === 'before') return yield* crashed
       const saved = yield* real.save(batch)
-      if (saved === 'Saved') note({ batch, heard })
+      if (saved === 'Saved') note({ batch, heard, decidedOn: decidedOn ?? scene.records })
       return crash === 'after' ? yield* crashed : saved
     }),
     move: (asked: Move) =>
@@ -113,6 +122,7 @@ export const worldOver = (
     store,
     scene: () => scene,
     meet: (next: Meeting) => {
+      read = undefined
       meeting = next
     },
   }
