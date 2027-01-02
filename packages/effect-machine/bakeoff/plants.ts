@@ -110,13 +110,7 @@ export const PLANTS: ReadonlyArray<Plant> = [
   },
   {
     id: 'N09',
-    ours: [bank(
-      `      send({
-        command: Bank.CreditTransfer.make({ accountId: to, transferId, amount }),`,
-      `      send({
-        id: globalThis.crypto.randomUUID(),
-        command: Bank.CreditTransfer.make({ accountId: to, transferId, amount }),`,
-    )],
+    ours: { because: 'the library gives every sent command its id, and the call has no place for one' },
     domain: [saga(
       '.send(new CreditTransfer({ accountId: to, transferId: key, amount }))',
       `.send(new CreditTransfer({ accountId: to, transferId: key, amount }), {
@@ -158,31 +152,54 @@ export const PLANTS: ReadonlyArray<Plant> = [
   },
   {
     id: 'N12',
-    ours: [bank(
-      '  Closed: { ...closedToBusiness, OpenAccount: () => Bank.AlreadyOpen.make({}) },',
-      `  Closed: {
+    ours: [
+      {
+        file: 'effect-machine/bank.schema.ts',
+        find: "Schema.TaggedStruct('Closed', {})",
+        put: "Schema.TaggedStruct('Closed', { balance: Balance })",
+      },
+      bank('    Closed: {},', '    Closed: { RecordSettlement: [Closed] },'),
+      bank('return Closed.enter({}, ', 'return Closed.enter({ balance: 0 }, '),
+      bank(
+        '  Closed: { ...closedToBusiness, OpenAccount: () => Bank.AlreadyOpen.make({}) },',
+        `  Closed: {
     ...closedToBusiness,
     OpenAccount: () => Bank.AlreadyOpen.make({}),
-    RecordSettlement: (_, { amount, settlementId }) =>
-      Lifecycle.stay(Bank.SettlementReceived.make({ settlementId, amount, balance: amount })),
+    RecordSettlement: (closed, { amount, settlementId }) => {
+      const balance = closed.balance + amount
+      return Closed.enter({ balance }, [Bank.SettlementReceived.make({ settlementId, amount, balance })])
+    },
   },`,
-    )],
-    domain: [account(
-      `    RecordSettlement: (account, cmd) =>
+      ),
+    ],
+    domain: [
+      account("Schema.TaggedStruct('Closed', {})", "Schema.TaggedStruct('Closed', { balance: Cents })"),
+      account(
+        "AccountClosed: () => ({ _tag: 'Closed' as const })",
+        "AccountClosed: () => ({ _tag: 'Closed' as const, balance: 0 })",
+      ),
+      account(
+        'SettlementReceived: (s, e) => Optic.replace(s, balance, e.balanceAfter),',
+        `SettlementReceived: (s, e) =>
+      s._tag === 'Closed' ? { ...s, balance: e.balanceAfter } : Optic.replace(s, balance, e.balanceAfter),`,
+      ),
+      account(
+        `    RecordSettlement: (account, cmd) =>
       account._tag === 'Open'
         ? [
           new SettlementReceived({
             settlementId: cmd.settlementId,
             amount: cmd.amount,
             balanceAfter: account.balance + cmd.amount,`,
-      `    RecordSettlement: (account, cmd) =>
+        `    RecordSettlement: (account, cmd) =>
       account._tag !== 'Unopened'
         ? [
           new SettlementReceived({
             settlementId: cmd.settlementId,
             amount: cmd.amount,
-            balanceAfter: (account._tag === 'Open' ? account.balance : 0) + cmd.amount,`,
-    )],
+            balanceAfter: account.balance + cmd.amount,`,
+      ),
+    ],
   },
   {
     id: 'N13',
@@ -235,14 +252,8 @@ export const PLANTS: ReadonlyArray<Plant> = [
   },
   {
     id: 'N16',
-    ours: [bank(
-      '.emits(({ amount, refundId, settlementId }) => [Bank.SettlementReturned.make({ settlementId, amount, refundId })])',
-      `.emits(({ amount, refundId }) => [Bank.SettlementReturned.make({ settlementId: 'the last one', amount, refundId })])`,
-    )],
-    domain: [settlement(
-      'settlementId: SettlementId.make(event.settlementId),',
-      `settlementId: SettlementId.make('the last one'),`,
-    )],
+    ours: { because: 'each refund id is an event of its own settlement, so there is no stored field to overwrite' },
+    domain: { because: 'each refund id is an event of its own settlement, so there is no stored field to overwrite' },
   },
   {
     id: 'N17',
