@@ -8,6 +8,7 @@ import { api, declared, everyDoor, program } from './samples/Program.fixture.js'
 import { Pack, Pay, Refund } from './samples/Shop.fixture.js'
 
 declare const server: Layer.Layer<HttpServer.HttpServer>
+declare const withoutDomain: Program.Program<never, never, never, 'watch'>
 const uses = MemoryStore.layer
 const happened = () => ({ done: true })
 const opened = Web.open({ program, api })
@@ -56,6 +57,12 @@ describe('Web', () => {
       })
       return everyDoor(opening)
     })
+  })
+
+  it('Should_Refuse_When_TheProgramHasNoDomain', () => {
+    expect(Web.open({ program: withoutDomain, api })).type.toRaiseError(
+      'this program has no domain that a door could send to',
+    )
   })
 
   it('Should_Refuse_When_AProgramStartsWithoutItsDoors', () => {

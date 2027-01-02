@@ -74,15 +74,16 @@ describe('Program', () => {
     })
   })
 
-  it('Should_StopEverything_When_TheProcessStops', function*({ expect }) {
+  it('Should_StopEverythingWithoutAReport_When_TheProcessStops', function*({ expect }) {
     const { layer, read } = thermometer()
+    const { reported, reporter } = listening()
     const scope = yield* Scope.make()
-    yield* Layer.buildWithScope(Program.layer({ program: twoFridges, uses: layer }), scope)
+    yield* Layer.buildWithScope(Program.layer({ program: twoFridges, uses: Layer.merge(layer, reporter) }), scope)
     yield* TestClock.adjust('30 seconds')
+    const before = { read: [...read], reported: [...reported] }
     yield* Scope.close(scope, Exit.void)
-    const before = read.length
     yield* TestClock.adjust('10 minutes')
-    yield* expect(read.length).toBe(before)
+    yield* expect({ read, reported }).toEqual(before)
   })
 
   it('Should_DeliverWhatIsDue_When_TheProgramHasADomain', function*({ expect }) {

@@ -552,6 +552,11 @@ interface Happened<Command, Event> {
 type HappensIn<P extends AnyPart> = Happened<Joined<InsideOf<P>>[0], Joined<InsideOf<P>>[1]>;
 
 // @public (undocumented)
+type HasDomain<D> = [D] extends [never] ? {
+    readonly 'this program has no domain that a door could send to': never;
+} : object;
+
+// @public (undocumented)
 type HasLiteralTag<Member> = '_tag' extends keyof Member ? string extends keyof Member | Member['_tag'] ? false : [Member['_tag']] extends [string] ? true : false : false;
 
 // @public (undocumented)
@@ -976,7 +981,7 @@ type OnlyDomain<Given extends AnyPart> = Given extends {
 
 // @public
 function open<D extends AnyPart, Unopened, Needs, Running, Id extends string, Groups extends HttpApiGroup.Constraint>(options: {
-    readonly program: Program_2<D, Unopened, Needs, Running>;
+    readonly program: Program_2<D, Unopened, Needs, Running> & HasDomain<NoInfer<D>>;
     readonly api: HttpApi.HttpApi<Id, Groups>;
 }): <Table extends Doors<Groups, TagOf<CommandIn<D>>>>(doors: (opening: Opening<D>) => Table & Whole<Exclude<Unopened, OpenedTag<Table>>>) => Program_2<D, never, Needed<Needs, Groups>, Running>;
 
@@ -1850,7 +1855,7 @@ type WaitState<S extends Tagged, Signal extends Tagged, On extends object> = Sta
 
 // @public (undocumented)
 export namespace Web {
-    export { Door, DoorTypeId, Doors, EndpointsIn, Needed, OpenedTag, Opening, RefusalsTo, Refusing, Replies, Served, Still, Top, open, serve };
+    export { Door, DoorTypeId, Doors, EndpointsIn, HasDomain, Needed, OpenedTag, Opening, RefusalsTo, Refusing, Replies, Served, Still, Top, open, serve };
 }
 
 // @public (undocumented)

@@ -138,6 +138,9 @@ const routesOf = (
   )
 }
 
+type HasDomain<D> = [D] extends [never] ? { readonly 'this program has no domain that a door could send to': never }
+  : object
+
 type Needed<Needs, Groups extends HttpApiGroup.Constraint> =
   | Needs
   | HttpServer.HttpServer
@@ -156,7 +159,7 @@ export function open<
   Groups extends HttpApiGroup.Constraint,
 >(
   options: {
-    readonly program: Program<D, Unopened, Needs, Running>
+    readonly program: Program<D, Unopened, Needs, Running> & HasDomain<NoInfer<D>>
     readonly api: HttpApi.HttpApi<Id, Groups>
   },
 ): <Table extends Doors<Groups, TagOf<CommandIn<D>>>>(
@@ -216,4 +219,4 @@ export function serve({ program, uses }: {
   }
 }
 
-export type { Doors, DoorTypeId, EndpointsIn, Needed, OpenedTag, RefusalsTo, Refusing, Replies, Still, Top }
+export type { Doors, DoorTypeId, EndpointsIn, HasDomain, Needed, OpenedTag, RefusalsTo, Refusing, Replies, Still, Top }
