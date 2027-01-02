@@ -7,8 +7,18 @@ import { HandlingTypeId } from './Handling.js'
 import type { Handling } from './Handling.js'
 import { tagsOf } from './internal/schema-tags.js'
 import { refuseSharedName, refuseSharedTag } from './internal/tagged-data.js'
-import { PartTypeId, SentTypeId } from './Part.js'
-import type { AnyPart, CommandIn, EventIn, FailureIn, Part, RefusalOf, RefusalsOf, ServicesIn } from './Part.js'
+import { MembersTypeId, PartTypeId, SentTypeId } from './Part.js'
+import type {
+  AnyPart,
+  CommandIn,
+  EventIn,
+  FailureIn,
+  Homeless,
+  Part,
+  RefusalOf,
+  RefusalsOf,
+  ServicesIn,
+} from './Part.js'
 import type { Leftover, Named, Tagged, TaggedSchema, TagOf } from './TaggedData.js'
 
 export type { Answer, Handled, Handler, Handling, HandlingTypeId, Read } from './Handling.js'
@@ -17,6 +27,10 @@ export type {
   CommandIn,
   EventIn,
   FailureIn,
+  Homeless,
+  Lacking,
+  MembersIn,
+  MembersTypeId,
   Part,
   PartTypeId,
   RefusalOf,
@@ -96,6 +110,7 @@ export interface Declared<P extends AnyPart> {
 type ReflectedAnswer = (said: Tagged) => ReadonlyArray<Reaction>
 type ReflectedTable = Readonly<Record<string, Publish | ReflectedAnswer>>
 type ReflectedPart = AnyPart & {
+  readonly [MembersTypeId]?: ReadonlyArray<AnyPart>
   readonly reactionsTo?: (happened: Happened<Tagged, Tagged>) => ReadonlyArray<Reaction>
 }
 interface ReflectedMessage {
@@ -140,13 +155,20 @@ const carries = (schemas: ReadonlyArray<TaggedSchema>, { _tag }: Tagged): boolea
   schemas.some((schema) => tagsOf(schema).includes(_tag))
 
 export function make<const Parts extends readonly [AnyPart, ...ReadonlyArray<AnyPart>]>(
-  shape: { readonly name: string; readonly parts: Parts },
+  shape:
+    & { readonly name: string; readonly parts: Parts }
+    & Leftover<
+      Homeless<Parts[number]>,
+      'belongs to a lifecycle that is decided over and is not a part; add it to parts'
+    >,
 ): Declared<Parts[number]>
 export function make({ name, parts }: ReflectedShape): object {
   const owner = `domain "${name}"`
   const commands = parts.flatMap((part) => part.commands)
   const events = parts.flatMap((part) => part.events)
   refuseSharedName({ owner, parts })
+  const missing = parts.flatMap((part) => part[MembersTypeId] ?? []).find((member) => !parts.includes(member))
+  if (missing !== undefined) throw new TypeError(`${owner}: "${missing.name}" is decided over and is not a part`)
   refuseSharedTag({ owner, kind: 'commands', schemas: commands })
   refuseSharedTag({ owner, kind: 'events', schemas: events })
 
@@ -167,7 +189,9 @@ export function make({ name, parts }: ReflectedShape): object {
         reactionsTo: (happened: Happened<Tagged, Tagged>) =>
           parts.filter((part) => carries(part.commands, happened.command)).flatMap((part) => [
             ...part.reactionsTo?.(happened) ?? [],
-            ...carries(part.events, happened.event) ? answer(happened.event) : [],
+            ...carries([part, ...part[MembersTypeId] ?? []].flatMap(({ events: own }) => own), happened.event)
+              ? answer(happened.event)
+              : [],
           ]),
       }
     },
