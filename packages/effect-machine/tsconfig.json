@@ -18,6 +18,9 @@
       "path": "./tsconfig.module-check.json"
     },
     {
+      "path": "./tsconfig.bakeoff.json"
+    },
+    {
       "path": "./tsconfig.node.json"
     }
   ]
