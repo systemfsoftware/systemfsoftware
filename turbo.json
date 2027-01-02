@@ -163,6 +163,13 @@
       ],
       "cache": true
     },
+    "bakeoff": {
+      "dependsOn": [
+        "build"
+      ],
+      "outputLogs": "full",
+      "cache": false
+    },
     "lint:tsgo": {
       "inputs": [
         "$TURBO_DEFAULT$",

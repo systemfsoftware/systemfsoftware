@@ -1,0 +1,148 @@
+Bank: 48 outcomes, 1 decision, 4 policies, 1 saga, 1 external system
+
+Proved: for every state and every input, after any number of commands
+  ✓ UsernameClaim.AClaimedNameStaysWithItsHolder
+  ✓ Account.NeverOverdrawn
+  ✓ Account.WithinDailyLimit
+  ✓ Account.MoneyLeavesOnlyByWithdrawalOrTransfer
+  ✓ Account.OnlyAWithdrawalChangesTheDay
+  ✓ Account.TheDayCountsEveryWithdrawal
+  ✓ Account.AnEventHoldsTheAmountAskedFor
+  ✓ Account.NothingIsIgnored
+  ✓ Account.ClosingLosesNoMoney
+  ✓ Account.EventsTellTheTruth
+  ✓ Account.CustomersUseOnlyTheirOwn
+  ✓ Account.OnlyAnAgentChangesTheOwner
+  ✓ Transfer.AnEndedTransferStaysEnded
+  ✓ Transfer.NothingIsIgnored
+  ✓ Transfer.OnlyAWaitingTransferIsApproved
+  ✓ Transfer.OnlyANewTransferIsAskedFor
+  ✓ Settlement.TheRefundIsRecorded
+  ✓ RegisterCustomer.TheNameGoesToWhoRegistered
+  ✓ RegisterCustomer.CustomersRegisterThemselves
+  ✓ RegisterCustomer.OnlyAFreeNameIsClaimed
+  ✓ Bank.AClaimedNameBelongsToItsCustomer
+  ✓ Bank.ARegisteredCustomerHoldsTheirName
+
+Checked: in every sequence of up to 2 commands through CustomerApi, SupportApi, with each event delivered twice, each reaction also run behind the others that wait, each step of a saga run twice, every answer Payments can give
+17,485 sequences, 13,846 states
+  ✓ Bank.TransfersLoseNoMoney
+  ✓ Bank.MoneyGoesWhereAsked
+  ✓ Bank.ACompletedTransferWasCredited
+  ✓ Bank.NoTransferLeftPending
+  ✓ Bank.LargeTransfersAreApproved
+  ✓ Bank.AFailedTransferMovedNoMoney
+  ✓ Bank.RegisteredCustomersHaveAnAccount
+  ✓ Bank.LateSettlementsAreReturned
+  ✓ Bank.EveryTransferEnds  holds at the end of the 9,084 sequences that ran their course
+
+Sampled: 200 longer sequences, of up to 12 commands picked at random (seed 1)
+
+✗ Account.AClosedAccountStaysClosed breaks
+    1. Account "A" UnfreezeAccount { accountId: "A" } as { _tag: "Customer", customerId: "C" }  → AccountUnfrozen
+    2. Account "D" OpenAccount { accountId: "D", customerId: "E", owner: "F" }  → AccountOpened
+    3. Account "A" CloseAccount { accountId: "A" } as { _tag: "Agent", agentId: "I" }  → AccountClosed
+    4. Account "D" DepositMoney { accountId: "D", amount: 1 } as { _tag: "System", name: "K" }  → MoneyDeposited
+    5. Account "D" RecordSettlement { accountId: "D", settlementId: "L", amount: 1 }  → SettlementReceived
+    6. Account "D" UnfreezeAccount { accountId: "D" } as { _tag: "System", name: "O" }  → AccountUnfrozen
+    7. Account "D" WithdrawMoney { accountId: "D", amount: 1 } as { _tag: "Customer", customerId: "E" }  → MoneyWithdrawn
+    8. Account "D" UnfreezeAccount { accountId: "D" } as { _tag: "Customer", customerId: "R" }  → AccountUnfrozen
+    9. Account "D" RecordSettlement { accountId: "D", settlementId: "S", amount: 1 }  → SettlementReceived
+    10. Account "D" WithdrawMoney { accountId: "D", amount: 1 } as { _tag: "System", name: "V" }  → MoneyWithdrawn
+    11. Account "A" UnfreezeAccount { accountId: "A" } as { _tag: "Agent", agentId: "X" }  → AccountUnfrozen
+
+    As a story, to keep as a test:
+
+    story(
+      Story.provide(CurrentActor, { _tag: "Customer", customerId: "C" }),
+      Story.when(new UnfreezeAccount({ accountId: "A" })),
+      Story.then(Account.ref("A"), new AccountUnfrozen({ customerId: "C" })),
+      Story.when(new OpenAccount({ accountId: "D", customerId: "E", owner: "F" })),
+      Story.then(Account.ref("D"), new AccountOpened({ customerId: "E", owner: "F" })),
+      Story.provide(CurrentActor, { _tag: "Agent", agentId: "I" }),
+      Story.when(new CloseAccount({ accountId: "A" })),
+      Story.then(Account.ref("A"), new AccountClosed({})),
+      Story.provide(CurrentActor, { _tag: "System", name: "K" }),
+      Story.when(new DepositMoney({ accountId: "D", amount: 1 })),
+      Story.then(Account.ref("D"), new MoneyDeposited({ amount: 1, balanceAfter: 1 })),
+      Story.when(new RecordSettlement({ accountId: "D", settlementId: "L", amount: 1 })),
+      Story.then(Account.ref("D"), new SettlementReceived({ settlementId: "L", amount: 1, balanceAfter: 2 })),
+      Story.provide(CurrentActor, { _tag: "System", name: "O" }),
+      Story.when(new UnfreezeAccount({ accountId: "D" })),
+      Story.then(Account.ref("D"), new AccountUnfrozen({ customerId: "" })),
+      Story.provide(CurrentActor, { _tag: "Customer", customerId: "E" }),
+      Story.when(new WithdrawMoney({ accountId: "D", amount: 1 })),
+      Story.then(Account.ref("D"), new MoneyWithdrawn({ amount: 1, balanceAfter: 1 })),
+      Story.provide(CurrentActor, { _tag: "Customer", customerId: "R" }),
+      Story.when(new UnfreezeAccount({ accountId: "D" })),
+      Story.then(Account.ref("D"), new AccountUnfrozen({ customerId: "R" })),
+      Story.when(new RecordSettlement({ accountId: "D", settlementId: "S", amount: 1 })),
+      Story.then(Account.ref("D"), new SettlementReceived({ settlementId: "S", amount: 1, balanceAfter: 2 })),
+      Story.provide(CurrentActor, { _tag: "System", name: "V" }),
+      Story.when(new WithdrawMoney({ accountId: "D", amount: 1 })),
+      Story.then(Account.ref("D"), new MoneyWithdrawn({ amount: 1, balanceAfter: 1 })),
+      Story.provide(CurrentActor, { _tag: "Agent", agentId: "X" }),
+      Story.when(new UnfreezeAccount({ accountId: "A" })),
+      Story.then(Account.ref("A"), new AccountUnfrozen({ customerId: "" })),
+    )
+
+✗ Account.AFrozenAccountPaysNothing breaks
+    1. Account "A" UnfreezeAccount { accountId: "A" } as { _tag: "System", name: "C" }  → AccountUnfrozen
+    2. Account "A" FreezeAccount { accountId: "A", reason: "D" } as { _tag: "Agent", agentId: "F" }  → AccountFrozen
+    3. Account "A" ChangeOwner { accountId: "A", customerId: "G" } as { _tag: "Agent", agentId: "I" }  → OwnerChanged
+    4. Account "J" OpenAccount { accountId: "J", customerId: "K", owner: "L" }  → AccountOpened
+    5. Account "J" RecordSettlement { accountId: "J", settlementId: "N", amount: 1 }  → SettlementReceived
+    6. Account "J" DepositMoney { accountId: "J", amount: 1 } as { _tag: "Customer", customerId: "K" }  → MoneyDeposited
+    7. Account "A" UnfreezeAccount { accountId: "A" } as { _tag: "System", name: "R" }  → AccountUnfrozen
+
+    As a story, to keep as a test:
+
+    story(
+      Story.provide(CurrentActor, { _tag: "System", name: "C" }),
+      Story.when(new UnfreezeAccount({ accountId: "A" })),
+      Story.then(Account.ref("A"), new AccountUnfrozen({ customerId: "" })),
+      Story.provide(CurrentActor, { _tag: "Agent", agentId: "F" }),
+      Story.when(new FreezeAccount({ accountId: "A", reason: "D" })),
+      Story.then(Account.ref("A"), new AccountFrozen({ reason: "D", by: { _tag: "Agent", agentId: "F" } })),
+      Story.provide(CurrentActor, { _tag: "Agent", agentId: "I" }),
+      Story.when(new ChangeOwner({ accountId: "A", customerId: "G" })),
+      Story.then(Account.ref("A"), new OwnerChanged({ previous: "", customerId: "G", by: { _tag: "Agent", agentId: "I" } })),
+      Story.when(new OpenAccount({ accountId: "J", customerId: "K", owner: "L" })),
+      Story.then(Account.ref("J"), new AccountOpened({ customerId: "K", owner: "L" })),
+      Story.when(new RecordSettlement({ accountId: "J", settlementId: "N", amount: 1 })),
+      Story.then(Account.ref("J"), new SettlementReceived({ settlementId: "N", amount: 1, balanceAfter: 1 })),
+      Story.provide(CurrentActor, { _tag: "Customer", customerId: "K" }),
+      Story.when(new DepositMoney({ accountId: "J", amount: 1 })),
+      Story.then(Account.ref("J"), new MoneyDeposited({ amount: 1, balanceAfter: 2 })),
+      Story.provide(CurrentActor, { _tag: "System", name: "R" }),
+      Story.when(new UnfreezeAccount({ accountId: "A" })),
+      Story.then(Account.ref("A"), new AccountUnfrozen({ customerId: "" })),
+    )
+
+✗ Account.ANewAccountIsEmpty breaks
+    1. Account "A" UnfreezeAccount { accountId: "A" } as { _tag: "Customer", customerId: "C" }  → AccountUnfrozen
+
+    As a story, to keep as a test:
+
+    story(
+      Story.provide(CurrentActor, { _tag: "Customer", customerId: "C" }),
+      Story.when(new UnfreezeAccount({ accountId: "A" })),
+      Story.then(Account.ref("A"), new AccountUnfrozen({ customerId: "C" })),
+    )
+
+Run on the real model: 44 sequences the explorer found and 152 walks of commands picked at random, as stories (50 more need an event delivered twice, a step run twice or a schedule that runs late, which a story does not do)
+  ✓ the model does what the explorer read in each
+
+Agreed with the real code: inputs picked for each of 160 paths through the commands did what the prover read
+
+Called again when an event is delivered again: each has to be safe to repeat
+  Payments.refund, by SettlementRefund
+
+Assumed
+  - whole numbers are exact: a number stays within ±2^53, and a bigint has no limit
+  - a duration an input holds is a whole number of milliseconds
+  - a list, a hash set or a hash map an input holds has up to 2 items more than its schema asks for
+  - an external system answers what its schema allows, and nothing else
+  - middleware lets every caller in: who sends a command is anyone its request context allows
+  - what a projection writes, and what a stream or a query gives, is not checked: only what a projection is given
+  - a decision's events commit on every instance it recorded on, or on none: how a platform commits them is not checked

@@ -1,0 +1,103 @@
+Bank: 47 outcomes, 1 decision, 4 policies, 1 saga, 1 external system
+
+Proved: for every state and every input, after any number of commands
+  ✓ UsernameClaim.AClaimedNameStaysWithItsHolder
+  ✓ Account.NeverOverdrawn
+  ✓ Account.WithinDailyLimit
+  ✓ Account.AClosedAccountStaysClosed
+  ✓ Account.MoneyLeavesOnlyByWithdrawalOrTransfer
+  ✓ Account.OnlyAWithdrawalChangesTheDay
+  ✓ Account.TheDayCountsEveryWithdrawal
+  ✓ Account.AFrozenAccountPaysNothing
+  ✓ Account.ANewAccountIsEmpty
+  ✓ Account.AnEventHoldsTheAmountAskedFor
+  ✓ Account.NothingIsIgnored
+  ✓ Account.ClosingLosesNoMoney
+  ✓ Account.CustomersUseOnlyTheirOwn
+  ✓ Account.OnlyAnAgentChangesTheOwner
+  ✓ Transfer.AnEndedTransferStaysEnded
+  ✓ Transfer.NothingIsIgnored
+  ✓ Transfer.OnlyAWaitingTransferIsApproved
+  ✓ Transfer.OnlyANewTransferIsAskedFor
+  ✓ Settlement.TheRefundIsRecorded
+  ✓ RegisterCustomer.TheNameGoesToWhoRegistered
+  ✓ RegisterCustomer.CustomersRegisterThemselves
+  ✓ RegisterCustomer.OnlyAFreeNameIsClaimed
+  ✓ Bank.AClaimedNameBelongsToItsCustomer
+  ✓ Bank.ARegisteredCustomerHoldsTheirName
+
+Checked: in every sequence of up to 2 commands through CustomerApi, SupportApi, with each event delivered twice, each reaction also run behind the others that wait, each step of a saga run twice, every answer Payments can give
+19,182 sequences, 12,428 states
+  ✓ Bank.TransfersLoseNoMoney
+  ✓ Bank.MoneyGoesWhereAsked
+  ✓ Bank.ACompletedTransferWasCredited
+  ✓ Bank.NoTransferLeftPending
+  ✓ Bank.LargeTransfersAreApproved
+  ✓ Bank.AFailedTransferMovedNoMoney
+  ✓ Bank.RegisteredCustomersHaveAnAccount
+  ✓ Bank.LateSettlementsAreReturned
+  ✓ Bank.EveryTransferEnds  holds at the end of the 7,984 sequences that ran their course
+
+Sampled: 200 longer sequences, of up to 12 commands picked at random (seed 1)
+
+✗ Account.EventsTellTheTruth breaks
+    1. Account "A" OpenAccount { accountId: "A", customerId: "B", owner: "C" }  → AccountOpened
+    2. Account "A" RecordSettlement { accountId: "A", settlementId: "E", amount: 1 }  → SettlementReceived
+    3. Account "G" OpenAccount { accountId: "G", customerId: "H", owner: "I" }  → AccountOpened
+    4. Account "A" DepositMoney { accountId: "A", amount: 1 } as { _tag: "Agent", agentId: "L" }  → MoneyDeposited
+    5. Account "A" RecordSettlement { accountId: "A", settlementId: "M", amount: 1 }  → SettlementReceived
+    6. Account "A" RecordSettlement { accountId: "A", settlementId: "O", amount: 1 }  → SettlementReceived
+    7. Account "G" FreezeAccount { accountId: "G", reason: "Q" } as { _tag: "Agent", agentId: "S" }  → AccountFrozen
+    8. Account "G" DepositMoney { accountId: "G", amount: 1 } as { _tag: "Agent", agentId: "U" }  → MoneyDeposited
+    9. Account "A" FreezeAccount { accountId: "A", reason: "V" } as { _tag: "Agent", agentId: "X" }  → AccountFrozen
+    10. Account "G" DepositMoney { accountId: "G", amount: 1 } as { _tag: "Agent", agentId: "Z" }  → MoneyDeposited
+    11. Account "G" RecordSettlement { accountId: "G", settlementId: "[", amount: 1 }  → SettlementReceived
+
+    As a story, to keep as a test:
+
+    story(
+      Story.when(new OpenAccount({ accountId: "A", customerId: "B", owner: "C" })),
+      Story.then(Account.ref("A"), new AccountOpened({ customerId: "B", owner: "C" })),
+      Story.when(new RecordSettlement({ accountId: "A", settlementId: "E", amount: 1 })),
+      Story.then(Account.ref("A"), new SettlementReceived({ settlementId: "E", amount: 1, balanceAfter: 1 })),
+      Story.when(new OpenAccount({ accountId: "G", customerId: "H", owner: "I" })),
+      Story.then(Account.ref("G"), new AccountOpened({ customerId: "H", owner: "I" })),
+      Story.provide(CurrentActor, { _tag: "Agent", agentId: "L" }),
+      Story.when(new DepositMoney({ accountId: "A", amount: 1 })),
+      Story.then(Account.ref("A"), new MoneyDeposited({ amount: 1, balanceAfter: 2 })),
+      Story.when(new RecordSettlement({ accountId: "A", settlementId: "M", amount: 1 })),
+      Story.then(Account.ref("A"), new SettlementReceived({ settlementId: "M", amount: 1, balanceAfter: 3 })),
+      Story.when(new RecordSettlement({ accountId: "A", settlementId: "O", amount: 1 })),
+      Story.then(Account.ref("A"), new SettlementReceived({ settlementId: "O", amount: 1, balanceAfter: 4 })),
+      Story.provide(CurrentActor, { _tag: "Agent", agentId: "S" }),
+      Story.when(new FreezeAccount({ accountId: "G", reason: "Q" })),
+      Story.then(Account.ref("G"), new AccountFrozen({ reason: "Q", by: { _tag: "Agent", agentId: "S" } })),
+      Story.provide(CurrentActor, { _tag: "Agent", agentId: "U" }),
+      Story.when(new DepositMoney({ accountId: "G", amount: 1 })),
+      Story.then(Account.ref("G"), new MoneyDeposited({ amount: 1, balanceAfter: 1 })),
+      Story.provide(CurrentActor, { _tag: "Agent", agentId: "X" }),
+      Story.when(new FreezeAccount({ accountId: "A", reason: "V" })),
+      Story.then(Account.ref("A"), new AccountFrozen({ reason: "V", by: { _tag: "Agent", agentId: "X" } })),
+      Story.provide(CurrentActor, { _tag: "Agent", agentId: "Z" }),
+      Story.when(new DepositMoney({ accountId: "G", amount: 1 })),
+      Story.then(Account.ref("G"), new MoneyDeposited({ amount: 1, balanceAfter: 2 })),
+      Story.when(new RecordSettlement({ accountId: "G", settlementId: "[", amount: 1 })),
+      Story.then(Account.ref("G"), new SettlementReceived({ settlementId: "[", amount: 1, balanceAfter: 3 })),
+    )
+
+Run on the real model: 44 sequences the explorer found and 147 walks of commands picked at random, as stories (52 more need an event delivered twice, a step run twice or a schedule that runs late, which a story does not do)
+  ✓ the model does what the explorer read in each
+
+Agreed with the real code: inputs picked for each of 148 paths through the commands did what the prover read
+
+Called again when an event is delivered again: each has to be safe to repeat
+  Payments.refund, by SettlementRefund
+
+Assumed
+  - whole numbers are exact: a number stays within ±2^53, and a bigint has no limit
+  - a duration an input holds is a whole number of milliseconds
+  - a list, a hash set or a hash map an input holds has up to 2 items more than its schema asks for
+  - an external system answers what its schema allows, and nothing else
+  - middleware lets every caller in: who sends a command is anyone its request context allows
+  - what a projection writes, and what a stream or a query gives, is not checked: only what a projection is given
+  - a decision's events commit on every instance it recorded on, or on none: how a platform commits them is not checked

@@ -15,6 +15,24 @@ permissions:
   contents: read
 
 jobs:
+  live-prover:
+    name: the contest, with the prover of Alchemy Domain run live
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/install-deps
+      - name: Install Alchemy Domain from its own lock file
+        working-directory: packages/effect-machine/bakeoff/alchemy-domain
+        run: corepack pnpm install --frozen-lockfile --ignore-workspace --ignore-scripts
+      - name: Both sides, every bug
+        run: corepack pnpm turbo run bakeoff --filter @systemfsoftware/effect-machine -- --opponent live
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: alchemy-domain-answers
+          path: packages/effect-machine/bakeoff/alchemy-domain/answers
   conflicts:
     name: no merge conflicts
     if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'mergify/merge-queue/')
@@ -91,4 +109,4 @@ jobs:
       # They return as a built-dist contract suite run with node --test.
       node-lines: ""
       lanes: >-
-        [{"id": "static", "name": "static checks (pnpm check:static)", "timeout-minutes": 45, "fetch-depth": 2, "node-options": "--max-old-space-size=4096", "run": "corepack pnpm check:static", "docs-run": "nix run .#dprint -- check"}, {"id": "gritlint", "name": "gritlint · sandboxed journey, pnpm lint:conventions", "timeout-minutes": 30}, {"id": "layers", "name": "import boundaries (pnpm lint:fallow)", "timeout-minutes": 15, "run": "corepack pnpm lint:fallow"}]
+        [{"id": "static", "name": "static checks (pnpm check:static)", "timeout-minutes": 45, "fetch-depth": 2, "node-options": "--max-old-space-size=4096", "run": "corepack pnpm check:static", "docs-run": "nix run .#dprint -- check"}, {"id": "gritlint", "name": "gritlint · sandboxed journey, pnpm lint:conventions", "timeout-minutes": 30}, {"id": "layers", "name": "import boundaries (pnpm lint:fallow)", "timeout-minutes": 15, "run": "corepack pnpm lint:fallow"}, {"id": "bakeoff", "name": "the contest with Alchemy Domain", "timeout-minutes": 30, "run": "corepack pnpm turbo run bakeoff --filter @systemfsoftware/effect-machine"}]

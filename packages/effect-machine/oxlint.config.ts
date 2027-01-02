@@ -16,6 +16,7 @@ const withVendoredRuntime = ([severity, options]: PatternImportBan): PatternImpo
 
 export default defineConfig({
   extends: [recommended],
+  ignorePatterns: [...recommended.ignorePatterns ?? [], 'bakeoff/alchemy-domain/**'],
   overrides: [
     {
       files: ['src/**/*.ts'],
