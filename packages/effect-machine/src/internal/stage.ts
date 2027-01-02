@@ -136,8 +136,8 @@ const clockOver = (time: { now: number }): Clock.Clock => {
 const viewer = (keeps: Outline['keeps']) => {
   const states = new WeakMap<object, Tagged>()
   const keepingOf = new Map(keeps.map(({ keeping, record }) => [record, keeping]))
-  const allIn = (records: Scene['records'], lifecycle: object) =>
-    keeps.filter((kept) => kept.lifecycle === lifecycle).flatMap(({ record }) =>
+  const allIn = (records: Scene['records'], part: object) =>
+    keeps.filter((kept) => kept.part === part).flatMap(({ record }) =>
       [...records].flatMap(([name, stored]) => {
         const state = isObject(stored) && name.startsWith(nameOf({ record, key: '' })) ? states.get(stored) : undefined
         return state === undefined ? [] : [{ key: name.slice(record.length + 1), state }]
@@ -146,9 +146,9 @@ const viewer = (keeps: Outline['keeps']) => {
   function viewOf(records: Scene['records']): Records
   function viewOf(records: Scene['records']): object {
     return {
-      all: (lifecycle: object) => allIn(records, lifecycle),
-      get: (lifecycle: { readonly initial: Tagged }, key: string) =>
-        allIn(records, lifecycle).find((each) => each.key === key)?.state ?? lifecycle.initial,
+      all: (part: object) => allIn(records, part),
+      get: (part: { readonly initial: Tagged }, key: string) =>
+        allIn(records, part).find((each) => each.key === key)?.state ?? part.initial,
     }
   }
   const readAll = (batch: Saved['batch']): Option.Option<ReadonlyArray<Tagged>> =>

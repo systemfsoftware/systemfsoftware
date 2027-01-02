@@ -2,15 +2,13 @@ import { Context, Layer } from 'effect'
 import type { Duration, Effect, Schema } from 'effect'
 import { dual } from 'effect/Function'
 import { bridge } from './internal/vendor-bridge.js'
+import type { Tagged, TagOf } from './TaggedData.js'
 import { WorkflowTypeId } from './WorkflowBrand.js'
 import type { WorkflowBrand, WorkflowSchemas } from './WorkflowBrand.js'
 
 type Widened<A = unknown> = A
 type IsAny<T> = 0 extends 1 & T ? true : false
 type TagOfFacts<Facts> = Facts extends Readonly<Record<'_tag', infer Tag extends string>> ? Tag : never
-
-/** A value the machine can name by its tag. */
-export type Tagged = { readonly _tag: string }
 
 type TaggedSchema = Schema.Codec<Tagged, Tagged, never, never>
 type SingleTaggedSchema = TaggedSchema & { readonly members?: never }
@@ -27,8 +25,6 @@ export type TimedOut = { readonly _tag: 'TimedOut'; readonly at: number }
 
 /** The work answered with a value the answer schema could not decode. */
 export type Undecodable = { readonly _tag: 'Undecodable'; readonly message: string }
-
-type TagOf<T> = T extends Readonly<Record<'_tag', infer Tag extends string>> ? Tag : never
 
 declare const CallId: unique symbol
 
@@ -434,7 +430,57 @@ export const make = <
     states: machine.states,
   })
 
+export type { Keeping, KeepingTypeId, Kept, Moment } from './Keeping.js'
+export { record, state, stay, to } from './record.js'
+export type {
+  AnswerIn,
+  AnswersIn,
+  AnswersTo,
+  AnyChange,
+  AnySavedState,
+  Cell,
+  Cells,
+  Change,
+  ChangeTypeId,
+  Declared,
+  ErrorTable,
+  EventIn,
+  Made,
+  Move,
+  Moved,
+  MovedTo,
+  MovesTo,
+  NeverEntered,
+  NeverRecorded,
+  NeverRefused,
+  Of,
+  RecordShape,
+  RefusalIn,
+  RefusalsOf,
+  SavedRecord,
+  SavedState,
+  StateNamed,
+  Stay,
+  TagOfState,
+  To,
+  ToTypeId,
+  Unentered,
+  WithoutData,
+} from './record.js'
+export { IllegalState } from './record.schema.js'
 export { run } from './run.js'
+export type {
+  AnswerOf,
+  DataOf,
+  Leftover,
+  Named,
+  OneTag,
+  StateSchema,
+  Storable,
+  Tagged,
+  TaggedSchema as DeclaredSchema,
+  TagOf,
+} from './TaggedData.js'
 export type {
   AnswerTagGuard,
   AnyState,
@@ -472,7 +518,6 @@ export type {
   StateMapGuard,
   TaggedSchema,
   TagGuard,
-  TagOf,
   TagOfFacts,
   TagsOf,
   Wait,

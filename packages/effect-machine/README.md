@@ -6,24 +6,23 @@ Write the business part of an [Effect](https://effect.website) program as types 
 pnpm add @systemfsoftware/effect-machine@beta 'effect@^4'
 ```
 
-Needs `effect` 4 and Node 24.11 or later. `Lifecycle`, `Process`, `Domain` and `Store` come with the releases after `1.0.0-beta.4`.
+Needs `effect` 4 and Node 24.11 or later. `Machine.record`, `Process`, `Domain` and `Store` come with the releases after `1.0.0-beta.4`.
 
 > [!NOTE]
 > `Store` is young. It saves in memory today; the Postgres and Durable Object stores are not here yet.
 
 ## The parts
 
-| Part        | Use it for                                                                                    |
-| ----------- | --------------------------------------------------------------------------------------------- |
-| `Lifecycle` | a thing with states, and its answer to every command in each                                  |
-| `Process`   | work that goes through typed stages, with the outside facts gathered apart from the steps     |
-| `Together`  | one command that changes several records, all of them or none                                 |
-| `Domain`    | lifecycles and processes joined, with what each event and each refusal causes                 |
-| `Store`     | saving what a domain decides, and delivering the commands its events cause                    |
-| `Check`     | playing many sequences of commands in a test, and showing the shortest one that breaks a rule |
-| `Workflow`  | one pure decision: decoded data in, one of a closed set of outcomes or a typed error out      |
-| `Machine`   | a program that waits on outside work, a signal or a deadline                                  |
-| `Failure`   | passing a failure on with its cause, reporting lost optional work, and marking your own bugs  |
+| Part       | Use it for                                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------- |
+| `Process`  | work that goes through typed stages, with the outside facts gathered apart from the steps           |
+| `Together` | one command that changes several records, all of them or none                                       |
+| `Domain`   | records and processes joined, with what each event and each refusal causes                          |
+| `Store`    | saving what a domain decides, and delivering the commands its events cause                          |
+| `Check`    | playing many sequences of commands in a test, and showing the shortest one that breaks a rule       |
+| `Workflow` | one pure decision: decoded data in, one of a closed set of outcomes or a typed error out            |
+| `Machine`  | a thing with states: saved between commands, or running and waiting on work, a signal or a deadline |
+| `Failure`  | passing a failure on with its cause, reporting lost optional work, and marking your own bugs        |
 
 ## How to think about them
 
@@ -32,36 +31,38 @@ Needs `effect` 4 and Node 24.11 or later. `Lifecycle`, `Process`, `Domain` and `
 - **Keep input and output at the edge.** A process gathers outside facts in one place, and its steps only see the result. Change where a fact comes from without touching a step.
 - **Everything is a plugin.** These parts name no database, queue or cloud. Choose those yourself and replace them when you like. There is no registry to join: each part is an ordinary value with a typed contract.
 - **Join parts into bigger ones.** Two processes make a process, and a finished domain is a part of a bigger domain.
+- **One state machine.** Every `Machine` runs on [XState](https://stately.ai/docs) 6, which is bundled: XState holds the states, refuses and moves. `Machine` adds the types that refuse a forgotten answer.
 - **Take only what you need.** A program that only reads, decides and writes needs no machine; a plain Effect that calls a `Workflow` is enough.
 
 ## A thing with states
 
-`Lifecycle` declares what a thing can be, and its answer to every command in every state. A state is a tagged schema, and its rules are checks on that schema.
+`Machine.record` declares what a thing can be, and its answer to every command in every state. A state is a tagged schema, and its rules are checks on that schema. The record is saved between commands, and nothing keeps running; for a program that waits while it runs, use `Machine.make`.
 
 ```typescript
-const Empty = Lifecycle.state(Schema.TaggedStruct('Empty', {}))
-const Filling = Lifecycle.state(Schema.TaggedStruct('Filling', { litres: Litres }))
-const Sealed = Lifecycle.state(Schema.TaggedStruct('Sealed', {}))
+const Empty = Machine.state(Schema.TaggedStruct('Empty', {}))
+const Filling = Machine.state(Schema.TaggedStruct('Filling', { litres: Litres }))
+const Sealed = Machine.state(Schema.TaggedStruct('Sealed', {}))
 
 const tankSealed = () => TankSealed.make({})
 
-const tank = Lifecycle.make({
+const tank = Machine.record({
   name: 'Tank',
   key: ({ tankId }) => tankId,
   states: [Empty, Filling, Sealed],
-  moves: { Empty: { Pour: [Filling] }, Filling: { Pour: [Filling], Seal: [Sealed] }, Sealed: {} },
   initial: Empty,
   commands: [Pour, Seal],
   events: [Poured, WasSealed],
   errors: { Pour: [TankSealed], Seal: [TankSealed] },
-}).cells({
+}).answers({
   Empty: {
-    Pour: (_, { litres }) => Filling.enter({ litres }, [Poured.make({ litres })]),
-    Seal: () => Lifecycle.stay(),
+    Pour: Machine.to(Filling)((_, { litres }) => Filling.enter({ litres }, [Poured.make({ litres })])),
+    Seal: () => Machine.stay(),
   },
   Filling: {
-    Pour: (filling, { litres }) => Filling.enter({ litres: filling.litres + litres }, [Poured.make({ litres })]),
-    Seal: () => Sealed.enter({}, [WasSealed.make({})]),
+    Pour: Machine.to(Filling)((filling, { litres }) =>
+      Filling.enter({ litres: filling.litres + litres }, [Poured.make({ litres })])
+    ),
+    Seal: Machine.to(Sealed)(() => Sealed.enter({}, [WasSealed.make({})])),
   },
   Sealed: { Pour: tankSealed, Seal: tankSealed },
 })
@@ -69,32 +70,23 @@ const tank = Lifecycle.make({
 const answer = tank.decide(tank.initial, Pour.make({ tankId: 'north', litres: 4 }), { now })
 ```
 
-`moves` is the state diagram: for each state, which command may move it where. `Sealed: {}` says that a sealed tank stays sealed, and no cell can break that. `errors` says, for each command, everything that can go wrong with it; a command that is left out never refuses. `key` reads from a command which tank it is for. A cell receives only its own state's data, the command and `{ now }`, the time of the decision, and answers with the next state and its events together. Take a day or a deadline from `now` and not from the command: a caller can send any day it likes. `decide` is pure and returns a `Result`: the next state with its events, or a refusal that the command's own cells can give, or `Lifecycle.IllegalState`. `restore` reads a stored state back, and its `Result` fails with `Lifecycle.IllegalState` when the stored value is not one of the states.
-
-A rule that holds in every state is said once, in `guards`, before the cells. A guard gets the command and `{ now }`, and returns one of that command's errors, or `undefined` to go on to the cell. Who may send a command is such a rule:
-
-```typescript
-const parcel = Lifecycle.make({ ...shape, errors: { Release: [NotAnOfficer, AlreadyReleased] } })
-  .guards({ Release: ({ by }) => by === 'officer' ? undefined : NotAnOfficer.make({}) })
-  .cells({
-    Held: { Release: () => Released.enter({}, [WasReleased.make({})]) },
-    Released: { Release: () => AlreadyReleased.make({}) },
-  })
-```
-
-Written in each cell instead, the check could be forgotten in `Held`, and it would still compile because `Released` gives the error.
+- **`key`** reads from a command which tank it is for.
+- **`errors`** says, for each command, everything that can go wrong with it. A command that is left out never refuses.
+- **An answer** receives only its own state's data, the command and `{ now }`, the time of the decision. It refuses with an error, stays, or enters the next state together with its events. Take a day or a deadline from `now` and not from the command: a caller can send any day it likes.
+- **`Machine.to`** names the states an answer may lead to. An answer without it can only stay or refuse.
+- **`decide`** is pure and returns a `Result`: the next state with its events, or a refusal that this command can give, or `Machine.IllegalState`. **`restore`** reads a stored state back, and refuses one that is not legal.
 
 These do not compile:
 
-- a state with no cells, or a command left undecided in one state;
-- a cell that reads data its state does not hold;
-- a cell that makes a move its command does not have in that state, or a declared move that its cell never makes;
-- a cell that answers with an undeclared event, or with an error its command does not declare;
-- a declared event that no cell answers with, or an error that neither a guard nor a cell of its command answers with, and the message names it: dropping the sealed check from `Pour` is refused even while `Seal` still has one;
+- a state with no answers, or a command left unanswered in one state;
+- an answer that reads data its state does not hold;
+- an answer that enters a state it does not name, or names one that it never enters;
+- an undeclared event, or an error that the command does not declare;
+- a declared event that never happens, or an error that no answer to its command gives, and the message names it: dropping the sealed check from `Pour` is refused even while `Seal` still has one;
 - a first state that already holds data;
 - a state value written by hand instead of entered.
 
-A next state that breaks its schema is refused as `Lifecycle.IllegalState` and never returned. `enter` takes every field of the state; it applies no schema defaults. `make` throws for a declaration that can never work: two states, commands, events or errors with one tag, or a first state that breaks its own schema.
+A next state that breaks its schema is refused as `Machine.IllegalState` and never returned. `enter` takes every field of the state; it applies no schema defaults. `record` throws for a declaration that can never work: two states, commands, events or errors with one tag, or a first state that breaks its own schema.
 
 ## A whole process
 
@@ -141,7 +133,7 @@ Data that breaks its stage's schema is refused as `Process.IllegalStage`, and so
 
 ## A whole domain
 
-`Domain` joins lifecycles and processes into one bounded context, and says what each event causes.
+`Domain` joins records and processes into one bounded context, and says what each event causes.
 
 ```typescript
 const sales = Domain.make({ name: 'Sales', asks: [Pay], parts: [invoice, pack] }).when(({ send }) => ({
@@ -199,10 +191,10 @@ const registration = Together.make({
 const people = Domain.make({ name: 'People', asks: [Register], parts: [customer, username, registration] })
 ```
 
-- **Each lifecycle still decides for itself.** One refusal refuses the whole command, and nothing is saved.
-- **A forgotten record does not compile.** Neither does a domain that leaves out a lifecycle that is decided over, and `Domain.make` refuses a copy of it.
+- **Each record still decides for itself.** One refusal refuses the whole command, and nothing is saved.
+- **A forgotten record does not compile.** Neither does a domain that leaves out a record that is decided over, and `Domain.make` refuses a copy of it.
 - **`always` is optional.** Its rules see all records before and after. A broken rule fails by name, and nothing is saved.
-- **Two roles may use one lifecycle**, such as the old name and the new one. When they turn out to be one record, they are decided in turn.
+- **Two roles may use one kind of record**, such as the old name and the new one. When they turn out to be one record, they are decided in turn.
 
 All records are saved in one store. For a change that spans two databases, send commands from one event to the next.
 

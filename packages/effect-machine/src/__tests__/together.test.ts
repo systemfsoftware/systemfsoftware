@@ -1,4 +1,4 @@
-import { Domain, Lifecycle, MemoryStore, Store, Together } from '@systemfsoftware/effect-machine'
+import { Domain, Machine, MemoryStore, Store, Together } from '@systemfsoftware/effect-machine'
 import { describe } from '@systemfsoftware/vitest'
 import * as DateTime from 'effect/DateTime'
 import * as Effect from 'effect/Effect'
@@ -139,12 +139,12 @@ describe('Together', (it) => {
     )
     yield* expect(Result.getFailure(answer)).toEqual(
       Option.some(
-        Lifecycle.IllegalState.make({ lifecycle: 'Careless', issue: 'the rule "TheNameIsHeld" does not hold' }),
+        Machine.IllegalState.make({ record: 'Careless', issue: 'the rule "TheNameIsHeld" does not hold' }),
       ),
     )
   })
 
-  it('Should_RefuseTheDomain_When_DecidedLifecycleIsMissing', function*({ expect }) {
+  it('Should_RefuseTheDomain_When_DecidedRecordIsMissing', function*({ expect }) {
     const other = { ...username }
     yield* expect(() =>
       Domain.make({ name: 'People', asks: [People.Register], parts: [customer, other, registration] })

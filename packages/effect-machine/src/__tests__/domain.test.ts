@@ -1,27 +1,26 @@
-import { Domain, Lifecycle, Process } from '@systemfsoftware/effect-machine'
+import { Domain, Machine, Process } from '@systemfsoftware/effect-machine'
 import { describe } from '@systemfsoftware/vitest'
 import * as Duration from 'effect/Duration'
 import * as Result from 'effect/Result'
 import * as Parcel from './parcel.schema.js'
 import * as Tank from './tank.schema.js'
 
-const Empty = Lifecycle.state(Tank.Empty)
-const Sealed = Lifecycle.state(Tank.Sealed)
+const Empty = Machine.state(Tank.Empty)
+const Sealed = Machine.state(Tank.Sealed)
 const Weighed = Process.stage(Parcel.Weighed)
 const { Seal, TankSealed, WasSealed } = Tank
 const { Send, WasDelivered, Weightless } = Parcel
 
-const tank = Lifecycle.make({
+const tank = Machine.record({
   name: 'Tank',
   states: [Empty, Sealed],
-  moves: { Empty: { Seal: [Sealed] }, Sealed: {} },
   initial: Empty,
   key: () => 'only',
   commands: [Seal],
   events: [WasSealed],
   errors: { Seal: [TankSealed] },
-}).cells({
-  Empty: { Seal: () => Sealed.enter({}, [WasSealed.make({})]) },
+}).answers({
+  Empty: { Seal: Machine.to(Sealed)(() => Sealed.enter({}, [WasSealed.make({})])) },
   Sealed: { Seal: () => TankSealed.make({}) },
 })
 

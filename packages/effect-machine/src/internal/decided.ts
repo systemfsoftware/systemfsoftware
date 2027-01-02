@@ -8,7 +8,7 @@ import * as Result from 'effect/Result'
 import * as Schema from 'effect/Schema'
 import type { Handling, RecordName } from '../Handling.js'
 import type { Kept, Moment } from '../Keeping.js'
-import { IllegalState } from '../Lifecycle.schema.js'
+import { IllegalState } from '../record.schema.js'
 import type { Tagged } from '../TaggedData.js'
 
 /** @internal */

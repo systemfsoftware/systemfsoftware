@@ -2,7 +2,7 @@ import { PgliteClient } from '@effect/sql-pglite'
 import {
   Domain,
   DurableObjectStore,
-  Lifecycle,
+  Machine,
   MemoryStore,
   PostgresStore,
   Process,
@@ -26,35 +26,31 @@ import { cafe } from './stamp-card.js'
 import * as Card from './stamp-card.schema.js'
 import * as Tank from './tank.schema.js'
 
-const Empty = Lifecycle.state(Tank.Empty)
-const Filling = Lifecycle.state(Tank.Filling)
-const Sealed = Lifecycle.state(Tank.Sealed)
+const Empty = Machine.state(Tank.Empty)
+const Filling = Machine.state(Tank.Filling)
+const Sealed = Machine.state(Tank.Sealed)
 const Weighed = Process.stage(Parcel.Weighed)
 const { Pour, Poured, Seal, TankSealed, WasSealed } = Tank
 const { Send, WasDelivered, Weightless } = Parcel
 
-const tank = Lifecycle.make({
+const tank = Machine.record({
   name: 'Tank',
   key: () => 'main',
   states: [Empty, Filling, Sealed],
-  moves: {
-    Empty: { Pour: [Filling], Seal: [Sealed] },
-    Filling: { Pour: [Filling], Seal: [Sealed] },
-    Sealed: {},
-  },
   initial: Empty,
   commands: [Pour, Seal],
   events: [Poured, WasSealed],
   errors: { Pour: [TankSealed], Seal: [TankSealed] },
-}).cells({
+}).answers({
   Empty: {
-    Pour: (_, { litres }) => Filling.enter({ litres, capacity: 1000 }, [Poured.make({ litres })]),
-    Seal: () => Sealed.enter({}, [WasSealed.make({})]),
+    Pour: Machine.to(Filling)((_, { litres }) => Filling.enter({ litres, capacity: 1000 }, [Poured.make({ litres })])),
+    Seal: Machine.to(Sealed)(() => Sealed.enter({}, [WasSealed.make({})])),
   },
   Filling: {
-    Pour: ({ capacity, litres: held }, { litres }) =>
-      Filling.enter({ litres: held + litres, capacity }, [Poured.make({ litres: held + litres })]),
-    Seal: () => Sealed.enter({}, [WasSealed.make({})]),
+    Pour: Machine.to(Filling)(({ capacity, litres: held }, { litres }) =>
+      Filling.enter({ litres: held + litres, capacity }, [Poured.make({ litres: held + litres })])
+    ),
+    Seal: Machine.to(Sealed)(() => Sealed.enter({}, [WasSealed.make({})])),
   },
   Sealed: { Pour: () => TankSealed.make({}), Seal: () => TankSealed.make({}) },
 })
