@@ -1,0 +1,136 @@
+Bank: 47 outcomes, 1 decision, 4 policies, 1 saga, 1 external system
+
+Proved: for every state and every input, after any number of commands
+  ✓ UsernameClaim.AClaimedNameStaysWithItsHolder
+  ✓ Account.WithinDailyLimit
+  ✓ Account.AClosedAccountStaysClosed
+  ✓ Account.OnlyAWithdrawalChangesTheDay
+  ✓ Account.TheDayCountsEveryWithdrawal
+  ✓ Account.ANewAccountIsEmpty
+  ✓ Account.AnEventHoldsTheAmountAskedFor
+  ✓ Account.NothingIsIgnored
+  ✓ Account.ClosingLosesNoMoney
+  ✓ Account.CustomersUseOnlyTheirOwn
+  ✓ Account.OnlyAnAgentChangesTheOwner
+  ✓ Transfer.AnEndedTransferStaysEnded
+  ✓ Transfer.NothingIsIgnored
+  ✓ Transfer.OnlyAWaitingTransferIsApproved
+  ✓ Transfer.OnlyANewTransferIsAskedFor
+  ✓ Settlement.TheRefundIsRecorded
+  ✓ RegisterCustomer.TheNameGoesToWhoRegistered
+  ✓ RegisterCustomer.CustomersRegisterThemselves
+  ✓ RegisterCustomer.OnlyAFreeNameIsClaimed
+  ✓ Bank.AClaimedNameBelongsToItsCustomer
+  ✓ Bank.ARegisteredCustomerHoldsTheirName
+
+Checked: in every sequence of up to 2 commands through CustomerApi, SupportApi, with each event delivered twice, each reaction also run behind the others that wait, each step of a saga run twice, every answer Payments can give
+19,294 sequences, 12,420 states
+  ✓ Bank.TransfersLoseNoMoney
+  ✓ Bank.MoneyGoesWhereAsked
+  ✓ Bank.ACompletedTransferWasCredited
+  ✓ Bank.NoTransferLeftPending
+  ✓ Bank.LargeTransfersAreApproved
+  ✓ Bank.AFailedTransferMovedNoMoney
+  ✓ Bank.RegisteredCustomersHaveAnAccount
+  ✓ Bank.LateSettlementsAreReturned
+  ✓ Bank.EveryTransferEnds  holds at the end of the 7,903 sequences that ran their course
+
+Sampled: 200 longer sequences, of up to 12 commands picked at random (seed 1)
+
+✗ Account.NeverOverdrawn breaks
+    1. Account "A" OpenAccount { accountId: "A", customerId: "B", owner: "C" }  → AccountOpened
+    2. Account "A" RecordSettlement { accountId: "A", settlementId: "E", amount: 1 }  → SettlementReceived
+
+    As a story, to keep as a test:
+
+    story(
+      Story.when(new OpenAccount({ accountId: "A", customerId: "B", owner: "C" })),
+      Story.then(Account.ref("A"), new AccountOpened({ customerId: "B", owner: "C" })),
+      Story.when(new RecordSettlement({ accountId: "A", settlementId: "E", amount: 1 })),
+      Story.then(Account.ref("A"), new SettlementReceived({ settlementId: "E", amount: 1, balanceAfter: -1 })),
+    )
+
+✗ Account.MoneyLeavesOnlyByWithdrawalOrTransfer breaks
+    1. Account "A" OpenAccount { accountId: "A", customerId: "B", owner: "C" }  → AccountOpened
+    2. Account "A" RecordSettlement { accountId: "A", settlementId: "E", amount: 1 }  → SettlementReceived
+
+    As a story, to keep as a test:
+
+    story(
+      Story.when(new OpenAccount({ accountId: "A", customerId: "B", owner: "C" })),
+      Story.then(Account.ref("A"), new AccountOpened({ customerId: "B", owner: "C" })),
+      Story.when(new RecordSettlement({ accountId: "A", settlementId: "E", amount: 1 })),
+      Story.then(Account.ref("A"), new SettlementReceived({ settlementId: "E", amount: 1, balanceAfter: -1 })),
+    )
+
+✗ Account.AFrozenAccountPaysNothing breaks
+    1. Account "A" OpenAccount { accountId: "A", customerId: "B", owner: "C" }  → AccountOpened
+    2. Account "A" FreezeAccount { accountId: "A", reason: "E" } as { _tag: "System", name: "G" }  → AccountFrozen
+    3. Account "H" OpenAccount { accountId: "H", customerId: "I", owner: "J" }  → AccountOpened
+    4. Account "H" RecordSettlement { accountId: "H", settlementId: "L", amount: 1 }  → SettlementReceived
+    5. Account "H" DepositMoney { accountId: "H", amount: 1 } as { _tag: "System", name: "O" }  → MoneyDeposited
+    6. Account "A" CloseAccount { accountId: "A" } as { _tag: "Customer", customerId: "B" }  → AccountClosed
+    7. Account "H" RecordSettlement { accountId: "H", settlementId: "Q", amount: 1 }  → SettlementReceived
+    8. Account "H" ChangeOwner { accountId: "H", customerId: "S" } as { _tag: "Agent", agentId: "U" }  → OwnerChanged
+    9. Account "H" FreezeAccount { accountId: "H", reason: "V" } as { _tag: "Agent", agentId: "X" }  → AccountFrozen
+    10. Account "H" RecordSettlement { accountId: "H", settlementId: "Y", amount: 1 }  → SettlementReceived
+
+    As a story, to keep as a test:
+
+    story(
+      Story.when(new OpenAccount({ accountId: "A", customerId: "B", owner: "C" })),
+      Story.then(Account.ref("A"), new AccountOpened({ customerId: "B", owner: "C" })),
+      Story.provide(CurrentActor, { _tag: "System", name: "G" }),
+      Story.when(new FreezeAccount({ accountId: "A", reason: "E" })),
+      Story.then(Account.ref("A"), new AccountFrozen({ reason: "E", by: { _tag: "System", name: "G" } })),
+      Story.when(new OpenAccount({ accountId: "H", customerId: "I", owner: "J" })),
+      Story.then(Account.ref("H"), new AccountOpened({ customerId: "I", owner: "J" })),
+      Story.when(new RecordSettlement({ accountId: "H", settlementId: "L", amount: 1 })),
+      Story.then(Account.ref("H"), new SettlementReceived({ settlementId: "L", amount: 1, balanceAfter: -1 })),
+      Story.provide(CurrentActor, { _tag: "System", name: "O" }),
+      Story.when(new DepositMoney({ accountId: "H", amount: 1 })),
+      Story.then(Account.ref("H"), new MoneyDeposited({ amount: 1, balanceAfter: 0 })),
+      Story.provide(CurrentActor, { _tag: "Customer", customerId: "B" }),
+      Story.when(new CloseAccount({ accountId: "A" })),
+      Story.then(Account.ref("A"), new AccountClosed({})),
+      Story.when(new RecordSettlement({ accountId: "H", settlementId: "Q", amount: 1 })),
+      Story.then(Account.ref("H"), new SettlementReceived({ settlementId: "Q", amount: 1, balanceAfter: -1 })),
+      Story.provide(CurrentActor, { _tag: "Agent", agentId: "U" }),
+      Story.when(new ChangeOwner({ accountId: "H", customerId: "S" })),
+      Story.then(Account.ref("H"), new OwnerChanged({ previous: "I", customerId: "S", by: { _tag: "Agent", agentId: "U" } })),
+      Story.provide(CurrentActor, { _tag: "Agent", agentId: "X" }),
+      Story.when(new FreezeAccount({ accountId: "H", reason: "V" })),
+      Story.then(Account.ref("H"), new AccountFrozen({ reason: "V", by: { _tag: "Agent", agentId: "X" } })),
+      Story.when(new RecordSettlement({ accountId: "H", settlementId: "Y", amount: 1 })),
+      Story.then(Account.ref("H"), new SettlementReceived({ settlementId: "Y", amount: 1, balanceAfter: -2 })),
+    )
+
+✗ Account.EventsTellTheTruth breaks
+    1. Account "A" OpenAccount { accountId: "A", customerId: "B", owner: "C" }  → AccountOpened
+    2. Account "A" RecordSettlement { accountId: "A", settlementId: "E", amount: 1 }  → SettlementReceived
+
+    As a story, to keep as a test:
+
+    story(
+      Story.when(new OpenAccount({ accountId: "A", customerId: "B", owner: "C" })),
+      Story.then(Account.ref("A"), new AccountOpened({ customerId: "B", owner: "C" })),
+      Story.when(new RecordSettlement({ accountId: "A", settlementId: "E", amount: 1 })),
+      Story.then(Account.ref("A"), new SettlementReceived({ settlementId: "E", amount: 1, balanceAfter: -1 })),
+    )
+
+Run on the real model: 42 sequences the explorer found and 148 walks of commands picked at random, as stories (53 more need an event delivered twice, a step run twice or a schedule that runs late, which a story does not do)
+  ✓ the model does what the explorer read in each
+
+Agreed with the real code: inputs picked for each of 148 paths through the commands did what the prover read
+
+Called again when an event is delivered again: each has to be safe to repeat
+  Payments.refund, by SettlementRefund
+
+Assumed
+  - whole numbers are exact: a number stays within ±2^53, and a bigint has no limit
+  - a duration an input holds is a whole number of milliseconds
+  - a list, a hash set or a hash map an input holds has up to 2 items more than its schema asks for
+  - an external system answers what its schema allows, and nothing else
+  - middleware lets every caller in: who sends a command is anyone its request context allows
+  - what a projection writes, and what a stream or a query gives, is not checked: only what a projection is given
+  - a decision's events commit on every instance it recorded on, or on none: how a platform commits them is not checked

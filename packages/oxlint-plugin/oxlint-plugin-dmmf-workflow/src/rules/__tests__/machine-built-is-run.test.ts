@@ -38,6 +38,12 @@ const discarded = {
 ruleTester.run('machine-built-is-run', machineBuiltIsRun, {
   valid: [
     {
+      name: 'Should_Accept_AMachineThatAProgramRuns',
+      code: `import { Machine, Program } from '@systemfsoftware/effect-machine'
+const watch = ${MAKE}
+export const watching = Program.run({ machine: watch, input })`,
+    },
+    {
       name: 'Should_Accept_ADirectMachineMakeInsideMachineRun',
       code: `${IMPORTS}export const program = (input: unknown) => Machine.run(${MAKE}, ${RUN_OPTIONS})`,
     },
@@ -109,6 +115,13 @@ export const program = (input: unknown) => Machine.run(machine, ${RUN_OPTIONS})`
     },
   ],
   invalid: [
+    {
+      name: 'Should_Report_When_AnotherProgramMemberTakesTheMachine',
+      code: `import { Machine, Program } from '@systemfsoftware/effect-machine'
+const watch = ${MAKE}
+export const watching = Program.make({ runs: { watch } })`,
+      errors: [unrun],
+    },
     {
       name: 'Should_Refuse_AnExportedMachineItsFileDoesNotRun',
       code: `${IMPORTS}export const machine = ${MAKE}`,

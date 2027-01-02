@@ -1,0 +1,76 @@
+OrderTaking: 9 outcomes, 3 policies, 1 external system
+
+Checked: in every sequence of up to 1 command through OrderApi, with each event delivered twice, each reaction also run behind the others that wait, every answer Shop can give
+78,959 sequences, 57,758 states
+  ✓ Order.WidgetsAreOneToAThousand
+      not proved for PlaceOrder: command.lines was tried with up to 2 items
+  ✓ Order.TheTotalIsTheSum
+      not proved for PlaceOrder: command.lines was tried with up to 2 items
+  ✓ Order.TheBillIsInRange
+      not proved for PlaceOrder: command.lines was tried with up to 2 items
+  ✓ Order.EachLineIsQuantityTimesPrice
+      not proved for PlaceOrder: command.lines was tried with up to 2 items
+  ✓ Order.BilledWhenOwed
+      not proved for PlaceOrder: command.lines was tried with up to 2 items
+  ✓ Order.AcknowledgedWhenSent
+      not proved for PlaceOrder: command.lines was tried with up to 2 items
+  ✓ Order.ThePlacedOrderIsThePricedOne
+      not proved for PlaceOrder: command.lines was tried with up to 2 items
+  ✓ Order.TheBillingAddressIsKept
+      not proved for PlaceOrder: command.lines was tried with up to 2 items
+  ✓ Order.AFailureIsSaid
+      not proved for PlaceOrder: command.lines was tried with up to 2 items
+
+Sampled: 200 longer sequences, of up to 1 commands picked at random (seed 1)
+
+✗ Order.GizmosAreFiveHundredthsToAHundred breaks
+    1. Order "K" PlaceOrder { orderId: "K", name: "A", email: "B", shipTo: { line1: "C", city: "D", zip: "E" }, billTo: { line1: "F", city: "G", zip: "H" }, lines: [{ lineId: "I", kind: "gizmo", product: "J", quantity: 4 }] }  → OrderReceived
+       ↳ Validation asks Shop.check  → { unknown: null }
+       ↳ Validation: Order "K" ValidateOrder { orderId: "K", unknown: null }  → OrderValidated
+
+    As a story, to keep as a test:
+
+    story(
+      Story.when(new PlaceOrder({ orderId: "K", name: "A", email: "B", shipTo: { line1: "C", city: "D", zip: "E" }, billTo: { line1: "F", city: "G", zip: "H" }, lines: [{ lineId: "I", kind: "gizmo", product: "J", quantity: 4 }] })),
+      Story.call(Shop.check, {}),
+      Story.succeed(Shop.check, { unknown: null }),
+      Story.call(Shop.prices, {}),
+      Story.succeed(Shop.prices, { prices: { widget: 0, gizmo: 25001 } }),
+      Story.then(Order.ref("K"), new OrderReceived({ name: "A", email: "B", shipTo: { line1: "C", city: "D", zip: "E" }, billTo: { line1: "F", city: "G", zip: "H" }, lines: [{ lineId: "I", kind: "gizmo", product: "J", quantity: 4 }] }), new OrderValidated({ name: "A", email: "B", shipTo: { line1: "C", city: "D", zip: "E" }, billTo: { line1: "F", city: "G", zip: "H" }, lines: [{ lineId: "I", item: { _tag: "Gizmo", code: "J", hundredths: 4 } }] }), new PricingFailed({ reason: "line too expensive" })),
+      // what the report shows has happened by here: the rest is what the model does next
+    )
+
+✗ Order.OnlyValidOrdersArePriced breaks
+    1. Order "K" PlaceOrder { orderId: "K", name: "A", email: "B", shipTo: { line1: "C", city: "D", zip: "E" }, billTo: { line1: "F", city: "G", zip: "H" }, lines: [{ lineId: "I", kind: "gizmo", product: "J", quantity: 4 }] }  → OrderReceived
+       ↳ Validation asks Shop.check  → { unknown: null }
+       ↳ Validation: Order "K" ValidateOrder { orderId: "K", unknown: null }  → OrderValidated
+
+    As a story, to keep as a test:
+
+    story(
+      Story.when(new PlaceOrder({ orderId: "K", name: "A", email: "B", shipTo: { line1: "C", city: "D", zip: "E" }, billTo: { line1: "F", city: "G", zip: "H" }, lines: [{ lineId: "I", kind: "gizmo", product: "J", quantity: 4 }] })),
+      Story.call(Shop.check, {}),
+      Story.succeed(Shop.check, { unknown: null }),
+      Story.call(Shop.prices, {}),
+      Story.succeed(Shop.prices, { prices: { widget: 0, gizmo: 25001 } }),
+      Story.then(Order.ref("K"), new OrderReceived({ name: "A", email: "B", shipTo: { line1: "C", city: "D", zip: "E" }, billTo: { line1: "F", city: "G", zip: "H" }, lines: [{ lineId: "I", kind: "gizmo", product: "J", quantity: 4 }] }), new OrderValidated({ name: "A", email: "B", shipTo: { line1: "C", city: "D", zip: "E" }, billTo: { line1: "F", city: "G", zip: "H" }, lines: [{ lineId: "I", item: { _tag: "Gizmo", code: "J", hundredths: 4 } }] }), new PricingFailed({ reason: "line too expensive" })),
+      // what the report shows has happened by here: the rest is what the model does next
+    )
+
+Run on the real model: 8 sequences the explorer found and 20 walks of commands picked at random, as stories
+  ✓ the model does what the explorer read in each
+
+Agreed with the real code: inputs picked for each of 107 paths through the commands did what the prover read
+
+Called again when an event is delivered again: each has to be safe to repeat
+  Shop.check, by Validation
+  Shop.prices, by Pricing
+  Shop.sendLetter, by Acknowledging
+
+Assumed
+  - whole numbers are exact: a number stays within ±2^53, and a bigint has no limit
+  - a duration an input holds is a whole number of milliseconds
+  - a list, a hash set or a hash map an input holds has up to 2 items more than its schema asks for
+  - an external system answers what its schema allows, and nothing else
+  - middleware lets every caller in: who sends a command is anyone its request context allows
+  - what a projection writes, and what a stream or a query gives, is not checked: only what a projection is given
