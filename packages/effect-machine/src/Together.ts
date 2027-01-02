@@ -9,7 +9,7 @@ import { decidedOver } from './internal/decided.js'
 import type { Decided } from './internal/decided.js'
 import { refuseSharedName } from './internal/tagged-data.js'
 import { KeepingTypeId, OutlineTypeId } from './Keeping.js'
-import type { Keeping, Outline } from './Keeping.js'
+import type { Keeping, Moment, Outline } from './Keeping.js'
 import { IllegalState } from './Lifecycle.schema.js'
 import { MembersTypeId, PartTypeId } from './Part.js'
 import type { AnyPart, CommandIn, EventIn, Part, RefusalOf } from './Part.js'
@@ -53,6 +53,7 @@ export interface Together<Command, Of extends Roles, Refusal>
   readonly decide: (
     states: StatesOf<Of>,
     command: Command,
+    moment: Moment,
   ) => Result.Result<Moved<Of>, Refusal | IllegalState>
 }
 
@@ -107,17 +108,18 @@ export function make({ always = {}, command: schema, name, of }: ReflectedShape)
         Object.fromEntries(plan.map((one) => [one.role, stateIn(states, one)]))
 
       const decideAll = (
-        { before, command, plan }: {
+        { before, command, moment, plan }: {
           readonly plan: Plan
           readonly before: HashMap.HashMap<RecordName, Tagged>
           readonly command: Tagged
+          readonly moment: Moment
         },
       ): Result.Result<Decided, Tagged> =>
         Result.gen(function*() {
           let states = before
           const events: Array<Tagged> = []
           for (const one of plan) {
-            const next = yield* one.lifecycle[KeepingTypeId].decide(stateIn(states, one), one.command)
+            const next = yield* one.lifecycle[KeepingTypeId].decide(stateIn(states, one), one.command, moment)
             states = HashMap.set(states, one.kept.name, next.state)
             events.push(...next.events)
           }
@@ -140,7 +142,7 @@ export function make({ always = {}, command: schema, name, of }: ReflectedShape)
               answers,
               run: decidedOver({
                 records: plan.map(({ kept }) => kept),
-                decide: (before) => decideAll({ plan, before, command }),
+                decide: (before, moment) => decideAll({ plan, before, command, moment }),
               }),
             }
           },
@@ -148,13 +150,13 @@ export function make({ always = {}, command: schema, name, of }: ReflectedShape)
         name,
         commands: [schema],
         events: [],
-        decide: (states: States, command: Tagged) => {
+        decide: (states: States, command: Tagged, moment: Moment) => {
           const plan = planOf(command)
           const before = HashMap.fromIterable(
             plan.map(({ kept, lifecycle, role }) => [kept.name, states[role] ?? lifecycle.initial]),
           )
           return Result.map(
-            decideAll({ plan, before, command }),
+            decideAll({ plan, before, command, moment }),
             (decided) => ({ states: byRole(decided.states, plan), events: decided.events }),
           )
         },

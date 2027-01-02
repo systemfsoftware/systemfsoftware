@@ -1,5 +1,6 @@
 import { Domain, Lifecycle, MemoryStore, Store, Together } from '@systemfsoftware/effect-machine'
 import { describe } from '@systemfsoftware/vitest'
+import * as DateTime from 'effect/DateTime'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Option from 'effect/Option'
@@ -131,6 +132,7 @@ describe('Together', (it) => {
     const answer = careless.decide(
       { customer: customer.initial, name: username.initial },
       People.Register.make({ customerId: 'ann', username: 'sunny' }),
+      { now: DateTime.makeUnsafe('2027-01-02T12:00:00Z') },
     )
     yield* expect(Result.getFailure(answer)).toEqual(
       Option.some(

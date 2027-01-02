@@ -83,7 +83,8 @@ export const errorNamedStay = Lifecycle.make({
   events: [],
   errors: [Stay],
 }).cells({ Unopened: { Close: () => Stay.make({}) } })
-export const told = errorNamedStay.decide(errorNamedStay.initial, Close.make({}))
+export declare const moment: Lifecycle.Moment
+export const told = errorNamedStay.decide(errorNamedStay.initial, Close.make({}), moment)
 
 export const accounts = account.cells({ Unopened: unopened, Open: open, Closed: closed })
-export const deposited = accounts.decide(accounts.initial, Deposit.make({ amount: 1 }))
+export const deposited = accounts.decide(accounts.initial, Deposit.make({ amount: 1 }), moment)
