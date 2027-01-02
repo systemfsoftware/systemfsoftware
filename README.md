@@ -133,7 +133,7 @@ const program = Effect.gen(function*() {
 ```
 
 > [!NOTE]
-> Memory is the only store today. A store is a plugin like the rest: a database of yours needs six calls with plain data.
+> The same domain runs on `MemoryStore`, `PostgresStore` and `DurableObjectStore` with not one line changed. A store is a plugin like the rest: a database of yours needs six calls with plain data.
 
 ## Install
 

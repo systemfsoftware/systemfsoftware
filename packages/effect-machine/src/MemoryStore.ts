@@ -7,7 +7,8 @@ import * as Option from 'effect/Option'
 import * as Order from 'effect/Order'
 import * as Predicate from 'effect/Predicate'
 import * as Ref from 'effect/Ref'
-import * as SaveRule from './internal/save-rule.js'
+import { idsOf, mayTake, settle } from './internal/keeping.js'
+import type { Rows } from './internal/save-rule.js'
 import { Store } from './Store.js'
 import type { Answered, Batch, Move, RecordName, Row, Waiting } from './Store.js'
 
@@ -24,7 +25,7 @@ const nameOf = ({ key, record }: RecordName): RecordName => ({ key, record })
 const versionOf = ({ held, name }: { readonly held: Held; readonly name: RecordName }): number =>
   Option.match(HashMap.get(held.rows, nameOf(name)), { onNone: () => 0, onSome: ({ version }) => version })
 
-const named = ({ held, ids }: { readonly held: Held; readonly ids: ReadonlyArray<string> }): SaveRule.Rows => ({
+const named = ({ held, ids }: { readonly held: Held; readonly ids: ReadonlyArray<string> }): Rows => ({
   answered: ids.filter((id) => HashMap.has(held.answers, id)),
   waiting: held.waiting.filter(({ id }) => ids.includes(id)),
 })
@@ -32,27 +33,20 @@ const named = ({ held, ids }: { readonly held: Held; readonly ids: ReadonlyArray
 const saved = (
   { batch, held }: { readonly batch: Batch; readonly held: Held },
 ): readonly ['Saved' | 'Stale' | 'Clash', Held] => {
-  const ids = [batch.id, ...batch.causes.map(({ id }) => id)]
-  const kept = SaveRule.settle({
-    rows: named({ held, ids: Arr.dedupe(ids) }),
-    id: batch.id,
-    versions: batch.writes.map((write) => ({ read: write.version, now: versionOf({ held, name: write }) })),
-    causes: batch.causes.map(({ id }) => id),
+  const ids = idsOf(batch)
+  const settled = settle({
+    batch,
+    rows: named({ held, ids }),
+    versions: batch.writes.map((name) => versionOf({ held, name })),
   })
-  if (Predicate.isString(kept)) return [kept, held]
-  const tries = HashMap.fromIterable(kept.waiting.map((turn) => [turn.id, turn.tries]))
+  if (Predicate.isString(settled)) return [settled, held]
   return ['Saved', {
     answers: HashMap.set(held.answers, batch.id, { asked: batch.asked, answer: batch.answer }),
     rows: batch.writes.reduce(
       (rows, write) => HashMap.set(rows, nameOf(write), { version: write.version + 1, state: write.state }),
       held.rows,
     ),
-    waiting: [
-      ...held.waiting.filter(({ id }) => !ids.includes(id)),
-      ...Arr.getSomes(
-        batch.causes.map((cause) => Option.map(HashMap.get(tries, cause.id), (n) => ({ ...cause, tries: n }))),
-      ),
-    ],
+    waiting: [...held.waiting.filter(({ id }) => !ids.includes(id)), ...settled],
   }]
 }
 
@@ -71,14 +65,14 @@ const longestDue = ({ now, waiting }: { readonly now: number; readonly waiting: 
   )
 
 const moved = (
-  { held, move: { id, seen, turn } }: { readonly held: Held; readonly move: Move },
+  { held, move }: { readonly held: Held; readonly move: Move },
 ): readonly ['Moved' | 'Stale', Held] =>
-  Predicate.isString(SaveRule.take({ rows: named({ held, ids: [id] }), id, seen, next: turn.tries }))
-    ? ['Stale', held]
-    : ['Moved', {
+  mayTake({ move, rows: named({ held, ids: [move.id] }) })
+    ? ['Moved', {
       ...held,
-      waiting: held.waiting.map((waiting) => waiting.id === id ? { ...waiting, ...turn } : waiting),
+      waiting: held.waiting.map((waiting) => waiting.id === move.id ? { ...waiting, ...move.turn } : waiting),
     }]
+    : ['Stale', held]
 
 export const layer: Layer.Layer<Store> = Layer.effect(
   Store,

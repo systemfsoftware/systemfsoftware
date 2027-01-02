@@ -167,6 +167,9 @@ catalogs:
     '@effect/platform-node':
       specifier: ^4.2.1
       version: 4.2.2
+    '@effect/sql-pglite':
+      specifier: ^4.1.4
+      version: 4.2.2
     '@effect/tsgo':
       specifier: ^0.70.0
       version: 0.70.0
@@ -294,6 +297,9 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.2.2(effect@4.2.2)(redis@6.2.1(@opentelemetry/api@1.10.0))
+      '@effect/sql-pglite':
+        specifier: 'catalog:'
+        version: 4.2.2(effect@4.2.2)
       '@systemfsoftware/api-extractor':
         specifier: 'catalog:'
         version: 1.0.0-beta.2(effect@4.2.2)(oxc-parser@0.161.0)(redis@6.2.1(@opentelemetry/api@1.10.0))(typescript@7.1.2)
@@ -1446,6 +1452,11 @@ packages:
       effect: ^4.2.2
       redis: '>=5.1.0 <7.0.0'
 
+  '@effect/sql-pglite@4.2.2':
+    resolution: {integrity: sha512-YDRsJUD9eMs667rNYYCSXALqOKgmjbp0a8ba6tHPd+KPD9tKjPq2P95kGb6zYeqEoZdrx7G3i6q7r1Vkn8HAbQ==}
+    peerDependencies:
+      effect: ^4.2.2
+
   '@effect/tsgo-darwin-arm64@0.70.0':
     resolution: {integrity: sha512-U4mT3LGxxFy6pgypLn8Syv7KKdFpbm5+RMNRimgPZkRyiuQRlk5K2REqKcHti3WtVmTLzdUrqWvd0X8xLIyC9A==}
     cpu: [arm64]
@@ -1484,6 +1495,9 @@ packages:
   '@effect/tsgo@0.70.0':
     resolution: {integrity: sha512-kZwLZaAT4of8wu1sTRnk2IZpbjHGQSBKGvfw+nYw2iuvJlkIS0BNYcwA0ohoLPRffUKUP6PY7iBW5Ag4DUxh+Q==}
     hasBin: true
+
+  '@electric-sql/pglite@0.5.17':
+    resolution: {integrity: sha512-8SvKjiUjaU+0O0dbxjOfN+jXz14TEqDWbwDkYOW1aQ11y/ph2JvFVI27ABBo5nfw+ZfSqy4hKCNlbnbB1TDE+g==}
 
   '@emnapi/core@1.10.0':
     resolution: {integrity: sha512-yq6OkJ4p82CAfPl0u9mQebQHKPJkY7WrIuk205cTYnYe+k2Z8YBh11FrbRG/H6ihirqcacOgl2BIO8oyMQLeXw==}
@@ -4385,6 +4399,11 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
+  '@effect/sql-pglite@4.2.2(effect@4.2.2)':
+    dependencies:
+      '@electric-sql/pglite': 0.5.17
+      effect: 4.2.2
+
   '@effect/tsgo-darwin-arm64@0.70.0':
     optional: true
 
@@ -4415,6 +4434,8 @@ snapshots:
       '@effect/tsgo-linux-x64': 0.70.0
       '@effect/tsgo-win32-arm64': 0.70.0
       '@effect/tsgo-win32-x64': 0.70.0
+
+  '@electric-sql/pglite@0.5.17': {}
 
   '@emnapi/core@1.10.0':
     dependencies:
