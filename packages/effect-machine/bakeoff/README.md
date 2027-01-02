@@ -71,7 +71,7 @@ This is `--list practice` and **not a result**. Both sides have been improved si
 
 ## Second contest
 
-The bugs are in `unseen-bugs.json`. They were written by Gemini in a new conversation that had only `behaviour.md` and the words in `author-prompt.md`, after the library, both domains, every rule, the settings, the runner and those words were committed.
+The bugs are in `unseen-bugs.json`. They were written by Kimi, a model of another company, in a new conversation whose one message was `author-prompt.md` followed by `behaviour.md`, after the library, both domains, every rule, the settings, the runner and those words were committed.
 
 Before that commit both sides were tried on the first list and on 32 practice bugs that another model wrote. That showed rules that were missing on either side, and it is why the library now has errors for each command, `guards` and `moves`.
 
