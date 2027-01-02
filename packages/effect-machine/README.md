@@ -181,9 +181,36 @@ One save holds the new state, the answer, and every command the events cause. Ei
 - **A failing command holds up only itself.** It is tried again after 1 minute, then 2, then 4, at most a day apart. After ten tries it is set aside: `Store.aside` lists those, and `Store.retry(id)` makes one due again.
 - **Outside work can happen twice.** What a `gather` does, such as charging a card, runs before the save. When a worker crashes in between, the next try does it again, so give the other side an id that it can recognise.
 
-`Store.Store` is the port: six calls with plain data. `MemoryStore.layer` is one implementation of it, and your own database can be another.
+### Choose where it is saved
 
-What one save may change is a rule of its own, written in [Bend](https://github.com/systemfsoftware/bend), a language whose compiler checks proofs. [`LAWS.bend`](src/save-rule/LAWS.bend) says what is proved for every number of workers and every order of saves: a waiting command is never lost, and none is answered twice or waits after its answer. The compiled rule is the code `MemoryStore` runs. The proof covers that rule. It does not cover the code around it, which has to read and write the rows in one transaction.
+The domain does not change; only the layer does.
+
+| Layer                                   | Saves in                                 | Needs                                                     |
+| --------------------------------------- | ---------------------------------------- | --------------------------------------------------------- |
+| `MemoryStore.layer`                     | memory, for tests                        | nothing                                                   |
+| `PostgresStore.layer`                   | three Postgres tables                    | the `SqlClient` of `effect/sql`, from any Postgres driver |
+| `DurableObjectStore.layer(ctx.storage)` | the SQLite storage of one Durable Object | nothing                                                   |
+
+**Postgres.** Run `PostgresStore.setUp` once to make the tables, or copy `PostgresStore.tables` into your own migrations. Only commands for the same record, or with the same id, wait for each other.
+
+**Durable Object.** The store makes its own tables and sets the alarm of the object to the time the next command is due. So the alarm runs one delivery, and the next one sets the alarm again. A delivery that fails is already planned again: log the failure and let the alarm end normally.
+
+```typescript
+class Sales extends DurableObject {
+  alarm() {
+    return Effect.runPromise(
+      Store.deliver(sales).pipe(
+        Effect.catchCause((cause) => Effect.logError('a delivery failed', cause)),
+        Effect.provide(DurableObjectStore.layer(this.ctx.storage)),
+      ),
+    )
+  }
+}
+```
+
+**Something else.** `Store.Store` is the port: six calls with plain data.
+
+What one save may change is a rule of its own, written in [Bend](https://github.com/systemfsoftware/bend), a language whose compiler checks proofs. [`LAWS.bend`](src/save-rule/LAWS.bend) says what is proved for every number of workers and every order of saves: a waiting command is never lost, and none is answered twice or waits after its answer. The compiled rule is the code that all three stores run. The proof covers that rule. It does not cover the code around it, which has to read and write the rows in one transaction.
 
 ## Decisions
 
